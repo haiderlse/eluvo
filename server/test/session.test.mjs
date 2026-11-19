@@ -1,7 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLiveSession } from '../live/session.mjs';
-import { createAvatar } from '../live/avatar.mjs';
+import { createAvatar, parseSpeedMap } from '../live/avatar.mjs';
 import { createStats } from '../live/stats.mjs';
 import { startFakeAvatar } from './fakes/fake-avatar.mjs';
 
@@ -19,6 +19,7 @@ async function waitFor(cond, ms = 1000) {
   }
 }
 const EMO_MAP = { neutral: 4, warm: 1, happy: 3, concerned: 2, surprised: 5 };
+const SPEED_MAP = { neutral: 1.08, warm: 1.07, happy: 1.12, concerned: 1.02, surprised: 1.13 };
 
 // Fake brain: items are strings (yielded), numbers (delay in ms) or {throw: code}.
 function fakeBrain(items) {
@@ -47,7 +48,7 @@ function fakeBrain(items) {
   return brain;
 }
 
-async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, now, doneSpeakingMs } = {}) {
+async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, speedMap = SPEED_MAP, now, doneSpeakingMs, holdMs } = {}) {
   const fake = await startFakeAvatar(avatarOpts);
   servers.push(fake);
   const avatar = createAvatar({ baseUrl: fake.url, token: 't', name: 'ali' });
@@ -55,7 +56,7 @@ async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, now, don
   const sent = [];
   const st = createStats();
   const session = createLiveSession({
-    brain, avatar, avatarSessionId: 's1', emoMap, stats: st, now, doneSpeakingMs,
+    brain, avatar, avatarSessionId: 's1', emoMap, speedMap, stats: st, now, doneSpeakingMs, holdMs,
     transcribe: transcribe ?? (async () => 'hi ali'),
     send: (m) => sent.push(m),
   });
@@ -67,28 +68,83 @@ async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, now, don
 
 const turnArg = (extra = {}) => ({ audio: Buffer.from('x'), frame: 'FRAME', state: { s: 1 }, history: [], ...extra });
 
-test('turn sends transcript, thinking, then one say per sentence with mapped emo', async () => {
+test('turn sends transcript, thinking, then one say per piece with mapped emo and speed', async () => {
   const t = await setup({
-    items: ['@@EMO concerned\nThat sounds hard. Want to talk it through?\n@@STATE {"step":1}'],
+    items: ['@@EMO concerned\nThat sounds really hard to deal with. ', 'Exams on top of work is heaps. Want to talk it through?\n@@STATE {"step":1}'],
   });
   await t.session.turn(turnArg());
   const says = t.says();
-  assert.equal(says.length, 2);
   assert.deepEqual(says.map((c) => c.body), [
-    { text: 'That sounds hard.', emo: 2 },
-    { text: 'Want to talk it through?', emo: 2 },
+    { text: 'That sounds really hard to deal with.', emo: 2, speed: 1.02 },
+    { text: 'Exams on top of work is heaps. Want to talk it through?', emo: 2, speed: 1.02 },
   ]);
   assert.deepEqual(t.sent, [
     { type: 'transcript', text: 'hi ali' },
     { type: 'state', state: 'thinking' },
     { type: 'state', state: 'speaking' },
-    { type: 'reply_delta', text: 'That sounds hard.' },
-    { type: 'reply_delta', text: 'Want to talk it through?' },
+    { type: 'reply_delta', text: 'That sounds really hard to deal with.', piece: 1 },
+    { type: 'reply_delta', text: 'Exams on top of work is heaps.', piece: 2 },
+    { type: 'reply_delta', text: 'Want to talk it through?', piece: 2 },
     { type: 'story', state: { step: 1 } },
     { type: 'state', state: 'listening' },
   ]);
   const serialized = JSON.stringify(t.sent);
   assert.ok(!serialized.includes('@@'));
+});
+
+test('a short first sentence is joined with the next: one say, two captions sharing a piece', async () => {
+  const t = await setup({ items: ['@@EMO happy\nOh, nice. ', 'That is a great start to the week.\n@@STATE null'] });
+  await t.session.turn(turnArg());
+  assert.deepEqual(t.says().map((c) => c.body), [{ text: 'Oh, nice. That is a great start to the week.', emo: 3, speed: 1.12 }]);
+  assert.deepEqual(t.sent.filter((m) => m.type === 'reply_delta'), [
+    { type: 'reply_delta', text: 'Oh, nice.', piece: 1 },
+    { type: 'reply_delta', text: 'That is a great start to the week.', piece: 1 },
+  ]);
+});
+
+test('a short first sentence with nothing after it within holdMs is said alone, then the rest', async () => {
+  const t = await setup({ holdMs: 30, items: ['@@EMO neutral\nYeah. ', 120, 'So what happened after that?\n@@STATE null'] });
+  await t.session.turn(turnArg());
+  assert.deepEqual(t.says().map((c) => c.body.text), ['Yeah.', 'So what happened after that?']);
+  assert.deepEqual(t.sent.filter((m) => m.type === 'reply_delta').map((m) => m.piece), [1, 2]);
+});
+
+test('piece numbers keep counting up across turns', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nThis is one whole piece. And the rest.\n@@STATE null'] });
+  await t.session.turn(turnArg());
+  await t.session.turn(turnArg());
+  assert.deepEqual(t.sent.filter((m) => m.type === 'reply_delta').map((m) => m.piece), [1, 2, 3, 4]);
+});
+
+test('an interrupt during the hold window sends nothing more, and the hold timer is cleared', async () => {
+  const t = await setup({ holdMs: 100, items: ['@@EMO neutral\nHmm, okay. ', 300, 'Tell me more about it.\n@@STATE null'] });
+  const running = t.session.turn(turnArg());
+  await sleep(30);
+  await t.session.interrupt();
+  await running;
+  await sleep(150);
+  assert.equal(t.says().length, 0);
+  assert.ok(!t.sent.some((m) => m.type === 'reply_delta'));
+});
+
+test('a new turn and close during the hold window send nothing of the held fragment', async () => {
+  const a = await setup({ holdMs: 80, items: ['@@EMO neutral\nRight. ', 300, 'Next bit of the reply here.\n@@STATE null'] });
+  const first = a.session.turn(turnArg());
+  await sleep(20);
+  const second = a.session.turn(turnArg());
+  await sleep(20);
+  await a.session.close();
+  await Promise.all([first, second]);
+  await sleep(120);
+  assert.equal(a.says().length, 0);
+});
+
+test('the speed table defaults to the brief and can be overridden per mood', () => {
+  assert.deepEqual(parseSpeedMap(''), { neutral: 1.08, warm: 1.08, happy: 1.12, concerned: 1.02, surprised: 1.12 });
+  assert.deepEqual(parseSpeedMap(undefined), parseSpeedMap(''));
+  assert.deepEqual(parseSpeedMap('concerned:0.95, happy:1.2,bogus:1.1,warm:fast,neutral:1.5,surprised:0.7'),
+    { neutral: 1.08, warm: 1.08, happy: 1.2, concerned: 0.95, surprised: 1.12 });
+  assert.deepEqual(parseSpeedMap('neutral:0.8,warm:1.3'), { neutral: 0.8, warm: 1.3, happy: 1.12, concerned: 1.02, surprised: 1.12 });
 });
 
 test('stage marks are recorded for stt_done, first_token and first_sentence', async () => {
@@ -150,6 +206,7 @@ test('an ordinary turn gets no hint', async () => {
 test('a transcript ending in ? sends probe once, before silent_thinking; one without ? does not', async () => {
   const q = await setup({ transcribe: async () => 'what do you think?  ' });
   await q.session.turn(turnArg());
+  await waitFor(() => q.states().includes('silent_thinking')); // sent once the probe settles, without holding up the turn
   const s = q.states();
   assert.equal(s.filter((x) => x === 'probe').length, 1);
   assert.ok(s.indexOf('probe') < s.indexOf('silent_thinking'));
@@ -158,6 +215,7 @@ test('a transcript ending in ? sends probe once, before silent_thinking; one wit
 
   const n = await setup({ transcribe: async () => 'I think so.' });
   await n.session.turn(turnArg());
+  await waitFor(() => n.states().includes('silent_thinking'));
   assert.ok(!n.states().includes('probe'));
   assert.ok(n.states().includes('silent_thinking'));
 });
@@ -168,8 +226,8 @@ test('a failing probe gesture does not delay or break the turn', async () => {
   t.avatar.state = async (id, state) => { if (state === 'probe') throw new Error('down'); return orig(id, state); };
   await t.session.turn(turnArg());
   assert.ok(!t.sent.some((m) => m.type === 'error'));
-  assert.equal(t.says().length, 2);
-  assert.ok(t.states().includes('silent_thinking'));
+  assert.equal(t.says().length, 1); // 'Hello there.' is short, so it is joined with 'Nice day.'
+  await waitFor(() => t.states().includes('silent_thinking'));
 });
 
 test('pause sends backchannel at most once per 4 s', async () => {
@@ -191,7 +249,7 @@ test('speechStart sends listening to the avatar', async () => {
 });
 
 test('interrupt mid-stream drops later sentences', async () => {
-  const t = await setup({ items: ['@@EMO neutral\nFirst one here. ', 200, 'Second one here. Third.\n@@STATE null'] });
+  const t = await setup({ items: ['@@EMO neutral\nThis is the first one here. ', 200, 'Second one here. Third.\n@@STATE null'] });
   const running = t.session.turn(turnArg());
   await sleep(50);
   await t.session.interrupt();
@@ -266,7 +324,7 @@ test('hello greets using the fixed text and mapped emotion', async () => {
   const t = await setup({ items: ['@@EMO happy\nHi, welcome in.\n@@STATE null'] });
   await t.session.hello({ state: {}, history: [], frame: 'F' });
   assert.equal(t.brain.calls[0].text, '(The person has just started a live video call. Greet them in one or two sentences.)');
-  assert.deepEqual(t.says()[0].body, { text: 'Hi, welcome in.', emo: 3 });
+  assert.deepEqual(t.says()[0].body, { text: 'Hi, welcome in.', emo: 3, speed: 1.12 });
   assert.ok(!t.sent.some((m) => m.type === 'transcript'));
 });
 
@@ -295,7 +353,7 @@ test('gesture failure does not break the turn', async () => {
   t.avatar.state = async () => { throw new Error('gesture down'); };
   await t.session.turn(turnArg());
   assert.ok(!t.sent.some((m) => m.type === 'error'));
-  assert.equal(t.says().length, 2);
+  assert.equal(t.says().length, 1);
   assert.equal(t.sent.at(-1).state, 'listening');
 });
 
@@ -378,7 +436,7 @@ test('interrupt stops immediately and again after an in-flight say settles', asy
 });
 
 test('interrupt with no say in flight sends exactly one stop', async () => {
-  const t = await setup({ items: ['@@EMO neutral\nFirst one here. ', 200, 'Next.\n@@STATE null'], avatarOpts: { sayDelayMs: 0 } });
+  const t = await setup({ items: ['@@EMO neutral\nThis is the first one here. ', 200, 'Next.\n@@STATE null'], avatarOpts: { sayDelayMs: 0 } });
   const running = t.session.turn(turnArg());
   await waitFor(() => t.says().length === 1);
   await sleep(30);
@@ -466,7 +524,7 @@ test('doneSpeaking sends nothing for a turn that was interrupted', async () => {
 });
 
 test('doneSpeaking does nothing while a newer turn is active', async () => {
-  const t = await setup({ items: ['@@EMO warm\nFirst one here. ', 200, 'More.\n@@STATE null'] });
+  const t = await setup({ items: ['@@EMO warm\nThis is the first one here. ', 200, 'More.\n@@STATE null'] });
   await t.session.turn(turnArg());
   const second = t.session.turn(turnArg());
   await waitFor(() => t.says().length >= 3);

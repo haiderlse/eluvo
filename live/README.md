@@ -193,7 +193,11 @@ the request's `speed` only when set and not 1.0. One sentence: 5610 ms of audio 
 The Node client sends it as `avatar.say(id, text, emo, { speed })`.
 
 **Ali's voice** is Kokoro's `am_michael` at speed 1.08 (`avatars.json`), chosen by the owner from A/B clips (it was
-`bm_daniel` at 1.0).
+`bm_daniel` at 1.0). The Node server also sends a speed with every `/say`, by mood: concerned 1.02, neutral and warm
+1.08, happy and surprised 1.12 (`AVATAR_SPEED_MAP` in `server/.env` overrides it; see `server/README.md`).
+A reply is spoken in few pieces: the first sentence alone (a first sentence under 4 words waits up to 0.6 s to be
+joined with the next one), then the rest as one `/say`, split at a sentence once it passes 220 characters and never
+longer than 300 characters (`AVATAR_MAX_TEXT_CHARS` is 1000, and 30 s of audio).
 
 ## Stop
 

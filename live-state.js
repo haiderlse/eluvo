@@ -26,7 +26,9 @@
     var s = { ended: false, srv: 'connecting', audible: false, awaitSpoke: false, ignoring: false, turn: null, tail: false,
       talking: false, realTalking: false, newReply: false, recs: [] };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
-    // recs: per reply, sentences received and utterances ended, for the current reply and the tail before it
+    // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
+    // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
+    // number is a piece of its own)
 
     function openTurn() { if (!s.turn) s.turn = { sentences: [], spoken: [] }; s.tail = false; return s.turn; }
     function commit(story) {   // once per turn: the turn is cleared before anything is saved
@@ -38,11 +40,11 @@
     }
 
     function current() { return s.recs[s.recs.length - 1] || null; }
-    function owed(r) { return r.deltas > r.ends; }
-    function moreToSay() {   // Ali has more to say: speaking, about to, or sentences still queued on the avatar
+    function owed(r) { return r.pieces > r.ends; }
+    function moreToSay() {   // Ali has more to say: speaking, about to, or pieces still queued on the avatar
       return s.audible || s.srv === 'speaking' || s.srv === 'thinking' || s.recs.some(owed);
     }
-    function maybeDone(r) {   // once per reply: every sentence has ended and the server says the reply is complete
+    function maybeDone(r) {   // once per reply: every piece has ended and the server says the reply is complete
       if (!r || r.doneSent || !r.complete || owed(r)) return;
       r.doneSent = true;
       send({ type: 'done_speaking' });
@@ -89,10 +91,12 @@
       } else if (t === 'reply_delta') {
         if (s.ignoring || typeof m.text !== 'string' || !m.text) return;
         if (s.newReply || !s.recs.length) {   // the first sentence of a new reply: the tail before it is history
-          s.recs = s.recs.slice(-1).filter(owed).concat([{ deltas: 0, ends: 0, mine: s.newReply, complete: false, doneSent: false }]);
+          s.recs = s.recs.slice(-1).filter(owed).concat([{ pieces: 0, piece: null, ends: 0, mine: s.newReply, complete: false, doneSent: false }]);
           s.newReply = false;
         }
-        current().deltas += 1;
+        var r2 = current(), p = typeof m.piece === 'number' ? m.piece : null;
+        if (p === null || p !== r2.piece) r2.pieces += 1;   // the first sentence of a piece
+        r2.piece = p;
         openTurn().sentences.push(m.text);
         q.setSubtitle(m.text, '');
       } else if (t === 'story') {

@@ -22,6 +22,20 @@ export function parseEmoMap(str) {
   return map;
 }
 
+// Ali's speech speed per mood, relative to the avatar's base speed of 1.08. AVATAR_SPEED_MAP overrides any of them,
+// in the same name:number format as AVATAR_EMO_MAP; a value outside 0.8..1.3 (what the avatar accepts) is ignored.
+export const SPEEDS = Object.freeze({ neutral: 1.08, warm: 1.08, happy: 1.12, concerned: 1.02, surprised: 1.12 });
+
+export function parseSpeedMap(str) {
+  const map = { ...SPEEDS };
+  for (const part of String(str ?? '').split(',')) {
+    const [k, v] = part.split(':').map((s) => s.trim());
+    const n = /^\d+(\.\d+)?$/.test(v ?? '') ? Number(v) : NaN;
+    if (EMOTIONS.includes(k) && n >= 0.8 && n <= 1.3) map[k] = n;
+  }
+  return map;
+}
+
 export function createAvatar({ baseUrl, token, name, timeouts = {} }) {
   if (typeof baseUrl !== 'string' || !baseUrl.trim()) throw new Error('createAvatar: baseUrl is required');
   const base = baseUrl.trim().replace(/\/+$/, '');

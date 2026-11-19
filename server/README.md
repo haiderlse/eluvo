@@ -128,6 +128,7 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 | `AVATAR_API_TOKEN` | a random one for each `--live` run | A password for the avatar service. `--live` passes it to the avatar and makes one up if you set none. It never reaches the browser. |
 | `AVATAR_NAME` | `ali` with `--live` | Which portrait to use (`live/models/avatars/<name>.png`). |
 | `AVATAR_EMO_MAP` | none | Which expression each mood uses. The values are to be chosen from test renders (not measured yet). |
+| `AVATAR_SPEED_MAP` | `neutral:1.08,warm:1.08,happy:1.12,concerned:1.02,surprised:1.12` | How fast Ali speaks in each mood, sent with every sentence group he says. Same `mood:number` form as `AVATAR_EMO_MAP`; each number must be 0.8 to 1.3, and a mood left out (or out of range) keeps its default. |
 | `AVATAR_ICE_SERVERS` | the avatar service's own | A list that replaces the connection helpers (STUN and TURN servers). Needed for stage 2. |
 | `WHISPER_MODEL` | `Systran/faster-whisper-small.en` with `--live`, otherwise `whisper-1` | The model name sent to Whisper. With `--live` it is the model the local Whisper loads. |
 | `WHISPER_PORT` | `8002` | The host port the local Whisper listens on, read by `live/docker-compose.live.yml` and by `--live` (which sets `OPENAI_BASE_URL` to match unless you set it). 8002 is used because 8001 is often taken by other tools; change `WHISPER_PORT` (it moves the container and `OPENAI_BASE_URL` together). |

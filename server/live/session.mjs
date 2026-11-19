@@ -1,13 +1,16 @@
-// Orchestrates one live call: transcribe, stream the brain reply, send each finished
-// sentence to the avatar, and handle barge-in. Never logs or stores text, audio or frames.
+// Orchestrates one live call: transcribe, stream the brain reply, group its sentences into a few pieces
+// (speech-chunks.mjs) and send each piece to the avatar, and handle barge-in. Never logs or stores text, audio or frames.
 import { randomUUID } from 'node:crypto';
 import { createReplyParser } from './reply.mjs';
+import { createSpeechChunker } from './speech-chunks.mjs';
+import { parseSpeedMap } from './avatar.mjs';
 import { stats as sharedStats } from './stats.mjs';
 
 const HELLO_TEXT = '(The person has just started a live video call. Greet them in one or two sentences.)';
 const BACKCHANNEL_GAP_MS = 4000;
 const WRAP_UP_EMOS = new Set(['warm', 'happy']);
 const DONE_SPEAKING_MS = 20000; // with no done_speaking from the page, a reply counts as spoken after this
+const HOLD_MS = 600; // a first sentence under 4 words waits this long for the next one
 const MSG = {
   busy: 'Ali is with someone right now. Try again in a few minutes.',
   video: "Ali's video had a problem.",
@@ -15,7 +18,12 @@ const MSG = {
   stt: 'I could not hear that. Try again.',
 };
 
-export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, transcribe, send, stats = sharedStats, now = Date.now, doneSpeakingMs = DONE_SPEAKING_MS }) {
+// speedMap: Ali's speech speed per mood (avatar.mjs SPEEDS, or AVATAR_SPEED_MAP). holdMs: how long a short first
+// sentence waits to be joined with the next one.
+export function createLiveSession({
+  brain, avatar, avatarSessionId: id, emoMap, speedMap = parseSpeedMap(process.env.AVATAR_SPEED_MAP), transcribe, send,
+  stats = sharedStats, now = Date.now, doneSpeakingMs = DONE_SPEAKING_MS, holdMs = HOLD_MS,
+}) {
   let active = null;
   let closed = false;
   // /say returns once a sentence is queued, so the server cannot hear when Ali stops. speaking: a /say
@@ -25,6 +33,7 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
   let epoch = 0; // bumped by every new turn and every stop, so a late gesture can tell it is stale
   const pendingStops = new Set();
   let lastBackchannel = -Infinity;
+  let pieceSeq = 0; // numbers every piece of the call; captions of one piece share it, so the page can count pieces
 
   const emit = (msg) => { try { send(msg); } catch { /* socket gone */ } };
   const gesture = (state) => avatar.state(id, state).catch(() => {});
@@ -49,6 +58,7 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
     clearWaiting();
     if (t) {
       t.interrupted = true;
+      t.chunker?.cancel(); // a held first fragment and the rest not yet sent are dropped, and their timer cleared
       t.controller.abort();
     }
     emit({ type: 'state', state: 'listening' });
@@ -84,22 +94,25 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
   function fail(t, code) {
     if (cancelled(t)) return;
     t.failed = true;
+    t.chunker?.cancel();
     t.controller.abort();
     emit(code === 'busy'
       ? { type: 'error', code: 'busy', message: MSG.busy }
       : { type: 'error', code, message: MSG.video });
   }
 
-  function queueSay(t, text) {
+  // One piece: one /say with its sentences joined, and one caption (reply_delta) per sentence, all with its number.
+  function queueSay(t, sentences) {
     t.chain = t.chain.then(async () => {
       if (cancelled(t)) return;
       if (t.sayCount === 0) {
-        stats.mark(t.turnId, 'first_sentence');
+        stats.mark(t.turnId, 'first_sentence'); // the first piece is posted
         emit({ type: 'state', state: 'speaking' });
       }
       t.sayCount += 1;
-      emit({ type: 'reply_delta', text });
-      t.inflight = avatar.say(id, text, emoMap[t.emo]).then(
+      pieceSeq += 1;
+      for (const text of sentences) emit({ type: 'reply_delta', text, piece: pieceSeq });
+      t.inflight = avatar.say(id, sentences.join(' '), emoMap[t.emo], { speed: speedMap[t.emo] }).then(
         () => { if (!cancelled(t)) speaking = true; return true; },
         (e) => { fail(t, e?.code || 'error'); return false; },
       );
@@ -110,9 +123,11 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
 
   async function streamReply(t, args) {
     let story = null;
+    const chunker = createSpeechChunker({ onPiece: (p) => queueSay(t, p), holdMs });
+    t.chunker = chunker;
     const parser = createReplyParser({
       onEmo: (e) => { t.emo = e; },
-      onSentence: (s) => queueSay(t, s),
+      onSentence: (s) => chunker.sentence(s),
       onState: (s) => { story = s; },
     });
     // after a probe head tilt has been sent (if any), without holding up the brain
@@ -124,8 +139,9 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
         if (first) { first = false; stats.mark(t.turnId, 'first_token'); }
         parser.push(delta);
       }
-      if (!cancelled(t)) parser.end();
+      if (!cancelled(t)) { parser.end(); chunker.end(); }
     } catch (e) {
+      if (!cancelled(t)) chunker.end(); // the sentences that did arrive are still spoken, as before
       await t.chain;
       if (!cancelled(t)) emit({ type: 'error', code: e?.code || 'brain_failed', message: MSG.brain });
       return { story: null, ok: false };

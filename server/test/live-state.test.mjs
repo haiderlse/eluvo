@@ -469,3 +469,100 @@ test('a long segment (real start) while Ali speaks interrupts and its clip is se
   st.speechEnded();
   assert.equal(st.shouldSendClip(), true);   // Ali is silent now, nothing owed
 });
+
+// ---------- pieces: several sentences in one /say share a piece number; utterance_end counts pieces ----------
+const piece = (st, n, ...texts) => texts.forEach((text) => st.onServer({ type: 'reply_delta', text, piece: n }));
+
+test('done_speaking counts pieces, not sentences: once, and only when every piece has ended', () => {
+  const { st, log, types } = rig();
+  st.helloSent();
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 1, 'That sounds like a lot.');
+  piece(st, 2, 'Work and study at once.', 'What is the hardest bit?');
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(log.subs, ['That sounds like a lot.', 'Work and study at once.', 'What is the hardest bit?']);
+  start(st, 'That sounds like a lot.'); end(st);
+  assert.equal(count(types, 'done_speaking'), 0);   // piece 2 is still owed
+  start(st, 'Work and study at once. What is the hardest bit?');
+  assert.equal(count(types, 'spoke'), 1);
+  end(st);
+  assert.equal(count(types, 'done_speaking'), 1);
+  end(st); st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(count(types, 'done_speaking'), 1);
+  assert.equal(count(types, 'spoke'), 1);
+});
+
+test('a one-piece reply of several sentences is done after its single utterance_end', () => {
+  const { st, log, types } = rig();
+  st.helloSent();
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 7, 'Oh, nice.', 'That is a great start.');
+  start(st, 'Oh, nice. That is a great start.');
+  st.onServer({ type: 'story', state: { step: 1 } });
+  st.onServer({ type: 'state', state: 'listening' });
+  end(st);
+  assert.equal(count(types, 'done_speaking'), 1);
+  assert.deepEqual(log.guide, [['Oh, nice. That is a great start.', { step: 1 }]]);
+});
+
+test('a piece that is still owed keeps Ali "with more to say", so a real start interrupts', () => {
+  const { st, types } = rig();
+  st.helloSent();
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 1, 'This is the first piece.');
+  piece(st, 2, 'One more.', 'And another.');
+  st.onServer({ type: 'state', state: 'listening' });
+  start(st, 'This is the first piece.'); end(st);   // the gap before piece 2
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(types().filter((t) => t !== 'spoke'), ['speech_start', 'interrupt']);
+});
+
+test('barge-in during a multi-sentence piece saves the whole piece that started, and nothing after', () => {
+  const { st, log, types } = rig();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 3, 'Alpha one.');
+  piece(st, 4, 'Beta two.', 'Gamma three.');
+  start(st, 'Alpha one.'); end(st);
+  start(st, 'Beta two. Gamma three.');
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(types().slice(-1), ['interrupt']);
+  assert.deepEqual(log.guide, [['Alpha one. Beta two. Gamma three.', null]]);
+  const subs = log.subs.length;
+  piece(st, 5, 'Delta late.');   // the ignore window: late captions of the cut turn
+  st.onServer({ type: 'story', state: { step: 9 } });
+  st.onServer({ type: 'state', state: 'listening' });
+  end(st);
+  assert.equal(log.subs.length, subs);
+  assert.equal(log.guide.length, 1);
+  assert.equal(count(types, 'done_speaking'), 0);
+});
+
+test('a reply left owing a piece (a quiet stop) does not take the next reply\'s piece ends', () => {
+  const { st, types } = rig();
+  st.helloSent();
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 1, 'Hi there, welcome in.');
+  piece(st, 2, 'Good to see you.', 'How is it going?');
+  start(st, 'Hi there, welcome in.'); end(st);
+  st.onServer({ type: 'state', state: 'listening' });   // piece 2 was stopped on the server
+  st.turnSent();
+  st.onServer({ type: 'transcript', text: 'next' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 3, 'Fresh reply here now.');
+  piece(st, 4, 'More.', 'And more.');
+  st.onServer({ type: 'state', state: 'listening' });
+  start(st, 'Fresh reply here now.'); end(st);
+  assert.equal(count(types, 'done_speaking'), 0);
+  start(st, 'More. And more.'); end(st);
+  assert.equal(count(types, 'done_speaking'), 1);
+});
+
+test('nothing happens after the call has ended, with pieces too', () => {
+  const { st, log } = rig();
+  st.end();
+  piece(st, 1, 'late.', 'later.');
+  start(st, 'late. later.'); end(st);
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual([log.guide, log.subs, log.sent], [[], [], []]);
+});
