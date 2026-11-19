@@ -238,3 +238,115 @@ test('anthropic brain maps client errors to brain_failed', async () => {
   const brain = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client });
   await assert.rejects(collect(brain.reply(turn())), { code: 'brain_failed' });
 });
+
+// ---------- anthropic brain: message list, timeout, abort, refusal ----------
+
+// A fake client that records the params and plays the given events. `hang` never ends the stream,
+// but does end when the request signal aborts, like the SDK.
+function fakeClient({ events = [{ type: 'content_block_delta', delta: { type: 'text_delta', text: 'ok' } }], hang = false } = {}) {
+  const rec = { params: null, signal: null };
+  const client = {
+    messages: {
+      stream(params, opts) {
+        rec.params = params;
+        rec.signal = opts?.signal || null;
+        return (async function* () {
+          for (const ev of events) yield ev;
+          if (hang) {
+            await new Promise((resolve, reject) => {
+              if (!rec.signal) return;
+              if (rec.signal.aborted) reject(new Error('aborted'));
+              rec.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+            });
+          }
+        })();
+      },
+    },
+  };
+  return { client, rec };
+}
+
+function assertWellFormed(messages) {
+  assert.equal(messages[0].role, 'user');
+  for (let i = 1; i < messages.length; i++) assert.notEqual(messages[i].role, messages[i - 1].role);
+  assert.equal(messages[messages.length - 1].role, 'user');
+  messages.slice(0, -1).forEach((m) => assert.equal(typeof m.content, 'string')); // no image in earlier messages
+}
+
+const STATE_LINE = 'STATE SO FAR, kept by the page: {"step":0}\n\n';
+const IMAGE = { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' } };
+
+test('anthropic brain drops a leading assistant turn (the greeting)', async () => {
+  const { client, rec } = fakeClient();
+  const brain = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client });
+  const history = [{ role: 'assistant', content: 'Hi, I am Ali.' }];
+  await collect(brain.reply(turn({ history, text: 'hello', frame: 'QUJD' })));
+  assert.deepEqual(rec.params.messages, [{ role: 'user', content: [{ type: 'text', text: STATE_LINE + 'hello' }, IMAGE] }]);
+  assertWellFormed(rec.params.messages);
+});
+
+test('anthropic brain merges consecutive same-role turns with a newline', async () => {
+  const { client, rec } = fakeClient();
+  const brain = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client });
+  const history = [
+    { role: 'assistant', content: 'Greeting.' },
+    { role: 'user', content: 'one' },
+    { role: 'user', content: 'two' },
+    { role: 'assistant', content: 'A.' },
+    { role: 'assistant', content: 'B.' },
+  ];
+  await collect(brain.reply(turn({ history, text: 'three', frame: 'QUJD' })));
+  assert.deepEqual(rec.params.messages, [
+    { role: 'user', content: 'one\ntwo' },
+    { role: 'assistant', content: 'A.\nB.' },
+    { role: 'user', content: [{ type: 'text', text: STATE_LINE + 'three' }, IMAGE] },
+  ]);
+  assertWellFormed(rec.params.messages);
+});
+
+test('anthropic brain folds a trailing user turn into the new user message', async () => {
+  const { client, rec } = fakeClient();
+  const brain = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client });
+  const history = [
+    { role: 'user', content: 'a' },
+    { role: 'assistant', content: 'b' },
+    { role: 'user', content: 'cut off' },
+  ];
+  await collect(brain.reply(turn({ history, text: 'now', frame: 'QUJD' })));
+  assert.deepEqual(rec.params.messages, [
+    { role: 'user', content: 'a' },
+    { role: 'assistant', content: 'b' },
+    { role: 'user', content: [{ type: 'text', text: STATE_LINE + 'cut off\nnow' }, IMAGE] },
+  ]);
+  assertWellFormed(rec.params.messages);
+});
+
+test('anthropic brain times out an idle stream with brain_timeout and aborts the request', async () => {
+  const { client, rec } = fakeClient({ hang: true });
+  const brain = createBrain({ LLM_BACKEND: 'anthropic', LLM_TIMEOUT_MS: '200' }, { anthropicClient: client });
+  const t0 = Date.now();
+  await assert.rejects(collect(brain.reply(turn())), { code: 'brain_timeout' });
+  assert.ok(Date.now() - t0 < 1000);
+  assert.equal(rec.signal.aborted, true);
+});
+
+test("anthropic brain: the caller's abort aborts the stream", async () => {
+  const { client, rec } = fakeClient({ hang: true });
+  const brain = createBrain({ LLM_BACKEND: 'anthropic', LLM_TIMEOUT_MS: '5000' }, { anthropicClient: client });
+  const ac = new AbortController();
+  const pending = collect(brain.reply(turn({ signal: ac.signal })));
+  setTimeout(() => ac.abort(), 50);
+  await assert.rejects(pending, { code: 'aborted' });
+  assert.equal(rec.signal.aborted, true);
+});
+
+test('anthropic brain throws refused when the stop reason is a refusal', async () => {
+  const { client } = fakeClient({
+    events: [
+      { type: 'content_block_delta', delta: { type: 'text_delta', text: 'I ' } },
+      { type: 'message_delta', delta: { stop_reason: 'refusal' } },
+    ],
+  });
+  const brain = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client });
+  await assert.rejects(collect(brain.reply(turn())), { code: 'refused' });
+});
