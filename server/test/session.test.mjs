@@ -127,6 +127,51 @@ test('warm or happy turn ends with wrap_up, neutral does not', async () => {
   assert.ok(!n.sent.some((m) => m.type === 'story'));
 });
 
+test('the greeting ends with hint then listening, once Ali has finished speaking', async () => {
+  for (const emo of ['neutral', 'warm', 'concerned']) {
+    const t = await setup({ items: [`@@EMO ${emo}\nHi, welcome in. Good to see you.\n@@STATE null`] });
+    await t.session.hello({ state: {}, history: [], frame: null });
+    assert.ok(!t.states().includes('hint'), emo); // Ali may still be speaking the greeting
+    await t.session.doneSpeaking();
+    assert.deepEqual(t.states().slice(-2), ['hint', 'listening'], emo);
+    assert.ok(!t.states().includes('wrap_up'), emo); // the hint smile replaces wrap_up on the greeting
+    const kinds = t.fake.calls.map((c) => c.path.split('/').pop() + (c.body?.state ? ':' + c.body.state : ''));
+    assert.ok(kinds.lastIndexOf('say') < kinds.indexOf('state:hint'), emo);
+  }
+});
+
+test('an ordinary turn gets no hint', async () => {
+  const t = await setup();
+  await t.session.turn(turnArg());
+  await t.session.doneSpeaking();
+  assert.ok(!t.states().includes('hint'));
+});
+
+test('a transcript ending in ? sends probe once, before silent_thinking; one without ? does not', async () => {
+  const q = await setup({ transcribe: async () => 'what do you think?  ' });
+  await q.session.turn(turnArg());
+  const s = q.states();
+  assert.equal(s.filter((x) => x === 'probe').length, 1);
+  assert.ok(s.indexOf('probe') < s.indexOf('silent_thinking'));
+  const order = q.fake.calls.map((c) => c.path.split('/').pop() + (c.body?.state ? ':' + c.body.state : ''));
+  assert.ok(order.indexOf('state:probe') < order.indexOf('say'));
+
+  const n = await setup({ transcribe: async () => 'I think so.' });
+  await n.session.turn(turnArg());
+  assert.ok(!n.states().includes('probe'));
+  assert.ok(n.states().includes('silent_thinking'));
+});
+
+test('a failing probe gesture does not delay or break the turn', async () => {
+  const t = await setup({ transcribe: async () => 'really?' });
+  const orig = t.avatar.state.bind(t.avatar);
+  t.avatar.state = async (id, state) => { if (state === 'probe') throw new Error('down'); return orig(id, state); };
+  await t.session.turn(turnArg());
+  assert.ok(!t.sent.some((m) => m.type === 'error'));
+  assert.equal(t.says().length, 2);
+  assert.ok(t.states().includes('silent_thinking'));
+});
+
 test('pause sends backchannel at most once per 4 s', async () => {
   let clock = 1000;
   const t = await setup({ now: () => clock });

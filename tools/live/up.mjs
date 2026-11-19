@@ -24,6 +24,8 @@ export const defaultsFor = (port) => ({
   AVATAR_NAME: "ali",
   LLM_BACKEND: "claude-code",
   WHISPER_MODEL: "Systran/faster-whisper-small.en", // the model live/docker-compose.live.yml loads
+  // Measured on Ali's portrait 2026-11-19 (live/README.md); classes 1, 2 and 6 halve his head movement.
+  AVATAR_EMO_MAP: "neutral:4,warm:7,happy:7,concerned:4,surprised:3",
 });
 const WAIT_MS = 900_000;
 const PROGRESS_MS = 30_000;

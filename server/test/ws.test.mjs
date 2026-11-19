@@ -562,7 +562,7 @@ test('done_speaking is accepted only after start and sends the avatar listening 
   c.send({ type: 'done_speaking' });
   const end = Date.now() + 2000;
   while (!gestures().includes('listening') && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
-  assert.deepEqual(gestures().slice(-2), ['wrap_up', 'listening']); // the fake's greeting is warm
+  assert.deepEqual(gestures().slice(-2), ['hint', 'listening']); // every greeting ends on the hint smile
 });
 
 test('failed socket auth attempts share the unlock window: the 11th from one visitor gets 4429', async () => {

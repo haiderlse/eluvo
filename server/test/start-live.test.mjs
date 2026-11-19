@@ -169,6 +169,18 @@ test('bringUpLive: values the owner set in the environment or server/.env are ne
   assert.equal(f.deps.env.STT_PROVIDER, 'openai');
 });
 
+test('bringUpLive: the measured AVATAR_EMO_MAP is the default, and one the owner set is kept', async () => {
+  const f = fakes();
+  await bringUpLive(f.deps);
+  assert.equal(f.deps.env.AVATAR_EMO_MAP, 'neutral:4,warm:7,happy:7,concerned:4,surprised:3');
+  const own = fakes({ env: { AVATAR_EMO_MAP: 'neutral:2' } });
+  await bringUpLive(own.deps);
+  assert.equal(own.deps.env.AVATAR_EMO_MAP, 'neutral:2');
+  const saved = fakes();
+  await bringUpLive({ ...saved.deps, saved: { AVATAR_EMO_MAP: 'neutral:5' } });
+  assert.equal(saved.deps.env.AVATAR_EMO_MAP, undefined); // the server reads the owner's value from server/.env
+});
+
 test('server: LIVE=1 on an open address with no ACCESS_CODE stays off', async () => {
   // a healthy stand-in avatar, so only the access-code rule can keep Live off
   const avatarUrl = (await stub(200)).replace('/health', '');

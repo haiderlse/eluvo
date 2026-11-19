@@ -26,6 +26,20 @@ test('say sends Bearer token and {text, emo}', async () => {
   assert.deepEqual(call.body, { text: 'hello there', emo: 3 });
 });
 
+test('say sends speed when given, and omits it when not', async () => {
+  const f = await fake();
+  const av = createAvatar({ baseUrl: f.url, token: 't', name: 'ali' });
+  await av.say('s1', 'quick one', 4, { speed: 1.08 });
+  await av.say('s1', 'plain one', 4);
+  await av.say('s1', 'empty opts', 4, {});
+  const bodies = f.calls.filter((c) => c.path === '/v1/sessions/s1/say').map((c) => c.body);
+  assert.deepEqual(bodies, [
+    { text: 'quick one', emo: 4, speed: 1.08 },
+    { text: 'plain one', emo: 4 },
+    { text: 'empty opts', emo: 4 },
+  ]);
+});
+
 test('no Authorization header when token is empty', async () => {
   const f = await fake();
   const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali' });

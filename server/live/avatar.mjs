@@ -77,7 +77,9 @@ export function createAvatar({ baseUrl, token, name, timeouts = {} }) {
   return {
     createSession: () => call('POST', '/v1/sessions', { avatar: name }),
     offer: (id, sdp) => call('POST', `/v1/sessions/${sid(id)}/offer`, { type: 'offer', sdp }, { timeoutMs: offerMs }),
-    say: (id, text, emo) => call('POST', `/v1/sessions/${sid(id)}/say`, { text, emo }),
+    // opts.speed: speech speed (the service accepts 0.8 to 1.3); sent only when given.
+    say: (id, text, emo, opts = {}) => call('POST', `/v1/sessions/${sid(id)}/say`,
+      opts.speed === undefined ? { text, emo } : { text, emo, speed: opts.speed }),
     async stop(id) {
       await call('POST', `/v1/sessions/${sid(id)}/stop`, {}, ignore);
     },

@@ -21,7 +21,7 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
   // /say returns once a sentence is queued, so the server cannot hear when Ali stops. speaking: a /say
   // succeeded since the last /stop. waiting: the finished turn whose end gestures wait for done_speaking.
   let speaking = false;
-  let waiting = null; // { wrap, timer }
+  let waiting = null; // { end, timer }: end is the gesture before listening (hint, wrap_up or none)
   let epoch = 0; // bumped by every new turn and every stop, so a late gesture can tell it is stale
   const pendingStops = new Set();
   let lastBackchannel = -Infinity;
@@ -71,8 +71,8 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
     await stopNow();
   }
 
-  function begin() {
-    const t = { turnId: null, controller: new AbortController(), interrupted: false, failed: false, chain: Promise.resolve(), emo: 'neutral', sayCount: 0 };
+  function begin(hello = false) {
+    const t = { hello, probe: null, turnId: null, controller: new AbortController(), interrupted: false, failed: false, chain: Promise.resolve(), emo: 'neutral', sayCount: 0 };
     active = t;
     epoch += 1;
     clearWaiting();
@@ -115,7 +115,8 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
       onSentence: (s) => queueSay(t, s),
       onState: (s) => { story = s; },
     });
-    gesture('silent_thinking');
+    // after a probe head tilt has been sent (if any), without holding up the brain
+    (t.probe ?? Promise.resolve()).then(() => gesture('silent_thinking'));
     let first = true;
     try {
       for await (const delta of brain.reply({ ...args, signal: t.controller.signal })) {
@@ -145,7 +146,8 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
       await gesture('listening');
       return;
     }
-    const w = { wrap: good && WRAP_UP_EMOS.has(t.emo), timer: null };
+    // the greeting always ends on a small smile (hint), which takes the place of wrap_up
+    const w = { end: t.hello ? 'hint' : good && WRAP_UP_EMOS.has(t.emo) ? 'wrap_up' : null, timer: null };
     w.timer = setTimeout(() => { doneSpeaking(); }, doneSpeakingMs);
     w.timer.unref?.();
     waiting = w;
@@ -158,21 +160,21 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
     if (!w) return;
     clearWaiting();
     const at = epoch;
-    if (w.wrap) {
-      await gesture('wrap_up');
+    if (w.end) {
+      await gesture(w.end);
       if (at !== epoch || closed) return;
     }
     await gesture('listening');
   }
 
-  async function run({ turnId, text, transcribeAudio, state, history, frame }) {
+  async function run({ turnId, text, transcribeAudio, state, history, frame, hello = false }) {
     while (active || pendingStops.size || speaking) {
       if (active) await stopNow();
       else if (pendingStops.size) await Promise.all([...pendingStops]);
       else await stopQuietly();
     }
     if (closed) return;
-    const t = begin();
+    const t = begin(hello);
     t.turnId = turnId || randomUUID();
     if (transcribeAudio) {
       try {
@@ -187,6 +189,7 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
       text = String(text ?? '').trim();
       if (!text) return finish(t, { story: null, ok: false });
       emit({ type: 'transcript', text });
+      if (text.endsWith('?')) t.probe = gesture('probe'); // a head tilt while Ali thinks about the question
     }
     emit({ type: 'state', state: 'thinking' });
     return finish(t, await streamReply(t, { state, history, text, frame }));
@@ -195,7 +198,7 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
   const guard = (fn) => (...a) => (closed ? undefined : fn(...a));
 
   return {
-    hello: guard(({ state, history, frame, turnId } = {}) => run({ turnId, text: HELLO_TEXT, state, history, frame })),
+    hello: guard(({ state, history, frame, turnId } = {}) => run({ turnId, text: HELLO_TEXT, state, history, frame, hello: true })),
     turn: guard(({ audio, frame, state, history, turnId } = {}) => run({ turnId, transcribeAudio: audio, state, history, frame })),
     interrupt,
     doneSpeaking: guard(doneSpeaking),
