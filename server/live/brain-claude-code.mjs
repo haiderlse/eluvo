@@ -18,12 +18,15 @@ const DEFAULT_TIMEOUT_MS = 20000;
 const KILL_GRACE_MS = 500;
 
 // The CLI needs a home, a locale and a network path; it gets nothing else from the server's environment,
-// so no API key, avatar token or access code ever reaches it.
+// so no API key, avatar token or access code ever reaches it. No CLAUDE_CODE_*, CLAUDE_* or ANTHROPIC_* variable
+// passes (a server started inside a Claude Code session would hand that session's internals on), except
+// CLAUDE_CONFIG_DIR, where a user may have moved their login. FAKE_CLAUDE_* is for the test fake.
 const ENV_ALLOW = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'TMPDIR',
-  'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'NODE_EXTRA_CA_CERTS', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY']);
+  'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'NODE_EXTRA_CA_CERTS', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY',
+  'CLAUDE_CONFIG_DIR']);
 export function childEnv(env) {
   return Object.fromEntries(Object.entries(env).filter(([k, v]) => v !== undefined
-    && (ENV_ALLOW.has(k) || k.startsWith('CLAUDE_CODE_') || k.startsWith('FAKE_CLAUDE_'))));
+    && (ENV_ALLOW.has(k) || k.startsWith('FAKE_CLAUDE_'))));
 }
 
 // Flags from spec 5.4. `--verbose` is required by the CLI for stream-json output in -p mode.

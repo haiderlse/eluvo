@@ -417,11 +417,22 @@ test('the Claude Code child gets only the allowed environment variables', async 
     ANTHROPIC_API_KEY: 'a', ANTHROPIC_AUTH_TOKEN: 'b', ANTHROPIC_BASE_URL: 'c', AVATAR_API_TOKEN: 'd', ACCESS_CODE: 'e',
     ELEVENLABS_API_KEY: 'f', OPENAI_API_KEY: 'g', SOMETHING_ELSE: 'h',
   };
-  const { brain } = fakeBrain({ FAKE_CLAUDE_MODE: 'env', CLAUDE_CODE_USE_X: '1', HOME: '/tmp/h', LANG: 'C', ...secrets });
+  const { brain } = fakeBrain({ FAKE_CLAUDE_MODE: 'env', HOME: '/tmp/h', LANG: 'C', ...secrets });
   const keys = JSON.parse(await collect(brain.reply(turn())));
   for (const k of Object.keys(secrets)) assert.ok(!keys.includes(k), k);
-  for (const k of ['PATH', 'HOME', 'LANG', 'CLAUDE_CODE_USE_X', 'FAKE_CLAUDE_MODE']) assert.ok(keys.includes(k), k);
+  for (const k of ['PATH', 'HOME', 'LANG', 'FAKE_CLAUDE_MODE']) assert.ok(keys.includes(k), k);
   const allowed = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'TMPDIR',
-    'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'NODE_EXTRA_CA_CERTS', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY']);
-  for (const k of keys) assert.ok(allowed.has(k) || k.startsWith('CLAUDE_CODE_') || k.startsWith('FAKE_CLAUDE_'), k);
+    'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'NODE_EXTRA_CA_CERTS', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'CLAUDE_CONFIG_DIR']);
+  for (const k of keys) assert.ok(allowed.has(k) || k.startsWith('FAKE_CLAUDE_'), k);
+});
+
+test("the Claude Code child does not inherit another Claude Code session's settings", async () => {
+  const inherited = {
+    CLAUDE_CODE_SESSION_ID: 's', CLAUDE_CODE_MESSAGING_TOKEN: 't', CLAUDE_EFFORT: 'max', ANTHROPIC_BASE_URL: 'http://x',
+  };
+  const { brain } = fakeBrain({ FAKE_CLAUDE_MODE: 'env', HOME: '/tmp/h', CLAUDE_CONFIG_DIR: '/tmp/cfg', ...inherited });
+  const keys = JSON.parse(await collect(brain.reply(turn())));
+  for (const k of Object.keys(inherited)) assert.ok(!keys.includes(k), k);
+  assert.ok(keys.includes('CLAUDE_CONFIG_DIR'));
+  assert.ok(keys.includes('HOME'));
 });
