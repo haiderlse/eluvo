@@ -115,8 +115,9 @@
       onPause: function () { if (!c.muted) send(c, { type: 'pause' }); },
       onSpeechEnd: function (samples) {
         var t0 = performance.now();
+        var wanted = c.st.shouldSendClip();   // before speechEnded clears the flags
         c.st.speechEnded();
-        if (c.muted || c.ended || samples.length < 3200) return;   // under 0.2 s is not a turn
+        if (!wanted || c.muted || c.ended || samples.length < 3200) return;   // a backchannel over Ali, or under 0.2 s, is not a turn
         if (samples.length > 30 * 16000) samples = samples.subarray(samples.length - 30 * 16000);
         var wav = H.floatTo16kWav(samples, 16000);
         M.grabFrame(selfView).then(function (frame) {

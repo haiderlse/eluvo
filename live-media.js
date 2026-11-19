@@ -5,7 +5,7 @@
   // Voice detection (vad-web 0.0.30, onnxruntime-web 1.22.0) comes from this site only: vendor/vad/, filled by
   // `node tools/live/fetch-vad.mjs`, which checks a SHA-384 hash of every file. No third-party script is loaded.
   var VENDOR = 'vendor/vad/';
-  var FRAME_MS = 32, PAUSE_MS = 350, REDEMPTION_MS = 700;
+  var FRAME_MS = 32, PAUSE_MS = 350, REDEMPTION_MS = 700, BARGE_MS = 400;   // BARGE_MS: speech needed before Ali is cut off
 
   // ---------- pure helpers ----------
   function floatTo16kWav(samples, rate) {
@@ -78,7 +78,7 @@
     }
     return out;
   }
-  var helpers = { floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers };
+  var helpers = { BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;
   root.LiveHelpers = helpers;
@@ -137,21 +137,23 @@
     }
     return loadVad().then(function () {
       if (cb.ended()) return Promise.reject(ended);
-      var speaking = false, silent = 0, paused = false, b = base();
+      var speaking = false, silent = 0, paused = false, voiced = 0, real = false, b = base();
       return root.vad.MicVAD.new({
         model: 'v5', startOnLoad: false, baseAssetPath: b, onnxWASMBasePath: b,
         positiveSpeechThreshold: 0.5, negativeSpeechThreshold: 0.35,
-        redemptionMs: REDEMPTION_MS, preSpeechPadMs: 300, minSpeechMs: 400,
+        redemptionMs: REDEMPTION_MS, preSpeechPadMs: 300, minSpeechMs: 250,
         getStream: function () { return Promise.resolve(new MediaStream(cb.stream.getAudioTracks())); },
         pauseStream: function () { return Promise.resolve(); },        // End stops the tracks, not the detector
         resumeStream: function (st) { return Promise.resolve(st); },
-        onSpeechStart: function () { speaking = true; silent = 0; paused = false; cb.onSpeechStart(); },
-        onSpeechRealStart: function () { if (cb.onSpeechRealStart) cb.onSpeechRealStart(); },
-        onVADMisfire: function () { speaking = false; if (cb.onMisfire) cb.onMisfire(); },
-        onSpeechEnd: function (audio) { speaking = false; cb.onSpeechEnd(audio); },
+        onSpeechStart: function () { speaking = true; silent = 0; paused = false; voiced = 0; real = false; cb.onSpeechStart(); },
+        onVADMisfire: function () { speaking = false; voiced = 0; real = false; if (cb.onMisfire) cb.onMisfire(); },
+        onSpeechEnd: function (audio) { speaking = false; voiced = 0; real = false; cb.onSpeechEnd(audio); },
         onFrameProcessed: function (p) {   // a short silence inside a segment tells the server the person may be done
           if (!speaking) return;
-          if (p.isSpeech >= 0.5) { silent = 0; paused = false; }
+          if (p.isSpeech >= 0.5) {
+            silent = 0; paused = false; voiced += FRAME_MS;
+            if (!real && voiced >= BARGE_MS) { real = true; if (cb.onSpeechRealStart) cb.onSpeechRealStart(); }
+          }
           else if (p.isSpeech < 0.35) { silent += FRAME_MS; if (silent >= PAUSE_MS && !paused) { paused = true; cb.onPause(); } }
         }
       });

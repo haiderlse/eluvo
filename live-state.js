@@ -135,13 +135,16 @@
       if (moreToSay()) cut();
       ui.show();
     }
+    // a segment that ended before real speech while Ali has more to say is a backchannel or a cough: drop it.
+    // Ask this BEFORE speechEnded() clears the flags.
+    function shouldSendClip() { return !moreToSay() || s.realTalking; }
     function speechEnded() { s.talking = false; s.realTalking = false; }   // the segment ended, or it was a misfire
 
     function sent() { s.awaitSpoke = true; s.newReply = true; }
 
     return {
       s: s, COPY: COPY, onServer: onServer, onAvatar: onAvatar, onSpeechStart: onSpeechStart,
-      onSpeechRealStart: onSpeechRealStart, onMisfire: speechEnded, speechEnded: speechEnded,
+      onSpeechRealStart: onSpeechRealStart, onMisfire: speechEnded, speechEnded: speechEnded, shouldSendClip: shouldSendClip,
       turnSent: function () { if (s.ended) return; sent(); s.srv = 'thinking'; ui.show(); },
       helloSent: function () { if (!s.ended) sent(); },
       listenReady: function () { if (!s.ended && s.srv === 'connecting') { s.srv = 'listening'; ui.show(); } },
