@@ -80,7 +80,15 @@ export function attachLive(server, deps) {
     let sessionId = null;
     let holding = false; // this socket owns the single live slot
     let lastTurnId = null;
+    let unlogged = null; // the turn whose timing line is not printed yet
     let greeted = false;
+    // one timing line per turn: when Ali starts speaking, or when the turn ends without that
+    const logTurn = () => {
+      if (!unlogged) return;
+      const line = stats.turnLine(unlogged);
+      unlogged = null;
+      if (line) (deps.log || console.log)(line);
+    };
 
     const deadline = setTimeout(() => { if (!authed) ws.close(4401, 'auth'); }, deps.authMs ?? AUTH_DEADLINE_MS);
     deadline.unref();
@@ -171,7 +179,8 @@ export function attachLive(server, deps) {
         return fail('rate_limited', 'The daily limit for this demo has been reached.');
       }
       const turnId = randomUUID();
-      lastTurnId = turnId;
+      logTurn();
+      lastTurnId = unlogged = turnId;
       stats.mark(turnId, 'ws_in', arrival);
       if (typeof msg.vadMs === 'number') stats.mark(turnId, 'vad_end', arrival - Math.min(MAX_VAD_MS, Math.max(0, msg.vadMs)));
       run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId }));
@@ -223,7 +232,12 @@ export function attachLive(server, deps) {
         case 'speech_start': return run(session.speechStart());
         case 'pause': return run(session.pause());
         case 'done_speaking': return run(session.doneSpeaking());
-        case 'spoke': if (lastTurnId) stats.mark(lastTurnId, 'utterance_start'); return undefined;
+        case 'spoke':
+          if (lastTurnId && unlogged === lastTurnId) {
+            stats.mark(lastTurnId, 'utterance_start');
+            logTurn();
+          }
+          return undefined;
         default: throw bad('type');
       }
     }
@@ -241,6 +255,7 @@ export function attachLive(server, deps) {
       clearTimeout(deadline);
       clearTimeout(cap);
       clearInterval(heartbeat);
+      logTurn();
       // release the slot and the video session first, synchronously: cleanup below can never hold them
       if (holding) active = false;
       holding = false;

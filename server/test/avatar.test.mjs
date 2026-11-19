@@ -168,3 +168,24 @@ test('baseUrl is required and a trailing slash is stripped', async () => {
   await av.createSession();
   assert.equal(f.calls.at(-1).path, '/v1/sessions');
 });
+
+test('parseEmoMap accepts only whole numbers 0 to 7; anything else keeps the default 4', () => {
+  const m = parseEmoMap('neutral:0,warm:7,happy:8,concerned:-1,surprised:2.5');
+  assert.deepEqual(m, { neutral: 0, warm: 7, happy: 4, concerned: 4, surprised: 4 });
+  for (const bad of ['1e0', '0x3', ' ', 'Infinity', '3a', '+3', '03', '']) assert.equal(parseEmoMap('warm:' + bad).warm, 4, bad);
+});
+
+test('stats turnLine gives stage timings in ms from the end of speech, and no text', () => {
+  const s = createStats();
+  s.mark('a', 'vad_end', 1000);
+  s.mark('a', 'ws_in', 1100);
+  s.mark('a', 'stt_done', 1310);
+  s.mark('a', 'first_token', 2450);
+  s.mark('a', 'first_sentence', 2900);
+  s.mark('a', 'utterance_start', 3300);
+  assert.equal(s.turnLine('a'), '[live] turn stt=310 first_token=1450 first_sentence=1900 first_word=2300');
+  s.mark('b', 'ws_in', 500);
+  s.mark('b', 'stt_done', 800);
+  assert.equal(s.turnLine('b'), '[live] turn stt=300');
+  assert.equal(s.turnLine('nope'), null);
+});

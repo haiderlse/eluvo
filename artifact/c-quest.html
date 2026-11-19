@@ -236,7 +236,7 @@
       <div class="subs">
         <p id="liveSub" aria-live="polite"></p>
         <div class="subrow"><span class="status"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="livePill" aria-live="polite">Connecting</span></span><span class="sp"></span><button class="sbtn" type="button" id="liveMute" aria-pressed="false">Mute</button><button class="sbtn" type="button" id="liveEnd">End</button></div>
-        <p class="livefine">Your camera picture is sent to the AI each time you speak. Nothing is saved.</p>
+        <p class="livefine">Your camera picture is sent to the AI each time you speak. Pictures and sound are not saved.</p>
         <p class="livefine">Use headphones so Ali doesn’t hear himself.</p>
       </div>
     </section>
@@ -701,9 +701,13 @@
     sample=siteSample;composer.hidden=false;$('offline').hidden=true;
     $('aiNote').textContent='Ali is an AI character, not a real person. What you say is sent to AI services to work. Not therapy.';
     $('helpNote').textContent='Ali is an AI character, not a real person. What you type or say is sent to AI services (Anthropic for his replies, and a voice service when voice or the microphone is used). Your story is saved in this browser only. This version cannot connect you to a person.';
+    if(!h.chat){liveOnly();return}   // Live answers on Claude Code, but the typed chat needs the server's API key
     if(h.tts){var pref=null;try{pref=localStorage.getItem('cquest-voice')}catch(e){}voiceMode='server';voiceOn=pref!=='0';renderVoice()}else initVoice(null);
     if(h.stt&&navigator.mediaDevices&&window.MediaRecorder)initDictation(recorderDictation());
     if(S.started)resume();else renderChips();
+  }
+  function liveOnly(){
+    composer.hidden=true;var o=$('offline');o.hidden=false;o.textContent='Ali can talk in Live mode. Typing needs an Anthropic API key on the server.';
   }
   function askCode(wrong){
     composer.hidden=true;var o=$('offline');o.hidden=false;o.textContent=wrong?'That code is not right. Try again.':'This preview is by invitation. Enter your access code to talk to Ali.';
@@ -719,7 +723,7 @@
     if(typeof window.ELUVO_API!=='string'){unavailable();return}
     site.base=window.ELUVO_API.replace(/\/+$/,'');try{site.code=sessionStorage.getItem('eluvo-code')||''}catch(e){}
     siteFetch('/api/health').then(function(r){return r.ok?r.json():Promise.reject()}).then(function(h){
-      if(!h||!h.chat){unavailable('nokey');return}
+      if(!h||(!h.chat&&h.live!==true)){unavailable('nokey');return}
       site.health=h;if(h.locked&&!h.unlocked)askCode();else siteReady(h);
     }).catch(unavailable);
   }

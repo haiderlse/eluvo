@@ -79,11 +79,12 @@ test('bringUpLive: one part not ready means no LIVE and the message names it', a
 });
 
 test('bringUpLive: docker missing means no LIVE and nothing is started', async () => {
-  const f = fakes({ run: (cmd, args) => { f.calls.push(cmd); return cmd === 'docker' && args[0] === '--version' ? { status: 127 } : { status: 0 }; } });
+  const f = fakes({ run: (cmd, args) => { f.calls.push([cmd, ...args].join(' ')); return cmd === 'docker' && args[0] === '--version' ? { status: 127 } : { status: 0 }; } });
   const r = await bringUpLive(f.deps);
   assert.equal(r.live, false);
   assert.notEqual(f.deps.env.LIVE, '1');
   assert.ok(f.lines.join('\n').toLowerCase().includes('docker'));
+  assert.deepEqual(f.calls, ['docker --version']); // the full command is recorded, so this check can fail
   assert.ok(!f.calls.some((c) => c.includes('compose')));
 });
 
@@ -173,8 +174,10 @@ async function boot(env) {
     child.stdout.on('data', (d) => { out += d; const m = /localhost:(\d+)\//.exec(out); if (m) resolve(Number(m[1])); });
     child.once('exit', (c) => reject(new Error('server exited early: ' + c)));
   });
+  bootOutput = () => out;
   return port;
 }
+let bootOutput = () => '';
 const health = async (port, headers = {}) => (await (await fetch(`http://127.0.0.1:${port}/api/health`, { headers })).json()).live;
 const postSession = (port, headers = {}) => fetch(`http://127.0.0.1:${port}/avatar/sessions`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' });
 
@@ -199,6 +202,28 @@ test('server: without a code, Live answers only this computer itself', async () 
   assert.equal(body.message, 'Live needs an access code when other computers can reach this server.');
   assert.equal(await health(port, { 'x-forwarded-for': '8.8.8.8' }), false);
   assert.equal(await health(port), true);
+  for (const h of [{ 'cf-connecting-ip': '8.8.8.8' }, { forwarded: 'for=8.8.8.8' }]) {
+    const r = await postSession(port, h);
+    assert.equal(r.status, 401, JSON.stringify(h));
+    assert.equal((await r.json()).error, 'need_code');
+  }
+});
+
+test('server: with Live on Claude Code and no API key, the start-up lines do not say Ali cannot reply', async () => {
+  await boot({ HOST: '127.0.0.1', ACCESS_CODE: '', LLM_BACKEND: 'claude-code' });
+  await new Promise((r) => setTimeout(r, 50));
+  const out = bootOutput();
+  assert.ok(!out.includes('MISSING'), out);
+  assert.match(out, /typing needs ANTHROPIC_API_KEY/);
+  assert.match(out, /Ali's face +\(Live\): +on \(liveBrain: claude-code\)/);
+});
+
+test('server: with Live on the Anthropic API and no key, the brain line still says the key is missing', async () => {
+  await boot({ HOST: '127.0.0.1', ACCESS_CODE: '', LLM_BACKEND: 'anthropic' });
+  await new Promise((r) => setTimeout(r, 50));
+  const out = bootOutput();
+  assert.match(out, /MISSING: set ANTHROPIC_API_KEY/);
+  assert.match(out, /liveBrain: anthropic/);
 });
 
 function upgrade(port, headers) {

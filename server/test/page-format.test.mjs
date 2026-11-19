@@ -24,3 +24,9 @@ test('the website page loads the Live scripts and the standalone artifact does n
   assert.ok(quest.indexOf('config.js') < quest.indexOf('live.js'));
   assert.ok(!html.includes('live.js') && !html.includes('live-media.js') && !html.includes('live-state.js'));
 });
+
+test('the Live notice says pictures and sound are not saved, and the page has the live-only notice', () => {
+  assert.ok(html.includes('Your camera picture is sent to the AI each time you speak. Pictures and sound are not saved.'));
+  assert.ok(!html.includes('Nothing is saved.'));
+  assert.ok(html.includes('Ali can talk in Live mode. Typing needs an Anthropic API key on the server.'));
+});

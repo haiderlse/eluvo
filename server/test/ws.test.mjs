@@ -60,8 +60,8 @@ async function startServer(env = {}) {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stderr.resume();
+  let out = '';
   const port = await new Promise((resolve, reject) => {
-    let out = '';
     child.stdout.on('data', (d) => {
       out += d;
       const m = /localhost:(\d+)\//.exec(out);
@@ -75,7 +75,7 @@ async function startServer(env = {}) {
     child.once('exit', r);
     child.kill('SIGKILL');
   }));
-  return { port, http: `http://127.0.0.1:${port}`, ws: `ws://127.0.0.1:${port}/api/live` };
+  return { port, http: `http://127.0.0.1:${port}`, ws: `ws://127.0.0.1:${port}/api/live`, output: () => out };
 }
 
 async function liveStack({ avatarOpts = {}, env = {}, whisper } = {}) {
@@ -573,4 +573,27 @@ test('failed socket auth attempts share the unlock window: the 11th from one vis
   await other.opened;
   other.send({ type: 'auth', code: CODE });
   assert.equal((await other.next(ofType('ready'))).type, 'ready');
+});
+
+test('each turn prints one timing line with numbers only, when Ali starts speaking or when the next turn starts', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send(turnMsg({ vadMs: 250 }));
+  await c.next(ofType('story'));
+  c.send({ type: 'spoke' });
+  c.send({ type: 'spoke' }); // a second spoke for the same turn prints nothing more
+  const lines = () => server.output().split('\n').filter((l) => l.startsWith('[live] turn'));
+  const until = async (n) => { const end = Date.now() + 2000; while (lines().length < n && Date.now() < end) await new Promise((r) => setTimeout(r, 10)); };
+  await until(1);
+  assert.match(lines()[0], /^\[live\] turn stt=\d+ first_token=\d+ first_sentence=\d+ first_word=\d+$/);
+  // a turn that never reaches spoke is printed when the next one starts
+  c.send(turnMsg());
+  await c.next(ofType('story'));
+  c.send(turnMsg());
+  await until(2);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(lines().length, 2);
+  assert.match(lines()[1], /^\[live\] turn stt=\d+ first_token=\d+ first_sentence=\d+$/);
+  assert.ok(!server.output().includes('hello there')); // never the words
 });

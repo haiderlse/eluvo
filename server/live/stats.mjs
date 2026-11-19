@@ -41,7 +41,17 @@ export function createStats() {
     return { count: turns.size, p50, p95 };
   }
 
-  return { mark, summary };
+  // One line per turn for the console: milliseconds from the end of speech, stage names only, never text.
+  const LINE = [['stt', 'stt_done'], ['first_token', 'first_token'], ['first_sentence', 'first_sentence'], ['first_word', 'utterance_start']];
+  function turnLine(turnId) {
+    const t = turns.get(turnId);
+    if (!t) return null;
+    const base = t.vad_end ?? t.ws_in ?? Math.min(...Object.values(t));
+    const parts = LINE.filter(([, stage]) => t[stage] !== undefined).map(([name, stage]) => `${name}=${Math.round(t[stage] - base)}`);
+    return ['[live] turn', ...parts].join(' ');
+  }
+
+  return { mark, summary, turnLine };
 }
 
 export const stats = createStats();

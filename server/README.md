@@ -166,3 +166,10 @@ Ditto's face-detection models appear to derive from InsightFace, which is licens
 The server and page were tested end to end against stand-in services that imitate Anthropic, ElevenLabs and OpenAI. They have not yet been run with real keys, so the first run with yours is the real test. The start program was tested on Linux; `start.bat` has not been run on Windows, nor `start.command` on a Mac. The request formats for ElevenLabs and OpenAI were taken from their public documentation as of November 2026.
 
 Live Ali: unit and integration tests ran against stand-ins, and a headless browser check ran against stand-ins. The real avatar, Kokoro and Whisper on the GPU have not been run yet. The frame rate, the timing, talking over Ali, and vision have not been run yet either. The start program's `--live` steps were tested with fakes, not with real Docker.
+
+Known limits of Live:
+
+- A dropped connection ends the call with a plain note. There is no automatic reconnect: press Start live again, and the saved story carries on.
+- After a late interruption, the saved conversation can include a sentence Ali was cut off before finishing.
+- A cough or other short noise can cut Ali off without starting a turn.
+- Sentence splitting does not break after a closing quote, so a quoted sentence and the one after it are spoken as one.

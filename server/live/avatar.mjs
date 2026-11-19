@@ -17,8 +17,7 @@ export function parseEmoMap(str) {
   const map = Object.fromEntries(EMOTIONS.map((e) => [e, 4]));
   for (const part of String(str ?? '').split(',')) {
     const [k, v] = part.split(':').map((s) => s.trim());
-    const n = Number(v);
-    if (EMOTIONS.includes(k) && v !== '' && Number.isFinite(n)) map[k] = n;
+    if (EMOTIONS.includes(k) && /^[0-7]$/.test(v ?? '')) map[k] = Number(v); // the avatar's 8 expressions, 0 to 7
   }
   return map;
 }
