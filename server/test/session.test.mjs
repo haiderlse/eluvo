@@ -109,6 +109,29 @@ test('a short first sentence with nothing after it within holdMs is said alone, 
   assert.deepEqual(t.sent.filter((m) => m.type === 'reply_delta').map((m) => m.piece), [1, 2]);
 });
 
+test('the rest of the reply is posted as soon as the @@STATE marker arrives, before the JSON has finished', async () => {
+  const t = await setup({
+    items: ['@@EMO neutral\nThat sounds really hard to deal with. ', 'Exams on top of work is heaps. Want to talk?\n@@STATE {"step":', 300, '1}'],
+  });
+  const running = t.session.turn(turnArg());
+  await waitFor(() => t.says().length === 2, 250); // well inside the 300 ms stall
+  assert.ok(!t.sent.some((m) => m.type === 'story'));
+  assert.equal(t.sent.at(-1).type, 'reply_delta'); // listening comes only after the stream has ended
+  await running;
+  assert.deepEqual(t.says().map((c) => c.body.text), ['That sounds really hard to deal with.', 'Exams on top of work is heaps. Want to talk?']);
+  assert.deepEqual(t.sent.slice(-2), [{ type: 'story', state: { step: 1 } }, { type: 'state', state: 'listening' }]);
+});
+
+test('a long reply flushes its rest past 220 characters: three says, captions in pieces 1, 2 and 3 in order', async () => {
+  const s = 'You walk into the cafe at nine and the manager waves you over with a grin.'; // 74 chars
+  const t = await setup({ items: [`@@EMO neutral\nWant to try something here? ${s} ${s} ${s} What goes through your head?\n@@STATE null`] });
+  await t.session.turn(turnArg());
+  assert.deepEqual(t.says().map((c) => c.body.text), ['Want to try something here?', `${s} ${s} ${s}`, 'What goes through your head?']);
+  assert.deepEqual(t.sent.filter((m) => m.type === 'reply_delta').map((m) => [m.piece, m.text]), [
+    [1, 'Want to try something here?'], [2, s], [2, s], [2, s], [3, 'What goes through your head?'],
+  ]);
+});
+
 test('piece numbers keep counting up across turns', async () => {
   const t = await setup({ items: ['@@EMO neutral\nThis is one whole piece. And the rest.\n@@STATE null'] });
   await t.session.turn(turnArg());

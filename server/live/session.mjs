@@ -129,6 +129,7 @@ export function createLiveSession({
       onEmo: (e) => { t.emo = e; },
       onSentence: (s) => chunker.sentence(s),
       onState: (s) => { story = s; },
+      onSpokenEnd: () => chunker.end(), // the rest is posted now, not after the long @@STATE line has streamed
     });
     // after a probe head tilt has been sent (if any), without holding up the brain
     (t.probe ?? Promise.resolve()).then(() => gesture('silent_thinking'));
@@ -139,7 +140,7 @@ export function createLiveSession({
         if (first) { first = false; stats.mark(t.turnId, 'first_token'); }
         parser.push(delta);
       }
-      if (!cancelled(t)) { parser.end(); chunker.end(); }
+      if (!cancelled(t)) parser.end(); // also ends the chunker, if the marker never came
     } catch (e) {
       if (!cancelled(t)) chunker.end(); // the sentences that did arrive are still spoken, as before
       await t.chain;

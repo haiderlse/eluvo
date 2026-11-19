@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 const { createCallState } = createRequire(import.meta.url)('../../live-state.js');
 
-function rig() {
+function rig({ now } = {}) {
   const log = { user: [], guide: [], subs: [], sent: [], notes: [], ended: [], shows: 0, support: 0 };
   const q = {
     showSupport: () => { log.support++; },
@@ -15,7 +15,7 @@ function rig() {
     setSubtitle: (t) => log.subs.push(t),
   };
   const ui = { note: (t) => log.notes.push(t), end: (m, needCode) => log.ended.push([m, !!needCode]), show: () => { log.shows++; } };
-  const st = createCallState({ q, send: (m) => log.sent.push(m), ui });
+  const st = createCallState({ q, send: (m) => log.sent.push(m), ui, now });
   const types = () => log.sent.map((m) => m.type);
   return { st, log, types };
 }
@@ -28,6 +28,8 @@ test('a normal turn gives one addUser and one addGuide with the joined sentences
   st.onServer({ type: 'state', state: 'thinking' });
   st.onServer({ type: 'state', state: 'speaking' });
   say(st, 'Hello there.', 'Nice to see you.');
+  assert.deepEqual(log.subs, []);   // captions follow his voice, not the deltas
+  start(st, 'Hello there.'); start(st, 'Nice to see you.');
   st.onServer({ type: 'story', state: { step: 1 } });
   st.onServer({ type: 'state', state: 'listening' });
   assert.deepEqual(log.user, ['I feel stuck']);
@@ -480,7 +482,7 @@ test('done_speaking counts pieces, not sentences: once, and only when every piec
   piece(st, 1, 'That sounds like a lot.');
   piece(st, 2, 'Work and study at once.', 'What is the hardest bit?');
   st.onServer({ type: 'state', state: 'listening' });
-  assert.deepEqual(log.subs, ['That sounds like a lot.', 'Work and study at once.', 'What is the hardest bit?']);
+  assert.deepEqual(log.subs, []);
   start(st, 'That sounds like a lot.'); end(st);
   assert.equal(count(types, 'done_speaking'), 0);   // piece 2 is still owed
   start(st, 'Work and study at once. What is the hardest bit?');
@@ -490,6 +492,7 @@ test('done_speaking counts pieces, not sentences: once, and only when every piec
   end(st); st.onServer({ type: 'state', state: 'listening' });
   assert.equal(count(types, 'done_speaking'), 1);
   assert.equal(count(types, 'spoke'), 1);
+  assert.deepEqual(log.subs, ['That sounds like a lot.', 'Work and study at once. What is the hardest bit?']);
 });
 
 test('a one-piece reply of several sentences is done after its single utterance_end', () => {
@@ -565,4 +568,98 @@ test('nothing happens after the call has ended, with pieces too', () => {
   start(st, 'late. later.'); end(st);
   st.onServer({ type: 'state', state: 'listening' });
   assert.deepEqual([log.guide, log.subs, log.sent], [[], [], []]);
+});
+
+// ---------- captions follow his voice: each piece's text is shown when the avatar starts saying it ----------
+test('a two-piece turn shows each piece whole on its utterance_start, and nothing on the deltas', () => {
+  const { st, log } = rig();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 1, 'That sounds like a lot to carry.');
+  piece(st, 2, 'Work and study at once is heaps.', 'What is the hardest bit?');
+  assert.deepEqual(log.subs, []);   // nothing early: the page keeps what it showed while thinking
+  start(st, 'That sounds like a lot to carry.');
+  assert.deepEqual(log.subs, ['That sounds like a lot to carry.']);
+  end(st);
+  start(st, 'Work and study at once is heaps. What is the hardest bit?');
+  assert.deepEqual(log.subs, ['That sounds like a lot to carry.', 'Work and study at once is heaps. What is the hardest bit?']);
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(log.guide, [['That sounds like a lot to carry. Work and study at once is heaps. What is the hardest bit?', null]]);
+});
+
+test('an utterance_start with no text shows the joined captions of that piece', () => {
+  const { st, log } = rig();
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 4, 'First piece here, all of it.');
+  piece(st, 5, 'Second one.', 'And its other half.');
+  st.onAvatar({ type: 'utterance_start' }); end(st);
+  st.onAvatar({ type: 'utterance_start', text: '' });
+  assert.deepEqual(log.subs, ['First piece here, all of it.', 'Second one. And its other half.']);
+});
+
+test('an old server (deltas with no piece) still shows each sentence when its utterance_start arrives', () => {
+  const { st, log } = rig();
+  st.onServer({ type: 'state', state: 'speaking' });
+  say(st, 'One.', 'Two.');
+  assert.deepEqual(log.subs, []);
+  start(st, 'One.'); end(st);
+  assert.deepEqual(log.subs, ['One.']);
+  st.onAvatar({ type: 'utterance_start' });   // the fallback still finds the right sentence
+  assert.deepEqual(log.subs, ['One.', 'Two.']);
+});
+
+// ---------- barge-in keeps only the sentences of the audible piece that had plausibly started ----------
+function bargeRig() {
+  let clock = 1000;
+  const r = rig({ now: () => clock });
+  const { st } = r;
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 1, 'We start right here.');
+  piece(st, 2, 'Alpha one is here.', 'Beta two is here.', 'Gamma three is here.');
+  st.onAvatar({ type: 'utterance_start', text: 'We start right here.', audio_ms: 1500 });
+  clock += 1500; end(st);
+  return { ...r, tick: (ms) => { clock += ms; } };
+}
+const three = 'Alpha one is here. Beta two is here. Gamma three is here.';
+
+test('a barge-in early in a three-sentence piece keeps its first sentence, and the ended piece whole', () => {
+  const { st, log, tick } = bargeRig();
+  st.onAvatar({ type: 'utterance_start', text: three, audio_ms: 3000 });
+  tick(400);   // the first third of the audio is Alpha
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(log.guide, [['We start right here. Alpha one is here.', null]]);
+});
+
+test('a barge-in late in a three-sentence piece keeps all three', () => {
+  const { st, log, tick } = bargeRig();
+  st.onAvatar({ type: 'utterance_start', text: three, audio_ms: 3000 });
+  tick(2500);
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(log.guide, [['We start right here. ' + three, null]]);
+});
+
+test('a barge-in in the middle keeps the sentences that had started', () => {
+  const { st, log, tick } = bargeRig();
+  st.onAvatar({ type: 'utterance_start', text: three, audio_ms: 3000 });
+  tick(1200);   // Beta starts at about 1000 ms, Gamma at about 1950 ms
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(log.guide, [['We start right here. Alpha one is here. Beta two is here.', null]]);
+});
+
+test('a barge-in with no audio_ms keeps the whole piece, as before', () => {
+  const { st, log, tick } = bargeRig();
+  start(st, three);
+  tick(10);
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(log.guide, [['We start right here. ' + three, null]]);
+});
+
+test('a barge-in in the gap after a piece ended keeps that piece whole', () => {
+  const { st, log, tick } = bargeRig();
+  st.onAvatar({ type: 'utterance_start', text: three, audio_ms: 3000 });
+  tick(100); end(st);   // cancelled or short: it has ended, so it counts whole
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(log.guide, [['We start right here. ' + three, null]]);
 });

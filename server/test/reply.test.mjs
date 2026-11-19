@@ -93,3 +93,35 @@ test('non-object STATE json gives null', () => {
     assert.equal(state(run(['Hi.\n@@STATE ' + j])), null, j);
   }
 });
+
+// onSpokenEnd: the spoken part is complete, so the rest can be posted before the long @@STATE JSON has streamed
+function runSpoken(chunks, { end = true } = {}) {
+  const ev = [];
+  const p = createReplyParser({
+    onEmo: (e) => ev.push(['emo', e]),
+    onSentence: (s) => ev.push(['s', s]),
+    onState: (o) => ev.push(['st', o]),
+    onSpokenEnd: () => ev.push(['spoken_end']),
+  });
+  for (const c of chunks) p.push(c);
+  if (end) p.end();
+  return ev;
+}
+
+test('onSpokenEnd fires once, as soon as the @@STATE marker arrives: after the last sentence, before onState', () => {
+  const ev = runSpoken(['@@EMO warm\nThat sounds hard. What happened', ' next?\n@@STA', 'TE {"st'], { end: false });
+  assert.deepEqual(ev, [['emo', 'warm'], ['s', 'That sounds hard.'], ['s', 'What happened next?'], ['spoken_end']]);
+  const all = runSpoken(['@@EMO warm\nThat sounds hard. What happened next?\n@@STATE {"step":', '2}']);
+  assert.deepEqual(all, [['emo', 'warm'], ['s', 'That sounds hard.'], ['s', 'What happened next?'], ['spoken_end'], ['st', { step: 2 }]]);
+});
+
+test('onSpokenEnd fires at end() when no @@STATE marker came, after the trailing text', () => {
+  assert.deepEqual(runSpoken(['Hi there. Sounds good']), [['emo', 'neutral'], ['s', 'Hi there.'], ['s', 'Sounds good'], ['spoken_end'], ['st', null]]);
+  assert.deepEqual(runSpoken([]), [['emo', 'neutral'], ['spoken_end'], ['st', null]]);
+});
+
+test('onSpokenEnd never fires twice, and is optional', () => {
+  const ev = runSpoken(['Fine.@@STATE {"a":1}', ' more @@STATE again']);
+  assert.equal(ev.filter((e) => e[0] === 'spoken_end').length, 1);
+  assert.deepEqual(run(['Fine.@@STATE {"a":1}']), [['emo', 'neutral'], ['s', 'Fine.'], ['st', { a: 1 }]]);
+});

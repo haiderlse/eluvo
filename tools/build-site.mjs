@@ -1,6 +1,7 @@
 // Builds the website copy of the C-Quest session from the one source file, artifact/c-quest.html.
 //   node tools/build-site.mjs
 // Writes quest.html (the page on the site, which also loads the Live Ali scripts) and server/rules.txt (Ali's instructions, used by the server).
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +14,9 @@ const rulesMatch = /var RULES=\[\n([\s\S]*?)\n\s*\]\.join\('\\n'\);/.exec(src);
 if (!rulesMatch) throw new Error("Could not find Ali's instructions in artifact/c-quest.html");
 const rules = new Function("return [" + rulesMatch[1] + "].join('\\n')")();
 fs.writeFileSync(path.join(root, "server/rules.txt"), rules + "\n");
+
+// The Live scripts carry a hash of their contents, so a browser never runs a cached old copy beside a newer server.
+const versioned = (file) => file + "?v=" + crypto.createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex").slice(0, 8);
 
 // Split the source into the parts that belong in <head> and the page itself.
 const style = /<style>[\s\S]*?<\/style>/.exec(src)[0];
@@ -47,9 +51,9 @@ ${fonts}
 ${style}
 <!-- This page is generated from artifact/c-quest.html by tools/build-site.mjs. Edit that file, then rebuild. -->
 <script src="config.js"></script>
-<script src="live-media.js" defer></script>
-<script src="live-state.js" defer></script>
-<script src="live.js" defer></script>
+<script src="${versioned("live-media.js")}" defer></script>
+<script src="${versioned("live-state.js")}" defer></script>
+<script src="${versioned("live.js")}" defer></script>
 </head>
 <body>
 ${body}

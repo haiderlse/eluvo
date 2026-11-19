@@ -17,18 +17,46 @@
     bad_request: COPY.retry, rate_limited: COPY.rate, bad_audio: COPY.badAudio, too_long: COPY.tooLong
   };
 
+  var ABBREVIATIONS = { mr: 1, mrs: 1, ms: 1, dr: 1 };
+  // A piece's sentences, cut with the server's rule (reply.mjs): . ! or ? followed by a space, not after Mr, Dr...
+  function sentencesOf(text) {
+    var out = [], from = 0;
+    for (var i = 0; i < text.length - 1; i++) {
+      var ch = text.charAt(i);
+      if ((ch !== '.' && ch !== '!' && ch !== '?') || !/\s/.test(text.charAt(i + 1))) continue;
+      var w = ch === '.' && /([A-Za-z]+)$/.exec(text.slice(from, i));
+      if (w && ABBREVIATIONS[w[1].toLowerCase()]) continue;
+      out.push(text.slice(from, i + 1).trim()); from = i + 1;
+    }
+    var last = text.slice(from).trim();
+    if (last) out.push(last);
+    return out.filter(Boolean);
+  }
+  // What of a piece had plausibly been heard after elapsed ms: each sentence gets a share of audioMs by its length,
+  // and those that had started are kept. The first is always kept.
+  function heardOf(text, audioMs, elapsed) {
+    var parts = sentencesOf(text), total = 0, at = 0, keep = [];
+    parts.forEach(function (p) { total += p.length; });
+    for (var i = 0; i < parts.length; i++) {
+      if (i > 0 && (at / total) * audioMs > elapsed) break;
+      keep.push(parts[i]); at += parts[i].length;
+    }
+    return keep.join(' ');
+  }
+
   function createCallState(o) {
-    var q = o.q, send = o.send, ui = o.ui;
+    var q = o.q, send = o.send, ui = o.ui, now = o.now || Date.now;
     // srv: what the server last said Ali is doing. audible: his voice is playing right now (avatar events).
     // ignoring: we interrupted him, so replies still in flight belong to the cut turn until the next transcript.
     // talking: voice detection heard something (the first flicker). realTalking: it has lasted long enough to be speech;
     // only that one interrupts Ali. Both clear when the segment ends or turns out to be a misfire.
     var s = { ended: false, srv: 'connecting', audible: false, awaitSpoke: false, ignoring: false, turn: null, tail: false,
-      talking: false, realTalking: false, newReply: false, recs: [] };
+      talking: false, realTalking: false, newReply: false, recs: [], cur: null };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
-    // number is a piece of its own)
+    // number is a piece of its own). texts: each piece's captions; starts: how many of its pieces have begun playing.
+    // cur: the piece playing now (when it began, its audio_ms, and where its text sits in the turn's spoken list)
 
     function openTurn() { if (!s.turn) s.turn = { sentences: [], spoken: [] }; s.tail = false; return s.turn; }
     function commit(story) {   // once per turn: the turn is cleared before anything is saved
@@ -50,12 +78,26 @@
       send({ type: 'done_speaking' });
     }
 
+    function nextPieceText() {   // the avatar plays in order: the oldest piece not yet begun is the one starting now
+      for (var i = 0; i < s.recs.length; i++) {
+        var r = s.recs[i];
+        if (r.starts < r.pieces) { r.starts += 1; return r.texts[r.starts - 1].join(' '); }
+      }
+      return '';
+    }
+
     function cut() {   // the person talks over Ali: stop him, and keep only what he really started to say
       send({ type: 'interrupt' });
-      var t = s.turn;
+      var t = s.turn, c = s.cur;
       s.turn = null;
-      if (t && t.spoken.length) q.addGuide(t.spoken.join(' '), null);
-      s.ignoring = true; s.audible = false; s.srv = 'listening'; s.recs = [];
+      if (t && t.spoken.length) {
+        var spoken = t.spoken.slice();
+        if (s.audible && c && c.turn === t && c.idx === spoken.length - 1 && c.audioMs > 0) {
+          spoken[c.idx] = heardOf(spoken[c.idx], c.audioMs, now() - c.at);   // the audible piece: only what had started
+        }
+        q.addGuide(spoken.join(' '), null);
+      }
+      s.ignoring = true; s.audible = false; s.srv = 'listening'; s.recs = []; s.cur = null;
     }
 
     function onError(m) {
@@ -91,14 +133,14 @@
       } else if (t === 'reply_delta') {
         if (s.ignoring || typeof m.text !== 'string' || !m.text) return;
         if (s.newReply || !s.recs.length) {   // the first sentence of a new reply: the tail before it is history
-          s.recs = s.recs.slice(-1).filter(owed).concat([{ pieces: 0, piece: null, ends: 0, mine: s.newReply, complete: false, doneSent: false }]);
+          s.recs = s.recs.slice(-1).filter(owed).concat([{ pieces: 0, piece: null, ends: 0, starts: 0, texts: [], mine: s.newReply, complete: false, doneSent: false }]);
           s.newReply = false;
         }
         var r2 = current(), p = typeof m.piece === 'number' ? m.piece : null;
-        if (p === null || p !== r2.piece) r2.pieces += 1;   // the first sentence of a piece
+        if (p === null || p !== r2.piece) { r2.pieces += 1; r2.texts.push([]); }   // the first sentence of a piece
         r2.piece = p;
-        openTurn().sentences.push(m.text);
-        q.setSubtitle(m.text, '');
+        r2.texts[r2.texts.length - 1].push(m.text);
+        openTurn().sentences.push(m.text);   // the subtitle waits for his voice (utterance_start)
       } else if (t === 'story') {
         if (s.ignoring) {   // the cut turn's story is dropped on purpose: he never finished saying it
           if (m.state && m.state.support === true && q.showSupport) q.showSupport();   // but safety still shows
@@ -115,11 +157,15 @@
         if (s.ignoring) return;
         if (s.realTalking) { cut(); ui.show(); return; }
         s.audible = true;
-        if (!s.tail && typeof m.text === 'string' && m.text) openTurn().spoken.push(m.text);   // after the save it only drives audible
+        var own = typeof m.text === 'string' && m.text ? m.text : '', fallback = nextPieceText();
+        if (own || fallback) q.setSubtitle(own || fallback, '');   // the caption is what he is saying now
+        var tt = null;
+        if (!s.tail && own) { tt = openTurn(); tt.spoken.push(own); }   // after the save it only drives audible
+        s.cur = { at: now(), audioMs: typeof m.audio_ms === 'number' ? m.audio_ms : 0, turn: tt, idx: tt ? tt.spoken.length - 1 : -1 };
         var r = current();
         if (s.awaitSpoke && r && r.mine && !s.newReply) { s.awaitSpoke = false; send({ type: 'spoke' }); }   // only this turn's own sentences
       } else if (m.type === 'utterance_end') {
-        s.audible = false;
+        s.audible = false; s.cur = null;
         for (var i = 0; i < s.recs.length; i++) {   // the avatar plays in order: the oldest reply still owed one ends first
           if (owed(s.recs[i])) { s.recs[i].ends += 1; maybeDone(s.recs[i]); break; }
         }

@@ -172,7 +172,7 @@ Settings in `docker-compose.live.yml` (avatar service), chosen from "Measuring m
 | Setting | Value | Upstream | What it does |
 |---|---|---|---|
 | `AVATAR_POSE_GAIN` | 1.5 | (none; 1.0) | Head pitch, yaw, roll and position while speaking x gain, relative to each turn's first frame (Ditto's `use_d_keys`, lips unchanged). Speaking streams only: the idle loop and the gestures keep their own amplitude, and the idle cache is not re-rendered for it. Clamped to 0.5..2.0; not a number gives 1.0 with one log line. |
-| `AVATAR_GESTURE_SCALE` | 1.3 | 1.0 | Size of the listening gestures (nod, glance down, tilt, smile). 1.5 was tried first: the smile then parted the lips and showed the teeth tips, so 1.3, where the lips stay closed. |
+| `AVATAR_GESTURE_SCALE` | 1.3 | 1.0 | Size of the gestures (nod, tilt, smile; and glance down, which is not rendered here, see `AVATAR_GESTURE_CLIPS`). 1.5 was tried first: the smile then parted the lips and showed the teeth tips, so 1.3, where the lips stay closed. |
 | `AVATAR_LISTEN_GESTURE_MIN_S` / `MAX_S` | 3 / 7 | 6 / 15 | A random listening gesture every 3-7 s while Ali listens. |
 | `AVATAR_IDLE_LOOP_SECONDS` | 20 | 8 | A longer idle loop (510 frames, played back and forth) repeats less visibly. |
 | `AVATAR_GESTURE_ANCHORS` | 4 | 2 | Idle frames each gesture is rendered from: a gesture starts sooner and splices in more smoothly. |
@@ -194,7 +194,9 @@ The Node client sends it as `avatar.say(id, text, emo, { speed })`.
 
 **Ali's voice** is Kokoro's `am_michael` at speed 1.08 (`avatars.json`), chosen by the owner from A/B clips (it was
 `bm_daniel` at 1.0). The Node server also sends a speed with every `/say`, by mood: concerned 1.02, neutral and warm
-1.08, happy and surprised 1.12 (`AVATAR_SPEED_MAP` in `server/.env` overrides it; see `server/README.md`).
+1.08, happy and surprised 1.12 (`AVATAR_SPEED_MAP` in `server/.env` overrides it; see `server/README.md`). So in a
+live call the pace always comes from `AVATAR_SPEED_MAP` (or its defaults): these speeds are absolute, and the `speed`
+in `avatars.json` applies only to a `/say` that sends no speed.
 A reply is spoken in few pieces: the first sentence alone (a first sentence under 4 words waits up to 0.6 s to be
 joined with the next one), then the rest as one `/say`, split at a sentence once it passes 220 characters and never
 longer than 300 characters (`AVATAR_MAX_TEXT_CHARS` is 1000, and 30 s of audio).

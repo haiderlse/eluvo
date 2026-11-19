@@ -1,6 +1,7 @@
 // Streaming parser for Live Ali replies.
 // Contract: first line "@@EMO <emotion>", then spoken text, last line "@@STATE {json}".
-// Neither marker line is ever spoken.
+// Neither marker line is ever spoken. onSpokenEnd (optional) fires once, as soon as the spoken text is known to be
+// complete: on finding the @@STATE marker, or at end() when none came. onState still fires at end().
 
 export const EMOS = ['neutral', 'warm', 'happy', 'concerned', 'surprised'];
 
@@ -33,12 +34,13 @@ function partialMarkerLength(text, marker) {
   return 0;
 }
 
-export function createReplyParser({ onEmo, onSentence, onState }) {
+export function createReplyParser({ onEmo, onSentence, onState, onSpokenEnd }) {
   let phase = 'head'; // head -> body -> state
   let head = '';
   let pending = '';
   let stateRaw = '';
   let ended = false;
+  let spokenDone = false;
 
   function emitSentences() {
     let idx;
@@ -46,6 +48,17 @@ export function createReplyParser({ onEmo, onSentence, onState }) {
       const s = pending.slice(0, idx).trim();
       pending = pending.slice(idx);
       if (s) onSentence(s);
+    }
+  }
+
+  // The last words, with or without an end mark, then the spoken part is complete.
+  function flushTail() {
+    const tail = pending.trim();
+    pending = '';
+    if (tail) onSentence(tail);
+    if (!spokenDone) {
+      spokenDone = true;
+      onSpokenEnd?.();
     }
   }
 
@@ -57,6 +70,7 @@ export function createReplyParser({ onEmo, onSentence, onState }) {
       pending = pending.slice(0, at);
       phase = 'state';
       emitSentences();
+      flushTail();
       return;
     }
     // Hold back a trailing partial marker so it is never spoken.
@@ -117,9 +131,7 @@ export function createReplyParser({ onEmo, onSentence, onState }) {
         pending = pending.slice(0, pending.length - hold);
         emitSentences();
       }
-      const tail = pending.trim();
-      pending = '';
-      if (tail) onSentence(tail);
+      flushTail();
       let state = null;
       if (phase === 'state') {
         try {

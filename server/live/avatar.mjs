@@ -22,8 +22,9 @@ export function parseEmoMap(str) {
   return map;
 }
 
-// Ali's speech speed per mood, relative to the avatar's base speed of 1.08. AVATAR_SPEED_MAP overrides any of them,
-// in the same name:number format as AVATAR_EMO_MAP; a value outside 0.8..1.3 (what the avatar accepts) is ignored.
+// Ali's speech speed per mood. These are absolute speeds, sent with every live /say, so they override the `speed` in
+// avatars.json (which applies only when no speed is sent). AVATAR_SPEED_MAP overrides any of them, in the same
+// name:number format as AVATAR_EMO_MAP; a value outside 0.8..1.3 (what the avatar accepts) is ignored.
 export const SPEEDS = Object.freeze({ neutral: 1.08, warm: 1.08, happy: 1.12, concerned: 1.02, surprised: 1.12 });
 
 export function parseSpeedMap(str) {

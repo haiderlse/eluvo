@@ -3,19 +3,21 @@
 //   - the first piece is the first sentence alone, sent at once (time to the first word);
 //     a first sentence under firstMinWords words is held up to holdMs and joined with the next one;
 //   - the rest is one piece at the end, flushed early at a sentence boundary once it passes maxRestChars;
-//   - no piece is longer than maxPieceChars (an over-long sentence is split between words).
+//   - no piece is longer than maxPieceChars (an over-long sentence is split at a comma, else between words).
 
 export const AVATAR_TEXT_LIMIT = 1000; // avatar-service AVATAR_MAX_TEXT_CHARS default (and 30 s of audio)
 export const MAX_PIECE_CHARS = 300; // about 20 s of speech: well under both avatar limits
 
 const words = (s) => s.split(/\s+/).filter(Boolean).length;
 
-// Splits text into parts of at most max characters, between words where it can.
+// Splits text into parts of at most max characters: at the last ", " before the cap (a clause boundary, unless that
+// would leave a tiny first part), else at the last space, and only mid-word for a single word longer than max.
 function split(text, max) {
   const parts = [];
   let rest = text;
   while (rest.length > max) {
-    let cut = rest.lastIndexOf(' ', max);
+    const comma = rest.lastIndexOf(', ', max - 1);
+    let cut = comma >= max / 2 ? comma + 1 : rest.lastIndexOf(' ', max);
     if (cut <= 0) cut = max;
     parts.push(rest.slice(0, cut).trim());
     rest = rest.slice(cut).trim();

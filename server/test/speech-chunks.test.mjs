@@ -133,3 +133,23 @@ test('a first sentence over the limit is split too', () => {
   for (const p of pieces) assert.ok(p.join(' ').length <= MAX_PIECE_CHARS);
   assert.ok(pieces.length >= 2);
 });
+
+test('an over-long sentence is cut at the last comma before the cap, else at the last space, never mid-word', () => {
+  const { c, pieces } = rig();
+  const clause = 'and then we walked a bit further down the road'; // 46 chars
+  const long = Array.from({ length: 8 }, () => clause).join(', ') + '.'; // 391 chars, commas every 48
+  c.sentence(long);
+  c.end();
+  const texts = pieces.map((p) => p.join(' '));
+  assert.ok(texts[0].length <= MAX_PIECE_CHARS);
+  assert.ok(texts[0].endsWith(','), texts[0].slice(-12)); // a clause boundary, the comma kept
+  assert.equal(texts.join(' '), long);
+
+  const b = rig(); // no comma at all: between words
+  const words = ('lovely '.repeat(60)).trim() + '.';
+  b.c.sentence(words);
+  b.c.end();
+  const parts = b.pieces.map((p) => p.join(' '));
+  for (const p of parts) assert.match(p, /^(lovely )*lovely\.?$/);
+  assert.equal(parts.join(' '), words);
+});
