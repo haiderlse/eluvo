@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { attachLive } from "./live/ws.mjs";
-import { isLocalRequest, clientKey, hostIsLocal, codeMatches } from "./live/access.mjs";
+import { isLocalRequest, clientKey, hostIsLocal, createCodeGate } from "./live/access.mjs";
 import { createBrain } from "./live/brain.mjs";
 import { createAvatar, parseEmoMap } from "./live/avatar.mjs";
 import { createProxy } from "./live/proxy.mjs";
@@ -35,6 +35,7 @@ const OA_STT_MODEL = env.WHISPER_MODEL || env.OPENAI_STT_MODEL || "whisper-1";
 const OA_BASE = trimSlash(env.OPENAI_BASE_URL || "https://api.openai.com");
 const STT_PROVIDER = (env.STT_PROVIDER || (EL_KEY ? "elevenlabs" : OA_KEY ? "openai" : "")).toLowerCase();
 const ACCESS_CODE = env.ACCESS_CODE || "";
+const TRUST_PROXY = env.TRUST_PROXY === "cloudflare" ? "cloudflare" : "xff"; // which proxy header names the visitor
 const ORIGINS = (env.ALLOWED_ORIGINS || "https://haiderlse.github.io").split(",").map((s) => s.trim()).filter(Boolean);
 const DAILY_LIMIT = Number(env.DAILY_LIMIT || 600); // all requests, all visitors, per day
 const RULES = fs.readFileSync(path.join(here, "rules.txt"), "utf8").trim();
@@ -129,7 +130,7 @@ function countDaily() {
 // count: false only checks whether the window is already full.
 function limit(req, kind, { daily = true, count = true } = {}) {
   if (daily) countDaily();
-  const key = kind + "|" + clientKey(req.socket?.remoteAddress, req.headers);
+  const key = kind + "|" + visitor(req);
   const now = Date.now();
   const list = (hits.get(key) || []).filter((t) => now - t < WINDOW_MS);
   if (list.length >= PER_WINDOW[kind]) throw new HttpError(429, "rate_limited", "Too many requests. Wait a few minutes.");
@@ -142,15 +143,28 @@ setInterval(() => {
   for (const [key, list] of hits) if (!list.some((t) => now - t < WINDOW_MS)) hits.delete(key);
 }, WINDOW_MS).unref();
 
+const visitor = (req) => clientKey(req.socket?.remoteAddress, req.headers, TRUST_PROXY);
+
+// Every access-code check goes through this gate: wrong codes are counted per visitor (the unlock window)
+// and for everyone (CODE_FAIL_CAP per window), and once either is full no code is compared at all.
+const codeGate = createCodeGate({
+  accessCode: ACCESS_CODE,
+  perKey: PER_WINDOW.unlock,
+  cap: numEnv("CODE_FAIL_CAP") ?? 30,
+  windowMs: numEnv("CODE_FAIL_WINDOW_MS") ?? WINDOW_MS,
+});
+const checkCode = (req, supplied) => codeGate.check(visitor(req), supplied); // 'ok' | 'none' | 'wrong' | 'limited'
 function unlocked(req) {
-  return !ACCESS_CODE || codeMatches(req.headers["x-eluvo-code"], ACCESS_CODE);
+  return checkCode(req, req.headers["x-eluvo-code"]) === "ok";
 }
 // With no access code, Live answers only this computer itself: a loopback peer with no proxy or tunnel header,
 // for a page served as localhost (not another site's name pointed at 127.0.0.1).
 // Anyone arriving through a tunnel or proxy must have a code.
 const liveAllowed = (req) => Boolean(ACCESS_CODE) || (isLocalRequest(req) && hostIsLocal(req.headers.host));
 function requireAccess(req) {
-  if (!unlocked(req)) throw new HttpError(401, "need_code", "An access code is needed.");
+  const result = checkCode(req, req.headers["x-eluvo-code"]);
+  if (result === "limited") throw new HttpError(429, "rate_limited", "Too many tries. Wait a few minutes.");
+  if (result !== "ok") throw new HttpError(401, "need_code", "An access code is needed.");
 }
 
 // ---------- Ali's replies ----------
@@ -367,9 +381,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
     if (pathname === "/api/unlock") {
-      limit(req, "unlock");
       const body = await readJson(req, 2000);
-      if (ACCESS_CODE && !codeMatches(body.code, ACCESS_CODE)) throw new HttpError(401, "need_code", "That code is not right.");
+      const result = checkCode(req, body.code);
+      if (result === "limited") throw new HttpError(429, "rate_limited", "Too many tries. Wait a few minutes.");
+      if (result !== "ok") throw new HttpError(401, "need_code", "That code is not right.");
       return send(res, 200, { ok: true });
     }
     requireAccess(req);
@@ -395,9 +410,9 @@ const server = http.createServer(async (req, res) => {
 
 if (LIVE) {
   attachLive(server, {
-    accessCode: ACCESS_CODE,
     origins: ORIGINS,
-    limitWindow: (req, kind, { count = true } = {}) => limit(req, kind, { daily: false, count }),
+    limitWindow: (req, kind) => limit(req, kind, { daily: false }),
+    checkCode,
     authMs: numEnv("LIVE_AUTH_MS"),
     pingMs: numEnv("LIVE_PING_MS"),
     maxCallMs: numEnv("LIVE_MAX_CALL_MS"),

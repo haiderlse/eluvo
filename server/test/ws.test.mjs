@@ -420,7 +420,7 @@ test('a bad URL on an upgrade or a plain request gets 400 and the server survive
 });
 
 test('failed upgrades do not use the daily budget', async () => {
-  const { server } = await liveStack({ env: { DAILY_LIMIT: '4' } });
+  const { server } = await liveStack({ env: { DAILY_LIMIT: '4', CODE_FAIL_CAP: '100' } }); // 30 wrong codes stay under the guess cap
   for (let i = 0; i < 30; i++) {
     const c = connect(server.ws, { headers: { 'x-forwarded-for': `10.1.0.${i}` } });
     await c.opened;
@@ -596,4 +596,35 @@ test('each turn prints one timing line with numbers only, when Ali starts speaki
   assert.equal(lines().length, 2);
   assert.match(lines()[1], /^\[live\] turn stt=\d+ first_token=\d+ first_sentence=\d+$/);
   assert.ok(!server.output().includes('hello there')); // never the words
+});
+
+// ---------- the access-code guess cap ----------
+const unlock = (server, code, ip) => post(server, '/api/unlock', code === undefined ? {} : { code }, { 'x-forwarded-for': ip, 'x-eluvo-code': '' });
+const healthWith = async (server, code, ip) => (await fetch(server.http + '/api/health', { headers: { 'x-eluvo-code': code, 'x-forwarded-for': ip } })).json();
+
+test('31 wrong codes from 31 visitors close /api/unlock to everyone, the right code too, until the window passes', async () => {
+  const server = await startServer({ CODE_FAIL_WINDOW_MS: '1500' });
+  for (let i = 0; i < 30; i++) assert.equal((await unlock(server, 'wrong', `10.2.0.${i}`)).status, 401, String(i));
+  const capped = await unlock(server, 'wrong', '10.2.0.30');
+  assert.equal(capped.status, 429);
+  assert.equal(capped.json.error, 'rate_limited');
+  assert.equal((await unlock(server, CODE, '10.2.1.1')).status, 429);
+  const h = await (await fetch(server.http + '/api/health', { headers: { 'x-eluvo-code': CODE } })).json();
+  assert.equal(h.unlocked, false); // health still answers, but does not compare while capped
+  assert.equal((await unlock(server, undefined, '10.2.1.2')).status, 401); // no code: the normal answer
+  await new Promise((r) => setTimeout(r, 1600));
+  assert.equal((await unlock(server, CODE, '10.2.1.1')).status, 200);
+});
+
+test('wrong codes sent to /api/health count toward the cap; empty codes and the right code do not', async () => {
+  const server = await startServer({ CODE_FAIL_CAP: '5' });
+  for (let i = 0; i < 20; i++) {
+    assert.equal((await healthWith(server, '', `10.3.0.${i}`)).unlocked, false);
+    assert.equal((await healthWith(server, CODE, `10.3.1.${i}`)).unlocked, true);
+    assert.equal((await unlock(server, CODE, `10.3.2.${i}`)).status, 200);
+  }
+  for (let i = 0; i < 5; i++) assert.equal((await healthWith(server, 'wrong', `10.3.3.${i}`)).unlocked, false);
+  assert.equal((await unlock(server, CODE, '10.3.4.1')).status, 429);
+  const h = await fetch(server.http + '/api/health', { headers: { 'x-eluvo-code': 'wrong' } });
+  assert.equal(h.status, 200);
 });

@@ -14,15 +14,17 @@ export function isLocalRequest(req) {
 }
 
 // The key a visitor is counted under for rate limits. A forwarding header is trusted only from a loopback
-// peer (the tunnel or proxy on this computer): Cloudflare's own header first, else the address the nearest
-// proxy appended (the last x-forwarded-for entry, which the visitor cannot choose).
-export function clientKey(remoteAddress, headers = {}) {
+// peer (the tunnel or proxy on this computer), and then only the address the nearest proxy appended (the last
+// x-forwarded-for entry, which the visitor cannot choose). Cloudflare's own header is used only when the owner
+// says the proxy is a Cloudflare Tunnel (TRUST_PROXY=cloudflare): another proxy would pass a visitor's own
+// cf-connecting-ip straight through.
+export function clientKey(remoteAddress, headers = {}, trustProxy = 'xff') {
   const own = String(remoteAddress || '');
   if (!isLocal(own)) return own;
   const cf = headers?.['cf-connecting-ip'];
-  if (typeof cf === 'string' && cf.trim()) return cf.trim();
+  if (trustProxy === 'cloudflare' && typeof cf === 'string' && cf.trim()) return cf.trim();
   const xff = headers?.['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.trim()) return xff.split(',').map((s) => s.trim()).filter(Boolean).pop() || own;
+  if (typeof xff === 'string' && xff.trim()) return xff.split(',').map((x) => x.trim()).filter(Boolean).pop() || own;
   return own;
 }
 
@@ -43,4 +45,32 @@ const digest = (s) => crypto.createHash('sha256').update(s, 'utf8').digest();
 export function codeMatches(given, expected) {
   if (typeof given !== 'string' || typeof expected !== 'string' || !expected) return false;
   return crypto.timingSafeEqual(digest(given), digest(expected));
+}
+
+// The one access-code check, used by every route and the socket. check(key, supplied) gives:
+//   'ok'      no code is set, or the code is right (never counted);
+//   'none'    no code was sent (never counted: ordinary visitors ask for /api/health all the time);
+//   'limited' this visitor's window or the process-wide cap is full: refused before comparing;
+//   'wrong'   a wrong code, counted against this visitor and against everyone.
+// The process-wide cap holds whatever address a guesser claims; while it is full, right codes wait too.
+export function createCodeGate({ accessCode, perKey = 10, cap = 30, windowMs = 5 * 60 * 1000, now = Date.now }) {
+  const perVisitor = new Map(); // key -> failure times
+  let all = []; // every failure time, for the cap
+  const fresh = (list, t) => list.filter((x) => t - x < windowMs);
+
+  function check(key, supplied) {
+    if (!accessCode) return 'ok';
+    if (typeof supplied !== 'string' || !supplied) return 'none';
+    const t = now();
+    all = fresh(all, t);
+    if (perVisitor.size > 1000) for (const [k, list] of perVisitor) if (!fresh(list, t).length) perVisitor.delete(k);
+    const mine = fresh(perVisitor.get(key) || [], t);
+    if (mine.length >= perKey || all.length >= cap) return 'limited';
+    if (codeMatches(supplied, accessCode)) return 'ok';
+    perVisitor.set(key, [...mine, t]);
+    all = [...all, t];
+    return 'wrong';
+  }
+
+  return { check, failures: () => fresh(all, now()).length };
 }

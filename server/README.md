@@ -49,11 +49,13 @@ The site on GitHub Pages cannot run this program, so it needs a host that runs N
 
 ## Keeping costs under control
 
-Anyone who can reach the server can spend your credits, so it has three guards:
+Anyone who can reach the server can spend your credits, so it has these guards:
 
 - `ACCESS_CODE`: visitors must enter this code before Ali will talk.
 - `ALLOWED_ORIGINS`: only the listed websites may call the server from a browser.
 - `DAILY_LIMIT`: the total number of requests per day across all visitors (default 600), plus a per-visitor limit every five minutes.
+- `CODE_FAIL_CAP`: how many wrong access codes the server accepts from everyone together in five minutes (default 30), on top of 10 per visitor. Once it is reached, no code is checked until the five minutes have passed, so even the right code has to wait. This stops guessing from many addresses at once. Visitors who send no code are not counted.
+- `TRUST_PROXY`: which header names the visitor when the server sits behind a tunnel or proxy on the same computer. Leave it unset for the last `X-Forwarded-For` entry. Set `TRUST_PROXY=cloudflare` with a Cloudflare Tunnel, so the `CF-Connecting-IP` header is used. Do not set it for any other proxy: a visitor could then choose their own address.
 
 Ali's instructions live on the server (`rules.txt`), so the endpoint cannot be used as a general-purpose chatbot.
 
@@ -128,6 +130,7 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 | `AVATAR_EMO_MAP` | none | Which expression each mood uses. The values are to be chosen from test renders (not measured yet). |
 | `AVATAR_ICE_SERVERS` | the avatar service's own | A list that replaces the connection helpers (STUN and TURN servers). Needed for stage 2. |
 | `WHISPER_MODEL` | `Systran/faster-whisper-small.en` with `--live`, otherwise `whisper-1` | The model name sent to Whisper. With `--live` it is the model the local Whisper loads. |
+| `TRUST_PROXY` | unset (`X-Forwarded-For`) | `cloudflare` when a Cloudflare Tunnel is in front of the server. See "Keeping costs under control". `--live` never sets it. |
 | `LIVE_MAX_CALL_MS` | `1800000` (30 minutes) | The longest a call can last. |
 
 ### Privacy
@@ -146,7 +149,7 @@ The `claude-code` backend uses the owner's Claude subscription. Only the owner m
 Live runs on your computer, so someone else needs a way in. Do all of these:
 
 1. Set `LLM_BACKEND=anthropic` and your API key.
-2. Run a Cloudflare Tunnel to `localhost:8787`.
+2. Run a Cloudflare Tunnel to `localhost:8787`, and set `TRUST_PROXY=cloudflare`.
 3. Add a TURN server to `AVATAR_ICE_SERVERS` (Cloudflare's TURN service works). The tunnel does not carry the video, so without TURN the face may not appear.
 4. Set `ACCESS_CODE`. Without a code, Live only answers this computer itself. Anyone arriving through a tunnel or proxy needs the code.
 5. Set `ALLOWED_ORIGINS` to the tunnel address.

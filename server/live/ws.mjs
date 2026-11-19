@@ -5,7 +5,7 @@ import { WebSocketServer } from 'ws';
 import { createLiveSession } from './session.mjs';
 import { stats } from './stats.mjs';
 import { inspectWav } from './wav.mjs';
-import { isLocal, isLocalRequest, codeMatches } from './access.mjs';
+import { isLocal, isLocalRequest } from './access.mjs';
 
 export { isLocal, isLocalRequest };
 
@@ -29,8 +29,8 @@ function b64(value, { required }) {
   return value;
 }
 
-// deps: { accessCode, origins, limitWindow(req, kind, { count }) (per-visitor window only, no daily count;
-//         count: false only checks), countTurn() (daily count),
+// deps: { origins, limitWindow(req, kind) (per-visitor window only, no daily count), countTurn() (daily count),
+//         checkCode(req, code) -> 'ok' | 'none' | 'wrong' | 'limited' (the server's one access-code check),
 //         cleanState, cleanHistory, transcribe(buf,'audio/wav'), createBrain(), avatar, emoMap,
 //         claimSession(id), releaseSession(id), isLive(), authMs?, pingMs?, maxCallMs? }
 export function attachLive(server, deps) {
@@ -190,24 +190,21 @@ export function attachLive(server, deps) {
       Promise.resolve(promise).catch((err) => { logError(err); fail('server_error', 'Something went wrong on the server.'); });
     }
 
-    // Wrong codes share the /api/unlock window for this visitor; once it is full, no code is even checked.
+    // The server's code check counts wrong codes and refuses everyone once guessing is capped.
     function checkCode(code) {
-      const tooMany = () => {
+      const result = deps.checkCode(req, code);
+      if (result === 'ok') return true;
+      if (result === 'limited') {
         fail('rate_limited', 'Too many tries. Wait a few minutes.');
         ws.close(4429, 'rate_limited');
-        return false;
-      };
-      try { deps.limitWindow(req, 'unlock', { count: false }); } catch { return tooMany(); }
-      if (codeMatches(code, deps.accessCode)) return true;
-      try { deps.limitWindow(req, 'unlock'); } catch { return tooMany(); }
-      ws.close(4401, 'auth');
+      } else ws.close(4401, 'auth');
       return false;
     }
 
     function handle(msg) {
       if (!authed) {
         if (msg.type !== 'auth') return ws.close(4401, 'auth');
-        if (deps.accessCode && !checkCode(msg.code)) return undefined;
+        if (!checkCode(msg.code)) return undefined;
         authed = true;
         clearTimeout(deadline);
         return send({ type: 'ready' });
