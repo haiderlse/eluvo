@@ -5,7 +5,16 @@
   // Voice detection (vad-web 0.0.30, onnxruntime-web 1.22.0) comes from this site only: vendor/vad/, filled by
   // `node tools/live/fetch-vad.mjs`, which checks a SHA-384 hash of every file. No third-party script is loaded.
   var VENDOR = 'vendor/vad/';
-  var FRAME_MS = 32, PAUSE_MS = 350, REDEMPTION_MS = 700, BARGE_MS = 400;   // BARGE_MS: speech needed before Ali is cut off
+  var FRAME_MS = 32, PAUSE_MS = 350, BARGE_MS = 400, PRE_SPEECH_MS = 300;   // BARGE_MS: speech needed before Ali is cut off
+  // The end of a turn (live-turn.js; server/README.md, "When Ali answers"). After TURN_CHECK_MS of silence in a segment
+  // with at least TURN_SPEECH_MS of speech, the Smart Turn model is asked whether the person has finished, and again
+  // at each further TURN_CHECK_MS; P(complete) >= TURN_DONE_P ends the turn there. Otherwise the detector ends it after
+  // REDEMPTION_MS of silence. Without the model (not fetched, failed, or ?turn=off in the page address) it is the plain
+  // PLAIN_REDEMPTION_MS pause, as before. The model comes from this site only: vendor/turn/, filled by
+  // `node tools/live/fetch-turn.mjs`, which checks its SHA-384 hash.
+  var TURN_CHECK_MS = 250, TURN_DONE_P = 0.6, TURN_SPEECH_MS = 400, REDEMPTION_MS = 1600, PLAIN_REDEMPTION_MS = 700;
+  var TURN_MODEL = 'vendor/turn/smart-turn-v3.2-cpu.onnx';
+  function turnOn(search) { return !/(?:^|[?&])turn=off(?:&|$)/.test(search || ''); }
 
   // ---------- pure helpers ----------
   function floatTo16kWav(samples, rate) {
@@ -79,7 +88,8 @@
     }
     return out;
   }
-  var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers };
+  var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers,
+    TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, TURN_SPEECH_MS: TURN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;
   root.LiveHelpers = helpers;
@@ -129,31 +139,97 @@
     }
     return loading;
   }
+  // The end-of-turn model, once per page: an onnxruntime session (the runtime the detector loaded), or null, and then
+  // the check is simply off. A failure is one console line, with no audio in it; the next call tries again.
+  var turnLoading = null;
+  function loadTurn() {
+    if (!turnLoading) {
+      turnLoading = Promise.resolve().then(function () {
+        if (!root.LiveTurn || !root.ort || !turnOn(location.search)) return null;
+        return fetch(new URL(TURN_MODEL, document.baseURI).href).then(function (r) {
+          if (!r.ok) throw new Error('the model file answered ' + r.status + '; run node tools/live/fetch-turn.mjs');
+          return r.arrayBuffer();
+        }).then(function (buf) { return root.ort.InferenceSession.create(new Uint8Array(buf)); }).then(function (s) {
+          if (s.inputNames[0] !== 'input_features') throw new Error('the model has an unexpected input');
+          return s;
+        });
+      }).catch(function (e) {
+        turnLoading = null;
+        console.warn('Live: no end-of-turn model, so Ali waits for a plain pause (' + ((e && e.message) || 'error') + ')');
+        return null;
+      });
+    }
+    return turnLoading;
+  }
+  function predictor(sess) {   // features [1, 80, 800] in, P(complete) out
+    return function (features) {
+      var feeds = {};
+      feeds[sess.inputNames[0]] = new root.ort.Tensor('float32', features, [1, 80, 800]);
+      return sess.run(feeds).then(function (out) { return out[sess.outputNames[0]].data[0]; });
+    };
+  }
+
   // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array), onMisfire?, onPause.
   // The detector it gives back has resetSpeech(): call it when pausing the detector (mute, pause), which fires no
   // callback, so a half-counted segment cannot later fire a false real start.
+  // The end-of-turn check only decides WHEN a segment ends: it makes the detector end it early, and the clip then goes
+  // through onSpeechEnd like any other. Until its model is ready, and for good after any failure, the detector waits
+  // the plain pause.
   function startVad(cb) {
     var ended = { code: 'ended' };
     function gone(v, started) {   // release a detector nobody wants: destroy() only works on one that was started
+      if (v.turn) v.turn.off();
       var done = started ? v.destroy() : v.start().then(function () { return v.destroy(); });
       Promise.resolve(done).catch(function () { try { v.model.release(); } catch (e) {} });
       return Promise.reject(ended);
     }
     return loadVad().then(function () {
       if (cb.ended()) return Promise.reject(ended);
-      var speaking = false, silent = 0, paused = false, voiced = 0, real = false, b = base();
-      function resetSpeech() { speaking = false; silent = 0; paused = false; voiced = 0; real = false; }
+      var speaking = false, silent = 0, paused = false, voiced = 0, real = false, b = base(), det = null, turn = null;
+      function plain(why) {   // back to the plain pause, for the rest of this call
+        if (turn) turn.off();
+        try { if (det) det.setOptions({ redemptionMs: PLAIN_REDEMPTION_MS }); } catch (e) {}
+        console.warn('Live: end-of-turn check off for this call (' + why + ')');
+      }
+      if (root.LiveTurn) {
+        turn = root.LiveTurn.createTurn({
+          frameMs: FRAME_MS, checkMs: TURN_CHECK_MS, doneP: TURN_DONE_P, minSpeechMs: TURN_SPEECH_MS,
+          preFrames: Math.floor(PRE_SPEECH_MS / FRAME_MS),
+          // the detector reports its speech end at once, with the audio it holds for the segment
+          endSegment: function () {
+            try { det.frameProcessor.endSegment(det.handleFrameProcessorEvent); } catch (e) { plain('the detector could not end the segment'); }
+          },
+          onError: function (e) { plain((e && e.message) || 'the model failed'); }
+        });
+      }
+      function resetSpeech() { speaking = false; silent = 0; paused = false; voiced = 0; real = false; if (turn) turn.reset(); }
+      function useTurn(v) {   // the model is loaded while the call starts; until then (and without it) the plain pause
+        if (!turn) return;
+        if (!v.frameProcessor || typeof v.frameProcessor.endSegment !== 'function' || typeof v.handleFrameProcessorEvent !== 'function') {
+          turn.off(); return;
+        }
+        loadTurn().then(function (sess) {
+          if (!sess || cb.ended()) { turn.off(); return; }
+          v.setOptions({ redemptionMs: REDEMPTION_MS });
+          turn.setModel(predictor(sess));
+        });
+      }
       return root.vad.MicVAD.new({
         model: 'v5', startOnLoad: false, baseAssetPath: b, onnxWASMBasePath: b,
         positiveSpeechThreshold: 0.5, negativeSpeechThreshold: 0.35,
-        redemptionMs: REDEMPTION_MS, preSpeechPadMs: 300, minSpeechMs: 250,
+        redemptionMs: PLAIN_REDEMPTION_MS, preSpeechPadMs: PRE_SPEECH_MS, minSpeechMs: 250,
         getStream: function () { return Promise.resolve(new MediaStream(cb.stream.getAudioTracks())); },
         pauseStream: function () { return Promise.resolve(); },        // End stops the tracks, not the detector
         resumeStream: function (st) { return Promise.resolve(st); },
-        onSpeechStart: function () { speaking = true; silent = 0; paused = false; voiced = 0; real = false; cb.onSpeechStart(); },
-        onVADMisfire: function () { speaking = false; voiced = 0; real = false; if (cb.onMisfire) cb.onMisfire(); },
-        onSpeechEnd: function (audio) { speaking = false; voiced = 0; real = false; cb.onSpeechEnd(audio); },
-        onFrameProcessed: function (p) {   // a short silence inside a segment tells the server the person may be done
+        onSpeechStart: function () { speaking = true; silent = 0; paused = false; voiced = 0; real = false; if (turn) turn.speechStart(); cb.onSpeechStart(); },
+        onVADMisfire: function () { speaking = false; voiced = 0; real = false; if (turn) turn.misfire(); if (cb.onMisfire) cb.onMisfire(); },
+        onSpeechEnd: function (audio) {
+          speaking = false; voiced = 0; real = false;
+          if (turn && !turn.speechEnd()) return;   // the end-of-turn check already ended this segment
+          cb.onSpeechEnd(audio);
+        },
+        onFrameProcessed: function (p, frame) {   // a short silence inside a segment tells the server the person may be done
+          if (turn && frame) turn.frame(p.isSpeech, frame);
           if (!speaking) return;
           if (p.isSpeech >= 0.5) {
             silent = 0; paused = false; voiced += FRAME_MS;
@@ -161,12 +237,15 @@
           }
           else if (p.isSpeech < 0.35) { silent += FRAME_MS; if (silent >= PAUSE_MS && !paused) { paused = true; cb.onPause(); } }
         }
-      }).then(function (v) { v.resetSpeech = resetSpeech; return v; });
+      }).then(function (v) { v.resetSpeech = resetSpeech; v.turn = turn; det = v; useTurn(v); return v; });
     }).then(function (v) {
       if (cb.ended()) return gone(v, false);   // End was pressed while it was loading
       return v.start().then(function () { return cb.ended() ? gone(v, true) : v; });
     });
   }
-  function destroyVad(v) { try { var p = v.destroy(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  function destroyVad(v) {
+    if (v.turn) v.turn.off();   // a check still running is then ignored, and the audio it kept is let go
+    try { var p = v.destroy(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  }
   root.LiveMedia = { destroyVad: destroyVad, getMedia: getMedia, grabFrame: grabFrame, clearFrame: clearFrame, loadVad: loadVad, startVad: startVad, toBase64: toBase64 };
 })(typeof window !== 'undefined' ? window : globalThis);

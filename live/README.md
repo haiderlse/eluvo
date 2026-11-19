@@ -222,6 +222,30 @@ AVATAR_API_TOKEN=x docker-compose -f live/docker-compose.live.yml down
   (avatar 2540 MiB, Kokoro 1368 MiB, Whisper 812 MiB, the desktop about 300 MiB); GPU 88 %, 142 W.
 - **WebRTC setup:** 0.14 s on the server (5.01 s before the ICE patch, see "Why the image differs").
 
+## In the browser
+
+Two small models run in the visitor's browser, not in these containers. Both are served from this site only
+(`vendor/`, not committed), and each fetch script checks a SHA-384 hash written in it and deletes a file that does not
+match. `node tools/start.mjs --live` runs a script when its files are missing.
+
+| What | Files | Fetched by | Source and licence |
+|---|---|---|---|
+| Voice detection | `vendor/vad/`: Silero VAD v5 with `@ricky0123/vad-web` 0.0.30, `onnxruntime-web` 1.22.0 | `node tools/live/fetch-vad.mjs` | npm packages (via jsDelivr). vad-web is ISC, onnxruntime-web is MIT, Silero VAD is MIT. |
+| End of turn | `vendor/turn/smart-turn-v3.2-cpu.onnx` (8,679,182 bytes, int8) | `node tools/live/fetch-turn.mjs` | `https://huggingface.co/pipecat-ai/smart-turn-v3`, revision `f766f81d3cfdf7737ac64aad813d91bbfd56bf93`; code at `https://github.com/pipecat-ai/smart-turn`. BSD-2-Clause, copyright Daily. SHA-256 `2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f` (equals the file's Git LFS id on Hugging Face). |
+
+Smart Turn is a Whisper-Tiny encoder with a small classifier. It takes the last 8 s of a speech segment and returns
+the probability that the speaker has finished. `live-turn.js` computes its input in plain JavaScript, exactly as the
+official `inference.py` does with `WhisperFeatureExtractor(chunk_length=8)`:
+- the audio is zero-padded at the front to 8 s, then normalised to zero mean and unit variance;
+- 80 slaney mel bins, a 400-sample periodic Hann window, a hop of 160 and reflect padding, giving 800 frames;
+- log10, floored at the maximum minus 8, then (x + 4) / 4;
+- the input is `input_features` [1, 80, 800], and the output `logits` [1, 1] is already a probability.
+
+The JavaScript was checked against the Python original (transformers 5.14.1, in the Kokoro image, with no network).
+The largest difference was 2.4e-5 over eight speech clips, and the model's answers agreed to 4 decimal places.
+`server/test/live-turn.test.mjs` checks against a stored fixture. How the page uses the answer is described in
+`server/README.md` ("When Ali answers").
+
 ## Known limits
 
 - **The avatar's HTTP API is on loopback only** (`AVATAR_HOST=127.0.0.1`). Only the Node server on this computer

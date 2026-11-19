@@ -128,6 +128,29 @@ The first message must be `auth`, or the socket is closed (4401). After that, an
 
 A `turn` or `turn_text` that arrives while the call is paused gets `error` `paused` ("The call is paused."), then `listening`. It is not counted against the daily limit, and the call stays paused: only `resume_call` resumes it. The page keeps Pause, Slower and Say that again disabled until the call is up, so nothing they send is lost while it is connecting.
 
+### When Ali answers
+
+The page decides when you have finished speaking, on your own computer: no extra audio is sent, and there is no extra trip to the server.
+
+- After you have spoken for at least 0.4 s and then gone quiet for 0.25 s, a small model (Smart Turn v3.2, about 8 MB, see `live/README.md`) listens to what you said so far and judges whether you sound finished.
+- If it is fairly sure you have finished, Ali answers straight away.
+- If not, it asks again every 0.25 s, and Ali waits up to 1.6 s of quiet, so a pause to think does not cut you off. The longer the quiet, the more likely the model is to judge you finished, so a long pause mid-thought can still end your turn before 1.6 s.
+- Without the model the page waits for a plain 0.7 s pause, as before. That happens when the model was never fetched, cannot load, or fails during a call; the browser console then says so in one line. `--live` fetches the model on first use, or run `node tools/live/fetch-turn.mjs`.
+- Add `?turn=off` to the page address (for example `quest.html?turn=off`) to switch the model off and compare.
+- The model only decides *when* your turn ends. Whether it is sent (a short "mm" over Ali is still dropped, and Mute and Pause still send nothing) works as before.
+
+The settings are constants at the top of `live-media.js`:
+
+| Constant | Value | What it does |
+|---|---|---|
+| `TURN_CHECK_MS` | `250` | How long a quiet spell lasts before the model is asked, and the step between later checks. |
+| `TURN_DONE_P` | `0.6` | How sure the model must be that you have finished (0 to 1) for Ali to answer at once. |
+| `TURN_SPEECH_MS` | `400` | How much speech a segment needs before the model is asked at all. |
+| `REDEMPTION_MS` | `1600` | The longest quiet spell before your turn ends anyway, while the model is on. |
+| `PLAIN_REDEMPTION_MS` | `700` | The quiet spell that ends a turn when the model is off. |
+
+On this computer (Chrome, no GPU used) the model takes about 140 to 170 ms to answer. A finished sentence is therefore sent 0.4 to 0.5 s after the last speech the page heard, instead of 0.7 s.
+
 ### Settings
 
 Put these in `server/.env`. Anything you set there is never overwritten by `--live`. If the GPU services are not ready, `--live` turns Live off for that run, even if `LIVE=1` is saved.

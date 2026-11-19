@@ -1,0 +1,259 @@
+// The end-of-turn check (Smart Turn) with no browser: the Whisper features it feeds the model, checked against the
+// official Python preprocessing, and the decision of when a speech segment ends, with a fake model.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+
+const T = createRequire(import.meta.url)('../../live-turn.js');
+const FIX = JSON.parse(fs.readFileSync(new URL('./fixtures/smart-turn-features.json', import.meta.url), 'utf8'));
+
+// The fixture's signal: integer arithmetic only, so every sample is exactly k/32768 here and in Python.
+function synth(n) {
+  const out = new Float32Array(n); let s = 12345;
+  for (let i = 0; i < n; i++) {
+    const tri = Math.abs((i % 73) - 36) - 18, saw = (i % 11) - 5;
+    s = (s * 1103515245 + 12345) % 2147483648;
+    const noise = (s >> 20) - 1024, env = Math.min(i, n - i, 800);
+    out[i] = Math.round(((tri * 400 + saw * 300 + noise) * env) / 800) / 32768;
+  }
+  return out;
+}
+
+test('features match the official Smart Turn preprocessing (WhisperFeatureExtractor, 8 s, normalised)', () => {
+  const f = T.features(synth(4800));
+  assert.equal(f.length, 80 * 800);
+  const ref = new Int16Array(new Uint8Array(Buffer.from(FIX.values, 'base64')).buffer);
+  assert.equal(ref.length, FIX.frames.length * 80);
+  // 1e-4: the fixture is stored in steps of 1e-4 (half a step, 5e-5, of rounding), and the reference itself is float32
+  // (its difference from this float64 code was 3.2e-6 on this signal and at most 2.4e-5 on eight speech clips)
+  let worst = 0;
+  FIX.frames.forEach((t, k) => {
+    for (let m = 0; m < 80; m++) worst = Math.max(worst, Math.abs(f[m * 800 + t] - ref[k * 80 + m] / FIX.scale));
+  });
+  assert.ok(worst < 1e-4, `max difference ${worst}`);
+});
+
+test('the features of silence are the floor everywhere, as in Python', () => {
+  const f = T.features(new Float32Array(1000));
+  assert.ok(f.every((v) => v === -1.5));
+});
+
+test('the audio is zero-padded at the front to 8 s, and only the last 8 s of a longer one are kept', () => {
+  const short = T.lastSeconds(Float32Array.from([0.1, 0.2, 0.3]));
+  assert.equal(short.length, 128000);
+  assert.deepEqual(Array.from(short.subarray(127997)), [0.1, 0.2, 0.3].map(Math.fround));
+  assert.ok(short.subarray(0, 127997).every((v) => v === 0));
+  const long = new Float32Array(130000).map((_, i) => (i % 1000) / 1000);
+  const kept = T.lastSeconds(long);
+  assert.equal(kept.length, 128000);
+  assert.equal(kept[0], long[2000]);
+  assert.equal(kept[127999], long[129999]);
+  const exact = new Float32Array(128000).fill(0.5);
+  assert.deepEqual(T.lastSeconds(exact), exact);
+});
+
+// ---------- the decision ----------
+const FRAME = 512, FRAME_MS = 32;
+const tick = () => new Promise((r) => setImmediate(r));
+function rig(answers, { error, features } = {}) {
+  const log = { asked: 0, ended: 0, delivered: 0, errors: [], inputs: [] };
+  const t = T.createTurn({
+    frameMs: FRAME_MS, checkMs: 250, doneP: 0.6, minSpeechMs: 400, preFrames: 9,
+    features: features || ((samples) => { log.inputs.push(samples.length); return new Float32Array(64000); }),
+    predict: (f) => {
+      log.asked++;
+      assert.equal(f.length, 64000);
+      if (error) throw error;
+      return Promise.resolve(answers.shift());
+    },
+    // the real detector, ended, at once calls its own speech end with the segment's audio
+    endSegment: () => { log.ended++; if (t.speechEnd()) log.delivered++; },
+    onError: (e) => log.errors.push(e)
+  });
+  const frames = (n, p) => { for (let i = 0; i < n; i++) t.frame(p, new Float32Array(FRAME)); };
+  return { t, log, frames };
+}
+// a segment as the detector reports it: the first speech frame is processed, then speech starts
+function speak(r, ms) { r.frames(1, 0.9); r.t.speechStart(); r.frames(Math.round(ms / FRAME_MS) - 1, 0.9); }
+
+test('a 250 ms pause after a finished sentence (p 0.9) ends the turn there', async () => {
+  const r = rig([0.9]);
+  speak(r, 960);
+  r.frames(7, 0.05);   // 224 ms of silence: too soon
+  await tick();
+  assert.equal(r.log.asked, 0);
+  r.frames(1, 0.05);   // 256 ms
+  assert.equal(r.log.asked, 1);
+  await tick();
+  assert.equal(r.log.ended, 1);
+  assert.equal(r.log.delivered, 1);
+});
+
+test('an unfinished one (p 0.2) waits; a later check with p 0.7 ends it; one check at a time', async () => {
+  const r = rig([0.2, 0.7]);
+  speak(r, 960);
+  r.frames(8, 0.05);
+  await tick();
+  assert.equal(r.log.asked, 1);
+  assert.equal(r.log.ended, 0);
+  r.frames(7, 0.05);   // 480 ms: no new check before the next 250 ms step
+  await tick();
+  assert.equal(r.log.asked, 1);
+  r.frames(1, 0.05);   // 512 ms
+  await tick();
+  assert.equal(r.log.asked, 2);
+  assert.equal(r.log.ended, 1);
+});
+
+test('speech again resets the pause count, and a check that was running is ignored', async () => {
+  let release;
+  const r = rig([]);
+  r.t.setModel(() => { r.log.asked++; return new Promise((res) => { release = res; }); });
+  speak(r, 960);
+  r.frames(8, 0.05);
+  assert.equal(r.log.asked, 1);
+  r.frames(2, 0.9);    // the person goes on while the model runs
+  release(0.95);
+  await tick();
+  assert.equal(r.log.ended, 0);
+  r.frames(7, 0.05);
+  assert.equal(r.log.asked, 1);   // 224 ms of the new pause
+});
+
+test('no check is made for a segment with under 0.4 s of speech', async () => {
+  const r = rig([0.9, 0.9]);
+  speak(r, 352);
+  r.frames(40, 0.05);
+  await tick();
+  assert.equal(r.log.asked, 0);
+  assert.equal(r.log.ended, 0);
+});
+
+test('frames between the two thresholds neither count as speech nor as silence', async () => {
+  const r = rig([0.9]);
+  speak(r, 960);
+  r.frames(6, 0.05); r.frames(5, 0.4); r.frames(1, 0.05);
+  assert.equal(r.log.asked, 0);
+  r.frames(1, 0.05);
+  assert.equal(r.log.asked, 1);
+});
+
+test('a model error turns the check off for the call, once, and nothing is ended', async () => {
+  const r = rig([], { error: new Error('boom') });
+  speak(r, 960);
+  r.frames(8, 0.05);
+  await tick();
+  assert.equal(r.log.errors.length, 1);
+  assert.equal(r.log.ended, 0);
+  r.frames(20, 0.05);
+  r.frames(1, 0.9); r.t.speechStart(); r.frames(20, 0.9); r.frames(20, 0.05);
+  await tick();
+  assert.equal(r.log.asked, 1);
+  assert.equal(r.log.errors.length, 1);
+  assert.equal(r.t.speechEnd(), true);   // the detector's own end still goes through
+});
+
+test('a rejected inference, or an answer that is not a probability, also falls back', async () => {
+  for (const bad of [Promise.reject(new Error('run')), Promise.resolve(NaN), Promise.resolve(undefined), Promise.resolve(1.5)]) {
+    const r = rig([]);
+    r.t.setModel(() => { r.log.asked++; return bad; });
+    speak(r, 960);
+    r.frames(8, 0.05);
+    await tick();
+    assert.equal(r.log.errors.length, 1);
+    assert.equal(r.log.ended, 0);
+  }
+});
+
+test('a segment ended by Smart Turn does not also send the detector\'s late clip', async () => {
+  const r = rig([0.9]);
+  speak(r, 960);
+  r.frames(8, 0.05);
+  await tick();
+  assert.equal(r.log.delivered, 1);
+  assert.equal(r.t.speechEnd(), false);   // the detector's own end of the same segment, later
+  speak(r, 960);                           // a new segment is sent as usual
+  assert.equal(r.t.speechEnd(), true);
+});
+
+test('without a model nothing is checked and every detector end goes through', async () => {
+  const r = rig([]);
+  r.t.setModel(null);
+  speak(r, 960);
+  r.frames(60, 0.05);
+  await tick();
+  assert.equal(r.log.asked, 0);
+  assert.equal(r.t.speechEnd(), true);
+  const off = rig([0.9]);
+  off.t.off();
+  speak(off, 960);
+  off.frames(20, 0.05);
+  await tick();
+  assert.equal(off.log.asked, 0);
+  assert.equal(off.t.speechEnd(), true);
+});
+
+test('a reset (mute, pause) or a misfire drops the segment and any check still running', async () => {
+  for (const how of ['reset', 'misfire']) {
+    let release;
+    const r = rig([]);
+    r.t.setModel(() => { r.log.asked++; return new Promise((res) => { release = res; }); });
+    speak(r, 960);
+    r.frames(8, 0.05);
+    r.t[how]();
+    release(0.99);
+    await tick();
+    assert.equal(r.log.ended, 0, how);
+    r.frames(20, 0.05);
+    assert.equal(r.log.asked, 1, how);
+  }
+});
+
+test('the model hears the segment with the detector\'s pre-speech pad, up to the last 8 s', async () => {
+  const r = rig([0.1, 0.1]);
+  r.frames(30, 0.05);   // before the segment
+  speak(r, 960);
+  r.frames(8, 0.05);
+  await tick();
+  assert.deepEqual(r.log.inputs, [(9 + 30 + 8) * FRAME]);
+  const long = rig([0.1]);
+  speak(long, 9600);
+  long.frames(8, 0.05);
+  await tick();
+  assert.deepEqual(long.log.inputs, [128000]);
+});
+
+test('the audio given to the model is the real segment audio, in order', async () => {
+  let got = null;
+  const r = rig([0.1], { features: (s) => { got = Float32Array.from(s); return new Float32Array(64000); } });
+  let n = 0;
+  const frame = (p) => { r.t.frame(p, new Float32Array(FRAME).map(() => (n++ % 7) / 7)); };
+  frame(0.9); r.t.speechStart();
+  for (let i = 0; i < 29; i++) frame(0.9);
+  for (let i = 0; i < 8; i++) frame(0.05);
+  await tick();
+  assert.equal(got.length, 38 * FRAME);
+  for (let i = 0; i < got.length; i++) assert.equal(got[i], Math.fround((i % 7) / 7));
+});
+
+// ---------- the settings, in live-media.js ----------
+const M = createRequire(import.meta.url)('../../live-media.js');
+
+test('the end-of-turn settings: check after 250 ms, end at P 0.6, wait 1.6 s otherwise, 0.7 s without the model', () => {
+  assert.equal(M.TURN_CHECK_MS, 250);
+  assert.equal(M.TURN_DONE_P, 0.6);
+  assert.equal(M.REDEMPTION_MS, 1600);
+  assert.equal(M.PLAIN_REDEMPTION_MS, 700);
+  assert.equal(M.TURN_SPEECH_MS, 400);
+});
+
+test('?turn=off in the page address turns the check off, for A/B testing', () => {
+  assert.equal(M.turnOn(''), true);
+  assert.equal(M.turnOn('?code=1'), true);
+  assert.equal(M.turnOn('?turn=on'), true);
+  assert.equal(M.turnOn('?turn=offer'), true);
+  assert.equal(M.turnOn('?turn=off'), false);
+  assert.equal(M.turnOn('?a=1&turn=off'), false);
+  assert.equal(M.turnOn('?turn=off&a=1'), false);
+});

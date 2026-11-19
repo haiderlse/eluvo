@@ -21,14 +21,15 @@ test('rules.txt asks for EMO first and emo in STATE', () => {
 
 test('the website page loads the Live scripts and the standalone artifact does not', () => {
   const quest = fs.readFileSync('quest.html', 'utf8');
-  assert.match(quest, /<script src="live-media\.js\?v=[0-9a-f]{8}" defer><\/script>\s*<script src="live-state\.js\?v=[0-9a-f]{8}" defer><\/script>\s*<script src="live\.js\?v=[0-9a-f]{8}" defer><\/script>/);
+  // live-turn.js first: live-media.js uses it (the end-of-turn check) when a call starts
+  assert.match(quest, /<script src="live-turn\.js\?v=[0-9a-f]{8}" defer><\/script>\s*<script src="live-media\.js\?v=[0-9a-f]{8}" defer><\/script>\s*<script src="live-state\.js\?v=[0-9a-f]{8}" defer><\/script>\s*<script src="live\.js\?v=[0-9a-f]{8}" defer><\/script>/);
   // the version is a hash of the file, so a browser never runs a cached old copy beside a new server
-  for (const f of ['live-media.js', 'live-state.js', 'live.js']) {
+  for (const f of ['live-turn.js', 'live-media.js', 'live-state.js', 'live.js']) {
     const v = crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 8);
     assert.ok(quest.includes(`<script src="${f}?v=${v}" defer></script>`), `${f} version is stale: rebuild`);
   }
   assert.ok(quest.indexOf('config.js') < quest.indexOf('live.js'));
-  assert.ok(!html.includes('live.js') && !html.includes('live-media.js') && !html.includes('live-state.js'));
+  assert.ok(!html.includes('live.js') && !html.includes('live-media.js') && !html.includes('live-state.js') && !html.includes('live-turn.js'));
 });
 
 test('the Live notice says pictures and sound are not saved, and the page has the live-only notice', () => {

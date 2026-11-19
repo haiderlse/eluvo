@@ -51,6 +51,7 @@ ${fonts}
 ${style}
 <!-- This page is generated from artifact/c-quest.html by tools/build-site.mjs. Edit that file, then rebuild. -->
 <script src="config.js"></script>
+<script src="${versioned("live-turn.js")}" defer></script>
 <script src="${versioned("live-media.js")}" defer></script>
 <script src="${versioned("live-state.js")}" defer></script>
 <script src="${versioned("live.js")}" defer></script>
