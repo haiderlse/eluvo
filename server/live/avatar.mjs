@@ -1,0 +1,81 @@
+// Client for the local avatar-service HTTP API. Request bodies and text are never logged.
+
+export class AvatarError extends Error {
+  constructor(code, message, status = 0) {
+    super(message);
+    this.name = 'AvatarError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const EMOTIONS = ['neutral', 'warm', 'happy', 'concerned', 'surprised'];
+const DEFAULT_TIMEOUT_MS = 5000;
+const OFFER_TIMEOUT_MS = 10000;
+
+export function parseEmoMap(str) {
+  const map = Object.fromEntries(EMOTIONS.map((e) => [e, 4]));
+  for (const part of String(str ?? '').split(',')) {
+    const [k, v] = part.split(':').map((s) => s.trim());
+    const n = Number(v);
+    if (EMOTIONS.includes(k) && v !== '' && Number.isFinite(n)) map[k] = n;
+  }
+  return map;
+}
+
+export function createAvatar({ baseUrl, token, name }) {
+  const base = String(baseUrl).replace(/\/+$/, '');
+
+  async function call(method, path, body, timeoutMs = DEFAULT_TIMEOUT_MS) {
+    const headers = {};
+    if (token) headers.authorization = `Bearer ${token}`;
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    let res;
+    try {
+      res = await fetch(base + path, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch {
+      throw new AvatarError('unreachable', 'avatar service unreachable', 0);
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+    if (!res.ok) {
+      const code = data?.error?.code || 'error';
+      throw new AvatarError(code, data?.error?.message || `avatar service returned ${res.status}`, res.status);
+    }
+    return data;
+  }
+
+  return {
+    createSession: () => call('POST', '/v1/sessions', { avatar: name }),
+    offer: (id, sdp) =>
+      call('POST', `/v1/sessions/${encodeURIComponent(id)}/offer`, { type: 'offer', sdp }, OFFER_TIMEOUT_MS),
+    say: (id, text, emo) => call('POST', `/v1/sessions/${encodeURIComponent(id)}/say`, { text, emo }),
+    async stop(id) {
+      await call('POST', `/v1/sessions/${encodeURIComponent(id)}/stop`, {});
+    },
+    async state(id, state) {
+      await call('POST', `/v1/sessions/${encodeURIComponent(id)}/state`, { state });
+    },
+    async close(id) {
+      await call('DELETE', `/v1/sessions/${encodeURIComponent(id)}`);
+    },
+    async health() {
+      try {
+        const headers = token ? { authorization: `Bearer ${token}` } : {};
+        const res = await fetch(`${base}/health`, { headers, signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS) });
+        return res.status === 200;
+      } catch {
+        return false;
+      }
+    },
+  };
+}

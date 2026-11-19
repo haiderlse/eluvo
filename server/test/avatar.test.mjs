@@ -1,0 +1,134 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import net from 'node:net';
+import { createAvatar, parseEmoMap, AvatarError } from '../live/avatar.mjs';
+import { createStats, stats } from '../live/stats.mjs';
+import { startFakeAvatar } from './fakes/fake-avatar.mjs';
+
+const servers = [];
+async function fake(opts) {
+  const f = await startFakeAvatar(opts);
+  servers.push(f);
+  return f;
+}
+after(async () => {
+  for (const s of servers) await s.close();
+});
+
+test('say sends Bearer token and {text, emo}', async () => {
+  const f = await fake();
+  const av = createAvatar({ baseUrl: f.url, token: 'tok123', name: 'ali' });
+  const out = await av.say('s1', 'hello there', 3);
+  assert.equal(out.utterance_id, 'u1');
+  const call = f.calls.find((c) => c.path === '/v1/sessions/s1/say');
+  assert.equal(call.method, 'POST');
+  assert.equal(call.auth, 'Bearer tok123');
+  assert.deepEqual(call.body, { text: 'hello there', emo: 3 });
+});
+
+test('no Authorization header when token is empty', async () => {
+  const f = await fake();
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali' });
+  await av.stop('s1');
+  assert.equal(f.calls.at(-1).auth, undefined);
+});
+
+test('createSession, offer, state, close and stop hit the right endpoints', async () => {
+  const f = await fake();
+  const av = createAvatar({ baseUrl: f.url, token: 't', name: 'ali' });
+  const s = await av.createSession();
+  assert.equal(s.session_id, 's1');
+  assert.ok(Array.isArray(s.ice_servers));
+  assert.deepEqual(f.calls.at(-1).body, { avatar: 'ali' });
+  const ans = await av.offer('s1', 'v=0 offer');
+  assert.equal(ans.type, 'answer');
+  assert.deepEqual(f.calls.at(-1).body, { type: 'offer', sdp: 'v=0 offer' });
+  await av.state('s1', 'listening');
+  assert.deepEqual(f.calls.at(-1).body, { state: 'listening' });
+  await av.stop('s1');
+  await av.close('s1');
+  assert.equal(f.calls.at(-1).method, 'DELETE');
+  assert.equal(f.calls.at(-1).path, '/v1/sessions/s1');
+});
+
+test('health is true on 200, false on 503 and never throws', async () => {
+  const f = await fake();
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali' });
+  assert.equal(await av.health(), true);
+  f.setReady(false);
+  assert.equal(await av.health(), false);
+  const dead = createAvatar({ baseUrl: await deadUrl(), token: '', name: 'ali' });
+  assert.equal(await dead.health(), false);
+});
+
+test('409 busy maps to AvatarError code busy', async () => {
+  const f = await fake({ busy: true });
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali' });
+  await assert.rejects(av.say('s1', 'hi', 4), (e) => {
+    assert.ok(e instanceof AvatarError);
+    assert.equal(e.code, 'busy');
+    assert.equal(e.status, 409);
+    return true;
+  });
+});
+
+test('429 on session create maps to too_many_sessions', async () => {
+  const f = await fake({ sessionBusy: true });
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali' });
+  await assert.rejects(av.createSession(), (e) => e.code === 'too_many_sessions' && e.status === 429);
+});
+
+async function deadUrl() {
+  const srv = net.createServer();
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const { port } = srv.address();
+  await new Promise((r) => srv.close(r));
+  return `http://127.0.0.1:${port}`;
+}
+
+test('connection refused maps to unreachable', async () => {
+  const av = createAvatar({ baseUrl: await deadUrl(), token: '', name: 'ali' });
+  await assert.rejects(av.say('s1', 'hi', 4), (e) => {
+    assert.ok(e instanceof AvatarError);
+    assert.equal(e.code, 'unreachable');
+    assert.equal(e.status, 0);
+    return true;
+  });
+});
+
+test('parseEmoMap defaults and parses', () => {
+  assert.deepEqual(parseEmoMap(''), { neutral: 4, warm: 4, happy: 4, concerned: 4, surprised: 4 });
+  assert.deepEqual(parseEmoMap('neutral:4,warm:3'), {
+    neutral: 4, warm: 3, happy: 4, concerned: 4, surprised: 4,
+  });
+  assert.equal(parseEmoMap('happy:7, bogus:2, warm:x').happy, 7);
+  assert.equal(parseEmoMap(undefined).warm, 4);
+});
+
+test('stats summary computes p50 and p95 per stage from marks', () => {
+  const s = createStats();
+  for (let i = 1; i <= 20; i++) {
+    const t0 = 1000 * i;
+    s.mark(`t${i}`, 'vad_end', t0);
+    s.mark(`t${i}`, 'ws_in', t0 + i);
+    s.mark(`t${i}`, 'first_token', t0 + 10 * i);
+  }
+  const r = s.summary();
+  assert.equal(r.count, 20);
+  assert.equal(r.p50.ws_in, 10);
+  assert.equal(r.p95.ws_in, 19);
+  assert.equal(r.p50.first_token, 100);
+  assert.equal(r.p95.first_token, 190);
+  assert.equal(r.p50.vad_end, undefined);
+});
+
+test('stats falls back to earliest mark, keeps 50 turns, stores no text', () => {
+  const s = createStats();
+  s.mark('a', 'ws_in', 500);
+  s.mark('a', 'stt_done', 800);
+  assert.equal(s.summary().p50.stt_done, 300);
+  for (let i = 0; i < 60; i++) s.mark(`x${i}`, 'vad_end', i);
+  assert.equal(s.summary().count, 50);
+  assert.equal(typeof stats.mark, 'function');
+  assert.deepEqual(createStats().summary(), { count: 0, p50: {}, p95: {} });
+});

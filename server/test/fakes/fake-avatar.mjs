@@ -1,0 +1,69 @@
+// Fake avatar-service: records every call as {method, path, body, auth}.
+import http from 'node:http';
+
+export async function startFakeAvatar({ busy = false, sessionBusy = false } = {}) {
+  const calls = [];
+  let ready = true;
+  let n = 0;
+
+  const send = (res, status, obj) => {
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(obj));
+  };
+
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const path = req.url.split('?')[0];
+      let body;
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (raw) {
+        try { body = JSON.parse(raw); } catch { body = raw; }
+      }
+      calls.push({ method: req.method, path, body, auth: req.headers.authorization });
+
+      if (req.method === 'GET' && path === '/health') {
+        return send(res, ready ? 200 : 503, { status: ready ? 'ready' : 'starting' });
+      }
+      if (req.method === 'POST' && path === '/v1/sessions') {
+        if (sessionBusy) return send(res, 429, { error: { code: 'too_many_sessions' } });
+        n += 1;
+        return send(res, 201, {
+          session_id: `s${n}`, avatar: body?.avatar ?? 'default', voice: 'v1',
+          frame_size: [512, 512], ice_servers: [{ urls: ['stun:stun.example.test'] }],
+        });
+      }
+      const m = path.match(/^\/v1\/sessions\/([^/]+)(?:\/(offer|say|stop|state))?$/);
+      if (!m) return send(res, 404, { error: { code: 'not_found' } });
+      const action = m[2];
+      if (req.method === 'DELETE' && !action) return send(res, 200, { closed: true });
+      if (req.method !== 'POST') return send(res, 404, { error: { code: 'not_found' } });
+      if (action === 'offer') return send(res, 200, { type: 'answer', sdp: 'v=0 answer' });
+      if (action === 'say') {
+        if (busy) return send(res, 409, { error: { code: 'busy' } });
+        return send(res, 202, { utterance_id: 'u1', tts_ms: 120, audio_ms: 900, lead_silence_ms: 40 });
+      }
+      if (action === 'stop') return send(res, 200, { cancelled: [] });
+      if (action === 'state') {
+        if (!body || typeof body.state !== 'string' || !body.state) {
+          return send(res, 400, { error: { code: 'invalid_state' } });
+        }
+        return send(res, 200, { state: body.state, mode: 'live', clip: null, status: 'ok' });
+      }
+      return send(res, 404, { error: { code: 'not_found' } });
+    });
+  });
+
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  return {
+    url: `http://127.0.0.1:${port}`,
+    calls,
+    setReady(v) { ready = v; },
+    close() {
+      server.closeAllConnections?.();
+      return new Promise((r) => server.close(r));
+    },
+  };
+}
