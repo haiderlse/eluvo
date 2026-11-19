@@ -45,7 +45,7 @@ function fakes(over = {}) {
   return {
     lines, calls, composeEnv,
     deps: {
-      run: (cmd, args, opts) => { calls.push([cmd, ...args].join(' ')); if (args.includes('compose') || args.includes('up')) composeEnv.push(opts?.env); return { status: 0 }; },
+      run: (cmd, args, opts) => { calls.push([cmd, ...args].join(' ')); if (args.includes('up')) composeEnv.push(opts?.env); return { status: 0 }; },
       waitForParts: async (parts) => Object.fromEntries(Object.keys(parts).map((k) => [k, true])),
       exists: () => true,
       log: (l) => lines.push(l),
@@ -107,6 +107,38 @@ test('bringUpLive: docker missing means no LIVE and nothing is started', async (
   assert.ok(f.lines.join('\n').toLowerCase().includes('docker'));
   assert.deepEqual(f.calls, ['docker --version']); // the full command is recorded, so this check can fail
   assert.ok(!f.calls.some((c) => c.includes('compose')));
+});
+
+test('bringUpLive: the plugin form (docker compose) is used when it works', async () => {
+  const f = fakes();
+  await bringUpLive(f.deps);
+  assert.ok(f.calls.includes('docker compose version'));
+  assert.ok(!f.calls.some((c) => c.startsWith('docker-compose')));
+  assert.ok(f.calls.some((c) => c === 'docker compose -f live/docker-compose.live.yml up -d'));
+});
+
+test('bringUpLive: only docker-compose installed means docker-compose is used, and named in the hint', async () => {
+  const f = fakes({ run: (cmd, args, opts) => {
+    f.calls.push([cmd, ...args].join(' '));
+    if (cmd === 'docker' && args[0] === 'compose') return { status: 1 };
+    if (args.includes('up')) { return { status: cmd === 'docker-compose' ? 1 : 0 }; }
+    return { status: 0 };
+  } });
+  const r = await bringUpLive(f.deps);
+  assert.ok(f.calls.includes('docker-compose version'));
+  assert.ok(f.calls.includes('docker-compose -f live/docker-compose.live.yml up -d'));
+  assert.ok(!f.calls.includes('docker compose -f live/docker-compose.live.yml up -d'));
+  assert.equal(r.live, false); // the fake's up fails, so the hint is shown
+  assert.ok(f.lines.join('\n').includes('docker-compose -f live/docker-compose.live.yml up -d'));
+});
+
+test('bringUpLive: no Compose at all means no LIVE, a plain message, and no up', async () => {
+  const f = fakes({ run: (cmd, args) => { f.calls.push([cmd, ...args].join(' ')); return args[0] === 'version' || args[1] === 'version' ? { status: 1 } : { status: 0 }; } });
+  const r = await bringUpLive(f.deps);
+  assert.equal(r.live, false);
+  assert.notEqual(f.deps.env.LIVE, '1');
+  assert.ok(f.lines.join('\n').includes('Docker Compose is not installed. Install the Docker Compose plugin, or the docker-compose program.'));
+  assert.ok(!f.calls.some((c) => c.includes(' up')));
 });
 
 test('bringUpLive: a fetch-vad failure means no LIVE and docker is not touched', async () => {

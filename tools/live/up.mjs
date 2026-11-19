@@ -29,6 +29,13 @@ const WAIT_MS = 900_000;
 const PROGRESS_MS = 30_000;
 const LABELS = { kokoro: "Kokoro (his voice)", whisper: "Whisper (his hearing)", avatar: "the avatar (his face)" };
 
+// Which Compose is installed: the plugin (`docker compose`) or the standalone `docker-compose` program.
+function detectCompose(run) {
+  if (run("docker", ["compose", "version"]).status === 0) return { cmd: "docker", pre: ["compose"] };
+  if (run("docker-compose", ["version"]).status === 0) return { cmd: "docker-compose", pre: [] };
+  return null;
+}
+
 // run(cmd, args) -> { status }, waitForParts(parts, ms, opts), exists(path) -> bool, log(line), env: where LIVE and
 // the defaults are set. saved: the values already in server/.env, which the defaults must not override.
 export async function bringUpLive({ run, waitForParts, exists, log, env, saved = {} }) {
@@ -57,7 +64,10 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
   const token = env.AVATAR_API_TOKEN || saved.AVATAR_API_TOKEN || crypto.randomBytes(24).toString("hex");
   if (!env.AVATAR_API_TOKEN) env.AVATAR_API_TOKEN = token; // the server must use the same one
   const composeEnv = { ...saved, ...env, AVATAR_API_TOKEN: token };
-  if (run("docker", ["compose", "-f", COMPOSE_FILE, "up", "-d"], { env: composeEnv }).status !== 0) return off("Docker could not start Live's parts. Run `docker compose -f " + COMPOSE_FILE + " up -d` to see why.");
+  const compose = detectCompose(run);
+  if (!compose) return off("Docker Compose is not installed. Install the Docker Compose plugin, or the docker-compose program.");
+  const shown = [compose.cmd, ...compose.pre].join(" ");
+  if (run(compose.cmd, [...compose.pre, "-f", COMPOSE_FILE, "up", "-d"], { env: composeEnv }).status !== 0) return off("Docker could not start Live's parts. Run `" + shown + " -f " + COMPOSE_FILE + " up -d` to see why.");
 
   const started = Date.now();
   const timer = setInterval(() => log(`  Live: still starting (${Math.round((Date.now() - started) / 1000)} s)...`), PROGRESS_MS);
@@ -70,7 +80,7 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
   }
   for (const name of Object.keys(PARTS)) if (ready[name]) log(`  ${LABELS[name]}: ready`);
   const missing = Object.keys(PARTS).filter((name) => !ready[name]);
-  if (missing.length) return off(`Live is not ready: ${missing.map((n) => LABELS[n]).join(", ")} did not answer in time. Check with \`docker compose -f ${COMPOSE_FILE} logs\`.`);
+  if (missing.length) return off(`Live is not ready: ${missing.map((n) => LABELS[n]).join(", ")} did not answer in time. Check with \`${shown} -f ${COMPOSE_FILE} logs\`.`);
 
   for (const [key, value] of Object.entries(defaultsFor(port))) {
     if (!env[key] && !saved[key]) env[key] = value;

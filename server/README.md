@@ -110,7 +110,7 @@ Live Ali is a photoreal, hands-free video call with Ali. You speak, he answers i
 node tools/start.mjs --live
 ```
 
-The first start builds engines and takes 5 to 15 minutes. Later starts are quicker. The program waits for Kokoro (his voice), Whisper (his hearing) and the avatar (his face), and prints a line for each one when it is ready. If one is not ready after 15 minutes, it says which, and starts without Live. `--no-open` still works with `--live`.
+Either `docker compose` (the plugin) or `docker-compose` (the standalone program) works; the start-up uses whichever is installed. The first start builds engines and takes 5 to 15 minutes. Later starts are quicker. The program waits for Kokoro (his voice), Whisper (his hearing) and the avatar (his face), and prints a line for each one when it is ready. If one is not ready after 15 minutes, it says which, and starts without Live. `--no-open` still works with `--live`.
 
 ### Settings
 
