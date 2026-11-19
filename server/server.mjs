@@ -8,7 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
-import { attachLive, isLocalRequest } from "./live/ws.mjs";
+import { attachLive } from "./live/ws.mjs";
+import { isLocalRequest, clientKey, hostIsLocal, codeMatches } from "./live/access.mjs";
 import { createBrain } from "./live/brain.mjs";
 import { createAvatar, parseEmoMap } from "./live/avatar.mjs";
 import { createProxy } from "./live/proxy.mjs";
@@ -124,13 +125,14 @@ function countDaily() {
   }
   if (++dayCount > DAILY_LIMIT) throw new HttpError(429, "rate_limited", "The daily limit for this demo has been reached.");
 }
-function limit(req, kind, { daily = true } = {}) {
+// count: false only checks whether the window is already full.
+function limit(req, kind, { daily = true, count = true } = {}) {
   if (daily) countDaily();
-  const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
-  const key = kind + "|" + ip;
+  const key = kind + "|" + clientKey(req.socket?.remoteAddress, req.headers);
   const now = Date.now();
   const list = (hits.get(key) || []).filter((t) => now - t < WINDOW_MS);
   if (list.length >= PER_WINDOW[kind]) throw new HttpError(429, "rate_limited", "Too many requests. Wait a few minutes.");
+  if (!count) return;
   list.push(now);
   hits.set(key, list);
 }
@@ -140,11 +142,12 @@ setInterval(() => {
 }, WINDOW_MS).unref();
 
 function unlocked(req) {
-  return !ACCESS_CODE || req.headers["x-eluvo-code"] === ACCESS_CODE;
+  return !ACCESS_CODE || codeMatches(req.headers["x-eluvo-code"], ACCESS_CODE);
 }
-// With no access code, Live answers only this computer itself: a loopback peer with no proxy or tunnel header.
+// With no access code, Live answers only this computer itself: a loopback peer with no proxy or tunnel header,
+// for a page served as localhost (not another site's name pointed at 127.0.0.1).
 // Anyone arriving through a tunnel or proxy must have a code.
-const liveAllowed = (req) => Boolean(ACCESS_CODE) || isLocalRequest(req);
+const liveAllowed = (req) => Boolean(ACCESS_CODE) || (isLocalRequest(req) && hostIsLocal(req.headers.host));
 function requireAccess(req) {
   if (!unlocked(req)) throw new HttpError(401, "need_code", "An access code is needed.");
 }
@@ -365,7 +368,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/unlock") {
       limit(req, "unlock");
       const body = await readJson(req, 2000);
-      if (ACCESS_CODE && body.code !== ACCESS_CODE) throw new HttpError(401, "need_code", "That code is not right.");
+      if (ACCESS_CODE && !codeMatches(body.code, ACCESS_CODE)) throw new HttpError(401, "need_code", "That code is not right.");
       return send(res, 200, { ok: true });
     }
     requireAccess(req);
@@ -393,7 +396,7 @@ if (LIVE) {
   attachLive(server, {
     accessCode: ACCESS_CODE,
     origins: ORIGINS,
-    limitWindow: (req, kind) => limit(req, kind, { daily: false }),
+    limitWindow: (req, kind, { count = true } = {}) => limit(req, kind, { daily: false, count }),
     authMs: numEnv("LIVE_AUTH_MS"),
     pingMs: numEnv("LIVE_PING_MS"),
     maxCallMs: numEnv("LIVE_MAX_CALL_MS"),

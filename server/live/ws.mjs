@@ -5,6 +5,9 @@ import { WebSocketServer } from 'ws';
 import { createLiveSession } from './session.mjs';
 import { stats } from './stats.mjs';
 import { inspectWav } from './wav.mjs';
+import { isLocal, isLocalRequest, codeMatches } from './access.mjs';
+
+export { isLocal, isLocalRequest };
 
 const MAX_PAYLOAD = 3_000_000;
 const AUTH_DEADLINE_MS = 5000;
@@ -14,18 +17,6 @@ const MAX_VAD_MS = 5000;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking']);
 const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
-
-// The socket's own peer address decides.
-export function isLocal(remoteAddress) {
-  return remoteAddress === '127.0.0.1' || remoteAddress === '::1' || remoteAddress === '::ffff:127.0.0.1';
-}
-
-// Behind a reverse proxy or tunnel every request arrives from loopback but carries one of these headers,
-// so a request with any of them is treated as remote.
-const PROXY_HEADERS = ['x-forwarded-for', 'cf-connecting-ip', 'forwarded'];
-export function isLocalRequest(req) {
-  return isLocal(req?.socket?.remoteAddress) && !PROXY_HEADERS.some((h) => req.headers?.[h] !== undefined);
-}
 
 const logError = (err) => console.error('[live] handler error:', err?.name, err?.code || '');
 
@@ -38,7 +29,8 @@ function b64(value, { required }) {
   return value;
 }
 
-// deps: { accessCode, origins, limitWindow(req,'live') (per-IP window only, no daily count), countTurn() (daily count),
+// deps: { accessCode, origins, limitWindow(req, kind, { count }) (per-visitor window only, no daily count;
+//         count: false only checks), countTurn() (daily count),
 //         cleanState, cleanHistory, transcribe(buf,'audio/wav'), createBrain(), avatar, emoMap,
 //         claimSession(id), releaseSession(id), isLive(), authMs?, pingMs?, maxCallMs? }
 export function attachLive(server, deps) {
@@ -77,10 +69,10 @@ export function attachLive(server, deps) {
     } catch {
       return reject(socket, 429, 'Too Many Requests');
     }
-    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws));
+    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, req));
   });
 
-  function onConnection(ws) {
+  function onConnection(ws, req) {
     const send = (msg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
     const fail = (code, message) => send({ type: 'error', code, message });
     let authed = false;
@@ -189,10 +181,24 @@ export function attachLive(server, deps) {
       Promise.resolve(promise).catch((err) => { logError(err); fail('server_error', 'Something went wrong on the server.'); });
     }
 
+    // Wrong codes share the /api/unlock window for this visitor; once it is full, no code is even checked.
+    function checkCode(code) {
+      const tooMany = () => {
+        fail('rate_limited', 'Too many tries. Wait a few minutes.');
+        ws.close(4429, 'rate_limited');
+        return false;
+      };
+      try { deps.limitWindow(req, 'unlock', { count: false }); } catch { return tooMany(); }
+      if (codeMatches(code, deps.accessCode)) return true;
+      try { deps.limitWindow(req, 'unlock'); } catch { return tooMany(); }
+      ws.close(4401, 'auth');
+      return false;
+    }
+
     function handle(msg) {
       if (!authed) {
         if (msg.type !== 'auth') return ws.close(4401, 'auth');
-        if (deps.accessCode && msg.code !== deps.accessCode) return ws.close(4401, 'auth');
+        if (deps.accessCode && !checkCode(msg.code)) return undefined;
         authed = true;
         clearTimeout(deadline);
         return send({ type: 'ready' });

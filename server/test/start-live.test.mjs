@@ -201,9 +201,8 @@ test('server: without a code, Live answers only this computer itself', async () 
   assert.equal(await health(port), true);
 });
 
-test('server: the live socket upgrade is rejected with 401 when it came through a proxy and there is no code', async () => {
-  const port = await boot({ HOST: '127.0.0.1', ACCESS_CODE: '' });
-  const upgrade = (headers) => new Promise((resolve, reject) => {
+function upgrade(port, headers) {
+  return new Promise((resolve, reject) => {
     const sock = net.connect(port, '127.0.0.1', () => {
       const h = { Host: `127.0.0.1:${port}`, Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', ...headers };
       sock.write(`GET /api/live HTTP/1.1\r\n${Object.entries(h).map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n`);
@@ -212,6 +211,40 @@ test('server: the live socket upgrade is rejected with 401 when it came through 
     sock.on('data', (d) => { data += d; if (data.includes('\r\n')) { resolve(data.split('\r\n')[0]); sock.destroy(); } });
     sock.on('error', reject);
   });
-  assert.match(await upgrade({ 'cf-connecting-ip': '1.2.3.4' }), /401/);
-  assert.match(await upgrade({}), /101/);
+}
+
+test('server: the live socket upgrade is rejected with 401 when it came through a proxy and there is no code', async () => {
+  const port = await boot({ HOST: '127.0.0.1', ACCESS_CODE: '' });
+  assert.match(await upgrade(port, { 'cf-connecting-ip': '1.2.3.4' }), /401/);
+  assert.match(await upgrade(port, {}), /101/);
+});
+
+// DNS rebinding: a page on another site whose name points at 127.0.0.1 sends its own Host header.
+const rawPost = (port, host, path = '/avatar/sessions') => new Promise((resolve, reject) => {
+  const req = http.request({ host: '127.0.0.1', port, path, method: 'POST', headers: { host, 'content-type': 'application/json' } }, (res) => {
+    let body = '';
+    res.on('data', (d) => { body += d; });
+    res.on('end', () => resolve({ status: res.statusCode, body }));
+  });
+  req.on('error', reject);
+  req.end('{}');
+});
+
+test('server: without a code, the live socket and avatar routes need a local Host name', async () => {
+  const port = await boot({ HOST: '127.0.0.1', ACCESS_CODE: '' });
+  for (const host of ['evil.example', `evil.example:${port}`, `127.0.0.1.evil.example:${port}`]) {
+    assert.match(await upgrade(port, { Host: host }), /401/, host);
+    const r = await rawPost(port, host);
+    assert.equal(r.status, 401, host);
+    assert.equal(JSON.parse(r.body).error, 'need_code');
+  }
+  for (const host of [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`]) {
+    assert.match(await upgrade(port, { Host: host }), /101/, host);
+    assert.notEqual((await rawPost(port, host)).status, 401, host);
+  }
+});
+
+test('server: with a code set, the Host name is not checked', async () => {
+  const port = await boot({ HOST: '127.0.0.1', ACCESS_CODE: 'sesame' });
+  assert.match(await upgrade(port, { Host: 'tunnel.example' }), /101/);
 });

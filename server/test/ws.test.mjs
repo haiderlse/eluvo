@@ -553,3 +553,24 @@ test('done_speaking is accepted only after start and sends the avatar listening 
   while (!gestures().includes('listening') && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(gestures().slice(-2), ['wrap_up', 'listening']); // the fake's greeting is warm
 });
+
+test('failed socket auth attempts share the unlock window: the 11th from one visitor gets 4429', async () => {
+  const { server } = await liveStack();
+  const headers = { 'x-forwarded-for': '10.9.9.9' }; // the test client is loopback, so the header is honoured
+  for (let i = 0; i < 10; i++) {
+    const c = connect(server.ws, { headers });
+    await c.opened;
+    c.send({ type: 'auth', code: 'wrong' });
+    assert.equal(await c.closed, 4401, String(i));
+  }
+  const last = connect(server.ws, { headers });
+  await last.opened;
+  last.send({ type: 'auth', code: CODE }); // even the right code waits for the window to clear
+  assert.deepEqual(await last.next(ofType('error')), { type: 'error', code: 'rate_limited', message: 'Too many tries. Wait a few minutes.' });
+  assert.equal(await last.closed, 4429);
+  // another visitor is not affected
+  const other = connect(server.ws, { headers: { 'x-forwarded-for': '10.9.9.10' } });
+  await other.opened;
+  other.send({ type: 'auth', code: CODE });
+  assert.equal((await other.next(ofType('ready'))).type, 'ready');
+});
