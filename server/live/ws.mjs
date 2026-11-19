@@ -71,6 +71,7 @@ export function attachLive(server, deps) {
     }
     if (!deps.isLive() || pathname !== '/api/live') return reject(socket, 404, 'Not Found');
     if (!originAllowed(req)) return reject(socket, 403, 'Forbidden');
+    if (deps.allowed && !deps.allowed(req)) return reject(socket, 401, 'Unauthorized'); // no access code and not this computer itself
     try {
       deps.limitWindow(req, 'live'); // before auth only the per-IP window applies, so strangers cannot drain the daily budget
     } catch {

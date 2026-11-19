@@ -1,6 +1,7 @@
 // What `node tools/start.mjs --live` does before the server starts. Every outside effect is passed in, so the
 // decisions can be tested without Docker. It never throws for an expected problem: it says why and returns
 // { live: false }, and the cartoon Ali starts as usual.
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { HASHES } from "./fetch-vad.mjs";
@@ -44,7 +45,12 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
 
   log("Live: starting Ali's face, voice and hearing with Docker.");
   log("The first start builds engines and takes 5 to 15 minutes. Later starts are much quicker.");
-  if (run("docker", ["compose", "-f", COMPOSE_FILE, "up", "-d"]).status !== 0) return off("Docker could not start Live's parts. Run `docker compose -f " + COMPOSE_FILE + " up -d` to see why.");
+  // Compose reads its settings from the environment, so the owner's server/.env values must be passed to it.
+  // The avatar container shares the computer's network, so it always gets a password: a random one for this run if none is set.
+  const token = env.AVATAR_API_TOKEN || saved.AVATAR_API_TOKEN || crypto.randomBytes(24).toString("hex");
+  if (!env.AVATAR_API_TOKEN) env.AVATAR_API_TOKEN = token; // the server must use the same one
+  const composeEnv = { ...saved, ...env, AVATAR_API_TOKEN: token };
+  if (run("docker", ["compose", "-f", COMPOSE_FILE, "up", "-d"], { env: composeEnv }).status !== 0) return off("Docker could not start Live's parts. Run `docker compose -f " + COMPOSE_FILE + " up -d` to see why.");
 
   const started = Date.now();
   const timer = setInterval(() => log(`  Live: still starting (${Math.round((Date.now() - started) / 1000)} s)...`), PROGRESS_MS);

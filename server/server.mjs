@@ -142,6 +142,9 @@ setInterval(() => {
 function unlocked(req) {
   return !ACCESS_CODE || req.headers["x-eluvo-code"] === ACCESS_CODE;
 }
+// With no access code, Live answers only this computer itself: a loopback peer with no proxy or tunnel header.
+// Anyone arriving through a tunnel or proxy must have a code.
+const liveAllowed = (req) => Boolean(ACCESS_CODE) || isLocalRequest(req);
 function requireAccess(req) {
   if (!unlocked(req)) throw new HttpError(401, "need_code", "An access code is needed.");
 }
@@ -339,6 +342,7 @@ const server = http.createServer(async (req, res) => {
         return res.end();
       }
       if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
+      if (!liveAllowed(req)) throw new HttpError(401, "need_code", "Live needs an access code when other computers can reach this server.");
       return send(res, 200, await proxy.route(req, pathname));
     }
     if (pathname === "/api/live" || pathname === "/api/live/stats") {
@@ -355,7 +359,7 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (pathname === "/api/health" && req.method === "GET") {
-      return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live: LIVE && (await proxy.healthy()) });
+      return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live: LIVE && liveAllowed(req) && (await proxy.healthy()) });
     }
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
     if (pathname === "/api/unlock") {
@@ -403,6 +407,7 @@ if (LIVE) {
     claimSession: proxy.claimSession,
     releaseSession: proxy.releaseSession,
     isLive: () => LIVE,
+    allowed: liveAllowed,
   });
 }
 

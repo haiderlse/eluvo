@@ -2,6 +2,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -40,10 +41,11 @@ test('waitForParts: a part nobody listens on is false and nothing throws', async
 function fakes(over = {}) {
   const lines = [];
   const calls = [];
+  const composeEnv = [];
   return {
-    lines, calls,
+    lines, calls, composeEnv,
     deps: {
-      run: (cmd, args) => { calls.push([cmd, ...args].join(' ')); return { status: 0 }; },
+      run: (cmd, args, opts) => { calls.push([cmd, ...args].join(' ')); if (args.includes('compose') || args.includes('up')) composeEnv.push(opts?.env); return { status: 0 }; },
       waitForParts: async (parts) => Object.fromEntries(Object.keys(parts).map((k) => [k, true])),
       exists: () => true,
       log: (l) => lines.push(l),
@@ -81,7 +83,7 @@ test('bringUpLive: docker missing means no LIVE and nothing is started', async (
   assert.equal(r.live, false);
   assert.notEqual(f.deps.env.LIVE, '1');
   assert.ok(f.lines.join('\n').toLowerCase().includes('docker'));
-  assert.ok(!f.calls.some((c) => c === 'docker compose'));
+  assert.ok(!f.calls.some((c) => c.includes('compose')));
 });
 
 test('bringUpLive: a fetch-vad failure means no LIVE and docker is not touched', async () => {
@@ -129,4 +131,85 @@ test('server: LIVE=1 on an open address with no ACCESS_CODE stays off', async ()
   assert.equal(health.live, false);
   await new Promise((r) => setTimeout(r, 50));
   assert.ok(out.includes('Live needs an access code when other computers can reach this server. Set ACCESS_CODE in server/.env.'));
+});
+
+test('bringUpLive: a token saved in server/.env reaches the compose environment', async () => {
+  const f = fakes();
+  await bringUpLive({ ...f.deps, saved: { AVATAR_API_TOKEN: 'from-env-file', AVATAR_ICE_SERVERS: '[]' } });
+  assert.equal(f.composeEnv.length, 1);
+  assert.equal(f.composeEnv[0].AVATAR_API_TOKEN, 'from-env-file');
+  assert.equal(f.composeEnv[0].AVATAR_ICE_SERVERS, '[]');
+});
+
+test('bringUpLive: with no token anywhere one is generated, shared with the server, and never printed', async () => {
+  const f = fakes();
+  await bringUpLive(f.deps);
+  const token = f.composeEnv[0].AVATAR_API_TOKEN;
+  assert.match(token, /^[0-9a-f]{48}$/);
+  assert.equal(f.deps.env.AVATAR_API_TOKEN, token);
+  assert.ok(!f.lines.join('\n').includes(token));
+});
+
+test('bringUpLive: a token already in the environment is not replaced', async () => {
+  const f = fakes({ env: { AVATAR_API_TOKEN: 'mine' } });
+  await bringUpLive(f.deps);
+  assert.equal(f.composeEnv[0].AVATAR_API_TOKEN, 'mine');
+  assert.equal(f.deps.env.AVATAR_API_TOKEN, 'mine');
+});
+
+// ---- the server's rules about Live and the access code ----
+async function boot(env) {
+  const avatarUrl = (await stub(200)).replace('/health', '');
+  const child = spawn(process.execPath, [SERVER], {
+    env: { PATH: process.env.PATH, ELUVO_NO_ENV_FILE: '1', PORT: '0', LIVE: '1', AVATAR_BASE_URL: avatarUrl, ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  cleanups.push(() => new Promise((r) => { if (child.exitCode !== null) return r(); child.once('exit', r); child.kill('SIGKILL'); }));
+  child.stderr.resume();
+  let out = '';
+  const port = await new Promise((resolve, reject) => {
+    child.stdout.on('data', (d) => { out += d; const m = /localhost:(\d+)\//.exec(out); if (m) resolve(Number(m[1])); });
+    child.once('exit', (c) => reject(new Error('server exited early: ' + c)));
+  });
+  return port;
+}
+const health = async (port, headers = {}) => (await (await fetch(`http://127.0.0.1:${port}/api/health`, { headers })).json()).live;
+const postSession = (port, headers = {}) => fetch(`http://127.0.0.1:${port}/avatar/sessions`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' });
+
+test('server: an empty HOST (the default) refuses Live without a code', async () => {
+  const port = await boot({ HOST: '', ACCESS_CODE: '' });
+  assert.equal(await health(port), false);
+});
+
+test('server: HOST=127.0.0.1 keeps Live on for local requests', async () => {
+  const port = await boot({ HOST: '127.0.0.1', ACCESS_CODE: '' });
+  assert.equal(await health(port), true);
+});
+
+test('server: without a code, Live answers only this computer itself', async () => {
+  const port = await boot({ HOST: '127.0.0.1', ACCESS_CODE: '' });
+  const plain = await postSession(port);
+  assert.notEqual(plain.status, 401); // reaches the avatar stand-in (which is not a real avatar, so it may still fail later)
+  const proxied = await postSession(port, { 'x-forwarded-for': '8.8.8.8' });
+  assert.equal(proxied.status, 401);
+  const body = await proxied.json();
+  assert.equal(body.error, 'need_code');
+  assert.equal(body.message, 'Live needs an access code when other computers can reach this server.');
+  assert.equal(await health(port, { 'x-forwarded-for': '8.8.8.8' }), false);
+  assert.equal(await health(port), true);
+});
+
+test('server: the live socket upgrade is rejected with 401 when it came through a proxy and there is no code', async () => {
+  const port = await boot({ HOST: '127.0.0.1', ACCESS_CODE: '' });
+  const upgrade = (headers) => new Promise((resolve, reject) => {
+    const sock = net.connect(port, '127.0.0.1', () => {
+      const h = { Host: `127.0.0.1:${port}`, Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', ...headers };
+      sock.write(`GET /api/live HTTP/1.1\r\n${Object.entries(h).map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n`);
+    });
+    let data = '';
+    sock.on('data', (d) => { data += d; if (data.includes('\r\n')) { resolve(data.split('\r\n')[0]); sock.destroy(); } });
+    sock.on('error', reject);
+  });
+  assert.match(await upgrade({ 'cf-connecting-ip': '1.2.3.4' }), /401/);
+  assert.match(await upgrade({}), /101/);
 });

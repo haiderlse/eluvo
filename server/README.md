@@ -112,7 +112,7 @@ The first start builds engines and takes 5 to 15 minutes. Later starts are quick
 
 ### Settings
 
-Put these in `server/.env`. Anything you set there is never overwritten by `--live`.
+Put these in `server/.env`. Anything you set there is never overwritten by `--live`. If the GPU services are not ready, `--live` turns Live off for that run, even if `LIVE=1` is saved.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -122,7 +122,7 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 | `LLM_EFFORT` | `low` | How long Claude thinks before replying. |
 | `LLM_TIMEOUT_MS` | `20000` | How long to wait for a reply before giving up. |
 | `AVATAR_BASE_URL` | `http://127.0.0.1:4040` with `--live` | Where the avatar service is. |
-| `AVATAR_API_TOKEN` | none | A password for the avatar service, if you set one. It never reaches the browser. |
+| `AVATAR_API_TOKEN` | a random one for each `--live` run | A password for the avatar service. `--live` passes it to the avatar and makes one up if you set none. It never reaches the browser. |
 | `AVATAR_NAME` | `ali` with `--live` | Which portrait to use (`live/models/avatars/<name>.png`). |
 | `AVATAR_EMO_MAP` | none | Which expression each mood uses. The values are to be chosen from test renders (not measured yet). |
 | `AVATAR_ICE_SERVERS` | the avatar service's own | A list that replaces the connection helpers (STUN and TURN servers). Needed for stage 2. |
@@ -131,9 +131,10 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 
 ### Privacy
 
-- Each time you speak, the picture from your camera goes to the AI along with your words.
-- Nothing is saved: not the pictures, not the audio.
+- Each time you speak, the newest camera picture goes to the AI along with your words. Only that one picture is sent.
+- Camera pictures and audio are handled in memory. This program never writes them to disk or to its logs.
 - Nothing is captured before you press Start live.
+- With the `claude-code` backend, Claude Code itself leaves a small file under `~/.claude/sessions/` with process details. It holds no conversation, picture or audio.
 
 ### Claude Code is for the owner only
 
@@ -146,7 +147,7 @@ Live runs on your computer, so someone else needs a way in. Do all of these:
 1. Set `LLM_BACKEND=anthropic` and your API key.
 2. Run a Cloudflare Tunnel to `localhost:8787`.
 3. Add a TURN server to `AVATAR_ICE_SERVERS` (Cloudflare's TURN service works). The tunnel does not carry the video, so without TURN the face may not appear.
-4. Set `ACCESS_CODE`. Live refuses to turn on for other computers without one.
+4. Set `ACCESS_CODE`. Without a code, Live only answers this computer itself. Anyone arriving through a tunnel or proxy needs the code.
 5. Set `ALLOWED_ORIGINS` to the tunnel address.
 
 Only one person can use Live at a time.
@@ -159,10 +160,8 @@ On the machine itself, run `curl localhost:8787/api/live/stats`. It shows how lo
 
 Ditto's face-detection models appear to derive from InsightFace, which is licensed for non-commercial research. Resolve this before any commercial use.
 
-### What has and has not been tested
-
-Unit and integration tests ran against stand-ins, and a headless browser check ran against stand-ins. The real avatar, Kokoro and Whisper on the GPU have not been run yet. The frame rate, the timing, talking over Ali, and vision have not been run yet either. The start program's `--live` steps were tested with fakes, not with real Docker.
-
 ## What has and has not been tested
 
 The server and page were tested end to end against stand-in services that imitate Anthropic, ElevenLabs and OpenAI. They have not yet been run with real keys, so the first run with yours is the real test. The start program was tested on Linux; `start.bat` has not been run on Windows, nor `start.command` on a Mac. The request formats for ElevenLabs and OpenAI were taken from their public documentation as of November 2026.
+
+Live Ali: unit and integration tests ran against stand-ins, and a headless browser check ran against stand-ins. The real avatar, Kokoro and Whisper on the GPU have not been run yet. The frame rate, the timing, talking over Ali, and vision have not been run yet either. The start program's `--live` steps were tested with fakes, not with real Docker.

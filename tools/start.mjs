@@ -105,7 +105,7 @@ if (firstRun || envText !== fs.readFileSync(envFile, "utf8")) {
 // Only this computer can reach the server, so nobody else on the network can spend the keys.
 if (!process.env.HOST) process.env.HOST = "127.0.0.1";
 if (args.has("--live")) {
-  const run = (cmd, cmdArgs) => spawnSync(cmd, cmdArgs, { cwd: root, stdio: "inherit" });
+  const run = (cmd, cmdArgs, opts = {}) => spawnSync(cmd, cmdArgs, { cwd: root, stdio: "inherit", ...opts });
   await bringUpLive({ run, waitForParts, exists: fs.existsSync, log: (line) => console.log(line), env: process.env, saved });
   console.log("");
 }
