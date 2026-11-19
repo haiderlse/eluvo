@@ -12,7 +12,7 @@ const PING_MS = 15000;
 const MAX_CALL_MS = 30 * 60 * 1000;
 const MAX_VAD_MS = 5000;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'interrupt', 'speech_start', 'pause', 'spoke']);
+const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking']);
 const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
 
 // The socket's own peer address decides.
@@ -216,6 +216,7 @@ export function attachLive(server, deps) {
         case 'interrupt': return run(session.interrupt());
         case 'speech_start': return run(session.speechStart());
         case 'pause': return run(session.pause());
+        case 'done_speaking': return run(session.doneSpeaking());
         case 'spoke': if (lastTurnId) stats.mark(lastTurnId, 'utterance_start'); return undefined;
         default: throw bad('type');
       }

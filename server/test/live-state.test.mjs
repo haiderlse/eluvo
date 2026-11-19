@@ -7,8 +7,9 @@ import { createRequire } from 'node:module';
 const { createCallState } = createRequire(import.meta.url)('../../live-state.js');
 
 function rig() {
-  const log = { user: [], guide: [], subs: [], sent: [], notes: [], ended: [], shows: 0 };
+  const log = { user: [], guide: [], subs: [], sent: [], notes: [], ended: [], shows: 0, support: 0 };
   const q = {
+    showSupport: () => { log.support++; },
     addUser: (t) => log.user.push(t),
     addGuide: (t, st) => log.guide.push([t, st]),
     setSubtitle: (t) => log.subs.push(t),
@@ -96,33 +97,49 @@ test('speech while Ali is not speaking sends only speech_start', () => {
 test('spoke is sent once per turn, on the first utterance_start', () => {
   const { st, types } = rig();
   st.helloSent();
+  say(st, 'Hi.', 'Again.');
   start(st, 'Hi.'); start(st, 'Again.');
   assert.deepEqual(types(), ['spoke']);
   st.onServer({ type: 'state', state: 'listening' });
   st.turnSent();
+  st.onServer({ type: 'transcript', text: 'go on' });
+  say(st, 'Reply.', 'More.');
   start(st, 'Reply.'); start(st, 'More.');
   assert.deepEqual(types(), ['spoke', 'spoke']);
 });
 
-test('error codes map to the required action and copy', () => {
+test('call-ending error codes end the call with the right copy', () => {
+  const problem = "Ali's live video had a problem.";
   const cases = [
-    [{ code: 'busy' }, { ended: [['Ali is with someone right now. Try again in a few minutes.', false]], notes: [] }],
-    [{ code: 'call_ended', message: 'That is the end of our time.' }, { ended: [['That is the end of our time.', false]], notes: [] }],
-    [{ code: 'need_code' }, { ended: [['', true]], notes: [] }],
-    [{ code: 'weird' }, { ended: [["Ali's live video had a problem.", false]], notes: [] }],
+    [{ code: 'busy' }, [['Ali is with someone right now. Try again in a few minutes.', false]]],
+    [{ code: 'call_ended', message: 'That is the end of our time.' }, [['That is the end of our time.', false]]],
+    [{ code: 'need_code' }, [['', true]]],
+    [{ code: 'bad_session', message: 'That video session is not valid. Start again.' }, [['That video session is not valid. Start again.', false]]],
+    [{ code: 'avatar_auth', message: "Ali's video service refused the server's key." }, [[problem, false]]],
+    [{ code: 'unreachable' }, [[problem, false]]],
+    [{ code: 'not_connected' }, [[problem, false]]],
+    [{ code: 'bad_response' }, [[problem, false]]],
+    [{ code: 'weird' }, [[problem, false]]],
   ];
-  for (const [err, want] of cases) {
+  for (const [err, ended] of cases) {
     const { st, log } = rig();
     st.onServer({ type: 'error', ...err });
-    assert.deepEqual(log.ended, want.ended, err.code);
-    assert.deepEqual(log.notes, want.notes, err.code);
+    assert.deepEqual(log.ended, ended, err.code);
+    assert.deepEqual(log.notes, [], err.code);
   }
-  for (const code of ['rate_limited', 'bad_audio', 'too_long']) {
+});
+
+test('recoverable error codes show a short note and keep the call', () => {
+  for (const code of ['stt_failed', 'brain_failed', 'brain_timeout', 'refused', 'bad_request', 'rate_limited', 'bad_audio', 'too_long']) {
     const { st, log } = rig();
     st.onServer({ type: 'error', code });
     assert.deepEqual(log.ended, [], code);
     assert.equal(log.notes.length, 1, code);
     assert.ok(log.notes[0].length > 10, code);
+    const withMsg = rig();
+    withMsg.st.onServer({ type: 'error', code, message: 'Server says try again.' });
+    assert.deepEqual(withMsg.log.notes, ['Server says try again.'], code);
+    assert.deepEqual(withMsg.log.ended, [], code);
   }
 });
 
@@ -197,4 +214,118 @@ test('spoke is sent once for a turn even when the first utterance_start comes af
   committedTurn(st);
   start(st, 'One.'); start(st, 'Two.');
   assert.deepEqual(types().filter((t) => t === 'spoke'), ['spoke']);
+});
+
+// ---------- turn-taking: when to interrupt, done_speaking, spoke ----------
+const end = (st) => st.onAvatar({ type: 'utterance_end' });
+const count = (types, t) => types().filter((x) => x === t).length;
+
+test('barge-in in the gap between two tail utterances sends interrupt', () => {
+  const { st, types } = rig();
+  committedTurn(st);
+  start(st, 'One.'); end(st);   // the gap: nothing audible, the server already said listening
+  assert.equal(st.s.audible, false);
+  st.onSpeechStart();
+  assert.deepEqual(types().filter((t) => t !== 'spoke'), ['interrupt', 'speech_start']);
+});
+
+test('speech while Ali is thinking sends interrupt', () => {
+  const { st, types } = rig();
+  st.onServer({ type: 'state', state: 'listening' });
+  st.turnSent();
+  st.onSpeechStart();
+  assert.deepEqual(types(), ['interrupt', 'speech_start']);
+});
+
+test('no interrupt once every sentence has been spoken', () => {
+  const { st, types } = rig();
+  committedTurn(st);
+  start(st, 'One.'); end(st); start(st, 'Two.'); end(st);
+  st.onSpeechStart();
+  assert.deepEqual(types().filter((t) => t !== 'spoke' && t !== 'done_speaking'), ['speech_start']);
+});
+
+test('done_speaking is sent once, when every sentence has ended and the reply is complete', () => {
+  const { st, types } = rig();
+  st.helloSent();
+  st.onServer({ type: 'state', state: 'speaking' });
+  say(st, 'One.', 'Two.');
+  start(st, 'One.'); end(st); start(st, 'Two.'); end(st);
+  assert.equal(count(types, 'done_speaking'), 0);   // the reply may still have more sentences
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(count(types, 'done_speaking'), 1);
+  end(st);
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(count(types, 'done_speaking'), 1);
+});
+
+test('done_speaking after the reply is complete waits for the last utterance_end, cancelled ones included', () => {
+  const { st, types } = rig();
+  committedTurn(st);
+  start(st, 'One.'); end(st);
+  assert.equal(count(types, 'done_speaking'), 0);
+  st.onAvatar({ type: 'utterance_end', cancelled: true });
+  assert.equal(count(types, 'done_speaking'), 1);
+});
+
+test('done_speaking is never sent for a cut turn', () => {
+  const { st, types } = rig();
+  committedTurn(st);
+  start(st, 'One.');
+  st.onSpeechStart();
+  end(st); end(st);
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(count(types, 'done_speaking'), 0);
+});
+
+test("an old turn's utterance_start after turnSent does not use up spoke", () => {
+  const { st, types } = rig();
+  st.helloSent();
+  say(st, 'One.', 'Two.');
+  start(st, 'One.');
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(count(types, 'spoke'), 1);
+  st.turnSent();
+  start(st, 'Two.');   // the old tail, before the new transcript
+  assert.equal(count(types, 'spoke'), 1);
+  st.onServer({ type: 'transcript', text: 'next' });
+  say(st, 'Fresh.');
+  start(st, 'Fresh.');
+  assert.equal(count(types, 'spoke'), 2);
+});
+
+test('when the person is mid-speech and Ali starts speaking, interrupt is sent at once', () => {
+  const a = rig();
+  a.st.onServer({ type: 'state', state: 'listening' });
+  a.st.onSpeechStart();
+  assert.deepEqual(a.types(), ['speech_start']);
+  a.st.onServer({ type: 'state', state: 'speaking' });
+  assert.deepEqual(a.types(), ['speech_start', 'interrupt']);
+
+  const b = rig();
+  b.st.onServer({ type: 'state', state: 'listening' });
+  b.st.onSpeechStart();
+  start(b.st, 'Hi.');
+  assert.deepEqual(b.types(), ['speech_start', 'interrupt']);
+
+  const c = rig();   // after the person stopped, Ali may speak
+  c.st.onServer({ type: 'state', state: 'listening' });
+  c.st.onSpeechStart();
+  c.st.speechEnded();
+  c.st.onServer({ type: 'state', state: 'speaking' });
+  start(c.st, 'Hi.');
+  assert.deepEqual(c.types(), ['speech_start']);
+});
+
+test("a cut turn's story is dropped but still shows the support box when it asks for support", () => {
+  const { st, log } = rig();
+  st.onServer({ type: 'transcript', text: 'help' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  say(st, 'Alpha.');
+  st.onSpeechStart();
+  st.onServer({ type: 'story', state: { step: 2, support: false } });
+  assert.equal(log.support, 0);
+  st.onServer({ type: 'story', state: { step: 2, support: true } });
+  assert.equal(log.support, 1);
+  assert.equal(log.guide.length, 0);
 });

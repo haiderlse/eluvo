@@ -8,15 +8,24 @@
     problem: "Ali's live video had a problem.",
     rate: 'Ali needs a short break. Try again in a little while.',
     badAudio: 'I could not hear that clearly. Say it again?',
-    tooLong: 'That was a long one. Try a shorter piece.'
+    tooLong: 'That was a long one. Try a shorter piece.',
+    retry: 'Ali could not answer just then. Say it again?'
+  };
+  // errors that cost one turn, not the call: a short note, and the call goes on
+  var NOTE = {
+    stt_failed: COPY.badAudio, brain_failed: COPY.retry, brain_timeout: COPY.retry, refused: COPY.retry,
+    bad_request: COPY.retry, rate_limited: COPY.rate, bad_audio: COPY.badAudio, too_long: COPY.tooLong
   };
 
   function createCallState(o) {
     var q = o.q, send = o.send, ui = o.ui;
     // srv: what the server last said Ali is doing. audible: his voice is playing right now (avatar events).
     // ignoring: we interrupted him, so replies still in flight belong to the cut turn until the next transcript.
-    var s = { ended: false, srv: 'connecting', audible: false, awaitSpoke: false, ignoring: false, turn: null, tail: false };
+    // talking: the person is mid-speech (voice detection started and has not ended).
+    var s = { ended: false, srv: 'connecting', audible: false, awaitSpoke: false, ignoring: false, turn: null, tail: false,
+      talking: false, newReply: false, recs: [] };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
+    // recs: per reply, sentences received and utterances ended, for the current reply and the tail before it
 
     function openTurn() { if (!s.turn) s.turn = { sentences: [], spoken: [] }; s.tail = false; return s.turn; }
     function commit(story) {   // once per turn: the turn is cleared before anything is saved
@@ -27,15 +36,32 @@
       q.addGuide(t.sentences.join(' ') || '…', story || null);
     }
 
+    function current() { return s.recs[s.recs.length - 1] || null; }
+    function owed(r) { return r.deltas > r.ends; }
+    function moreToSay() {   // Ali has more to say: speaking, about to, or sentences still queued on the avatar
+      return s.audible || s.srv === 'speaking' || s.srv === 'thinking' || s.recs.some(owed);
+    }
+    function maybeDone(r) {   // once per reply: every sentence has ended and the server says the reply is complete
+      if (!r || r.doneSent || !r.complete || owed(r)) return;
+      r.doneSent = true;
+      send({ type: 'done_speaking' });
+    }
+
+    function cut() {   // the person talks over Ali: stop him, and keep only what he really started to say
+      send({ type: 'interrupt' });
+      var t = s.turn;
+      s.turn = null;
+      if (t && t.spoken.length) q.addGuide(t.spoken.join(' '), null);
+      s.ignoring = true; s.audible = false; s.srv = 'listening'; s.recs = [];
+    }
+
     function onError(m) {
       var c = m.code;
-      if (c === 'busy') ui.end(COPY.busy, false);
-      else if (c === 'call_ended') ui.end(m.message || COPY.problem, false);
+      if (NOTE[c]) ui.note(m.message || NOTE[c]);
+      else if (c === 'busy') ui.end(COPY.busy, false);
       else if (c === 'need_code') ui.end('', true);
-      else if (c === 'rate_limited') ui.note(COPY.rate);
-      else if (c === 'bad_audio') ui.note(COPY.badAudio);
-      else if (c === 'too_long') ui.note(COPY.tooLong);
-      else ui.end(COPY.problem, false);
+      else if (c === 'call_ended' || c === 'bad_session') ui.end(m.message || COPY.problem, false);
+      else ui.end(COPY.problem, false);   // avatar_auth, video errors and anything unknown
     }
 
     // server order for a normal turn: transcript, state thinking, state speaking, reply_delta..., story?, state listening
@@ -50,13 +76,26 @@
       } else if (t === 'state') {
         if (s.ignoring && m.state !== 'listening') return;
         s.srv = m.state;
-        if (m.state === 'listening') { commit(null); s.audible = false; }
+        if (m.state === 'speaking' && s.talking) { cut(); ui.show(); return; }
+        if (m.state === 'listening') {
+          commit(null); s.audible = false;
+          var r = current();
+          if (r && !s.ignoring) { r.complete = true; maybeDone(r); }
+        }
       } else if (t === 'reply_delta') {
         if (s.ignoring || typeof m.text !== 'string' || !m.text) return;
+        if (s.newReply || !s.recs.length) {   // the first sentence of a new reply: the tail before it is history
+          s.recs = s.recs.slice(-1).filter(owed).concat([{ deltas: 0, ends: 0, mine: s.newReply, complete: false, doneSent: false }]);
+          s.newReply = false;
+        }
+        current().deltas += 1;
         openTurn().sentences.push(m.text);
         q.setSubtitle(m.text, '');
       } else if (t === 'story') {
-        if (s.ignoring) return;   // the cut turn's story is dropped on purpose: he never finished saying it
+        if (s.ignoring) {   // the cut turn's story is dropped on purpose: he never finished saying it
+          if (m.state && m.state.support === true && q.showSupport) q.showSupport();   // but safety still shows
+          return;
+        }
         commit(m.state || null);
       }
       ui.show();
@@ -66,31 +105,35 @@
       if (s.ended || !m) return;
       if (m.type === 'utterance_start') {
         if (s.ignoring) return;
+        if (s.talking) { cut(); ui.show(); return; }
         s.audible = true;
         if (!s.tail && typeof m.text === 'string' && m.text) openTurn().spoken.push(m.text);   // after the save it only drives audible
-        if (s.awaitSpoke) { s.awaitSpoke = false; send({ type: 'spoke' }); }
-      } else if (m.type === 'utterance_end') s.audible = false;
-      else return;
+        var r = current();
+        if (s.awaitSpoke && r && r.mine && !s.newReply) { s.awaitSpoke = false; send({ type: 'spoke' }); }   // only this turn's own sentences
+      } else if (m.type === 'utterance_end') {
+        s.audible = false;
+        for (var i = 0; i < s.recs.length; i++) {   // the avatar plays in order: the oldest reply still owed one ends first
+          if (owed(s.recs[i])) { s.recs[i].ends += 1; maybeDone(s.recs[i]); break; }
+        }
+      } else return;
       ui.show();
     }
 
     function onSpeechStart() {   // the person started talking
       if (s.ended) return;
-      if (s.srv === 'speaking' || s.audible) {
-        send({ type: 'interrupt' });
-        var t = s.turn;   // keep only what Ali really started to say
-        s.turn = null;
-        if (t && t.spoken.length) q.addGuide(t.spoken.join(' '), null);
-        s.ignoring = true; s.audible = false; s.srv = 'listening';
-      }
+      s.talking = true;
+      if (moreToSay()) cut();
       send({ type: 'speech_start' });
       ui.show();
     }
 
+    function sent() { s.awaitSpoke = true; s.newReply = true; }
+
     return {
       s: s, COPY: COPY, onServer: onServer, onAvatar: onAvatar, onSpeechStart: onSpeechStart,
-      turnSent: function () { if (s.ended) return; s.awaitSpoke = true; s.srv = 'thinking'; ui.show(); },
-      helloSent: function () { if (!s.ended) s.awaitSpoke = true; },
+      speechEnded: function () { s.talking = false; },   // voice detection ended the segment, or it was a misfire
+      turnSent: function () { if (s.ended) return; sent(); s.srv = 'thinking'; ui.show(); },
+      helloSent: function () { if (!s.ended) sent(); },
       listenReady: function () { if (!s.ended && s.srv === 'connecting') { s.srv = 'listening'; ui.show(); } },
       end: function () {   // the call is over; keep what Ali had really started to say
         if (s.ended) return;

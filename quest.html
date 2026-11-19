@@ -762,6 +762,7 @@
     wsUrl:function(){var b=site.base||'';if(!b)return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/live';return b.replace(/^http/,'ws')+'/api/live'},
     code:function(){return site.code||''},
     needCode:function(){askCode(false)},
+    showSupport:function(){$('supportBox').hidden=false},
     stopDictation:function(){if(dict&&dict.active())dict.stop().catch(function(){})}
   };
 

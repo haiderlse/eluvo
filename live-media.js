@@ -84,7 +84,7 @@
     }
     return loading;
   }
-  function startVad(cb) {   // cb: stream, ended(), onSpeechStart, onSpeechEnd(Float32Array), onPause
+  function startVad(cb) {   // cb: stream, ended(), onSpeechStart, onSpeechEnd(Float32Array), onMisfire?, onPause
     var ended = { code: 'ended' };
     function gone(v, started) {   // release a detector nobody wants: destroy() only works on one that was started
       var done = started ? v.destroy() : v.start().then(function () { return v.destroy(); });
@@ -102,7 +102,7 @@
         pauseStream: function () { return Promise.resolve(); },        // End stops the tracks, not the detector
         resumeStream: function (st) { return Promise.resolve(st); },
         onSpeechStart: function () { speaking = true; silent = 0; paused = false; cb.onSpeechStart(); },
-        onVADMisfire: function () { speaking = false; },
+        onVADMisfire: function () { speaking = false; if (cb.onMisfire) cb.onMisfire(); },
         onSpeechEnd: function (audio) { speaking = false; cb.onSpeechEnd(audio); },
         onFrameProcessed: function (p) {   // a short silence inside a segment tells the server the person may be done
           if (!speaking) return;

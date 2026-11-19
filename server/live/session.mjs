@@ -7,6 +7,7 @@ import { stats as sharedStats } from './stats.mjs';
 const HELLO_TEXT = '(The person has just started a live video call. Greet them in one or two sentences.)';
 const BACKCHANNEL_GAP_MS = 4000;
 const WRAP_UP_EMOS = new Set(['warm', 'happy']);
+const DONE_SPEAKING_MS = 20000; // with no done_speaking from the page, a reply counts as spoken after this
 const MSG = {
   busy: 'Ali is with someone right now. Try again in a few minutes.',
   video: "Ali's video had a problem.",
@@ -14,19 +15,38 @@ const MSG = {
   stt: 'I could not hear that. Try again.',
 };
 
-export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, transcribe, send, stats = sharedStats, now = Date.now }) {
+export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, transcribe, send, stats = sharedStats, now = Date.now, doneSpeakingMs = DONE_SPEAKING_MS }) {
   let active = null;
   let closed = false;
+  // /say returns once a sentence is queued, so the server cannot hear when Ali stops. speaking: a /say
+  // succeeded since the last /stop. waiting: the finished turn whose end gestures wait for done_speaking.
+  let speaking = false;
+  let waiting = null; // { wrap, timer }
+  let epoch = 0; // bumped by every new turn and every stop, so a late gesture can tell it is stale
   const pendingStops = new Set();
   let lastBackchannel = -Infinity;
 
   const emit = (msg) => { try { send(msg); } catch { /* socket gone */ } };
   const gesture = (state) => avatar.state(id, state).catch(() => {});
 
+  function clearWaiting() {
+    if (waiting) clearTimeout(waiting.timer);
+    waiting = null;
+  }
+
+  function trackStop(p) {
+    pendingStops.add(p);
+    p.finally(() => pendingStops.delete(p));
+    return p;
+  }
+
   // Stops Ali now. A /say already on the wire gets one follow-up /stop once it settles.
   function stopNow() {
     const t = active;
     active = null;
+    speaking = false;
+    epoch += 1;
+    clearWaiting();
     if (t) {
       t.interrupted = true;
       t.controller.abort();
@@ -37,9 +57,13 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
       await avatar.stop(id).catch(() => {});
       if (inflight && (await inflight)) await avatar.stop(id).catch(() => {});
     })();
-    pendingStops.add(p);
-    p.finally(() => pendingStops.delete(p));
-    return p;
+    return trackStop(p);
+  }
+
+  // Before a new reply: the last one's queued sentences must not play before or over it.
+  function stopQuietly() {
+    speaking = false;
+    return trackStop(avatar.stop(id).catch(() => {}));
   }
 
   async function interrupt() {
@@ -50,6 +74,8 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
   function begin() {
     const t = { turnId: null, controller: new AbortController(), interrupted: false, failed: false, chain: Promise.resolve(), emo: 'neutral', sayCount: 0 };
     active = t;
+    epoch += 1;
+    clearWaiting();
     return t;
   }
 
@@ -73,7 +99,10 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
       }
       t.sayCount += 1;
       emit({ type: 'reply_delta', text });
-      t.inflight = avatar.say(id, text, emoMap[t.emo]).then(() => true, (e) => { fail(t, e?.code || 'error'); return false; });
+      t.inflight = avatar.say(id, text, emoMap[t.emo]).then(
+        () => { if (!cancelled(t)) speaking = true; return true; },
+        (e) => { fail(t, e?.code || 'error'); return false; },
+      );
       await t.inflight;
       t.inflight = null;
     });
@@ -104,25 +133,43 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
     return { story, ok: true };
   }
 
+  // The reply is complete. The page hears listening now; the avatar's end gestures wait until
+  // Ali has actually finished speaking (doneSpeaking, or the fallback timer).
   async function finish(t, { story, ok }) {
-    const live = () => active === t && !t.interrupted;
-    if (!live()) return;
-    if (ok && !t.failed) {
-      if (story) emit({ type: 'story', state: story });
-      if (t.sayCount > 0 && WRAP_UP_EMOS.has(t.emo)) {
-        await gesture('wrap_up');
-        if (!live()) return;
-      }
-    }
+    if (active !== t || t.interrupted) return;
+    const good = ok && !t.failed;
+    if (good && story) emit({ type: 'story', state: story });
     emit({ type: 'state', state: 'listening' });
+    active = null;
+    if (t.sayCount === 0) {
+      await gesture('listening');
+      return;
+    }
+    const w = { wrap: good && WRAP_UP_EMOS.has(t.emo), timer: null };
+    w.timer = setTimeout(() => { doneSpeaking(); }, doneSpeakingMs);
+    w.timer.unref?.();
+    waiting = w;
+  }
+
+  async function doneSpeaking() {
+    if (closed || active) return; // a newer turn owns the avatar now
+    speaking = false;
+    const w = waiting;
+    if (!w) return;
+    clearWaiting();
+    const at = epoch;
+    if (w.wrap) {
+      await gesture('wrap_up');
+      if (at !== epoch || closed) return;
+    }
     await gesture('listening');
-    if (active === t) active = null;
   }
 
   async function run({ turnId, text, transcribeAudio, state, history, frame }) {
-    while (active || pendingStops.size) {
+    while (active || pendingStops.size || speaking) {
       if (active) await stopNow();
-      else await Promise.all([...pendingStops]);
+      else if (pendingStops.size) await Promise.all([...pendingStops]);
+      else await stopQuietly();
     }
     if (closed) return;
     const t = begin();
@@ -151,6 +198,7 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
     hello: guard(({ state, history, frame, turnId } = {}) => run({ turnId, text: HELLO_TEXT, state, history, frame })),
     turn: guard(({ audio, frame, state, history, turnId } = {}) => run({ turnId, transcribeAudio: audio, state, history, frame })),
     interrupt,
+    doneSpeaking: guard(doneSpeaking),
     speechStart: guard(() => gesture('listening')),
     pause: guard(async () => {
       const at = now();
@@ -161,6 +209,7 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
     async close() {
       if (closed) return;
       closed = true;
+      clearWaiting();
       if (active) await stopNow();
       await Promise.all([...pendingStops]);
       try { await brain.close(); } catch { /* ignore */ }

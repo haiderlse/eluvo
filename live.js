@@ -106,9 +106,11 @@
       stream: c.stream,
       ended: function () { return c.ended; },
       onSpeechStart: function () { c.st.onSpeechStart(); },
+      onMisfire: function () { c.st.speechEnded(); },
       onPause: function () { if (!c.muted) send(c, { type: 'pause' }); },
       onSpeechEnd: function (samples) {
         var t0 = performance.now();
+        c.st.speechEnded();
         if (c.muted || c.ended || samples.length < 3200) return;   // under 0.2 s is not a turn
         if (samples.length > 30 * 16000) samples = samples.subarray(samples.length - 30 * 16000);
         var wav = H.floatTo16kWav(samples, 16000);

@@ -47,7 +47,7 @@ function fakeBrain(items) {
   return brain;
 }
 
-async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, now } = {}) {
+async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, now, doneSpeakingMs } = {}) {
   const fake = await startFakeAvatar(avatarOpts);
   servers.push(fake);
   const avatar = createAvatar({ baseUrl: fake.url, token: 't', name: 'ali' });
@@ -55,7 +55,7 @@ async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, now } = 
   const sent = [];
   const st = createStats();
   const session = createLiveSession({
-    brain, avatar, avatarSessionId: 's1', emoMap, stats: st, now,
+    brain, avatar, avatarSessionId: 's1', emoMap, stats: st, now, doneSpeakingMs,
     transcribe: transcribe ?? (async () => 'hi ali'),
     send: (m) => sent.push(m),
   });
@@ -100,9 +100,11 @@ test('stage marks are recorded for stt_done, first_token and first_sentence', as
   for (const k of ['stt_done', 'first_token', 'first_sentence']) assert.ok(k in sum.p50, k);
 });
 
-test('avatar gestures: silent_thinking before the brain call, listening after the reply', async () => {
+test('avatar gestures: silent_thinking before the brain call, listening once Ali has finished speaking', async () => {
   const t = await setup();
   await t.session.turn(turnArg());
+  assert.ok(!t.states().includes('listening')); // the avatar may still be speaking its queued sentences
+  await t.session.doneSpeaking();
   const order = t.fake.calls.map((c) => c.path.split('/').pop() + (c.body?.state ? ':' + c.body.state : ''));
   assert.ok(order.indexOf('state:silent_thinking') < order.indexOf('say'));
   assert.equal(order.at(-1), 'state:listening');
@@ -112,12 +114,15 @@ test('avatar gestures: silent_thinking before the brain call, listening after th
 test('warm or happy turn ends with wrap_up, neutral does not', async () => {
   const w = await setup({ items: ['@@EMO warm\nSo glad you came.\n@@STATE null'] });
   await w.session.turn(turnArg());
+  await w.session.doneSpeaking();
   assert.deepEqual(w.states().slice(-2), ['wrap_up', 'listening']);
   const paths = w.fake.calls.map((c) => c.path.split('/').pop() + (c.body?.state ?? ''));
   assert.ok(paths.lastIndexOf('say') < paths.indexOf('statewrap_up'));
 
   const n = await setup({ items: ['@@EMO neutral\nOkay then.\n@@STATE null'] });
   await n.session.turn(turnArg());
+  await n.session.doneSpeaking();
+  assert.deepEqual(n.states().slice(-1), ['listening']);
   assert.ok(!n.states().includes('wrap_up'));
   assert.ok(!n.sent.some((m) => m.type === 'story'));
 });
@@ -288,28 +293,27 @@ const warmItems = ['@@EMO warm\nSo glad you came.\n@@STATE null'];
 test('interrupt during wrap_up sends no stale listening', async () => {
   const t = await setup({ items: warmItems });
   const g = gateWrapUp(t);
-  const running = t.session.turn(turnArg());
+  await t.session.turn(turnArg());
+  const done = t.session.doneSpeaking();
   await waitFor(() => g.entered);
   await t.session.interrupt();
   g.release();
-  await running;
+  await done;
   await sleep(30);
-  assert.equal(t.sent.filter((m) => m.state === 'listening').length, 1);
   assert.ok(!t.states().includes('listening'));
 });
 
 test('a new turn during wrap_up gets no stale listening', async () => {
   const t = await setup({ items: warmItems });
   const g = gateWrapUp(t);
-  const first = t.session.turn(turnArg());
+  await t.session.turn(turnArg());
+  const done = t.session.doneSpeaking();
   await waitFor(() => g.entered);
   const second = t.session.turn(turnArg());
   await waitFor(() => t.sent.filter((m) => m.state === 'thinking').length === 2);
   g.release();
-  await Promise.all([first, second]);
-  const idx = t.sent.map((m) => m.state).lastIndexOf('thinking');
-  const after = t.sent.slice(idx).filter((m) => m.state === 'listening');
-  assert.equal(after.length, 1);
+  await Promise.all([done, second]);
+  assert.ok(!t.states().includes('listening')); // the second turn has not finished speaking yet
   assert.equal(t.sent.at(-1).state, 'listening');
 });
 
@@ -370,4 +374,78 @@ test('no stt_done mark for a turn interrupted during transcription', async () =>
   await t.session.interrupt();
   await running;
   assert.equal(t.st.summary().count, 0);
+});
+
+// ---------- speaking since the last stop, and done_speaking ----------
+
+const kinds = (t) => t.fake.calls.map((c) => c.path.split('/').pop());
+
+test('a new turn stops the previous reply before its first say when Ali may still be speaking', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nFirst one. Second one.\n@@STATE null'] });
+  await t.session.turn(turnArg());
+  const before = kinds(t).length;
+  await t.session.turn(turnArg());
+  const after = kinds(t).slice(before);
+  assert.ok(after.includes('stop'));
+  assert.ok(after.indexOf('stop') < after.indexOf('say'));
+  assert.equal(t.stops().length, 1);
+});
+
+test('after doneSpeaking a new turn does not stop the avatar', async () => {
+  const t = await setup();
+  await t.session.turn(turnArg());
+  await t.session.doneSpeaking();
+  await t.session.turn(turnArg());
+  assert.equal(t.stops().length, 0);
+});
+
+test('doneSpeaking sends wrap_up then listening for a warm turn, once', async () => {
+  const t = await setup({ items: warmItems });
+  await t.session.turn(turnArg());
+  assert.ok(!t.states().includes('wrap_up'));
+  assert.equal(t.sent.at(-1).state, 'listening'); // the client still hears listening at the end of the reply
+  await t.session.doneSpeaking();
+  assert.deepEqual(t.states().slice(-2), ['wrap_up', 'listening']);
+  const n = t.states().length;
+  await t.session.doneSpeaking();
+  assert.equal(t.states().length, n);
+});
+
+test('doneSpeaking sends nothing for a turn that was interrupted', async () => {
+  const t = await setup({ items: warmItems });
+  await t.session.turn(turnArg());
+  await t.session.interrupt();
+  const n = t.states().length;
+  await t.session.doneSpeaking();
+  assert.equal(t.states().length, n);
+});
+
+test('doneSpeaking does nothing while a newer turn is active', async () => {
+  const t = await setup({ items: ['@@EMO warm\nFirst one here. ', 200, 'More.\n@@STATE null'] });
+  await t.session.turn(turnArg());
+  const second = t.session.turn(turnArg());
+  await waitFor(() => t.says().length >= 3);
+  const n = t.states().length;
+  await t.session.doneSpeaking();
+  assert.equal(t.states().length, n);
+  await second;
+});
+
+test('with no done_speaking the turn is treated as done after the fallback delay', async () => {
+  const t = await setup({ items: warmItems, doneSpeakingMs: 60 });
+  await t.session.turn(turnArg());
+  assert.ok(!t.states().includes('wrap_up'));
+  await waitFor(() => t.states().includes('listening'), 1000);
+  assert.deepEqual(t.states().slice(-2), ['wrap_up', 'listening']);
+  await t.session.turn(turnArg()); // the fallback cleared the speaking flag
+  assert.equal(t.stops().length, 0);
+});
+
+test('the fallback timer is cleared by close', async () => {
+  const t = await setup({ items: warmItems, doneSpeakingMs: 60 });
+  await t.session.turn(turnArg());
+  await t.session.close();
+  const n = t.states().length;
+  await sleep(120);
+  assert.equal(t.states().length, n);
 });

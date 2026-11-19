@@ -503,3 +503,20 @@ test('audio in the wrong format gets bad_audio', async () => {
   c.send(turnMsg({ audio: Buffer.from('not a wav file at all, just text').toString('base64') }));
   assert.equal((await c.next(ofType('error'))).code, 'bad_audio');
 });
+
+test('done_speaking is accepted only after start and sends the avatar listening gesture', async () => {
+  const { server, avatar } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'done_speaking' });
+  assert.equal((await c.next(ofType('error'))).code, 'bad_request');
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
+  await c.next((m) => m.type === 'state' && m.state === 'listening');
+  const statePath = `/v1/sessions/${sid}/state`;
+  const gestures = () => avatar.calls.filter((x) => x.path === statePath).map((x) => x.body.state);
+  assert.ok(!gestures().includes('listening'));
+  c.send({ type: 'done_speaking' });
+  const end = Date.now() + 2000;
+  while (!gestures().includes('listening') && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(gestures().slice(-2), ['wrap_up', 'listening']); // the fake's greeting is warm
+});
