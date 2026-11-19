@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
-import { attachLive, isLocal } from "./live/ws.mjs";
+import { attachLive, isLocalRequest } from "./live/ws.mjs";
 import { createBrain } from "./live/brain.mjs";
 import { createAvatar, parseEmoMap } from "./live/avatar.mjs";
 import { createProxy } from "./live/proxy.mjs";
@@ -54,6 +54,10 @@ function claude() {
 }
 
 // ---------- small helpers ----------
+function numEnv(name) {
+  const n = Number(env[name]);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
 function trimSlash(s) {
   return s.replace(/\/+$/, "");
 }
@@ -117,8 +121,8 @@ function countDaily() {
   }
   if (++dayCount > DAILY_LIMIT) throw new HttpError(429, "rate_limited", "The daily limit for this demo has been reached.");
 }
-function limit(req, kind) {
-  countDaily();
+function limit(req, kind, { daily = true } = {}) {
+  if (daily) countDaily();
   const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
   const key = kind + "|" + ip;
   const now = Date.now();
@@ -253,12 +257,18 @@ async function transcribe(audio, type) {
     url = `${OA_BASE}/v1/audio/transcriptions`;
     headers = OA_KEY ? { authorization: `Bearer ${OA_KEY}` } : {};
   }
-  const r = await fetch(url, { method: "POST", headers, body: form });
+  let r, j;
+  try {
+    r = await fetch(url, { method: "POST", headers, body: form, signal: AbortSignal.timeout(15_000) });
+    if (r.ok) j = await r.json();
+  } catch (err) {
+    if (err?.name === "TimeoutError") throw new HttpError(502, "upstream_error", "The listening service took too long.");
+    throw err;
+  }
   if (!r.ok) {
     console.error("[stt]", STT_PROVIDER, "answered", r.status, (await r.text()).slice(0, 300));
     throw new HttpError(r.status === 429 ? 429 : 502, r.status === 429 ? "rate_limited" : "upstream_error", "The listening service had a problem.");
   }
-  const j = await r.json();
   return String(j.text || "").trim().slice(0, 1200);
 }
 async function stt(req) {
@@ -272,7 +282,7 @@ async function stt(req) {
 
 // ---------- live Ali: avatar proxy (see live/proxy.mjs) ----------
 const avatar = LIVE
-  ? createAvatar({ baseUrl: env.AVATAR_BASE_URL || "http://127.0.0.1:8080", token: env.AVATAR_API_TOKEN || "", name: env.AVATAR_NAME || "" })
+  ? createAvatar({ baseUrl: env.AVATAR_BASE_URL || "http://127.0.0.1:4040", token: env.AVATAR_API_TOKEN || "", name: env.AVATAR_NAME || "" })
   : null;
 const proxy = LIVE ? createProxy({ avatar, iceServersEnv: env.AVATAR_ICE_SERVERS, HttpError, requireAccess, limit, readJson }) : null;
 const EMO_MAP = parseEmoMap(env.AVATAR_EMO_MAP);
@@ -311,7 +321,12 @@ function cors(req, res) {
   }
 }
 const server = http.createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, "http://localhost");
+  let pathname;
+  try {
+    ({ pathname } = new URL(req.url, "http://localhost"));
+  } catch {
+    return send(res, 400, { error: "bad_request", message: "That address is not valid." });
+  }
   cors(req, res);
   try {
     if (pathname.startsWith("/avatar/")) {
@@ -324,8 +339,8 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, await proxy.route(req, pathname));
     }
     if (pathname === "/api/live" || pathname === "/api/live/stats") {
-      // not a plain-HTTP route: the socket is /api/live; stats are for the machine owner only (socket address, never headers)
-      if (!LIVE || pathname === "/api/live" || req.method !== "GET" || !isLocal(req.socket.remoteAddress)) return send(res, 404, { error: "not_found" });
+      // not a plain-HTTP route: the socket is /api/live; stats are for the machine owner only: a loopback peer with no proxy headers
+      if (!LIVE || pathname === "/api/live" || req.method !== "GET" || !isLocalRequest(req)) return send(res, 404, { error: "not_found" });
       return send(res, 200, stats.summary());
     }
     if (!pathname.startsWith("/api/")) {
@@ -371,7 +386,10 @@ if (LIVE) {
   attachLive(server, {
     accessCode: ACCESS_CODE,
     origins: ORIGINS,
-    limit,
+    limitWindow: (req, kind) => limit(req, kind, { daily: false }),
+    authMs: numEnv("LIVE_AUTH_MS"),
+    pingMs: numEnv("LIVE_PING_MS"),
+    maxCallMs: numEnv("LIVE_MAX_CALL_MS"),
     countTurn: countDaily,
     cleanState,
     cleanHistory,

@@ -4,20 +4,30 @@ import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { createLiveSession } from './session.mjs';
 import { stats } from './stats.mjs';
-import { wavSeconds } from './wav.mjs';
+import { inspectWav } from './wav.mjs';
 
 const MAX_PAYLOAD = 3_000_000;
 const AUTH_DEADLINE_MS = 5000;
-const MAX_SECONDS = 30;
+const PING_MS = 15000;
+const MAX_CALL_MS = 30 * 60 * 1000;
 const MAX_VAD_MS = 5000;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'interrupt', 'speech_start', 'pause', 'spoke']);
 const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
 
-// The socket's own peer address decides; headers such as x-forwarded-for are never consulted.
+// The socket's own peer address decides.
 export function isLocal(remoteAddress) {
   return remoteAddress === '127.0.0.1' || remoteAddress === '::1' || remoteAddress === '::ffff:127.0.0.1';
 }
+
+// Behind a reverse proxy or tunnel every request arrives from loopback but carries one of these headers,
+// so a request with any of them is treated as remote.
+const PROXY_HEADERS = ['x-forwarded-for', 'cf-connecting-ip', 'forwarded'];
+export function isLocalRequest(req) {
+  return isLocal(req?.socket?.remoteAddress) && !PROXY_HEADERS.some((h) => req.headers?.[h] !== undefined);
+}
+
+const logError = (err) => console.error('[live] handler error:', err?.name, err?.code || '');
 
 class BadRequest extends Error {}
 const bad = (why) => new BadRequest(why);
@@ -28,8 +38,9 @@ function b64(value, { required }) {
   return value;
 }
 
-// deps: { accessCode, origins, limit(req,'live'), countTurn(), cleanState, cleanHistory, transcribe(buf,'audio/wav'),
-//         createBrain(), avatar, emoMap, claimSession(id), releaseSession(id), isLive() }
+// deps: { accessCode, origins, limitWindow(req,'live') (per-IP window only, no daily count), countTurn() (daily count),
+//         cleanState, cleanHistory, transcribe(buf,'audio/wav'), createBrain(), avatar, emoMap,
+//         claimSession(id), releaseSession(id), isLive(), authMs?, pingMs?, maxCallMs? }
 export function attachLive(server, deps) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   let active = false; // only one live session per server process
@@ -52,11 +63,16 @@ export function attachLive(server, deps) {
 
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
-    const { pathname } = new URL(req.url, 'http://localhost');
+    let pathname;
+    try {
+      ({ pathname } = new URL(req.url, 'http://localhost'));
+    } catch {
+      return reject(socket, 400, 'Bad Request');
+    }
     if (!deps.isLive() || pathname !== '/api/live') return reject(socket, 404, 'Not Found');
     if (!originAllowed(req)) return reject(socket, 403, 'Forbidden');
     try {
-      deps.limit(req, 'live');
+      deps.limitWindow(req, 'live'); // before auth only the per-IP window applies, so strangers cannot drain the daily budget
     } catch {
       return reject(socket, 429, 'Too Many Requests');
     }
@@ -71,9 +87,28 @@ export function attachLive(server, deps) {
     let sessionId = null;
     let holding = false; // this socket owns the single live slot
     let lastTurnId = null;
+    let greeted = false;
 
-    const deadline = setTimeout(() => { if (!authed) ws.close(4401, 'auth'); }, AUTH_DEADLINE_MS);
+    const deadline = setTimeout(() => { if (!authed) ws.close(4401, 'auth'); }, deps.authMs ?? AUTH_DEADLINE_MS);
     deadline.unref();
+
+    // heartbeat: a socket that misses a whole interval without a pong is dropped, so a dead tab frees the slot
+    let alive = true;
+    ws.on('pong', () => { alive = true; });
+    const pingMs = deps.pingMs ?? PING_MS;
+    const heartbeat = setInterval(() => {
+      if (!alive) return ws.terminate();
+      alive = false;
+      try { ws.ping(); } catch { /* closing */ }
+    }, pingMs);
+    heartbeat.unref();
+
+    // hard cap on call length
+    const cap = setTimeout(() => {
+      fail('call_ended', 'That is the end of this call. Start a new one when you are ready.');
+      ws.close(1000, 'call_ended');
+    }, deps.maxCallMs ?? MAX_CALL_MS);
+    cap.unref();
 
     function parse(raw, isBinary) {
       if (isBinary) throw bad('binary');
@@ -84,6 +119,7 @@ export function attachLive(server, deps) {
     }
 
     function payload(msg, { audio }) {
+      if (audio && msg.vadMs !== undefined && (typeof msg.vadMs !== 'number' || !Number.isFinite(msg.vadMs))) throw bad('vadMs');
       const out = {
         frame: b64(msg.frame, { required: false }),
         state: deps.cleanState(msg.state),
@@ -91,11 +127,8 @@ export function attachLive(server, deps) {
       };
       if (audio) {
         const wav = Buffer.from(b64(msg.audio, { required: true }), 'base64');
-        const seconds = wavSeconds(wav);
-        if (seconds === null) throw bad('wav');
-        out.tooLong = seconds > MAX_SECONDS;
+        out.check = inspectWav(wav);
         out.audio = wav;
-        if (msg.vadMs !== undefined && (typeof msg.vadMs !== 'number' || !Number.isFinite(msg.vadMs))) throw bad('vadMs');
       }
       return out;
     }
@@ -115,7 +148,11 @@ export function attachLive(server, deps) {
       let brain;
       try {
         brain = deps.createBrain();
-      } catch {
+      } catch (err) {
+        logError(err);
+        deps.avatar.close(sessionId).catch(() => {}); // do not leak the video session
+        deps.releaseSession(sessionId);
+        sessionId = null;
         fail('server_error', 'Ali is not available right now.');
         ws.close(1011, 'brain');
         return;
@@ -130,7 +167,11 @@ export function attachLive(server, deps) {
     function turn(msg) {
       const arrival = Date.now();
       const p = payload(msg, { audio: true });
-      if (p.tooLong) return fail('too_long', 'That was too long. Say it in a shorter piece.');
+      if (!p.check.ok) {
+        return p.check.code === 'too_long'
+          ? fail('too_long', 'That was too long. Say it in a shorter piece.')
+          : fail('bad_audio', 'That recording could not be used.');
+      }
       try {
         deps.countTurn();
       } catch {
@@ -144,7 +185,7 @@ export function attachLive(server, deps) {
     }
 
     function run(promise) {
-      Promise.resolve(promise).catch(() => fail('server_error', 'Something went wrong on the server.'));
+      Promise.resolve(promise).catch((err) => { logError(err); fail('server_error', 'Something went wrong on the server.'); });
     }
 
     function handle(msg) {
@@ -160,7 +201,14 @@ export function attachLive(server, deps) {
       if (!session) throw bad('not started');
       switch (msg.type) {
         case 'hello': {
+          if (greeted) throw bad('second hello');
           const p = payload(msg, { audio: false });
+          try {
+            deps.countTurn(); // a greeting calls the brain, so it counts against the daily limit
+          } catch {
+            return fail('rate_limited', 'The daily limit for this demo has been reached.');
+          }
+          greeted = true;
           return run(session.hello({ state: p.state, history: p.history, frame: p.frame, turnId: randomUUID() }));
         }
         case 'turn': return turn(msg);
@@ -177,17 +225,21 @@ export function attachLive(server, deps) {
         handle(parse(raw, isBinary));
       } catch (err) {
         if (err instanceof BadRequest || err?.status === 400) fail('bad_request', 'That message was not understood.');
-        else fail('server_error', 'Something went wrong on the server.');
+        else { logError(err); fail('server_error', 'Something went wrong on the server.'); }
       }
     });
     ws.on('error', () => {});
     ws.on('close', async () => {
       clearTimeout(deadline);
+      clearTimeout(cap);
+      clearInterval(heartbeat);
+      // release the slot and the video session first, synchronously: cleanup below can never hold them
+      if (holding) active = false;
+      holding = false;
+      if (sessionId) deps.releaseSession(sessionId);
       try {
         if (session) await session.close();
       } catch { /* already closing */ }
-      if (sessionId) deps.releaseSession(sessionId);
-      if (holding) active = false;
     });
   }
 

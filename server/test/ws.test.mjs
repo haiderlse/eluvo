@@ -7,7 +7,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { startFakeAvatar } from './fakes/fake-avatar.mjs';
-import { isLocal } from '../live/ws.mjs';
+import net from 'node:net';
+import { isLocal, isLocalRequest } from '../live/ws.mjs';
 
 const SERVER = fileURLToPath(new URL('../server.mjs', import.meta.url));
 const FAKE_CLAUDE = fileURLToPath(new URL('./fakes/fake-claude.mjs', import.meta.url));
@@ -135,13 +136,13 @@ async function post(server, path, body, headers = {}) {
   return { status: r.status, text, json, headers: r.headers };
 }
 
-async function openCall(server, { code = CODE } = {}) {
+async function openCall(server, { code = CODE, wsOpts } = {}) {
   const made = await post(server, '/avatar/sessions');
   assert.equal(made.status, 200);
   const sid = made.json.session_id;
   const offered = await post(server, `/avatar/sessions/${sid}/offer`, { type: 'offer', sdp: 'v=0 offer' });
   assert.equal(offered.status, 200);
-  const c = connect(server.ws);
+  const c = connect(server.ws, wsOpts);
   await c.opened;
   c.send({ type: 'auth', code });
   await c.next(ofType('ready'));
@@ -164,6 +165,17 @@ const turnMsg = (extra = {}) => ({ type: 'turn', audio: makeWav(1).toString('bas
 test('isLocal accepts only loopback addresses', () => {
   for (const a of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) assert.equal(isLocal(a), true, a);
   for (const a of ['203.0.113.5', '', undefined, null, '10.0.0.2']) assert.equal(isLocal(a), false, String(a));
+});
+
+test('isLocalRequest needs a loopback peer and no proxy headers', () => {
+  const req = (remoteAddress, headers = {}) => ({ socket: { remoteAddress }, headers });
+  assert.equal(isLocalRequest(req('127.0.0.1')), true);
+  assert.equal(isLocalRequest(req('::1')), true);
+  assert.equal(isLocalRequest(req('203.0.113.5')), false);
+  assert.equal(isLocalRequest(req('127.0.0.1', { 'x-forwarded-for': '8.8.8.8' })), false);
+  assert.equal(isLocalRequest(req('127.0.0.1', { 'cf-connecting-ip': '8.8.8.8' })), false);
+  assert.equal(isLocalRequest(req('127.0.0.1', { forwarded: 'for=8.8.8.8' })), false);
+  assert.equal(isLocalRequest({}), false);
 });
 
 // ---------- integration ----------
@@ -238,7 +250,7 @@ test('full turn over socket yields transcript, reply_delta, story', async () => 
   c.send({ type: 'pause' });
   c.send({ type: 'interrupt' });
   await c.next((m) => m.type === 'state' && m.state === 'listening');
-  const stats = await (await fetch(server.http + '/api/live/stats', { headers: { 'x-forwarded-for': '8.8.8.8' } })).json();
+  const stats = await (await fetch(server.http + '/api/live/stats')).json();
   assert.equal(stats.count, 1);
   assert.ok('ws_in' in stats.p50 && 'stt_done' in stats.p50);
 });
@@ -314,11 +326,16 @@ test('local whisper works with no OPENAI_API_KEY', async () => {
   assert.deepEqual(await r.json(), { text: 'hello there' });
 });
 
-test('stats route ignores x-forwarded-for for a local caller', async () => {
+test('stats route answers a plain local request and refuses one that carries proxy headers', async () => {
   const { server } = await liveStack();
-  const r = await fetch(server.http + '/api/live/stats', { headers: { 'x-forwarded-for': '8.8.8.8' } });
-  assert.equal(r.status, 200);
-  assert.deepEqual(Object.keys(await r.json()).sort(), ['count', 'p50', 'p95']);
+  const plain = await fetch(server.http + '/api/live/stats');
+  assert.equal(plain.status, 200);
+  assert.deepEqual(Object.keys(await plain.json()).sort(), ['count', 'p50', 'p95']);
+  for (const h of [{ 'x-forwarded-for': '8.8.8.8' }, { 'cf-connecting-ip': '8.8.8.8' }, { forwarded: 'for=8.8.8.8' }]) {
+    const r = await fetch(server.http + '/api/live/stats', { headers: h });
+    assert.equal(r.status, 404, JSON.stringify(h));
+    assert.deepEqual(await r.json(), { error: 'not_found' });
+  }
 });
 
 test('avatar proxy never returns the avatar token', async () => {
@@ -347,4 +364,142 @@ test('avatar proxy relays an upstream failure in the server error shape without 
   assert.equal(r.json.error, 'too_many_sessions');
   assert.equal(typeof r.json.message, 'string');
   assert.ok(!r.text.includes(TOKEN));
+});
+
+// ---------- hardening ----------
+function rawRequest(port, text) {
+  return new Promise((resolve) => {
+    const sock = net.connect(port, '127.0.0.1', () => sock.write(text));
+    let out = '';
+    sock.on('data', (d) => { out += d; });
+    sock.on('close', () => resolve(out));
+    sock.on('error', () => resolve(out));
+    setTimeout(() => sock.destroy(), 1500).unref();
+  });
+}
+const UPGRADE = (path) => `GET ${path} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`;
+
+test('a bad URL on an upgrade or a plain request gets 400 and the server survives', async () => {
+  const { server } = await liveStack();
+  assert.match(await rawRequest(server.port, UPGRADE('//')), /^HTTP\/1\.1 400/);
+  assert.match(await rawRequest(server.port, 'GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 400[\s\S]*bad_request/);
+  assert.equal((await fetch(server.http + '/api/health')).status, 200);
+});
+
+test('failed upgrades do not use the daily budget', async () => {
+  const { server } = await liveStack({ env: { DAILY_LIMIT: '4' } });
+  for (let i = 0; i < 30; i++) {
+    const c = connect(server.ws, { headers: { 'x-forwarded-for': `10.1.0.${i}` } });
+    await c.opened;
+    c.send({ type: 'auth', code: 'wrong' });
+    assert.equal(await c.closed, 4401);
+  }
+  // exactly four counted calls remain: create, offer, hello, turn
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
+  await c.next(ofType('story'));
+  c.send(turnMsg());
+  await c.next(ofType('transcript'));
+  c.send(turnMsg());
+  assert.equal((await c.next(ofType('error'))).code, 'rate_limited');
+});
+
+test('hello counts against the daily limit and only one hello is allowed per socket', async () => {
+  const { server } = await liveStack({ env: { DAILY_LIMIT: '3' } });
+  const { c, sid } = await openCall(server); // create + offer = 2
+  c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
+  assert.equal((await c.next(ofType('error'))).code, 'bad_request'); // before start
+  c.send(turnMsg());
+  assert.equal((await c.next(ofType('error'))).code, 'bad_request'); // before start
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'hello', state: {}, history: [], frame: FRAME }); // 3
+  await c.next(ofType('story'));
+  c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
+  assert.equal((await c.next(ofType('error'))).code, 'bad_request');
+  c.send(turnMsg());
+  assert.equal((await c.next(ofType('error'))).code, 'rate_limited');
+});
+
+test('a client that stops answering pings is dropped and the slot is freed', async () => {
+  const { server } = await liveStack({ env: { LIVE_PING_MS: '100' } });
+  const dead = await openCall(server, { wsOpts: { autoPong: false } });
+  dead.c.send({ type: 'start', avatarSessionId: dead.sid });
+  await dead.c.closed;
+  const next = await openCall(server);
+  next.c.send({ type: 'start', avatarSessionId: next.sid });
+  next.c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
+  assert.deepEqual((await next.c.next(ofType('story'))).state, { step: 1 });
+});
+
+test('after a normal close a new socket can start', async () => {
+  const { server } = await liveStack();
+  const first = await openCall(server);
+  first.c.send({ type: 'start', avatarSessionId: first.sid });
+  first.c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
+  await first.c.next(ofType('story'));
+  first.c.ws.close();
+  await first.c.closed;
+  const second = await openCall(server);
+  second.c.send({ type: 'start', avatarSessionId: second.sid });
+  second.c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
+  assert.deepEqual((await second.c.next(ofType('story'))).state, { step: 1 });
+});
+
+test('a call over LIVE_MAX_CALL_MS ends with call_ended', async () => {
+  const { server } = await liveStack({ env: { LIVE_MAX_CALL_MS: '300' } });
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  const e = await c.next(ofType('error'));
+  assert.deepEqual(e, { type: 'error', code: 'call_ended', message: 'That is the end of this call. Start a new one when you are ready.' });
+  await c.closed;
+});
+
+test('the auth deadline closes a silent socket with 4401', async () => {
+  const { server } = await liveStack({ env: { LIVE_AUTH_MS: '300' } });
+  const c = connect(server.ws);
+  await c.opened;
+  assert.equal(await c.closed, 4401);
+});
+
+test('vadMs is clamped and the stage marks reach the stats', async () => {
+  const hi = await liveStack();
+  const a = await openCall(hi.server);
+  a.c.send({ type: 'start', avatarSessionId: a.sid });
+  a.c.send(turnMsg({ vadMs: 99999 }));
+  await a.c.next(ofType('story'));
+  a.c.send({ type: 'spoke' });
+  a.c.send({ type: 'interrupt' });
+  await a.c.next((m) => m.type === 'state' && m.state === 'listening');
+  const s1 = await (await fetch(hi.server.http + '/api/live/stats')).json();
+  assert.equal(s1.p50.ws_in, 5000); // clamped to 5 s after vad_end
+  for (const stage of ['stt_done', 'first_token', 'first_sentence', 'utterance_start']) assert.ok(stage in s1.p50, stage);
+
+  const lo = await liveStack();
+  const b = await openCall(lo.server);
+  b.c.send({ type: 'start', avatarSessionId: b.sid });
+  b.c.send(turnMsg({ vadMs: -50 }));
+  await b.c.next(ofType('story'));
+  const s2 = await (await fetch(lo.server.http + '/api/live/stats')).json();
+  assert.equal(s2.p50.ws_in, 0); // negative clamps to 0
+});
+
+test('a brain that cannot be created sends an error, frees the slot and closes the video session', async () => {
+  const { server, avatar } = await liveStack({ env: { LLM_BACKEND: 'nonsense' } });
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  assert.equal((await c.next(ofType('error'))).code, 'server_error');
+  await c.closed;
+  assert.ok(avatar.calls.some((x) => x.method === 'DELETE' && x.path === `/v1/sessions/${sid}`), 'upstream session closed');
+  const again = await openCall(server);
+  again.c.send({ type: 'start', avatarSessionId: again.sid });
+  assert.notEqual((await again.c.next(ofType('error'))).code, 'busy'); // slot was free: this is the brain error again
+});
+
+test('audio in the wrong format gets bad_audio', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send(turnMsg({ audio: Buffer.from('not a wav file at all, just text').toString('base64') }));
+  assert.equal((await c.next(ofType('error'))).code, 'bad_audio');
 });
