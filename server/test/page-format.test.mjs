@@ -55,3 +55,21 @@ test('Live-only mode draws the saved conversation and story through the same cod
   const quest = fs.readFileSync('quest.html', 'utf8');                // the generated page is up to date
   assert.ok(quest.includes(saved) && quest.includes(live));
 });
+
+test('rules.txt keeps the safety, format and vision rules, and asks for wording written for the ear', () => {
+  const r = fs.readFileSync('server/rules.txt', 'utf8');
+  for (const n of ['Lifeline 13 11 14', 'Kids Helpline 1800 55 1800', 'headspace 1800 650 890', '000 if they are in danger']) assert.ok(r.includes(n), n);
+  assert.match(r, /The very first line of every message is the marker @@EMO/);
+  assert.match(r, /on a new final line, write the marker @@STATE/);
+  assert.match(r, /Treat it as background awareness only/);
+  assert.match(r, /never comment on their body, age, ethnicity, health or attractiveness/i);
+  assert.match(r, /Under 45 words, except the scene \(40 to 70 words\)\. Shorter is better: one or two short sentences is often enough\./);
+  assert.match(r, /One question at a time/i);
+  assert.match(r, /Never tell them what they should feel/);
+  assert.match(r, /Australian spelling/);
+  assert.match(r, /no markdown, no emojis/);
+  assert.match(r, /write for the ear/i);
+  assert.match(r, /No "um" or "uh"/);
+  assert.equal((r.match(/\b(um|uh)\b/gi) || []).length, 2); // only in the rule against them: never told to say them
+  assert.ok(!/stage directions?/i.test(r) || /No stage directions/.test(r));
+});
