@@ -8,19 +8,23 @@ import { HASHES } from "./fetch-vad.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const COMPOSE_FILE = "live/docker-compose.live.yml";
-export const PARTS = {
+// The one source of truth for Whisper's port: the same WHISPER_PORT variable (default 8002) that
+// live/docker-compose.live.yml publishes it on. The owner's saved settings come first, then the environment.
+export const DEFAULT_WHISPER_PORT = "8002";
+export const whisperPort = (saved = {}, env = {}) => String(env.WHISPER_PORT || saved.WHISPER_PORT || DEFAULT_WHISPER_PORT);
+export const partsFor = (port) => ({
   kokoro: "http://127.0.0.1:8880/health",
-  whisper: "http://127.0.0.1:8001/health",
+  whisper: `http://127.0.0.1:${port}/health`,
   avatar: "http://127.0.0.1:4040/health",
-};
-export const DEFAULTS = {
+});
+export const defaultsFor = (port) => ({
   STT_PROVIDER: "openai",
-  OPENAI_BASE_URL: "http://127.0.0.1:8001",
+  OPENAI_BASE_URL: `http://127.0.0.1:${port}`,
   AVATAR_BASE_URL: "http://127.0.0.1:4040",
   AVATAR_NAME: "ali",
   LLM_BACKEND: "claude-code",
   WHISPER_MODEL: "Systran/faster-whisper-small.en", // the model live/docker-compose.live.yml loads
-};
+});
 const WAIT_MS = 900_000;
 const PROGRESS_MS = 30_000;
 const LABELS = { kokoro: "Kokoro (his voice)", whisper: "Whisper (his hearing)", avatar: "the avatar (his face)" };
@@ -35,6 +39,8 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
     return { live: false, why };
   };
 
+  const port = whisperPort(saved, env);
+  const PARTS = partsFor(port);
   const vadDir = path.join(root, "vendor", "vad");
   if (!Object.keys(HASHES).every((name) => exists(path.join(vadDir, name)))) {
     log("Live: fetching the voice-detection files (one time)...");
@@ -66,7 +72,7 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
   const missing = Object.keys(PARTS).filter((name) => !ready[name]);
   if (missing.length) return off(`Live is not ready: ${missing.map((n) => LABELS[n]).join(", ")} did not answer in time. Check with \`docker compose -f ${COMPOSE_FILE} logs\`.`);
 
-  for (const [key, value] of Object.entries(DEFAULTS)) {
+  for (const [key, value] of Object.entries(defaultsFor(port))) {
     if (!env[key] && !saved[key]) env[key] = value;
   }
   env.LIVE = "1";

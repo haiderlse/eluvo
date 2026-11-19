@@ -130,6 +130,7 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 | `AVATAR_EMO_MAP` | none | Which expression each mood uses. The values are to be chosen from test renders (not measured yet). |
 | `AVATAR_ICE_SERVERS` | the avatar service's own | A list that replaces the connection helpers (STUN and TURN servers). Needed for stage 2. |
 | `WHISPER_MODEL` | `Systran/faster-whisper-small.en` with `--live`, otherwise `whisper-1` | The model name sent to Whisper. With `--live` it is the model the local Whisper loads. |
+| `WHISPER_PORT` | `8002` | The host port the local Whisper listens on, read by `live/docker-compose.live.yml` and by `--live` (which sets `OPENAI_BASE_URL` to match unless you set it). 8002 is used because 8001 is often taken by other tools; change `WHISPER_PORT` (it moves the container and `OPENAI_BASE_URL` together). |
 | `TRUST_PROXY` | unset (`X-Forwarded-For`) | `cloudflare` when a Cloudflare Tunnel is in front of the server. See "Keeping costs under control". `--live` never sets it. |
 | `LIVE_MAX_CALL_MS` | `1800000` (30 minutes) | The longest a call can last. |
 

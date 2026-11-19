@@ -61,13 +61,34 @@ test('bringUpLive: all ready sets LIVE=1 and the env defaults', async () => {
   assert.equal(r.live, true);
   assert.equal(f.deps.env.LIVE, '1');
   assert.equal(f.deps.env.STT_PROVIDER, 'openai');
-  assert.equal(f.deps.env.OPENAI_BASE_URL, 'http://127.0.0.1:8001');
+  assert.equal(f.deps.env.OPENAI_BASE_URL, 'http://127.0.0.1:8002');
   assert.equal(f.deps.env.AVATAR_BASE_URL, 'http://127.0.0.1:4040');
   assert.equal(f.deps.env.AVATAR_NAME, 'ali');
   assert.equal(f.deps.env.LLM_BACKEND, 'claude-code');
   assert.equal(f.deps.env.WHISPER_MODEL, 'Systran/faster-whisper-small.en'); // the model the compose file loads
   assert.ok(f.calls.some((c) => c.startsWith('docker compose -f') && c.endsWith('up -d')));
   assert.ok(f.lines.some((l) => l.includes("Ali's face (Live): ready")));
+});
+
+test('bringUpLive: waits for Whisper on 8002 by default', async () => {
+  let seen;
+  const f = fakes({ waitForParts: async (parts) => { seen = parts; return Object.fromEntries(Object.keys(parts).map((k) => [k, true])); } });
+  await bringUpLive(f.deps);
+  assert.equal(seen.whisper, 'http://127.0.0.1:8002/health');
+});
+
+test('bringUpLive: WHISPER_PORT (env, then saved) moves both the readiness URL and the OPENAI_BASE_URL default', async () => {
+  for (const where of ['env', 'saved']) {
+    let seen;
+    const f = fakes({ waitForParts: async (parts) => { seen = parts; return Object.fromEntries(Object.keys(parts).map((k) => [k, true])); } });
+    if (where === 'env') f.deps.env.WHISPER_PORT = '9100'; else f.deps.saved = { WHISPER_PORT: '9100' };
+    await bringUpLive(f.deps);
+    assert.equal(seen.whisper, 'http://127.0.0.1:9100/health', where);
+    assert.equal(f.deps.env.OPENAI_BASE_URL, 'http://127.0.0.1:9100', where);
+  }
+  const g = fakes({ env: { WHISPER_PORT: '9100', OPENAI_BASE_URL: 'http://example.test:1' } });
+  await bringUpLive(g.deps);
+  assert.equal(g.deps.env.OPENAI_BASE_URL, 'http://example.test:1'); // an owner's value is never overwritten
 });
 
 test('bringUpLive: one part not ready means no LIVE and the message names it', async () => {
