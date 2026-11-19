@@ -111,20 +111,25 @@
 
   // ---------- the decision, for one call ----------
   // Fed every frame the voice detector processed (its speech probability and its 16 kHz samples) and the detector's
-  // segment events. Inside a segment with at least minSpeechMs of speech, after checkMs of silence (counted as the
-  // detector counts it: under silenceP adds a frame, speechP or more resets), it asks the model once, and again at
-  // each further checkMs step. P(complete) >= doneP ends the segment through endSegment(), which makes the detector
-  // report its speech end at once. The detector's own later end of that same segment is then refused.
+  // segment events. In every segment the detector would send (at least minSpeechMs of speech, in whole frames, as the
+  // detector counts its minimum), when a pause reaches checkMs of silence (counted as the detector counts it: under
+  // silenceP adds a frame, speechP or more resets), it asks the model ONCE for that pause. The model grows surer with
+  // every extra moment of silence, so asking again within one pause would end an unfinished turn early: a pause the
+  // model calls unfinished waits for the speech to resume (its next pause gets its own check) or for the detector's
+  // own fallback. P(complete) >= doneP ends the segment through endSegment(), which makes the detector report its
+  // speech end at once. The detector's own later end of that same segment is then refused. One check runs at a time:
+  // a pause that falls due while the last one's check is still running is checked as soon as that one is done.
   // opts: predict(features) -> P or a promise of it (or setModel later), endSegment(), onError(e), and the settings.
   // A failed or malformed answer turns the check off for the call (onError, once); the detector's own ends go on.
   function createTurn(opts) {
-    var frameMs = opts.frameMs || 32, checkMs = opts.checkMs || 250, doneP = opts.doneP || 0.6;
-    var minSpeechMs = opts.minSpeechMs || 400, preFrames = opts.preFrames || 0;
+    var frameMs = opts.frameMs || 32, checkMs = opts.checkMs || 200, doneP = opts.doneP || 0.6;
+    var minFrames = Math.floor((opts.minSpeechMs || 250) / frameMs), preFrames = opts.preFrames || 0;
     var speechP = opts.speechP || 0.5, silenceP = opts.silenceP || 0.35, feat = opts.features || features;
     var predict = opts.predict || null, dead = false;
     var ring = new Float32Array(N_SAMPLES), total = 0, lastLen = 0;   // the last 8 s heard, and how much ever was
-    // seg: this segment's number (any change voids a check in flight); heard: speech frames so far (the same)
-    var inSeg = false, seg = 0, heard = 0, start = 0, silent = 0, voiced = 0, nextAt = checkMs, busy = false;
+    // seg: this segment's number (any change voids a check in flight); heard: speech frames so far (the same);
+    // spoke: this segment's speech frames, the one that started it included; asked: this pause has had its check
+    var inSeg = false, seg = 0, heard = 0, start = 0, silent = 0, spoke = 0, asked = false, busy = false;
     var ending = false, late = false;   // ending: we asked the detector to end it; late: it did, so refuse a second end
 
     function push(samples) {
@@ -150,8 +155,7 @@
     }
     function check() {
       var mine = seg, at = heard, p;
-      busy = true;
-      nextAt = (Math.floor(silent / checkMs) + 1) * checkMs;
+      busy = true; asked = true;
       try { p = predict(feat(segmentAudio())); } catch (e) { fail(e); return; }
       Promise.resolve(p).then(function (v) {
         busy = false;
@@ -168,14 +172,14 @@
         if (dead) return;
         push(samples);
         if (!inSeg) return;
-        if (prob >= speechP) { silent = 0; voiced += frameMs; nextAt = checkMs; heard++; }
+        if (prob >= speechP) { silent = 0; spoke++; asked = false; heard++; }
         else if (prob < silenceP) {
           silent += frameMs;
-          if (predict && !busy && !ending && voiced >= minSpeechMs && silent >= nextAt) check();
+          if (predict && !busy && !ending && !asked && spoke >= minFrames && silent >= checkMs) check();
         }
       },
-      speechStart: function () {   // after the frame that started it was given to frame()
-        seg++; inSeg = true; ending = false; late = false; silent = 0; voiced = 0; nextAt = checkMs;
+      speechStart: function () {   // after the frame that started it (a speech frame) was given to frame()
+        seg++; inSeg = true; ending = false; late = false; silent = 0; spoke = 1; asked = false;
         start = Math.max(total - (preFrames + 1) * lastLen, total - N_SAMPLES, 0);
       },
       speechEnd: function () {   // true: send this clip; false: Smart Turn already ended this segment

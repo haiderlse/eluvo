@@ -59,7 +59,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 function rig(answers, { error, features } = {}) {
   const log = { asked: 0, ended: 0, delivered: 0, errors: [], inputs: [] };
   const t = T.createTurn({
-    frameMs: FRAME_MS, checkMs: 250, doneP: 0.6, minSpeechMs: 400, preFrames: 9,
+    frameMs: FRAME_MS, checkMs: 200, doneP: 0.6, minSpeechMs: 250, preFrames: 9,
     features: features || ((samples) => { log.inputs.push(samples.length); return new Float32Array(64000); }),
     predict: (f) => {
       log.asked++;
@@ -77,32 +77,71 @@ function rig(answers, { error, features } = {}) {
 // a segment as the detector reports it: the first speech frame is processed, then speech starts
 function speak(r, ms) { r.frames(1, 0.9); r.t.speechStart(); r.frames(Math.round(ms / FRAME_MS) - 1, 0.9); }
 
-test('a 250 ms pause after a finished sentence (p 0.9) ends the turn there', async () => {
+test('a 200 ms pause after a finished sentence (p 0.9) ends the turn there', async () => {
   const r = rig([0.9]);
   speak(r, 960);
-  r.frames(7, 0.05);   // 224 ms of silence: too soon
+  r.frames(6, 0.05);   // 192 ms of silence: too soon
   await tick();
   assert.equal(r.log.asked, 0);
-  r.frames(1, 0.05);   // 256 ms
+  r.frames(1, 0.05);   // 224 ms
   assert.equal(r.log.asked, 1);
   await tick();
   assert.equal(r.log.ended, 1);
   assert.equal(r.log.delivered, 1);
 });
 
-test('an unfinished one (p 0.2) waits; a later check with p 0.7 ends it; one check at a time', async () => {
-  const r = rig([0.2, 0.7]);
+test('one check per pause: an unfinished one (p 0.2) waits for the fallback, however long the silence', async () => {
+  const r = rig([0.2, 0.99, 0.99]);
   speak(r, 960);
-  r.frames(8, 0.05);
+  r.frames(7, 0.05);
   await tick();
   assert.equal(r.log.asked, 1);
   assert.equal(r.log.ended, 0);
-  r.frames(7, 0.05);   // 480 ms: no new check before the next 250 ms step
+  r.frames(43, 0.05);  // on to 1.6 s of the same silence: the model is not asked again
+  await tick();
+  r.frames(3, 0.4); r.frames(5, 0.05);   // frames between the thresholds are not speech again
   await tick();
   assert.equal(r.log.asked, 1);
-  r.frames(1, 0.05);   // 512 ms
+  assert.equal(r.log.ended, 0);
+  assert.equal(r.t.speechEnd(), true);   // the detector's own end (the fallback) sends the turn
+});
+
+test('a second check happens only after speech resumes and a new pause begins', async () => {
+  const r = rig([0.2, 0.9]);
+  speak(r, 960);
+  r.frames(7, 0.05);
   await tick();
+  assert.equal(r.log.asked, 1);
+  r.frames(20, 0.05);
+  await tick();
+  assert.equal(r.log.asked, 1);
+  r.frames(5, 0.9);    // the person goes on
+  r.frames(6, 0.05);   // 192 ms of the new pause
+  await tick();
+  assert.equal(r.log.asked, 1);
+  r.frames(1, 0.05);   // 224 ms: the new pause gets its own check
   assert.equal(r.log.asked, 2);
+  await tick();
+  assert.equal(r.log.ended, 1);
+});
+
+test('a check still running from the last pause delays the next pause\'s check, and does not skip it', async () => {
+  const release = [];
+  const r = rig([]);
+  r.t.setModel(() => { r.log.asked++; return new Promise((res) => { release.push(res); }); });
+  speak(r, 960);
+  r.frames(7, 0.05);
+  assert.equal(r.log.asked, 1);
+  r.frames(3, 0.9);
+  r.frames(7, 0.05);   // the new pause is due, but one check at a time
+  assert.equal(r.log.asked, 1);
+  release[0](0.95);    // the old pause's answer: void, the person spoke since
+  await tick();
+  assert.equal(r.log.ended, 0);
+  r.frames(1, 0.05);
+  assert.equal(r.log.asked, 2);
+  release[1](0.95);
+  await tick();
   assert.equal(r.log.ended, 1);
 });
 
@@ -111,29 +150,43 @@ test('speech again resets the pause count, and a check that was running is ignor
   const r = rig([]);
   r.t.setModel(() => { r.log.asked++; return new Promise((res) => { release = res; }); });
   speak(r, 960);
-  r.frames(8, 0.05);
+  r.frames(7, 0.05);
   assert.equal(r.log.asked, 1);
   r.frames(2, 0.9);    // the person goes on while the model runs
   release(0.95);
   await tick();
   assert.equal(r.log.ended, 0);
-  r.frames(7, 0.05);
-  assert.equal(r.log.asked, 1);   // 224 ms of the new pause
+  r.frames(6, 0.05);
+  assert.equal(r.log.asked, 1);   // 192 ms of the new pause
 });
 
-test('no check is made for a segment with under 0.4 s of speech', async () => {
-  const r = rig([0.9, 0.9]);
-  speak(r, 352);
-  r.frames(40, 0.05);
+test('a short answer (0.3 s of speech) is checked at its first pause, and ends at once if complete', async () => {
+  const r = rig([0.9]);
+  speak(r, 300);
+  r.frames(7, 0.05);
+  assert.equal(r.log.asked, 1);
   await tick();
-  assert.equal(r.log.asked, 0);
-  assert.equal(r.log.ended, 0);
+  assert.equal(r.log.ended, 1);
+  assert.equal(r.log.delivered, 1);
+});
+
+test('every segment the detector would send is checked, and none it would drop (its minSpeechMs, in whole frames)', async () => {
+  const sent = rig([0.9]);
+  speak(sent, 224);    // 7 speech frames: floor(250 / 32), the detector's own minimum
+  sent.frames(7, 0.05);
+  assert.equal(sent.log.asked, 1);
+  const dropped = rig([0.9]);
+  speak(dropped, 192); // 6 speech frames: the detector calls this a misfire
+  dropped.frames(40, 0.05);
+  await tick();
+  assert.equal(dropped.log.asked, 0);
+  assert.equal(dropped.log.ended, 0);
 });
 
 test('frames between the two thresholds neither count as speech nor as silence', async () => {
   const r = rig([0.9]);
   speak(r, 960);
-  r.frames(6, 0.05); r.frames(5, 0.4); r.frames(1, 0.05);
+  r.frames(5, 0.05); r.frames(5, 0.4); r.frames(1, 0.05);
   assert.equal(r.log.asked, 0);
   r.frames(1, 0.05);
   assert.equal(r.log.asked, 1);
@@ -216,7 +269,7 @@ test('the model hears the segment with the detector\'s pre-speech pad, up to the
   speak(r, 960);
   r.frames(8, 0.05);
   await tick();
-  assert.deepEqual(r.log.inputs, [(9 + 30 + 8) * FRAME]);
+  assert.deepEqual(r.log.inputs, [(9 + 30 + 7) * FRAME]);
   const long = rig([0.1]);
   speak(long, 9600);
   long.frames(8, 0.05);
@@ -233,19 +286,21 @@ test('the audio given to the model is the real segment audio, in order', async (
   for (let i = 0; i < 29; i++) frame(0.9);
   for (let i = 0; i < 8; i++) frame(0.05);
   await tick();
-  assert.equal(got.length, 38 * FRAME);
+  assert.equal(got.length, 37 * FRAME);
   for (let i = 0; i < got.length; i++) assert.equal(got[i], Math.fround((i % 7) / 7));
 });
 
 // ---------- the settings, in live-media.js ----------
 const M = createRequire(import.meta.url)('../../live-media.js');
 
-test('the end-of-turn settings: check after 250 ms, end at P 0.6, wait 1.6 s otherwise, 0.7 s without the model', () => {
-  assert.equal(M.TURN_CHECK_MS, 250);
+test('the end-of-turn settings: check after 200 ms, end at P 0.6, wait 1.6 s otherwise, 0.7 s without the model', () => {
+  assert.equal(M.TURN_CHECK_MS, 200);
   assert.equal(M.TURN_DONE_P, 0.6);
   assert.equal(M.REDEMPTION_MS, 1600);
   assert.equal(M.PLAIN_REDEMPTION_MS, 700);
-  assert.equal(M.TURN_SPEECH_MS, 400);
+  assert.equal(M.MIN_SPEECH_MS, 250);       // the check's floor is the detector's own minimum, no longer 0.4 s
+  assert.equal(M.TURN_SPEECH_MS, undefined);
+  assert.equal(M.BARGE_MS, 400);            // barge-in is a different rule, unchanged
 });
 
 test('?turn=off in the page address turns the check off, for A/B testing', () => {

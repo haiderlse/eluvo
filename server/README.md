@@ -132,9 +132,9 @@ A `turn` or `turn_text` that arrives while the call is paused gets `error` `paus
 
 The page decides when you have finished speaking, on your own computer: no extra audio is sent, and there is no extra trip to the server.
 
-- After you have spoken for at least 0.4 s and then gone quiet for 0.25 s, a small model (Smart Turn v3.2, about 8 MB, see `live/README.md`) listens to what you said so far and judges whether you sound finished.
+- Whenever you go quiet for 0.2 s, in anything long enough to count as speech at all (0.25 s, the voice detector's own minimum, so a quick "Yes." counts too), a small model (Smart Turn v3.2, about 8 MB, see `live/README.md`) listens to what you said so far and judges whether you sound finished.
 - If it is fairly sure you have finished, Ali answers straight away.
-- If not, it asks again every 0.25 s, and Ali waits up to 1.6 s of quiet, so a pause to think does not cut you off. The longer the quiet, the more likely the model is to judge you finished, so a long pause mid-thought can still end your turn before 1.6 s.
+- If not, it does not ask again during that same quiet spell, and Ali waits up to 1.6 s of quiet, so a pause to think does not cut you off. (The model grows surer you have finished the longer the quiet lasts, so asking again would end a mid-thought pause early.) If you start speaking again, your next pause gets its own check.
 - Without the model the page waits for a plain 0.7 s pause, as before. That happens when the model was never fetched, cannot load, or fails during a call; the browser console then says so in one line. `--live` fetches the model on first use, or run `node tools/live/fetch-turn.mjs`.
 - Add `?turn=off` to the page address (for example `quest.html?turn=off`) to switch the model off and compare.
 - The model only decides *when* your turn ends. Whether it is sent (a short "mm" over Ali is still dropped, and Mute and Pause still send nothing) works as before.
@@ -143,9 +143,9 @@ The settings are constants at the top of `live-media.js`:
 
 | Constant | Value | What it does |
 |---|---|---|
-| `TURN_CHECK_MS` | `250` | How long a quiet spell lasts before the model is asked, and the step between later checks. |
+| `TURN_CHECK_MS` | `200` | How long a quiet spell lasts before the model is asked. Each quiet spell is checked once. |
 | `TURN_DONE_P` | `0.6` | How sure the model must be that you have finished (0 to 1) for Ali to answer at once. |
-| `TURN_SPEECH_MS` | `400` | How much speech a segment needs before the model is asked at all. |
+| `MIN_SPEECH_MS` | `250` | The least speech the voice detector sends as a turn at all. Every segment that long is checked. |
 | `REDEMPTION_MS` | `1600` | The longest quiet spell before your turn ends anyway, while the model is on. |
 | `PLAIN_REDEMPTION_MS` | `700` | The quiet spell that ends a turn when the model is off. |
 

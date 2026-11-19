@@ -6,13 +6,15 @@
   // `node tools/live/fetch-vad.mjs`, which checks a SHA-384 hash of every file. No third-party script is loaded.
   var VENDOR = 'vendor/vad/';
   var FRAME_MS = 32, PAUSE_MS = 350, BARGE_MS = 400, PRE_SPEECH_MS = 300;   // BARGE_MS: speech needed before Ali is cut off
-  // The end of a turn (live-turn.js; server/README.md, "When Ali answers"). After TURN_CHECK_MS of silence in a segment
-  // with at least TURN_SPEECH_MS of speech, the Smart Turn model is asked whether the person has finished, and again
-  // at each further TURN_CHECK_MS; P(complete) >= TURN_DONE_P ends the turn there. Otherwise the detector ends it after
-  // REDEMPTION_MS of silence. Without the model (not fetched, failed, or ?turn=off in the page address) it is the plain
-  // PLAIN_REDEMPTION_MS pause, as before. The model comes from this site only: vendor/turn/, filled by
-  // `node tools/live/fetch-turn.mjs`, which checks its SHA-384 hash.
-  var TURN_CHECK_MS = 250, TURN_DONE_P = 0.6, TURN_SPEECH_MS = 400, REDEMPTION_MS = 1600, PLAIN_REDEMPTION_MS = 700;
+  // MIN_SPEECH_MS: the least speech the detector sends as a segment at all (shorter is a misfire).
+  // The end of a turn (live-turn.js; server/README.md, "When Ali answers"). In every segment the detector would send,
+  // when a pause reaches TURN_CHECK_MS of silence the Smart Turn model is asked, once for that pause, whether the
+  // person has finished; P(complete) >= TURN_DONE_P ends the turn there. Otherwise the next pause (after more speech)
+  // gets its own check, or the detector ends the turn after REDEMPTION_MS of silence. Without the model (not fetched,
+  // failed, or ?turn=off in the page address) it is the plain PLAIN_REDEMPTION_MS pause, as before. The model comes
+  // from this site only: vendor/turn/, filled by `node tools/live/fetch-turn.mjs`, which checks its SHA-384 hash.
+  var MIN_SPEECH_MS = 250;
+  var TURN_CHECK_MS = 200, TURN_DONE_P = 0.6, REDEMPTION_MS = 1600, PLAIN_REDEMPTION_MS = 700;
   var TURN_MODEL = 'vendor/turn/smart-turn-v3.2-cpu.onnx';
   function turnOn(search) { return !/(?:^|[?&])turn=off(?:&|$)/.test(search || ''); }
 
@@ -89,7 +91,7 @@
     return out;
   }
   var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers,
-    TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, TURN_SPEECH_MS: TURN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
+    TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, MIN_SPEECH_MS: MIN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;
   root.LiveHelpers = helpers;
@@ -193,7 +195,7 @@
       }
       if (root.LiveTurn) {
         turn = root.LiveTurn.createTurn({
-          frameMs: FRAME_MS, checkMs: TURN_CHECK_MS, doneP: TURN_DONE_P, minSpeechMs: TURN_SPEECH_MS,
+          frameMs: FRAME_MS, checkMs: TURN_CHECK_MS, doneP: TURN_DONE_P, minSpeechMs: MIN_SPEECH_MS,
           preFrames: Math.floor(PRE_SPEECH_MS / FRAME_MS),
           // the detector reports its speech end at once, with the audio it holds for the segment
           endSegment: function () {
@@ -217,7 +219,7 @@
       return root.vad.MicVAD.new({
         model: 'v5', startOnLoad: false, baseAssetPath: b, onnxWASMBasePath: b,
         positiveSpeechThreshold: 0.5, negativeSpeechThreshold: 0.35,
-        redemptionMs: PLAIN_REDEMPTION_MS, preSpeechPadMs: PRE_SPEECH_MS, minSpeechMs: 250,
+        redemptionMs: PLAIN_REDEMPTION_MS, preSpeechPadMs: PRE_SPEECH_MS, minSpeechMs: MIN_SPEECH_MS,
         getStream: function () { return Promise.resolve(new MediaStream(cb.stream.getAudioTracks())); },
         pauseStream: function () { return Promise.resolve(); },        // End stops the tracks, not the detector
         resumeStream: function (st) { return Promise.resolve(st); },
