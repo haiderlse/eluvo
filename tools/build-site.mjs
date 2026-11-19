@@ -1,6 +1,6 @@
 // Builds the website copy of the C-Quest session from the one source file, artifact/c-quest.html.
 //   node tools/build-site.mjs
-// Writes quest.html (the page on the site) and server/rules.txt (Ali's instructions, used by the server).
+// Writes quest.html (the page on the site, which also loads the Live Ali scripts) and server/rules.txt (Ali's instructions, used by the server).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,6 +47,8 @@ ${fonts}
 ${style}
 <!-- This page is generated from artifact/c-quest.html by tools/build-site.mjs. Edit that file, then rebuild. -->
 <script src="config.js"></script>
+<script src="live-media.js" defer></script>
+<script src="live.js" defer></script>
 </head>
 <body>
 ${body}

@@ -17,3 +17,10 @@ test('rules.txt asks for EMO first and emo in STATE', () => {
   assert.match(r, /@@EMO/); assert.match(r, /"emo"/);
   assert.match(r, /never comment on .*body/i);
 });
+
+test('the website page loads the Live scripts and the standalone artifact does not', () => {
+  const quest = fs.readFileSync('quest.html', 'utf8');
+  assert.match(quest, /<script src="live-media\.js" defer><\/script>\s*<script src="live\.js" defer><\/script>/);
+  assert.ok(quest.indexOf('config.js') < quest.indexOf('live.js'));
+  assert.ok(!html.includes('live.js') && !html.includes('live-media.js'));
+});

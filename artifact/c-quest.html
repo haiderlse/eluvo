@@ -80,14 +80,21 @@
   .nametag span{font-weight:500;color:var(--muted)}
   .pill{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-weight:600;font-size:.82rem;cursor:pointer;min-height:32px}
   .subs{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:46px 16px 12px;background:linear-gradient(rgba(var(--cap),0),rgba(var(--cap),.88) 42%);color:var(--on-cap);display:grid;gap:8px;justify-items:center}
-  #subTxt{font-weight:600;font-size:clamp(1.05rem,2.4cqw + .55rem,1.4rem);line-height:1.4;text-align:center;text-wrap:balance;max-width:34ch;min-height:2.8em;display:grid;align-items:end;overflow-wrap:anywhere}
-  #subTxt.you{font-weight:500;color:var(--on-cap-dim);font-style:italic}
+  #subTxt,#liveSub{font-weight:600;font-size:clamp(1.05rem,2.4cqw + .55rem,1.4rem);line-height:1.4;text-align:center;text-wrap:balance;max-width:34ch;min-height:2.8em;display:grid;align-items:end;overflow-wrap:anywhere}
+  #subTxt.you,#liveSub.you{font-weight:500;color:var(--on-cap-dim);font-style:italic}
   .subrow{display:flex;align-items:center;gap:8px;width:100%}
   .status{display:inline-flex;align-items:center;gap:8px;font-size:.8rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--on-cap-dim)}
   .bars{display:inline-flex;align-items:flex-end;gap:2px;height:14px} .bars i{width:3px;height:4px;border-radius:2px;background:var(--gold)}
   .stage[data-mood="talking"] .bars i{animation:bar .7s ease-in-out infinite} .bars i:nth-child(2){animation-delay:.15s} .bars i:nth-child(3){animation-delay:.3s}
   .sbtn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);color:var(--on-cap);border-radius:999px;padding:5px 12px;font-weight:600;font-size:.8rem;cursor:pointer;min-height:32px}
   .subs :focus-visible{outline-color:var(--gold)}
+  /* Live Ali: his video sits where the cartoon does. Only the website turns this on, when the server offers it. */
+  .livestage[hidden]{display:none}
+  .talk.live #stage,.talk.live .composer{display:none}
+  .livestage{background:#0F0A23}
+  #liveVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;background:#0F0A23}
+  .selfview{position:absolute;right:10px;top:52px;width:clamp(84px,20cqw,168px);aspect-ratio:4/3;object-fit:cover;border-radius:12px;border:2px solid var(--line);background:#000;transform:scaleX(-1);z-index:2}
+  .livefine{font-size:.78rem;color:var(--on-cap-dim);text-align:center;max-width:56ch}
   @container (max-height:300px){ .subs{padding-top:22px;gap:4px} #subTxt{min-height:0;font-size:1rem;line-height:1.3} .fig{top:4px} }
   @keyframes breathe{50%{transform:translateY(-.35%) scale(1.004)}}
   @keyframes talk{25%{transform:translateY(-.5%) rotate(-.5deg)}60%{transform:translateY(.1%) rotate(.45deg)}}
@@ -159,6 +166,7 @@
   <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#B9AEE6"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#FFFFFF"/></svg>eluvo <span>C-Quest</span></div>
   <span class="sp"></span>
   <button class="tool" type="button" id="voiceBtn" aria-pressed="false" hidden>Voice off</button>
+  <button class="tool" type="button" id="liveBtn" hidden>Start live</button>
   <button class="tool" type="button" id="helpBtn" aria-label="Need a hand? Open support"><span class="lg">Need a hand?</span><span class="sm">Help</span></button>
 </div></header>
 
@@ -216,8 +224,26 @@
       </div>
     </section>
 
+    <section class="stage livestage" id="liveStage" data-mood="idle" aria-label="Live video call with Ali, your AI guide" hidden>
+      <video id="liveVideo" autoplay playsinline muted></video>
+      <audio id="liveAudio" autoplay></audio>
+      <div class="stagetop">
+        <span class="nametag">Ali <span>· AI guide</span></span><span class="sp"></span>
+        <button class="pill" type="button" id="liveStoryBtn">Story</button>
+        <button class="pill" type="button" id="liveLogBtn">Transcript</button>
+      </div>
+      <video class="selfview" id="selfView" autoplay playsinline muted aria-label="Your camera, shown only to you"></video>
+      <div class="subs">
+        <p id="liveSub" aria-live="polite"></p>
+        <div class="subrow"><span class="status"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="livePill" aria-live="polite">Connecting</span></span><span class="sp"></span><button class="sbtn" type="button" id="liveMute" aria-pressed="false">Mute</button><button class="sbtn" type="button" id="liveEnd">End</button></div>
+        <p class="livefine">Your camera picture is sent to the AI each time you speak. Nothing is saved.</p>
+        <p class="livefine">Use headphones so Ali doesn't hear himself.</p>
+      </div>
+    </section>
+
     <div class="alert" id="supportBox" role="alert" hidden><b>You deserve support from a person today.</b><span>These lines are free. Please call one, or tell someone you trust.</span><span class="nums">Lifeline 13 11 14 · Kids Helpline 1800 55 1800 · headspace 1800 650 890 · 000 if you are in danger</span></div>
     <p class="notice" id="notice" role="status" hidden></p>
+    <p class="notice" id="liveNote" role="status" hidden></p>
 
     <p class="notice" id="offline" hidden></p>
 
@@ -536,6 +562,21 @@
     var head=RULES+'\n\nSTATE SO FAR, kept by the page: '+JSON.stringify(S.state);
     return [{role:'user',content:head}].concat(S.turns.slice(-24));
   }
+  // what the person said, and what Ali said back, however it was carried: typed, or on a live call
+  function recordUser(text){
+    if(!S.started){S.started=true;$('aiNote').hidden=true;logAdd('guide',HELLO)}
+    logAdd('me',text);
+    if(crisis(text))$('supportBox').hidden=false;
+    S.turns.push({role:'user',content:text});save();
+  }
+  function recordGuide(full,st){
+    var say=shown(full)||'…';
+    if(!S.started){S.started=true;$('aiNote').hidden=true}
+    S.turns.push({role:'assistant',content:full});if(st)applyState(st);save();logAdd('guide',say);
+    if(S.state.support)$('supportBox').hidden=false;
+    if(sealedOpen())note('Your prediction is sealed. Do your small action, then come back to this page and tell Ali.');
+    return say;
+  }
   var COPY={
     rate_limited:'Claude is busy, or you have reached a usage limit for now. Wait a little, then send again.',
     session_expired:'You have been signed out of Claude. Sign in again, then send your reply once more.',
@@ -545,19 +586,13 @@
   function send(text){
     text=(text||'').replace(/\s+$/,'').trim();if(!text||busy||!sample)return;
     if(dict&&dict.active())dict.stop().catch(function(){});
-    if(!S.started){S.started=true;$('aiNote').hidden=true;logAdd('guide',HELLO)}
-    hush();prime();logAdd('me',text);msgIn.value='';autosize();hear.textContent='';note('');
+    hush();prime();recordUser(text);msgIn.value='';autosize();hear.textContent='';note('');
     setSub('You: “'+clip(text,110)+'”','you');
-    if(crisis(text))$('supportBox').hidden=false;
-    S.turns.push({role:'user',content:text});save();
     var next=null;ctl=new AbortController();setBusy(true);
     sample(buildInput(),{cache:false,modelTier:'quick',signal:ctl.signal})
     .then(function(res){
-      var full=res.text,say=shown(full)||'…';
-      S.turns.push({role:'assistant',content:full});applyState(parseState(full));save();logAdd('guide',say);next=say;
-      if(res.truncated)note('That reply was cut short. Ask Ali to carry on.');
-      if(S.state.support)$('supportBox').hidden=false;
-      if(sealedOpen())note('Your prediction is sealed. Do your small action, then come back to this page and tell Ali.');
+      next=recordGuide(res.text,parseState(res.text));
+      if(res.truncated&&!sealedOpen())note('That reply was cut short. Ask Ali to carry on.');
     })
     .catch(function(e){
       var code=e&&e.code,keep=e&&e.text?shown(e.text):'';
@@ -688,6 +723,25 @@
       site.health=h;if(h.locked&&!h.unlocked)askCode();else siteReady(h);
     }).catch(unavailable);
   }
+
+  // ---------- the hook for Live Ali (the website adds the Live scripts; harmless when they are absent) ----------
+  var liveOn=false,liveAvail=false;
+  window.CQuest={
+    getState:function(){return JSON.parse(JSON.stringify(S.state))},
+    getHistory:function(){return S.turns.slice(-24).map(function(t){return {role:t.role,content:t.role==='assistant'?shown(t.content):t.content}})},
+    addUser:function(text){recordUser(text)},
+    addGuide:function(text,st){recordGuide(text,st||null);renderStory();renderChips()},
+    setSubtitle:function(text,kind){setSub(text,kind);var l=$('liveSub');l.textContent=text;l.className=kind||''},
+    setLiveAvailable:function(on){liveAvail=!!on;$('liveBtn').hidden=!liveAvail||liveOn},
+    setLiveActive:function(on){
+      liveOn=!!on;document.querySelector('.talk').classList.toggle('live',liveOn);$('liveStage').hidden=!liveOn;
+      $('liveBtn').hidden=!liveAvail||liveOn;if(liveOn)hush();
+    },
+    fetch:function(path,opts){return site.base==null?Promise.reject(new Error('no site')):siteFetch(path,opts)},
+    wsUrl:function(){var b=site.base||'';if(!b)return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/live';return b.replace(/^http/,'ws')+'/api/live'},
+    code:function(){return site.code||''},
+    needCode:function(){askCode(false)}
+  };
 
   // ---------- boot ----------
   var saved=load();if(saved&&saved.started){S=saved;if(!S.chips)S.chips=[]}
