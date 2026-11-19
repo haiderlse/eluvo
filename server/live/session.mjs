@@ -15,6 +15,26 @@ const REPEAT_GAP_MS = 3000; // "say that again" at most once in this long
 const SLOW = 0.9; // "slower": every speed times this, kept inside what the avatar accepts
 const MIN_SPEED = 0.8;
 const MAX_SPEED = 1.3;
+
+// The person clearly asks Ali to look: the frame goes to the brain on that turn whatever the count. Whole words and
+// phrases only (case-insensitive); "see" alone is not here, so "I see what you mean" does not match.
+export const LOOK_REQUESTS = [
+  'can you see', 'could you see', 'look at', 'take a look', 'have a look', 'what am i holding', 'what am i wearing',
+  "what's this", 'what is this', 'do you like my', 'how do i look', 'behind me', 'show you', 'on camera',
+];
+const LOOK_RE = new RegExp(`\\b(?:${LOOK_REQUESTS.map((p) => p.replace(/'/g, "['\u2019]").replace(/ /g, '\\s+')).join('|')})\\b`, 'i');
+export const wantsLook = (text) => typeof text === 'string' && LOOK_RE.test(text);
+
+// LIVE_FRAME_EVERY: an integer 0..100 (0 = never, 1 = every turn); anything else is the default, 10.
+const FRAME_EVERY = 10;
+export function parseFrameEvery(v) {
+  const s = String(v ?? '').trim();
+  if (!/^\d{1,3}$/.test(s)) return FRAME_EVERY;
+  const n = Number(s);
+  return n <= 100 ? n : FRAME_EVERY;
+}
+export const parseFrameHello = (v) => String(v ?? '').trim() !== '0';
+
 const MSG = {
   busy: 'Ali is with someone right now. Try again in a few minutes.',
   video: "Ali's video had a problem.",
@@ -23,11 +43,13 @@ const MSG = {
   paused: 'The call is paused.',
 };
 
+// frameEvery / frameHello: which turns pass the camera picture to the brain (LIVE_FRAME_EVERY, LIVE_FRAME_HELLO).
 // speedMap: Ali's speech speed per mood (avatar.mjs SPEEDS, or AVATAR_SPEED_MAP). holdMs: how long a short first
 // sentence waits to be joined with the next one.
 export function createLiveSession({
   brain, avatar, avatarSessionId: id, emoMap, speedMap = parseSpeedMap(process.env.AVATAR_SPEED_MAP), transcribe, send,
   stats = sharedStats, now = Date.now, doneSpeakingMs = DONE_SPEAKING_MS, holdMs = HOLD_MS,
+  frameEvery = parseFrameEvery(process.env.LIVE_FRAME_EVERY), frameHello = parseFrameHello(process.env.LIVE_FRAME_HELLO),
 }) {
   let active = null;
   let closed = false;
@@ -44,6 +66,7 @@ export function createLiveSession({
   let lastReply = null;
   let lastRepeat = -Infinity;
   let slow = false; // "slower", for this call only
+  let counted = 0; // user turns that reached the brain this call (not repeats, refusals or empty transcripts)
   let paused = false; // the person paused the call: no listening gestures until they resume
 
   const emit = (msg) => { try { send(msg); } catch { /* socket gone */ } };
@@ -237,8 +260,15 @@ export function createLiveSession({
       emit({ type: 'transcript', text }); // the page shows the person's line from this, for both paths
       if (text.endsWith('?')) t.probe = gesture('probe'); // a head tilt while Ali thinks about the question
     }
+    // Only some turns carry the picture; the rest drop it here, unstored and unlogged.
+    let send = false;
+    if (hello) send = frameHello;
+    else {
+      counted += 1;
+      send = (frameEvery > 0 && counted % frameEvery === 0) || wantsLook(text);
+    }
     emit({ type: 'state', state: 'thinking' });
-    return finish(t, await streamReply(t, { state, history, text, frame }));
+    return finish(t, await streamReply(t, { state, history, text, frame: send ? frame : undefined }));
   }
 
   // "Say that again": only when no turn is active, at most once every REPEAT_GAP_MS, and never while paused.

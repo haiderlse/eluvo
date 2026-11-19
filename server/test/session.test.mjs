@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLiveSession } from '../live/session.mjs';
+import { createLiveSession, wantsLook, parseFrameEvery } from '../live/session.mjs';
 import { createAvatar, parseSpeedMap } from '../live/avatar.mjs';
 import { createStats } from '../live/stats.mjs';
 import { startFakeAvatar } from './fakes/fake-avatar.mjs';
@@ -48,7 +48,7 @@ function fakeBrain(items) {
   return brain;
 }
 
-async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, speedMap = SPEED_MAP, now, doneSpeakingMs, holdMs } = {}) {
+async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, speedMap = SPEED_MAP, now, doneSpeakingMs, holdMs, frameEvery, frameHello } = {}) {
   const fake = await startFakeAvatar(avatarOpts);
   servers.push(fake);
   const avatar = createAvatar({ baseUrl: fake.url, token: 't', name: 'ali' });
@@ -56,7 +56,7 @@ async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, speedMap
   const sent = [];
   const st = createStats();
   const session = createLiveSession({
-    brain, avatar, avatarSessionId: 's1', emoMap, speedMap, stats: st, now, doneSpeakingMs, holdMs,
+    brain, avatar, avatarSessionId: 's1', emoMap, speedMap, stats: st, now, doneSpeakingMs, holdMs, frameEvery, frameHello,
     transcribe: transcribe ?? (async () => 'hi ali'),
     send: (m) => sent.push(m),
   });
@@ -333,7 +333,7 @@ test('brain error sends error and returns to listening', async () => {
 });
 
 test('history passed to brain is text only and only the current turn has a frame', async () => {
-  const t = await setup();
+  const t = await setup({ frameEvery: 1 });
   const history = [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }];
   await t.session.turn(turnArg({ history }));
   const args = t.brain.calls[0];
@@ -579,7 +579,7 @@ test('the fallback timer is cleared by close', async () => {
 // ---------- a tapped reply: turn({text}) ----------
 test('a text turn skips transcription and sends the same messages as a spoken one', async () => {
   let asked = 0;
-  const t = await setup({ transcribe: async () => { asked += 1; return 'never'; } });
+  const t = await setup({ frameEvery: 1, transcribe: async () => { asked += 1; return 'never'; } });
   await t.session.turn({ text: '  what now?  ', frame: 'FRAME', state: { s: 1 }, history: [] });
   assert.equal(asked, 0);
   assert.equal(t.brain.calls[0].text, 'what now?');
@@ -773,4 +773,82 @@ test('silent_thinking is not sent once the turn was cut while the probe tilt was
   await sleep(50);
   assert.ok(t.states().includes('probe'));
   assert.ok(!t.states().includes('silent_thinking'));
+});
+
+// Which turns carry the camera picture to the brain
+const framed = (t) => t.brain.calls.map((c) => c.frame !== undefined);
+const turnN = async (t, n, extra = {}) => { for (let i = 0; i < n; i++) await t.session.turn(turnArg(extra)); };
+
+test('the greeting passes its frame by default, and not with frameHello off', async () => {
+  const a = await setup();
+  await a.session.hello({ frame: 'F', state: {}, history: [] });
+  assert.deepEqual(framed(a), [true]);
+  const b = await setup({ frameHello: false });
+  await b.session.hello({ frame: 'F', state: {}, history: [] });
+  assert.deepEqual(framed(b), [false]);
+});
+
+test('by default every tenth turn carries the frame', async () => {
+  const t = await setup();
+  await turnN(t, 20);
+  assert.deepEqual(framed(t).map((f, i) => f && i + 1), [...Array(20)].map((_, i) => ((i + 1) % 10 === 0 ? i + 1 : false)));
+});
+
+test('an empty transcript does not advance the count, a tapped turn does', async () => {
+  let said = 'hello';
+  const t = await setup({ frameEvery: 3, transcribe: async () => said });
+  await turnN(t, 1);
+  said = '   ';
+  await turnN(t, 2);
+  said = 'hello';
+  await t.session.turn({ text: 'tapped', frame: 'F', state: {}, history: [] }); // 2nd counted turn
+  await turnN(t, 1); // 3rd
+  assert.deepEqual(framed(t), [false, false, true]);
+});
+
+test('a refused (paused) turn and a repeat do not advance the count', async () => {
+  const t = await setup({ frameEvery: 2 });
+  await turnN(t, 1);
+  await t.session.pauseCall();
+  await turnN(t, 3);
+  await t.session.resumeCall();
+  await t.session.repeat();
+  assert.equal(t.brain.calls.length, 1);
+  await turnN(t, 1);
+  assert.deepEqual(framed(t), [false, true]);
+});
+
+test('asking Ali to look sends a frame; "I see what you mean" does not', async () => {
+  const t = await setup();
+  await turnN(t, 2);
+  await t.session.turn(turnArg({ audio: undefined, text: 'what am I holding?' }));
+  await t.session.turn(turnArg({ audio: undefined, text: 'I see what you mean' }));
+  assert.deepEqual(framed(t), [false, false, true, false]);
+});
+
+test('frameEvery 1 frames every turn, 0 none but the greeting and look requests', async () => {
+  const a = await setup({ frameEvery: 1 });
+  await turnN(a, 3);
+  assert.deepEqual(framed(a), [true, true, true]);
+  const b = await setup({ frameEvery: 0 });
+  await b.session.hello({ frame: 'F', state: {}, history: [] });
+  await turnN(b, 12);
+  await b.session.turn(turnArg({ audio: undefined, text: 'can you see this' }));
+  assert.deepEqual(framed(b), [true, ...Array(12).fill(false), true]);
+});
+
+test('an invalid frame-every setting falls back to 10', () => {
+  for (const v of [undefined, '', 'x', '-1', '101', '2.5', '1e1', ' ']) assert.equal(parseFrameEvery(v), 10, String(v));
+  assert.equal(parseFrameEvery('0'), 0);
+  assert.equal(parseFrameEvery('1'), 1);
+  assert.equal(parseFrameEvery('100'), 100);
+  assert.equal(parseFrameEvery(' 5 '), 5);
+});
+
+test('the look-request matcher takes whole phrases only', () => {
+  for (const s of ['Can you see this?', 'look at that', 'What am I holding', "what's this", 'What is this?', 'what\u2019s this',
+    'do you like my shirt', 'How do I look', 'something behind me', 'let me show you', 'am I on camera'])
+    assert.equal(wantsLook(s), true, s);
+  for (const s of ['I see what you mean', 'I see', 'overlook it', 'what is thistle', 'show your work', 'I am holding on', '', undefined])
+    assert.equal(wantsLook(s), false, String(s));
 });

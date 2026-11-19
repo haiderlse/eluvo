@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const { floatTo16kWav, scaleSize, normalizeIceServers } = createRequire(import.meta.url)('../../live-media.js');
+const { floatTo16kWav, scaleSize, normalizeIceServers, FRAME_MAX, FRAME_QUALITY } = createRequire(import.meta.url)('../../live-media.js');
 
 test('floatTo16kWav writes a 44-byte RIFF/WAVE header for 16 kHz mono PCM16', () => {
   const n = 160;
@@ -30,10 +30,15 @@ test('floatTo16kWav honours another rate argument', () => {
   const w = floatTo16kWav(new Float32Array(4), 8000);
   assert.equal(new DataView(w.buffer, w.byteOffset).getUint32(24, true), 8000);
 });
+test('the camera picture is at most 512 px wide at JPEG quality 0.6', () => {
+  assert.equal(FRAME_MAX, 512);
+  assert.equal(FRAME_QUALITY, 0.6);
+});
 test('scaleSize keeps the aspect ratio and never scales up', () => {
-  assert.deepEqual(scaleSize(1280, 720), { w: 768, h: 432 });
-  assert.deepEqual(scaleSize(640, 480), { w: 640, h: 480 });
-  assert.deepEqual(scaleSize(720, 1280), { w: 432, h: 768 });
+  assert.deepEqual(scaleSize(1280, 720), { w: 512, h: 288 });
+  assert.deepEqual(scaleSize(1280, 720, 512), { w: 512, h: 288 });
+  assert.deepEqual(scaleSize(400, 300), { w: 400, h: 300 });
+  assert.deepEqual(scaleSize(720, 1280), { w: 288, h: 512 });
   assert.deepEqual(scaleSize(1000, 1000, 500), { w: 500, h: 500 });
 });
 

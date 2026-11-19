@@ -22,8 +22,9 @@
     }
     return out;
   }
+  var FRAME_MAX = 512, FRAME_QUALITY = 0.6;   // the camera picture: at most this wide, at this JPEG quality
   function scaleSize(w, h, max) {
-    max = max || 768;
+    max = max || FRAME_MAX;
     var big = Math.max(w, h);
     if (big <= max) return { w: w, h: h };
     var k = max / big;
@@ -78,7 +79,7 @@
     }
     return out;
   }
-  var helpers = { BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers };
+  var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;
   root.LiveHelpers = helpers;
@@ -93,7 +94,7 @@
     return new Promise(function (resolve) {
       if (!video || !video.videoWidth) { resolve(null); return; }
       try {
-        var d = scaleSize(video.videoWidth, video.videoHeight, 768);
+        var d = scaleSize(video.videoWidth, video.videoHeight, FRAME_MAX);
         canvas = canvas || document.createElement('canvas');
         canvas.width = d.w; canvas.height = d.h;
         canvas.getContext('2d').drawImage(video, 0, 0, d.w, d.h);
@@ -103,7 +104,7 @@
           r.onload = function () { resolve(String(r.result).split(',')[1] || null); };
           r.onerror = function () { resolve(null); };
           r.readAsDataURL(blob);
-        }, 'image/jpeg', 0.7);
+        }, 'image/jpeg', FRAME_QUALITY);
       } catch (e) { resolve(null); }
     });
   }
