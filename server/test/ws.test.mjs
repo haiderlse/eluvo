@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { startFakeAvatar } from './fakes/fake-avatar.mjs';
 import net from 'node:net';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { isLocal, isLocalRequest } from '../live/ws.mjs';
 
 const SERVER = fileURLToPath(new URL('../server.mjs', import.meta.url));
@@ -39,9 +42,13 @@ async function startStubWhisper() {
 }
 
 async function startServer(env = {}) {
+  // the server is killed at the end of a test, so its brain's scratch folders go in a folder removed afterwards
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-test-'));
+  cleanups.push(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const child = spawn(process.execPath, [SERVER], {
     env: {
       PATH: process.env.PATH,
+      TMPDIR: tmp,
       HOST: '127.0.0.1',
       PORT: '0',
       ELUVO_NO_ENV_FILE: '1',

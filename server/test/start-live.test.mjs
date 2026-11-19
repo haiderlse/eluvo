@@ -65,6 +65,7 @@ test('bringUpLive: all ready sets LIVE=1 and the env defaults', async () => {
   assert.equal(f.deps.env.AVATAR_BASE_URL, 'http://127.0.0.1:4040');
   assert.equal(f.deps.env.AVATAR_NAME, 'ali');
   assert.equal(f.deps.env.LLM_BACKEND, 'claude-code');
+  assert.equal(f.deps.env.WHISPER_MODEL, 'Systran/faster-whisper-small.en'); // the model the compose file loads
   assert.ok(f.calls.some((c) => c.startsWith('docker compose -f') && c.endsWith('up -d')));
   assert.ok(f.lines.some((l) => l.includes("Ali's face (Live): ready")));
 });
@@ -105,8 +106,9 @@ test('bringUpLive: fetch-vad runs only when vendor/vad is incomplete', async () 
 });
 
 test('bringUpLive: values the owner set in the environment or server/.env are never overwritten', async () => {
-  const f = fakes({ env: { LLM_BACKEND: 'anthropic', AVATAR_NAME: 'kim' } });
+  const f = fakes({ env: { LLM_BACKEND: 'anthropic', AVATAR_NAME: 'kim', WHISPER_MODEL: 'mine' } });
   await bringUpLive({ ...f.deps, saved: { AVATAR_BASE_URL: 'http://10.0.0.5:4040' } });
+  assert.equal(f.deps.env.WHISPER_MODEL, 'mine');
   assert.equal(f.deps.env.LLM_BACKEND, 'anthropic');
   assert.equal(f.deps.env.AVATAR_NAME, 'kim');
   assert.equal(f.deps.env.AVATAR_BASE_URL, undefined);

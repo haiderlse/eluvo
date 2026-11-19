@@ -1,6 +1,10 @@
-// Stage 1 brain: one long-lived headless Claude Code process on the owner's subscription.
+// Stage 1 brain: headless Claude Code processes on the owner's subscription.
 // Nothing the person says or shows is logged or written by this file: stdin and stdout are
 // only piped, stderr is drained and dropped, and the CLI runs with no session persistence.
+// Only the newest picture reaches Claude: a process keeps every message it was sent, so a process
+// answers at most one reply that carried a camera picture. Then it is stopped, and a fresh one is
+// started at once and waits idle, so the next turn does not wait for it. The fresh process gets the
+// earlier conversation as text. LLM_KEEP_PROCESS=1 keeps one process instead (owner testing only).
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,6 +16,15 @@ import { userContent, historyText, brainError } from './brain-content.mjs';
 const RULES_PATH = fileURLToPath(new URL('../rules.txt', import.meta.url));
 const DEFAULT_TIMEOUT_MS = 20000;
 const KILL_GRACE_MS = 500;
+
+// The CLI needs a home, a locale and a network path; it gets nothing else from the server's environment,
+// so no API key, avatar token or access code ever reaches it.
+const ENV_ALLOW = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'TMPDIR',
+  'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'NODE_EXTRA_CA_CERTS', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY']);
+export function childEnv(env) {
+  return Object.fromEntries(Object.entries(env).filter(([k, v]) => v !== undefined
+    && (ENV_ALLOW.has(k) || k.startsWith('CLAUDE_CODE_') || k.startsWith('FAKE_CLAUDE_'))));
+}
 
 // Flags from spec 5.4. `--verbose` is required by the CLI for stream-json output in -p mode.
 // Never `--bare`: it turns off subscription login.
@@ -39,6 +52,7 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn } = {}) {
   let cwd = null; // one empty scratch directory, reused across respawns, removed on close()
   let turn = null; // the reply in flight
   let closed = false;
+  const keep = env.LLM_KEEP_PROCESS === '1';
 
   // Stop one specific process (default: the current one), gracefully: SIGTERM lets the CLI remove its
   // own session registry files; SIGKILL follows after KILL_GRACE_MS if it has not exited. We stop
@@ -80,8 +94,7 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn } = {}) {
   function start() {
     cwd ??= fs.mkdtempSync(path.join(os.tmpdir(), 'live-ali-'));
     // Use the subscription login, not an API key that may be set for stage 2.
-    const { ANTHROPIC_API_KEY, ...childEnv } = env;
-    const child = spawn(env.CLAUDE_BIN || 'claude', buildArgs(env), { cwd, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(env.CLAUDE_BIN || 'claude', buildArgs(env), { cwd, env: childEnv(env), stdio: ['pipe', 'pipe', 'pipe'] });
     const p = { child, fresh: true };
     proc = p;
     let buf = '';
@@ -149,7 +162,15 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn } = {}) {
       // Stopping early (break, return()) leaves the CLI mid-reply: kill it so the next turn starts clean.
       if (!completed) failTurn(t, brainError('aborted', 'reply ended early'));
       if (turn === t) turn = null;
+      if (frame && !keep) renew(t.proc);
     }
+  }
+
+  // This process has seen a picture: stop it, and start the next one now so it is ready for the next turn.
+  function renew(p) {
+    kill(p);
+    if (closed || proc) return;
+    try { start(); } catch { /* the next reply starts one */ }
   }
 
   function close() {

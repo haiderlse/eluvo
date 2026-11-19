@@ -121,17 +121,18 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 | `LLM_MODEL` | `claude-opus-5-5` | The Claude model for live calls. |
 | `LLM_EFFORT` | `low` | How long Claude thinks before replying. |
 | `LLM_TIMEOUT_MS` | `20000` | How long to wait for a reply before giving up. |
+| `LLM_KEEP_PROCESS` | off | `1` keeps one Claude Code process for the whole call, which sends earlier pictures again; owner testing only (for comparing the timing). |
 | `AVATAR_BASE_URL` | `http://127.0.0.1:4040` with `--live` | Where the avatar service is. |
 | `AVATAR_API_TOKEN` | a random one for each `--live` run | A password for the avatar service. `--live` passes it to the avatar and makes one up if you set none. It never reaches the browser. |
 | `AVATAR_NAME` | `ali` with `--live` | Which portrait to use (`live/models/avatars/<name>.png`). |
 | `AVATAR_EMO_MAP` | none | Which expression each mood uses. The values are to be chosen from test renders (not measured yet). |
 | `AVATAR_ICE_SERVERS` | the avatar service's own | A list that replaces the connection helpers (STUN and TURN servers). Needed for stage 2. |
-| `WHISPER_MODEL` | `whisper-1` | The model name sent to Whisper. |
+| `WHISPER_MODEL` | `Systran/faster-whisper-small.en` with `--live`, otherwise `whisper-1` | The model name sent to Whisper. With `--live` it is the model the local Whisper loads. |
 | `LIVE_MAX_CALL_MS` | `1800000` (30 minutes) | The longest a call can last. |
 
 ### Privacy
 
-- Each time you speak, the newest camera picture goes to the AI along with your words. Only that one picture is sent.
+- Each time you speak, the newest camera picture goes to the AI along with your words. Only the newest picture is sent with each turn. Earlier pictures are not sent again.
 - Camera pictures and audio are handled in memory. This program never writes them to disk or to its logs.
 - Nothing is captured before you press Start live.
 - With the `claude-code` backend, Claude Code itself leaves a small file under `~/.claude/sessions/` with process details. It holds no conversation, picture or audio.

@@ -19,6 +19,7 @@ export const DEFAULTS = {
   AVATAR_BASE_URL: "http://127.0.0.1:4040",
   AVATAR_NAME: "ali",
   LLM_BACKEND: "claude-code",
+  WHISPER_MODEL: "Systran/faster-whisper-small.en", // the model live/docker-compose.live.yml loads
 };
 const WAIT_MS = 900_000;
 const PROGRESS_MS = 30_000;

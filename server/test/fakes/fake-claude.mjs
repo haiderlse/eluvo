@@ -4,7 +4,7 @@
 //        then {"type":"result","subtype":"success","is_error":false}
 // FAKE_CLAUDE_MODE: crash (exit 1 after the first delta), hang (never answers),
 // echo (replies with the text of the received message), flood (200 deltas at once, never finishes),
-// stubborn (like hang, but ignores SIGTERM), unset (fixed reply).
+// stubborn (like hang, but ignores SIGTERM), env (replies with its environment's variable names), unset (fixed reply).
 
 import readline from 'node:readline';
 
@@ -28,7 +28,7 @@ rl.on('line', (line) => {
     return;
   }
   const first = msg.message.content.find((b) => b.type === 'text');
-  const reply = mode === 'echo' ? first.text : FIXED;
+  const reply = mode === 'echo' ? first.text : mode === 'env' ? JSON.stringify(Object.keys(process.env)) : FIXED;
   const chunks = reply.match(/[\s\S]{1,12}/g);
   delta(chunks[0]);
   if (mode === 'crash') process.exit(1);

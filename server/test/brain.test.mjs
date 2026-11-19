@@ -21,7 +21,10 @@ function fakeBrain(extra = {}) {
     child.signals = [];
     const kill = child.kill.bind(child);
     child.kill = (sig) => { child.signals.push(sig); return kill(sig); };
-    calls.push({ cmd, args, cwd: opts.cwd, child });
+    const writes = []; // what the brain wrote to this child's stdin, one entry per message
+    const write = child.stdin.write.bind(child.stdin);
+    child.stdin.write = (data, ...rest) => { writes.push(String(data)); return write(data, ...rest); };
+    calls.push({ cmd, args, cwd: opts.cwd, env: opts.env, child, writes });
     return child;
   };
   const brain = createBrain(env, { spawn });
@@ -349,4 +352,76 @@ test('anthropic brain throws refused when the stop reason is a refusal', async (
   });
   const brain = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client });
   await assert.rejects(collect(brain.reply(turn())), { code: 'refused' });
+});
+
+// ---------- claude-code brain: only the newest picture, and a clean environment ----------
+const images = (write) => JSON.parse(write).message.content.filter((b) => b.type === 'image').length;
+const textOf = (write) => JSON.parse(write).message.content.find((b) => b.type === 'text').text;
+const alive = (child) => child.exitCode === null && !child.signalCode;
+
+test('each framed reply gets its own process, pre-spawned between turns, holding one image', async () => {
+  const { brain, calls } = fakeBrain();
+  await collect(brain.reply(turn({ frame: 'QUJD' })));
+  assert.equal(calls.length, 2); // the first process, and the fresh one waiting for the next turn
+  assert.equal(calls[1].writes.length, 0);
+  const history = [{ role: 'user', content: 'my name is Sam' }, { role: 'assistant', content: 'Nice to meet you, Sam.' }];
+  await collect(brain.reply(turn({ history, text: 'look at this', frame: 'REVG' })));
+  assert.equal(calls.length, 3);
+  const first = calls[1].writes;
+  assert.equal(first.length, 1);
+  assert.equal(images(first[0]), 1);
+  assert.match(textOf(first[0]), /my name is Sam/);
+  assert.match(textOf(first[0]), /Nice to meet you, Sam/);
+  assert.match(textOf(first[0]), /look at this/);
+  await exited(calls[0].child);
+  await exited(calls[1].child);
+  assert.ok(alive(calls[2].child));
+});
+
+test('an unframed turn after an unframed turn reuses the process', async () => {
+  const { brain, calls } = fakeBrain();
+  await collect(brain.reply(turn()));
+  await collect(brain.reply(turn({ text: 'again' })));
+  assert.equal(calls.length, 1);
+});
+
+test('history is not replayed into a warm process that already holds it', async () => {
+  const { brain, calls } = fakeBrain({ FAKE_CLAUDE_MODE: 'echo' });
+  await collect(brain.reply(turn({ text: 'my name is Sam' })));
+  const history = [{ role: 'user', content: 'my name is Sam' }, { role: 'assistant', content: 'Hi Sam.' }];
+  const echoed = await collect(brain.reply(turn({ history, text: 'what now' })));
+  assert.equal(calls.length, 1);
+  assert.doesNotMatch(echoed, /EARLIER IN THIS CONVERSATION|Hi Sam/);
+  assert.match(echoed, /what now/);
+});
+
+test('LLM_KEEP_PROCESS=1 keeps one process across framed turns', async () => {
+  const { brain, calls } = fakeBrain({ LLM_KEEP_PROCESS: '1' });
+  await collect(brain.reply(turn({ frame: 'QUJD' })));
+  await collect(brain.reply(turn({ frame: 'REVG' })));
+  assert.equal(calls.length, 1);
+});
+
+test('close() stops the idle pre-spawned process too: no child is left alive', async () => {
+  const { brain, calls } = fakeBrain();
+  await collect(brain.reply(turn({ frame: 'QUJD' })));
+  assert.equal(calls.length, 2);
+  brain.close();
+  await Promise.all(calls.map((c) => exited(c.child)));
+  assert.ok(calls.every((c) => !alive(c.child)));
+  assert.equal(fs.existsSync(calls[0].cwd), false);
+});
+
+test('the Claude Code child gets only the allowed environment variables', async () => {
+  const secrets = {
+    ANTHROPIC_API_KEY: 'a', ANTHROPIC_AUTH_TOKEN: 'b', ANTHROPIC_BASE_URL: 'c', AVATAR_API_TOKEN: 'd', ACCESS_CODE: 'e',
+    ELEVENLABS_API_KEY: 'f', OPENAI_API_KEY: 'g', SOMETHING_ELSE: 'h',
+  };
+  const { brain } = fakeBrain({ FAKE_CLAUDE_MODE: 'env', CLAUDE_CODE_USE_X: '1', HOME: '/tmp/h', LANG: 'C', ...secrets });
+  const keys = JSON.parse(await collect(brain.reply(turn())));
+  for (const k of Object.keys(secrets)) assert.ok(!keys.includes(k), k);
+  for (const k of ['PATH', 'HOME', 'LANG', 'CLAUDE_CODE_USE_X', 'FAKE_CLAUDE_MODE']) assert.ok(keys.includes(k), k);
+  const allowed = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'TMPDIR',
+    'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'NODE_EXTRA_CA_CERTS', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY']);
+  for (const k of keys) assert.ok(allowed.has(k) || k.startsWith('CLAUDE_CODE_') || k.startsWith('FAKE_CLAUDE_'), k);
 });
