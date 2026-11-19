@@ -45,16 +45,34 @@ export function checkFile(dir, name, hashes = HASHES) {
   return ok;
 }
 
+// Makes sure dir/name is present and matches its hash. A file already there is checked first and kept when it
+// matches; a mismatch is replaced by a fresh download. A failed download leaves no stale file. Returns "kept",
+// "downloaded" or "mismatch" (the fresh download did not match its hash and was deleted).
+export async function ensureFile(dir, name, download, hashes = HASHES) {
+  if (fs.existsSync(path.join(dir, name)) && checkFile(dir, name, hashes)) return "kept";
+  try {
+    fs.writeFileSync(path.join(dir, name), await download(name));
+  } catch (e) {
+    fs.rmSync(path.join(dir, name), { force: true });
+    throw e;
+  }
+  return checkFile(dir, name, hashes) ? "downloaded" : "mismatch";
+}
+
+async function fromCdn(name) {
+  const res = await fetch(SOURCES[name] + name);
+  if (!res.ok) throw new Error(`${SOURCES[name]}${name} answered ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
 async function main() {
   const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../vendor/vad");
   fs.mkdirSync(out, { recursive: true });
   let failed = false;
   for (const name of Object.keys(HASHES)) {
-    const res = await fetch(SOURCES[name] + name);
-    if (!res.ok) throw new Error(`${SOURCES[name]}${name} answered ${res.status}`);
-    fs.writeFileSync(path.join(out, name), Buffer.from(await res.arrayBuffer()));
-    if (checkFile(out, name)) console.log(`ok       ${name}`);
-    else { console.error(`MISMATCH ${name}: the downloaded file did not match its hash and was deleted`); failed = true; }
+    const r = await ensureFile(out, name, fromCdn);
+    if (r === "mismatch") { console.error(`MISMATCH ${name}: the downloaded file did not match its hash and was deleted`); failed = true; }
+    else console.log(`ok       ${name} (${r})`);
   }
   if (failed) process.exit(1);
   console.log(`Saved to ${out} (vad-web ${VAD_VER}, onnxruntime-web ${ORT_VER}), all hashes verified.`);

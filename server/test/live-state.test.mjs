@@ -158,3 +158,43 @@ test('ending the call saves what Ali had started to say, once', () => {
   st.end(); st.end();
   assert.deepEqual(log.guide, [['One.', null]]);
 });
+
+// the server sends story and listening once the sentences are queued, while the avatar is still speaking them
+function committedTurn(st) {
+  st.helloSent();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  say(st, 'One.', 'Two.');
+  st.onServer({ type: 'story', state: { step: 1 } });
+  st.onServer({ type: 'state', state: 'listening' });
+}
+test('barge-in after the turn was committed interrupts but saves nothing more', () => {
+  const { st, log, types } = rig();
+  committedTurn(st);
+  start(st, 'One.'); start(st, 'Two.');
+  st.onSpeechStart();
+  assert.equal(log.guide.length, 1);
+  assert.deepEqual(types().filter((t) => t !== 'spoke'), ['interrupt', 'speech_start']);
+});
+test('utterances after the commit drive the pill but do not open a turn; the next turn commits only its own text', () => {
+  const { st, log } = rig();
+  committedTurn(st);
+  const shows = log.shows;
+  start(st, 'One.');
+  assert.equal(st.s.audible, true);
+  assert.ok(log.shows > shows);
+  assert.equal(st.s.turn, null);
+  st.onAvatar({ type: 'utterance_end' });
+  assert.equal(st.s.audible, false);
+  st.onServer({ type: 'transcript', text: 'next' });
+  say(st, 'Fresh.');
+  start(st, 'Fresh.');
+  st.onServer({ type: 'story', state: { step: 2 } });
+  assert.deepEqual(log.guide, [['One. Two.', { step: 1 }], ['Fresh.', { step: 2 }]]);
+});
+test('spoke is sent once for a turn even when the first utterance_start comes after the commit', () => {
+  const { st, types } = rig();
+  committedTurn(st);
+  start(st, 'One.'); start(st, 'Two.');
+  assert.deepEqual(types().filter((t) => t === 'spoke'), ['spoke']);
+});

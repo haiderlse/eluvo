@@ -161,7 +161,7 @@
       return M.getMedia().catch(function () { throw { code: 'nomedia' }; });   // the first and only time the camera and microphone are asked for
     }).then(function (stream) {
       c.stream = stream;
-      check(c);
+      if (c.ended) { stream.getTracks().forEach(function (t) { t.stop(); }); throw ENDED; }   // ended during the permission prompt: release it now
       selfView.srcObject = stream; selfView.play().catch(function () {});
       Q.setLiveActive(true); show(c); Q.setSubtitle('Connecting to Ali…', '');
       return postJson('/avatar/sessions');
