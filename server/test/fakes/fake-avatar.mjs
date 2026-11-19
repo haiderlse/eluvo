@@ -1,7 +1,7 @@
 // Fake avatar-service: records every call as {method, path, body, auth}.
 import http from 'node:http';
 
-export async function startFakeAvatar({ busy = false, sessionBusy = false, badBody = false, stallBody = false, sayDelayMs = 0 } = {}) {
+export async function startFakeAvatar({ busy = false, sessionBusy = false, unauthorized = false, badBody = false, stallBody = false, sayDelayMs = 0 } = {}) {
   const calls = [];
   let ready = true;
   let n = 0;
@@ -26,6 +26,7 @@ export async function startFakeAvatar({ busy = false, sessionBusy = false, badBo
       if (req.method === 'GET' && path === '/health') {
         return send(res, ready ? 200 : 503, { status: ready ? 'ready' : 'starting' });
       }
+      if (unauthorized && path.startsWith('/v1/')) return send(res, 401, { error: { code: 'unauthorized' } });
       if (stallBody && req.method === 'POST' && path !== '/v1/sessions') {
         // headers and a partial body, then stall until the client gives up
         res.writeHead(200, { 'content-type': 'application/json', 'content-length': '500' });

@@ -33,9 +33,11 @@
     return Q.fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
+          if (j.error === 'avatar_auth') throw { code: 'problem' };   // the server's own key: a video problem, never a code prompt
+          if (j.error === 'busy') throw { code: 'busy' };
           if (r.status === 401 || r.status === 403) throw { code: 'need_code' };
           if (r.status === 429) throw { code: 'rate_limited' };
-          if (!r.ok) throw { code: j.error === 'busy' ? 'busy' : 'problem' };
+          if (!r.ok) throw { code: 'problem' };
           return j;
         });
       });
@@ -89,7 +91,9 @@
       ws.onmessage = function (e) {
         if (c.ended) return;
         var m; try { m = JSON.parse(e.data); } catch (x) { return; }
-        if (m.type === 'ready') c.onReady(); else c.st.onServer(m);
+        if (m.type === 'ready') { c.onReady(); return; }
+        if (m.type !== 'error') c.accepted = true;   // the server took the start: the video session is the call's now
+        c.st.onServer(m);
       };
       ws.onerror = function () { fail('problem'); };
       ws.onclose = function (e) {
@@ -127,10 +131,15 @@
   }
 
   // ---------- start and end ----------
+  function release(c) {   // a video session the socket never took: close it now rather than at the server's timeout
+    if (!c.sess || c.accepted) return;
+    Q.fetch('/avatar/sessions/' + encodeURIComponent(c.sess.session_id), { method: 'DELETE', keepalive: true }).catch(function () {});
+  }
   function end(c, message, needCode) {   // safe to call twice, and at any point of the set-up
     if (!c || c.ended) return;
     c.st.end();   // marks the call ended, and saves what Ali had started to say
     c.ended = true;
+    release(c);
     if (c.abort) c.abort();
     if (c.ws) { c.ws.onopen = c.ws.onmessage = c.ws.onerror = c.ws.onclose = null; try { c.ws.close(1000); } catch (e) {} }
     if (c.dc) c.dc.onmessage = null;
@@ -168,6 +177,8 @@
       Q.setLiveActive(true); show(c); Q.setSubtitle('Connecting to Ali…', '');
       return postJson('/avatar/sessions');
     }).then(function (sess) {
+      c.sess = sess;
+      if (c.ended) release(c);   // End was pressed while the session was being made
       check(c);
       return connectVideo(c, sess).then(function () { check(c); return openSocket(c, sess); });
     }).then(function () { check(c); return startListening(c); })

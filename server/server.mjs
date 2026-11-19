@@ -322,7 +322,7 @@ function cors(req, res) {
     res.setHeader("access-control-allow-origin", origin);
     res.setHeader("vary", "Origin");
     res.setHeader("access-control-allow-headers", "content-type, x-eluvo-code");
-    res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+    res.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
     res.setHeader("access-control-max-age", "600");
   }
 }
@@ -341,7 +341,7 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(204);
         return res.end();
       }
-      if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
+      if (req.method !== "POST" && req.method !== "DELETE") return send(res, 405, { error: "method_not_allowed" });
       if (!liveAllowed(req)) throw new HttpError(401, "need_code", "Live needs an access code when other computers can reach this server.");
       return send(res, 200, await proxy.route(req, pathname));
     }

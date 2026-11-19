@@ -357,13 +357,39 @@ test('avatar proxy never returns the avatar token', async () => {
   }
 });
 
-test('avatar proxy relays an upstream failure in the server error shape without the token', async () => {
+test('an avatar service with no free session gives the client busy, without the token', async () => {
   const { server } = await liveStack({ avatarOpts: { sessionBusy: true } });
   const r = await post(server, '/avatar/sessions');
-  assert.equal(r.status, 429);
-  assert.equal(r.json.error, 'too_many_sessions');
-  assert.equal(typeof r.json.message, 'string');
+  assert.equal(r.status, 409);
+  assert.deepEqual(r.json, { error: 'busy', message: 'Ali is with someone right now. Try again in a few minutes.' });
   assert.ok(!r.text.includes(TOKEN));
+});
+
+test('an avatar service that refuses the token gives 502 avatar_auth, not need_code', async () => {
+  const { server } = await liveStack({ avatarOpts: { unauthorized: true } });
+  const r = await post(server, '/avatar/sessions');
+  assert.equal(r.status, 502);
+  assert.deepEqual(r.json, { error: 'avatar_auth', message: "Ali's video service refused the server's key." });
+});
+
+test('DELETE closes an unclaimed video session upstream and refuses unknown or claimed ones', async () => {
+  const { server, avatar } = await liveStack();
+  const del = (id, headers = {}) => fetch(`${server.http}/avatar/sessions/${id}`, { method: 'DELETE', headers: { 'x-eluvo-code': CODE, ...headers } });
+  const made = await post(server, '/avatar/sessions');
+  const sid = made.json.session_id;
+  assert.equal((await del(sid, { 'x-eluvo-code': 'wrong' })).status, 401);
+  assert.equal((await del('nobody')).status, 404);
+  const ok = await del(sid);
+  assert.equal(ok.status, 200);
+  assert.ok(avatar.calls.some((c) => c.method === 'DELETE' && c.path === `/v1/sessions/${sid}`));
+  assert.equal((await del(sid)).status, 404); // forgotten once closed
+  // a claimed session belongs to its call
+  const { c, sid: claimed } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: claimed });
+  c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
+  await c.next(ofType('story'));
+  assert.equal((await del(claimed)).status, 404);
+  assert.ok(!avatar.calls.some((x) => x.method === 'DELETE' && x.path === `/v1/sessions/${claimed}`));
 });
 
 // ---------- hardening ----------

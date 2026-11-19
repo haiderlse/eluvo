@@ -2,10 +2,13 @@
 // Only video sessions this process created can be offered to or claimed by a socket.
 import { AvatarError } from './avatar.mjs';
 
-const SESSION_TTL_MS = 10 * 60 * 1000; // a video session must be claimed by a socket within this long
+const SESSION_TTL_MS = 60 * 1000; // a video session must be claimed by a socket within this long
 const HEALTH_TTL_MS = 10_000;
+const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
+const AUTH_MESSAGE = "Ali's video service refused the server's key.";
+const AUTH_LOG = '[live] the avatar service rejected AVATAR_API_TOKEN. If the containers were started by an earlier --live run, restart them or set AVATAR_API_TOKEN in server/.env.';
 
-export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, limit, readJson }) {
+export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, limit, readJson, sessionTtlMs = SESSION_TTL_MS, log = console.error }) {
   const sessions = new Map(); // id -> { claimed, timer }
   let health = { at: 0, value: false };
 
@@ -24,7 +27,7 @@ export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, l
         sessions.delete(id);
         avatar.close(id).catch(() => {});
       }
-    }, SESSION_TTL_MS);
+    }, sessionTtlMs);
     timer.unref();
     sessions.set(id, { claimed: false, timer });
   }
@@ -43,25 +46,48 @@ export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, l
     sessions.delete(id);
   }
 
-  function failure(err) {
-    if (err instanceof AvatarError) throw new HttpError(err.status >= 400 ? err.status : 502, err.code, err.message);
-    throw err;
+  function failure(err, { creating = false } = {}) {
+    if (!(err instanceof AvatarError)) throw err;
+    if (err.status === 401 || err.status === 403) {
+      log(AUTH_LOG); // the owner's problem, not the visitor's: never ask the visitor for an access code
+      throw new HttpError(502, 'avatar_auth', AUTH_MESSAGE);
+    }
+    if (creating && (err.code === 'too_many_sessions' || err.code === 'busy')) throw new HttpError(409, 'busy', BUSY_MESSAGE);
+    throw new HttpError(err.status >= 400 ? err.status : 502, err.code, err.message);
+  }
+
+  // The page ends a call before its socket claimed the session: close it now, not at the TTL.
+  function forget(id) {
+    const entry = sessions.get(id);
+    if (!entry || entry.claimed) throw new HttpError(404, 'not_found', 'That video session is not known.');
+    clearTimeout(entry.timer);
+    sessions.delete(id);
+    avatar.close(id).catch(() => {});
+    return { closed: true };
+  }
+
+  function sessionId(raw) {
+    try { return decodeURIComponent(raw); } catch { throw new HttpError(404, 'not_found'); }
   }
 
   async function route(req, pathname) {
     requireAccess(req);
     limit(req, 'live');
+    if (req.method === 'DELETE') {
+      const raw = /^\/avatar\/sessions\/([^/]+)$/.exec(pathname)?.[1];
+      if (!raw) throw new HttpError(404, 'not_found');
+      return forget(sessionId(raw));
+    }
     if (pathname === '/avatar/sessions') {
       let made;
-      try { made = await avatar.createSession(); } catch (err) { failure(err); }
+      try { made = await avatar.createSession(); } catch (err) { failure(err, { creating: true }); }
       if (typeof made.session_id !== 'string' || !made.session_id) throw new HttpError(502, 'bad_response', 'The video service sent an unreadable response.');
       remember(made.session_id);
       return { session_id: made.session_id, ice_servers: iceServers(made.ice_servers) };
     }
     const raw = /^\/avatar\/sessions\/([^/]+)\/offer$/.exec(pathname)?.[1];
     if (!raw) throw new HttpError(404, 'not_found');
-    let id;
-    try { id = decodeURIComponent(raw); } catch { throw new HttpError(404, 'not_found'); }
+    const id = sessionId(raw);
     if (!sessions.has(id)) throw new HttpError(404, 'not_found', 'That video session is not known.');
     const body = await readJson(req, 100_000);
     if (body.type !== 'offer' || typeof body.sdp !== 'string' || !body.sdp) throw new HttpError(400, 'bad_request', 'The offer needs a type and an sdp.');
