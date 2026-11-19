@@ -137,6 +137,31 @@ docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD/live:/live" -
   --entrypoint python eluvo-avatar:blackwell /live/emo-renders.py --out /live/data/emo
 ```
 
+## Measuring motion
+
+`live/avatar-patch/measure_motion.py` measures how much Ali's head and face move under different Ditto settings:
+emotion class 0-7 and Ditto's own default emotion track, pose gain (`use_d_keys`), diffusion steps, voice, and
+"unlocked" expression masks (the motion model also drives brows and cheeks; only the eyes stay on the blink plan).
+One factor changes at a time against emo 4, 10 steps, gain 1.0, current masks, `bm_daniel`. It renders one fixed
+sentence per variant (the audio comes from the running Kokoro and stays in memory) in a SEPARATE temporary container
+with its own renderer (about 2.5 GB of VRAM); it never calls or changes `live-avatar-1`. The engines are read from
+`live/data/engines` read-only; all output goes to `live/data/measure/` (gitignored). About 4 minutes for 22 variants.
+
+```bash
+mkdir -p live/data/measure
+docker run --rm --name measure-motion --gpus all --network host \
+  -v "$PWD/live/models:/models:ro" -v "$PWD/live/data:/data:ro" -v "$PWD/live/data/measure:/out" \
+  -v "$PWD/live/avatar-patch/measure_motion.py:/measure_motion.py:ro" -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+  --entrypoint python eluvo-avatar:blackwell /measure_motion.py          # --list, --only emo3,gain1.5, --max-seconds 6
+```
+
+Output: `results.md` / `results.json` (head pitch/yaw/roll sd and range in degrees, jitter, expression activity,
+render fps), `<variant>/f25|f50|f75.png`, `<variant>/motion.npz` (raw and effective per-frame motion),
+`clip.mp4` for the unlocked and gain-2.0 variants, `sheet-emo-current-masks.png`, `sheet-emo-unlocked.png`,
+`sheet-emo-all.png`, `sheet-pose-gain.png`, `sheet-steps.png`, `sheet-voice.png` and `plot-pose.png`.
+The pose is measured on the motion that is actually rendered (after Ditto's mix with the portrait, its masks and the
+gain), not on the model's raw output, which neither the gain nor the masks change.
+
 ## Stop
 
 ```bash
