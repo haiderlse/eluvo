@@ -128,7 +128,7 @@
     }
     return loading;
   }
-  function startVad(cb) {   // cb: stream, ended(), onSpeechStart, onSpeechEnd(Float32Array), onMisfire?, onPause
+  function startVad(cb) {   // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array), onMisfire?, onPause
     var ended = { code: 'ended' };
     function gone(v, started) {   // release a detector nobody wants: destroy() only works on one that was started
       var done = started ? v.destroy() : v.start().then(function () { return v.destroy(); });
@@ -141,11 +141,12 @@
       return root.vad.MicVAD.new({
         model: 'v5', startOnLoad: false, baseAssetPath: b, onnxWASMBasePath: b,
         positiveSpeechThreshold: 0.5, negativeSpeechThreshold: 0.35,
-        redemptionMs: REDEMPTION_MS, preSpeechPadMs: 300, minSpeechMs: 250,
+        redemptionMs: REDEMPTION_MS, preSpeechPadMs: 300, minSpeechMs: 400,
         getStream: function () { return Promise.resolve(new MediaStream(cb.stream.getAudioTracks())); },
         pauseStream: function () { return Promise.resolve(); },        // End stops the tracks, not the detector
         resumeStream: function (st) { return Promise.resolve(st); },
         onSpeechStart: function () { speaking = true; silent = 0; paused = false; cb.onSpeechStart(); },
+        onSpeechRealStart: function () { if (cb.onSpeechRealStart) cb.onSpeechRealStart(); },
         onVADMisfire: function () { speaking = false; if (cb.onMisfire) cb.onMisfire(); },
         onSpeechEnd: function (audio) { speaking = false; cb.onSpeechEnd(audio); },
         onFrameProcessed: function (p) {   // a short silence inside a segment tells the server the person may be done

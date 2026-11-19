@@ -59,8 +59,8 @@ test('barge-in: interrupt first, then speech_start; late deltas and story are ig
   st.onServer({ type: 'state', state: 'speaking' });
   say(st, 'Alpha.', 'Beta.', 'Gamma.');
   start(st, 'Alpha.'); start(st, 'Beta.');
-  st.onSpeechStart();
-  assert.deepEqual(types().slice(-2), ['interrupt', 'speech_start']);
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(types().slice(-2), ['speech_start', 'interrupt']);
   assert.deepEqual(log.guide, [['Alpha. Beta.', null]]);
   const subs = log.subs.length;
   say(st, 'Delta.');
@@ -80,8 +80,8 @@ test('barge-in before anything was audible saves nothing', () => {
   st.onServer({ type: 'transcript', text: 'tell me' });
   st.onServer({ type: 'state', state: 'speaking' });
   say(st, 'Alpha.');
-  st.onSpeechStart();
-  assert.deepEqual(types().slice(-2), ['interrupt', 'speech_start']);
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(types().slice(-2), ['speech_start', 'interrupt']);
   st.onServer({ type: 'story', state: { step: 4 } });
   st.onServer({ type: 'state', state: 'listening' });
   assert.equal(log.guide.length, 0);
@@ -189,9 +189,9 @@ test('barge-in after the turn was committed interrupts but saves nothing more', 
   const { st, log, types } = rig();
   committedTurn(st);
   start(st, 'One.'); start(st, 'Two.');
-  st.onSpeechStart();
+  st.onSpeechStart(); st.onSpeechRealStart();
   assert.equal(log.guide.length, 1);
-  assert.deepEqual(types().filter((t) => t !== 'spoke'), ['interrupt', 'speech_start']);
+  assert.deepEqual(types().filter((t) => t !== 'spoke'), ['speech_start', 'interrupt']);
 });
 test('utterances after the commit drive the pill but do not open a turn; the next turn commits only its own text', () => {
   const { st, log } = rig();
@@ -225,23 +225,23 @@ test('barge-in in the gap between two tail utterances sends interrupt', () => {
   committedTurn(st);
   start(st, 'One.'); end(st);   // the gap: nothing audible, the server already said listening
   assert.equal(st.s.audible, false);
-  st.onSpeechStart();
-  assert.deepEqual(types().filter((t) => t !== 'spoke'), ['interrupt', 'speech_start']);
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(types().filter((t) => t !== 'spoke'), ['speech_start', 'interrupt']);
 });
 
 test('speech while Ali is thinking sends interrupt', () => {
   const { st, types } = rig();
   st.onServer({ type: 'state', state: 'listening' });
   st.turnSent();
-  st.onSpeechStart();
-  assert.deepEqual(types(), ['interrupt', 'speech_start']);
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(types(), ['speech_start', 'interrupt']);
 });
 
 test('no interrupt once every sentence has been spoken', () => {
   const { st, types } = rig();
   committedTurn(st);
   start(st, 'One.'); end(st); start(st, 'Two.'); end(st);
-  st.onSpeechStart();
+  st.onSpeechStart(); st.onSpeechRealStart();
   assert.deepEqual(types().filter((t) => t !== 'spoke' && t !== 'done_speaking'), ['speech_start']);
 });
 
@@ -272,7 +272,7 @@ test('done_speaking is never sent for a cut turn', () => {
   const { st, types } = rig();
   committedTurn(st);
   start(st, 'One.');
-  st.onSpeechStart();
+  st.onSpeechStart(); st.onSpeechRealStart();
   end(st); end(st);
   st.onServer({ type: 'state', state: 'listening' });
   assert.equal(count(types, 'done_speaking'), 0);
@@ -297,20 +297,20 @@ test("an old turn's utterance_start after turnSent does not use up spoke", () =>
 test('when the person is mid-speech and Ali starts speaking, interrupt is sent at once', () => {
   const a = rig();
   a.st.onServer({ type: 'state', state: 'listening' });
-  a.st.onSpeechStart();
+  a.st.onSpeechStart(); a.st.onSpeechRealStart();
   assert.deepEqual(a.types(), ['speech_start']);
   a.st.onServer({ type: 'state', state: 'speaking' });
   assert.deepEqual(a.types(), ['speech_start', 'interrupt']);
 
   const b = rig();
   b.st.onServer({ type: 'state', state: 'listening' });
-  b.st.onSpeechStart();
+  b.st.onSpeechStart(); b.st.onSpeechRealStart();
   start(b.st, 'Hi.');
   assert.deepEqual(b.types(), ['speech_start', 'interrupt']);
 
   const c = rig();   // after the person stopped, Ali may speak
   c.st.onServer({ type: 'state', state: 'listening' });
-  c.st.onSpeechStart();
+  c.st.onSpeechStart(); c.st.onSpeechRealStart();
   c.st.speechEnded();
   c.st.onServer({ type: 'state', state: 'speaking' });
   start(c.st, 'Hi.');
@@ -322,7 +322,7 @@ test("a cut turn's story is dropped but still shows the support box when it asks
   st.onServer({ type: 'transcript', text: 'help' });
   st.onServer({ type: 'state', state: 'speaking' });
   say(st, 'Alpha.');
-  st.onSpeechStart();
+  st.onSpeechStart(); st.onSpeechRealStart();
   st.onServer({ type: 'story', state: { step: 2, support: false } });
   assert.equal(log.support, 0);
   st.onServer({ type: 'story', state: { step: 2, support: true } });
@@ -351,4 +351,61 @@ test('a reply left owing ends (a quiet stop) does not take the next turn\'s ends
   end(st);
   st.onServer({ type: 'state', state: 'listening' });
   assert.equal(count(types, 'done_speaking'), 1);
+});
+
+test('a flicker (speech start then misfire) while Ali speaks sends speech_start, no interrupt, commits nothing', () => {
+  const { st, log, types } = rig();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  say(st, 'Alpha.', 'Beta.');
+  start(st, 'Alpha.');
+  st.onSpeechStart();
+  st.onMisfire();
+  assert.deepEqual(types(), ['speech_start']);
+  assert.equal(log.guide.length, 0);
+  assert.equal(st.s.ignoring, false);
+  say(st, 'Gamma.');
+  st.onServer({ type: 'story', state: { step: 1 } });
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(log.guide, [['Alpha. Beta. Gamma.', { step: 1 }]]);
+});
+
+test('a real start while Ali speaks sends interrupt and commits what was spoken', () => {
+  const { st, log, types } = rig();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  say(st, 'Alpha.', 'Beta.');
+  start(st, 'Alpha.');
+  st.onSpeechStart();
+  assert.deepEqual(types(), ['speech_start']);
+  st.onSpeechRealStart();
+  assert.deepEqual(types(), ['speech_start', 'interrupt']);
+  assert.deepEqual(log.guide, [['Alpha.', null]]);
+});
+
+test('a flicker then an arriving utterance_start does not interrupt; a real start then one does', () => {
+  const a = rig();
+  a.st.onServer({ type: 'state', state: 'listening' });
+  a.st.onSpeechStart();
+  a.st.onServer({ type: 'state', state: 'speaking' });
+  start(a.st, 'Hi.');
+  assert.deepEqual(a.types(), ['speech_start']);
+  a.st.onMisfire();
+  start(a.st, 'Again.');
+  assert.deepEqual(a.types(), ['speech_start']);
+
+  const b = rig();
+  b.st.onServer({ type: 'state', state: 'listening' });
+  b.st.onSpeechStart();
+  b.st.onSpeechRealStart();
+  start(b.st, 'Hi.');
+  assert.deepEqual(b.types(), ['speech_start', 'interrupt']);
+});
+
+test('a real start while Ali is silent with nothing owed sends no interrupt', () => {
+  const { st, types } = rig();
+  st.onServer({ type: 'state', state: 'listening' });
+  st.onSpeechStart();
+  st.onSpeechRealStart();
+  assert.deepEqual(types(), ['speech_start']);
 });

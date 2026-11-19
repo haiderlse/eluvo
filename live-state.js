@@ -21,9 +21,10 @@
     var q = o.q, send = o.send, ui = o.ui;
     // srv: what the server last said Ali is doing. audible: his voice is playing right now (avatar events).
     // ignoring: we interrupted him, so replies still in flight belong to the cut turn until the next transcript.
-    // talking: the person is mid-speech (voice detection started and has not ended).
+    // talking: voice detection heard something (the first flicker). realTalking: it has lasted long enough to be speech;
+    // only that one interrupts Ali. Both clear when the segment ends or turns out to be a misfire.
     var s = { ended: false, srv: 'connecting', audible: false, awaitSpoke: false, ignoring: false, turn: null, tail: false,
-      talking: false, newReply: false, recs: [] };
+      talking: false, realTalking: false, newReply: false, recs: [] };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, sentences received and utterances ended, for the current reply and the tail before it
 
@@ -79,7 +80,7 @@
       } else if (t === 'state') {
         if (s.ignoring && m.state !== 'listening') return;
         s.srv = m.state;
-        if (m.state === 'speaking' && s.talking) { cut(); ui.show(); return; }
+        if (m.state === 'speaking' && s.realTalking) { cut(); ui.show(); return; }
         if (m.state === 'listening') {
           commit(null); s.audible = false;
           var r = current();
@@ -108,7 +109,7 @@
       if (s.ended || !m) return;
       if (m.type === 'utterance_start') {
         if (s.ignoring) return;
-        if (s.talking) { cut(); ui.show(); return; }
+        if (s.realTalking) { cut(); ui.show(); return; }
         s.audible = true;
         if (!s.tail && typeof m.text === 'string' && m.text) openTurn().spoken.push(m.text);   // after the save it only drives audible
         var r = current();
@@ -122,19 +123,25 @@
       ui.show();
     }
 
-    function onSpeechStart() {   // the person started talking
+    function onSpeechStart() {   // the first flicker of voice: Ali listens, but is not cut off yet
       if (s.ended) return;
       s.talking = true;
-      if (moreToSay()) cut();
       send({ type: 'speech_start' });
       ui.show();
     }
+    function onSpeechRealStart() {   // the voice lasted long enough to be speech: now he stops
+      if (s.ended) return;
+      s.talking = true; s.realTalking = true;
+      if (moreToSay()) cut();
+      ui.show();
+    }
+    function speechEnded() { s.talking = false; s.realTalking = false; }   // the segment ended, or it was a misfire
 
     function sent() { s.awaitSpoke = true; s.newReply = true; }
 
     return {
       s: s, COPY: COPY, onServer: onServer, onAvatar: onAvatar, onSpeechStart: onSpeechStart,
-      speechEnded: function () { s.talking = false; },   // voice detection ended the segment, or it was a misfire
+      onSpeechRealStart: onSpeechRealStart, onMisfire: speechEnded, speechEnded: speechEnded,
       turnSent: function () { if (s.ended) return; sent(); s.srv = 'thinking'; ui.show(); },
       helloSent: function () { if (!s.ended) sent(); },
       listenReady: function () { if (!s.ended && s.srv === 'connecting') { s.srv = 'listening'; ui.show(); } },

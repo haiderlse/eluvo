@@ -110,7 +110,8 @@
       stream: c.stream,
       ended: function () { return c.ended; },
       onSpeechStart: function () { c.st.onSpeechStart(); },
-      onMisfire: function () { c.st.speechEnded(); },
+      onSpeechRealStart: function () { c.st.onSpeechRealStart(); },
+      onMisfire: function () { c.st.onMisfire(); },
       onPause: function () { if (!c.muted) send(c, { type: 'pause' }); },
       onSpeechEnd: function (samples) {
         var t0 = performance.now();
