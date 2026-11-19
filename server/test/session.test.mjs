@@ -1,0 +1,260 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createLiveSession } from '../live/session.mjs';
+import { createAvatar } from '../live/avatar.mjs';
+import { createStats } from '../live/stats.mjs';
+import { startFakeAvatar } from './fakes/fake-avatar.mjs';
+
+const servers = [];
+after(async () => {
+  for (const s of servers) await s.close();
+});
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const EMO_MAP = { neutral: 4, warm: 1, happy: 3, concerned: 2, surprised: 5 };
+
+// Fake brain: items are strings (yielded), numbers (delay in ms) or {throw: code}.
+function fakeBrain(items) {
+  const brain = {
+    calls: [],
+    closed: 0,
+    async *reply(args) {
+      brain.calls.push(args);
+      for (const it of items) {
+        if (args.signal?.aborted) throw Object.assign(new Error('aborted'), { code: 'aborted' });
+        if (typeof it === 'number') {
+          await new Promise((resolve) => {
+            const t = setTimeout(resolve, it);
+            args.signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+          });
+          if (args.signal?.aborted) throw Object.assign(new Error('aborted'), { code: 'aborted' });
+        } else if (typeof it === 'object') {
+          throw Object.assign(new Error('boom'), { code: it.throw });
+        } else {
+          yield it;
+        }
+      }
+    },
+    close() { brain.closed += 1; },
+  };
+  return brain;
+}
+
+async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, now } = {}) {
+  const fake = await startFakeAvatar(avatarOpts);
+  servers.push(fake);
+  const avatar = createAvatar({ baseUrl: fake.url, token: 't', name: 'ali' });
+  const brain = fakeBrain(items ?? ['@@EMO neutral\nHello there. Nice day.\n@@STATE {"a":1}']);
+  const sent = [];
+  const st = createStats();
+  const session = createLiveSession({
+    brain, avatar, avatarSessionId: 's1', emoMap, stats: st, now,
+    transcribe: transcribe ?? (async () => 'hi ali'),
+    send: (m) => sent.push(m),
+  });
+  const says = () => fake.calls.filter((c) => c.path === '/v1/sessions/s1/say');
+  const states = () => fake.calls.filter((c) => c.path === '/v1/sessions/s1/state').map((c) => c.body.state);
+  const stops = () => fake.calls.filter((c) => c.path === '/v1/sessions/s1/stop');
+  return { fake, avatar, brain, sent, session, says, states, stops, st };
+}
+
+const turnArg = (extra = {}) => ({ audio: Buffer.from('x'), frame: 'FRAME', state: { s: 1 }, history: [], ...extra });
+
+test('turn sends transcript, thinking, then one say per sentence with mapped emo', async () => {
+  const t = await setup({
+    items: ['@@EMO concerned\nThat sounds hard. Want to talk it through?\n@@STATE {"step":1}'],
+  });
+  await t.session.turn(turnArg());
+  const says = t.says();
+  assert.equal(says.length, 2);
+  assert.deepEqual(says.map((c) => c.body), [
+    { text: 'That sounds hard.', emo: 2 },
+    { text: 'Want to talk it through?', emo: 2 },
+  ]);
+  assert.deepEqual(t.sent, [
+    { type: 'transcript', text: 'hi ali' },
+    { type: 'state', state: 'thinking' },
+    { type: 'state', state: 'speaking' },
+    { type: 'reply_delta', text: 'That sounds hard.' },
+    { type: 'reply_delta', text: 'Want to talk it through?' },
+    { type: 'story', state: { step: 1 } },
+    { type: 'state', state: 'listening' },
+  ]);
+  const serialized = JSON.stringify(t.sent);
+  assert.ok(!serialized.includes('@@'));
+});
+
+test('stage marks are recorded for stt_done, first_token and first_sentence', async () => {
+  const t = await setup();
+  await t.session.turn(turnArg({ turnId: 'T1' }));
+  t.st.mark('T1', 'vad_end', 0);
+  const sum = t.st.summary();
+  assert.equal(sum.count, 1);
+  for (const k of ['stt_done', 'first_token', 'first_sentence']) assert.ok(k in sum.p50, k);
+});
+
+test('avatar gestures: silent_thinking before the brain call, listening after the reply', async () => {
+  const t = await setup();
+  await t.session.turn(turnArg());
+  const order = t.fake.calls.map((c) => c.path.split('/').pop() + (c.body?.state ? ':' + c.body.state : ''));
+  assert.ok(order.indexOf('state:silent_thinking') < order.indexOf('say'));
+  assert.equal(order.at(-1), 'state:listening');
+  assert.equal(t.brain.calls.length, 1);
+});
+
+test('warm or happy turn ends with wrap_up, neutral does not', async () => {
+  const w = await setup({ items: ['@@EMO warm\nSo glad you came.\n@@STATE null'] });
+  await w.session.turn(turnArg());
+  assert.deepEqual(w.states().slice(-2), ['wrap_up', 'listening']);
+  const paths = w.fake.calls.map((c) => c.path.split('/').pop() + (c.body?.state ?? ''));
+  assert.ok(paths.lastIndexOf('say') < paths.indexOf('statewrap_up'));
+
+  const n = await setup({ items: ['@@EMO neutral\nOkay then.\n@@STATE null'] });
+  await n.session.turn(turnArg());
+  assert.ok(!n.states().includes('wrap_up'));
+  assert.ok(!n.sent.some((m) => m.type === 'story'));
+});
+
+test('pause sends backchannel at most once per 4 s', async () => {
+  let clock = 1000;
+  const t = await setup({ now: () => clock });
+  await t.session.pause();
+  clock += 1000;
+  await t.session.pause();
+  assert.equal(t.states().filter((s) => s === 'backchannel').length, 1);
+  clock += 4000;
+  await t.session.pause();
+  assert.equal(t.states().filter((s) => s === 'backchannel').length, 2);
+});
+
+test('speechStart sends listening to the avatar', async () => {
+  const t = await setup();
+  await t.session.speechStart();
+  assert.deepEqual(t.states(), ['listening']);
+});
+
+test('interrupt mid-stream drops later sentences', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nFirst one here. ', 200, 'Second one here. Third.\n@@STATE null'] });
+  const running = t.session.turn(turnArg());
+  await sleep(50);
+  await t.session.interrupt();
+  await running;
+  await sleep(250);
+  assert.equal(t.stops().length, 1);
+  assert.equal(t.brain.calls[0].signal.aborted, true);
+  assert.equal(t.says().length, 1);
+  assert.equal(t.sent.filter((m) => m.type === 'reply_delta').length, 1);
+  assert.ok(!t.sent.some((m) => m.type === 'story' || m.type === 'error'));
+  const last = t.sent.filter((m) => m.type === 'state').at(-1);
+  assert.equal(last.state, 'listening');
+});
+
+test('interrupt with no active turn still stops the avatar', async () => {
+  const t = await setup();
+  await t.session.interrupt();
+  assert.equal(t.stops().length, 1);
+  assert.deepEqual(t.sent, [{ type: 'state', state: 'listening' }]);
+});
+
+test('a new turn interrupts the active one', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nFirst one here. ', 200, 'More text here.\n@@STATE null'] });
+  const first = t.session.turn(turnArg());
+  await sleep(50);
+  const second = t.session.turn(turnArg());
+  await sleep(30);
+  assert.equal(t.brain.calls[0].signal.aborted, true);
+  await Promise.all([first, second]);
+  assert.equal(t.stops().length, 1);
+  assert.equal(t.brain.calls.length, 2);
+});
+
+test('empty transcript ends the turn quietly', async () => {
+  const t = await setup({ transcribe: async () => '   ' });
+  await t.session.turn(turnArg());
+  assert.equal(t.brain.calls.length, 0);
+  assert.deepEqual(t.sent, [{ type: 'state', state: 'listening' }]);
+});
+
+test('transcribe failure sends stt_failed and returns to listening', async () => {
+  const t = await setup({ transcribe: async () => { throw new Error('x'); } });
+  await t.session.turn(turnArg());
+  assert.deepEqual(t.sent, [
+    { type: 'error', code: 'stt_failed', message: 'I could not hear that. Try again.' },
+    { type: 'state', state: 'listening' },
+  ]);
+});
+
+test('brain error sends error and returns to listening', async () => {
+  const t = await setup({ items: [{ throw: 'brain_failed' }] });
+  await t.session.turn(turnArg());
+  assert.deepEqual(t.sent.slice(-2), [
+    { type: 'error', code: 'brain_failed', message: 'Ali could not answer just then. Try again.' },
+    { type: 'state', state: 'listening' },
+  ]);
+  assert.equal(t.says().length, 0);
+});
+
+test('history passed to brain is text only and only the current turn has a frame', async () => {
+  const t = await setup();
+  const history = [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }];
+  await t.session.turn(turnArg({ history }));
+  const args = t.brain.calls[0];
+  assert.deepEqual(args.history, history);
+  assert.ok(args.history.every((h) => !('frame' in h)));
+  assert.equal(args.frame, 'FRAME');
+  assert.equal(args.text, 'hi ali');
+});
+
+test('hello greets using the fixed text and mapped emotion', async () => {
+  const t = await setup({ items: ['@@EMO happy\nHi, welcome in.\n@@STATE null'] });
+  await t.session.hello({ state: {}, history: [], frame: 'F' });
+  assert.equal(t.brain.calls[0].text, '(The person has just started a live video call. Greet them in one or two sentences.)');
+  assert.deepEqual(t.says()[0].body, { text: 'Hi, welcome in.', emo: 3 });
+  assert.ok(!t.sent.some((m) => m.type === 'transcript'));
+});
+
+test('avatar busy on say sends error busy and returns to listening', async () => {
+  const t = await setup({ avatarOpts: { busy: true } });
+  await t.session.turn(turnArg());
+  assert.deepEqual(t.sent.slice(-2), [
+    { type: 'error', code: 'busy', message: 'Ali is with someone right now. Try again in a few minutes.' },
+    { type: 'state', state: 'listening' },
+  ]);
+  assert.equal(t.sent.filter((m) => m.type === 'error').length, 1);
+  assert.equal(t.says().length, 1);
+});
+
+test('other avatar errors send a generic video error', async () => {
+  const t = await setup({ avatarOpts: { badBody: true } });
+  await t.session.turn(turnArg());
+  const err = t.sent.find((m) => m.type === 'error');
+  assert.equal(err.code, 'bad_response');
+  assert.equal(err.message, "Ali's video had a problem.");
+  assert.equal(t.sent.at(-1).state, 'listening');
+});
+
+test('gesture failure does not break the turn', async () => {
+  const t = await setup();
+  t.avatar.state = async () => { throw new Error('gesture down'); };
+  await t.session.turn(turnArg());
+  assert.ok(!t.sent.some((m) => m.type === 'error'));
+  assert.equal(t.says().length, 2);
+  assert.equal(t.sent.at(-1).state, 'listening');
+});
+
+test('after close() calls are no-ops', async () => {
+  const t = await setup();
+  await t.session.close();
+  assert.equal(t.brain.closed, 1);
+  assert.equal(t.fake.calls.filter((c) => c.method === 'DELETE').length, 1);
+  const before = t.fake.calls.length;
+  await t.session.turn(turnArg());
+  await t.session.hello({ state: {}, history: [], frame: null });
+  await t.session.interrupt();
+  await t.session.speechStart();
+  await t.session.pause();
+  await t.session.close();
+  assert.equal(t.fake.calls.length, before);
+  assert.equal(t.brain.calls.length, 0);
+  assert.deepEqual(t.sent, []);
+});
