@@ -54,6 +54,9 @@ Set `ELUVO_WHEELHOUSE` to reuse a wheelhouse (on this host: `/mnt/games/eluvo-li
   `cfg = RTCConfiguration([RTCIceServer(u) for u in svc.s.ice_servers])`. An empty list means no STUN: host
   candidates only, gathered at once, which a browser on the same LAN needs. A configured `AVATAR_ICE_SERVERS`
   (stage 2, a TURN server) is used exactly as before.
+- **More head movement while speaking, and a speech speed.** `avatar-patch/patch_pose_gain.py` and
+  `avatar-patch/patch_tts_speed.py` (same rules: run by `build-avatar.sh`, safe twice, stop the build if upstream
+  changed). See "Head movement, gestures and speed" below.
   Measured with `live/avatar-probe.py timing` (client without STUN, so the server part is separate):
   `POST /v1/sessions/{id}/offer` **5.01 s before, 0.14 s after**; whole setup 5.08 s → 0.22 s; video 25.0 fps both
   times. The smoke test's own client still spends 5 s gathering on its side (it calls `RTCPeerConnection()` with
@@ -162,6 +165,32 @@ render fps), `<variant>/f25|f50|f75.png`, `<variant>/motion.npz` (raw and effect
 The pose is measured on the motion that is actually rendered (after Ditto's mix with the portrait, its masks and the
 gain), not on the model's raw output, which neither the gain nor the masks change.
 
+## Head movement, gestures and speed
+
+Settings in `docker-compose.live.yml` (avatar service), chosen from "Measuring motion" above:
+
+| Setting | Value | Upstream | What it does |
+|---|---|---|---|
+| `AVATAR_POSE_GAIN` | 1.5 | (none; 1.0) | Head pitch, yaw, roll and position while speaking x gain, relative to each turn's first frame (Ditto's `use_d_keys`, lips unchanged). Speaking streams only: the idle loop and the gestures keep their own amplitude, and the idle cache is not re-rendered for it. Clamped to 0.5..2.0; not a number gives 1.0 with one log line. |
+| `AVATAR_GESTURE_SCALE` | 1.3 | 1.0 | Size of the listening gestures (nod, glance down, tilt, smile). 1.5 was tried first: the smile then parted the lips and showed the teeth tips, so 1.3, where the lips stay closed. |
+| `AVATAR_LISTEN_GESTURE_MIN_S` / `MAX_S` | 3 / 7 | 6 / 15 | A random listening gesture every 3-7 s while Ali listens. |
+| `AVATAR_IDLE_LOOP_SECONDS` | 20 | 8 | A longer idle loop (510 frames, played back and forth) repeats less visibly. |
+| `AVATAR_GESTURE_ANCHORS` | 4 | 2 | Idle frames each gesture is rendered from: a gesture starts sooner and splices in more smoothly. |
+
+Changing the gesture scale, the idle length or the anchors re-renders the idle loop and the 4 x 4 gesture clips at
+the next start, cached in `live/data/idle/`: ready 40-50 s after the container starts here (about 6 s with the
+cache). Frames of the result: `live/data/task-1.3-frames/` (at 1.5: `scale1.5/`).
+
+Measured 2026-11-19 (one 7.5 s sentence through the patched `DittoRenderer.stream`, in a separate container,
+the same seed): at gain 1.0 pitch / yaw / roll sd 1.42 / 1.32 / 0.35 degrees, range 6.2 / 5.9 / 1.4; at gain 1.5
+sd 2.10 / 1.93 / 0.53, range 9.1 / 8.6 / 2.1 (x1.48, as `measure_motion.py` found). Render speed 34 fps both ways;
+the WebRTC client still receives 25.0 fps idle, during gestures and while speaking (`smoke_test.py`).
+
+**Speech speed.** `POST /v1/sessions/{id}/say` takes an optional `speed` (a number 0.8..1.3; otherwise 400
+`invalid_speed`), and an `avatars.json` entry takes an optional `speed` as that avatar's default. It reaches Kokoro as
+the request's `speed` only when set and not 1.0. One sentence: 5610 ms of audio at 1.0, 5387 ms at 1.08.
+The Node client sends it as `avatar.say(id, text, emo, { speed })`.
+
 ## Stop
 
 ```bash
@@ -195,7 +224,12 @@ AVATAR_API_TOKEN=x docker-compose -f live/docker-compose.live.yml down
   `AVATAR_ICE_SERVERS` in `server/.env` as JSON (objects with `urls`, `username`, `credential`); it takes precedence
   over the service's list for the browser.
 
-## AVATAR_EMO_MAP: waiting for the owner
+## AVATAR_EMO_MAP
 
-The owner chooses which Ditto emotion class (0-7) each mood uses, from `live/data/emo/sheet.png`:
-`AVATAR_EMO_MAP=neutral:N,warm:N,happy:N,concerned:N,surprised:N`. Not chosen yet.
+`AVATAR_EMO_MAP=neutral:4,warm:7,happy:7,concerned:4,surprised:3` (the default `tools/live/up.mjs` applies when
+`server/.env` does not set one; also in `server/.env.example`).
+
+Measured on Ali's portrait 2026-11-19. Ditto's classes change only the mouth and the amount of head movement, never
+the brows. Classes 1, 2 and 6 smile or open the mouth more but roughly halve head movement, so they are not used.
+Clear expressions will come from scripted brow and cheek movements, not from these classes.
+(Total head-pose sd: class 4 about 2.0, class 3 about 2.1, class 7 about 1.85, class 1 about 1.0, class 6 about 1.1.)

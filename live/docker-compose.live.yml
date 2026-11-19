@@ -33,6 +33,14 @@ services:
       AVATAR_MAX_SPEAKERS: "1"
       AVATAR_CORS_ORIGINS: http://localhost:8787,http://127.0.0.1:8787
       AVATAR_ICE_SERVERS: ${AVATAR_ICE_SERVERS:-}
+      # Livelier Ali (live/README.md "Head movement, gestures and speed"). Changing the gesture scale, the idle length or the
+      # anchors re-renders the idle loop and gesture clips on the next start (40-50 s here).
+      AVATAR_POSE_GAIN: "1.5"              # head motion while speaking x1.5 (patch_pose_gain.py); idle and gestures unchanged
+      AVATAR_GESTURE_SCALE: "1.3"          # listening gestures 1.3x their default size (at 1.5 the smile parted the lips)
+      AVATAR_LISTEN_GESTURE_MIN_S: "3"     # a random listening gesture every 3-7 s (upstream 6-15 s)
+      AVATAR_LISTEN_GESTURE_MAX_S: "7"
+      AVATAR_IDLE_LOOP_SECONDS: "20"       # a longer idle loop repeats less visibly (upstream 8 s)
+      AVATAR_GESTURE_ANCHORS: "4"          # more splice points: a gesture starts sooner and joins more smoothly
     volumes:
       - ./models:/models
       - ./data:/data
