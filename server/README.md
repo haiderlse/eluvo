@@ -145,6 +145,16 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 
 The `claude-code` backend uses the owner's Claude subscription. Only the owner may use it. For anyone else, set `LLM_BACKEND=anthropic` and an Anthropic API key.
 
+### Choosing Ali's Claude model
+
+`LLM_MODEL` in `server/.env` selects the Claude model for live calls. To compare models for first-word speed and reply format, run the benchmark from a plain terminal. It makes about 24 real calls on your Claude subscription, sends text only, and prints only timings and check names, never what Ali said:
+
+```
+env -i HOME="$HOME" PATH="$PATH" USER="$USER" LANG="${LANG:-C.UTF-8}" node tools/live/bench-brain.mjs --out bench-brain.json
+```
+
+`--models a,b` picks which models to test. `--dry` uses a stand-in instead of the real Claude, for checking the script itself.
+
 ### Stage 2: showing it to someone else
 
 Live runs on your computer, so someone else needs a way in. Do all of these:
