@@ -135,7 +135,9 @@ The page decides when you have finished speaking, on your own computer: no extra
 - Whenever you go quiet for 0.2 s, in anything long enough to count as speech at all (0.25 s, the voice detector's own minimum, so a quick "Yes." counts too), a small model (Smart Turn v3.2, about 8 MB, see `live/README.md`) listens to what you said so far and judges whether you sound finished.
 - If it is fairly sure you have finished, Ali answers straight away.
 - If not, it does not ask again during that same quiet spell, and Ali waits up to 1.6 s of quiet, so a pause to think does not cut you off. (The model grows surer you have finished the longer the quiet lasts, so asking again would end a mid-thought pause early.) If you start speaking again, your next pause gets its own check.
-- Without the model the page waits for a plain 0.7 s pause, as before. That happens when the model was never fetched, cannot load, or fails during a call; the browser console then says so in one line. `--live` fetches the model on first use, or run `node tools/live/fetch-turn.mjs`.
+- Without the model the page waits for a plain 0.7 s pause, as before. That happens when the model was never fetched, cannot load, or fails during a call (an error, or no answer within 0.8 s); the browser console then says so in one line.
+- Mute and Pause make the model forget the audio it kept, so it never hears anything said before them.
+- Talking over Ali stops him after 0.4 s of speech, counted within a plain 0.7 s window: the count starts again after 0.7 s of quiet, even though your turn can now stay open for 1.6 s. So "mm" … "right" a second apart does not cut him off. `--live` fetches the model on first use, or run `node tools/live/fetch-turn.mjs`.
 - Add `?turn=off` to the page address (for example `quest.html?turn=off`) to switch the model off and compare.
 - The model only decides *when* your turn ends. Whether it is sent works as before: Mute and Pause still send nothing, and a short "mm" over Ali is still dropped, but only if he is still talking when it ends. A quick "Yes." that starts as he finishes his question is a turn.
 - **A sentence that goes on.** Ali thinking about your turn is not Ali talking. If you add something before his reply to that turn starts ("I've got an interview on Friday." … "At Google."), the page sends one turn with both recordings, 0.2 s apart (never over 30 s in all; past that, the new part goes alone). The server stops the old turn, as for any new turn, and Ali answers both together. Your line appears once in the conversation, as the whole. The page keeps the last turn's recording in memory only for this, until his reply starts, the call ends, or 30 s pass.
@@ -148,7 +150,9 @@ The settings are constants at the top of `live-media.js`:
 | `TURN_DONE_P` | `0.6` | How sure the model must be that you have finished (0 to 1) for Ali to answer at once. |
 | `MIN_SPEECH_MS` | `250` | The least speech the voice detector sends as a turn at all. Every segment that long is checked. |
 | `REDEMPTION_MS` | `1600` | The longest quiet spell before your turn ends anyway, while the model is on. |
-| `PLAIN_REDEMPTION_MS` | `700` | The quiet spell that ends a turn when the model is off. |
+| `PLAIN_REDEMPTION_MS` | `700` | The quiet spell that ends a turn when the model is off. Also the quiet that starts the barge-in count again. |
+| `TURN_TIMEOUT_MS` | `800` | The longest the model may take to answer. Longer counts as a failure: the plain pause for the rest of the call. |
+| `BARGE_MS` | `400` | The speech, within one 0.7 s window, that stops Ali when you talk over him. |
 | `MAX_CLIP_S` | `30` | The longest recording sent as one turn, a merged one included. |
 | `JOIN_GAP_MS` | `200` | The silence put between the two recordings of a merged turn. |
 

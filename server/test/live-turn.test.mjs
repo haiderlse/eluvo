@@ -312,3 +312,92 @@ test('?turn=off in the page address turns the check off, for A/B testing', () =>
   assert.equal(M.turnOn('?a=1&turn=off'), false);
   assert.equal(M.turnOn('?turn=off&a=1'), false);
 });
+
+// ---------- barge-in: speech counted only within a plain 0.7 s window, however long the segment stays open ----------
+function bursts(gapMs) {
+  const b = M.createBarge({ frameMs: FRAME_MS, bargeMs: M.BARGE_MS, resetMs: M.PLAIN_REDEMPTION_MS });
+  let real = 0;
+  const run = (n, p) => { for (let i = 0; i < n; i++) if (b.frame(p)) real++; };
+  b.start();
+  run(8, 0.9);                          // "mm": 250 ms of speech
+  run(Math.round(gapMs / FRAME_MS), 0.05);
+  run(8, 0.9);                          // "right": 250 ms more
+  run(20, 0.05);
+  return real;
+}
+
+test('barge-in: two 250 ms bursts 1.0 s apart do not cut Ali; the same bursts 0.3 s apart (500 ms) do', () => {
+  assert.equal(bursts(1000), 0);
+  assert.equal(bursts(300), 1);
+});
+
+test('barge-in: one real start per segment, and a new segment starts the count again', () => {
+  const b = M.createBarge({ frameMs: FRAME_MS, bargeMs: 400, resetMs: 700 });
+  let real = 0;
+  b.start();
+  for (let i = 0; i < 40; i++) if (b.frame(0.9)) real++;
+  assert.equal(real, 1);
+  b.start();
+  for (let i = 0; i < 12; i++) if (b.frame(0.9)) real++;   // 384 ms
+  assert.equal(real, 1);
+  for (let i = 0; i < 5; i++) b.frame(0.4);                // between the thresholds: neither speech nor silence
+  if (b.frame(0.9)) real++;
+  assert.equal(real, 2);
+});
+
+// ---------- an inference that hangs, and audio from before a mute ----------
+test('a check that takes over 800 ms falls back like a failure, once, and its late answer is ignored', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let release;
+  const r = rig([]);
+  r.t.setModel(() => { r.log.asked++; return new Promise((res) => { release = res; }); });   // never answers by itself
+  speak(r, 960);
+  r.frames(7, 0.05);
+  assert.equal(r.log.asked, 1);
+  t.mock.timers.tick(799);
+  await tick();
+  assert.equal(r.log.errors.length, 0);
+  t.mock.timers.tick(1);
+  await tick();
+  assert.equal(r.log.errors.length, 1);
+  release(0.99);
+  await tick();
+  assert.equal(r.log.ended, 0);
+  r.frames(5, 0.9); r.frames(20, 0.05);   // off for the rest of the call
+  assert.equal(r.log.asked, 1);
+  assert.equal(r.t.speechEnd(), true);    // the detector's own end still goes through
+  t.mock.timers.tick(5000);
+  await tick();
+  assert.equal(r.log.errors.length, 1);
+});
+
+test('a check that answers in time is not timed out later', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = rig([0.2]);
+  speak(r, 960);
+  r.frames(7, 0.05);
+  await tick();
+  t.mock.timers.tick(5000);
+  await tick();
+  assert.equal(r.log.errors.length, 0);
+  r.frames(5, 0.9); r.frames(7, 0.05);   // the next pause is still checked
+  assert.equal(r.log.asked, 2);
+});
+
+test('a reset (mute, pause, end) forgets the audio heard before it', async () => {
+  let got = null;
+  const r = rig([0.1], { features: (s) => { got = Float32Array.from(s); return new Float32Array(64000); } });
+  const f = (n, p, v) => { for (let i = 0; i < n; i++) r.t.frame(p, new Float32Array(FRAME).fill(v)); };
+  f(30, 0.05, 0.7);    // before the mute
+  r.t.reset();
+  f(2, 0.05, 0.25);    // after it: less than the detector's pre-speech pad
+  f(1, 0.9, 0.25); r.t.speechStart();
+  f(29, 0.9, 0.25); f(7, 0.05, 0.25);
+  await tick();
+  assert.equal(got.length, (2 + 1 + 29 + 7) * FRAME);   // the pad reaches back only to the reset
+  assert.ok(got.every((v) => v === 0.25));
+});
+
+test('the check\'s timeout setting is 800 ms', () => {
+  assert.equal(M.TURN_TIMEOUT_MS, 800);
+});

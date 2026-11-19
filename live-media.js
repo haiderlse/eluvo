@@ -15,6 +15,7 @@
   // from this site only: vendor/turn/, filled by `node tools/live/fetch-turn.mjs`, which checks its SHA-384 hash.
   var MIN_SPEECH_MS = 250;
   var TURN_CHECK_MS = 200, TURN_DONE_P = 0.6, REDEMPTION_MS = 1600, PLAIN_REDEMPTION_MS = 700;
+  var TURN_TIMEOUT_MS = 800;   // a check that takes longer is a failure: the plain pause for the rest of the call
   var TURN_MODEL = 'vendor/turn/smart-turn-v3.2-cpu.onnx';
   function turnOn(search) { return !/(?:^|[?&])turn=off(?:&|$)/.test(search || ''); }
 
@@ -45,6 +46,27 @@
     var out = new Float32Array(n);
     out.set(prev); out.set(next, prev.length + gap);
     return out;
+  }
+  // Barge-in: speech that lasts bargeMs makes the segment real speech, which stops Ali. A segment can now stay open for
+  // 1.6 s of quiet (REDEMPTION_MS), so the count starts again after resetMs of quiet (the plain 0.7 s pause): short
+  // sounds far apart ("mm" … "right") never add up. Silence and speech are counted as the detector counts them.
+  // frame(p) gives true once, on the frame that makes it real.
+  function createBarge(o) {
+    var frameMs = o.frameMs, bargeMs = o.bargeMs, resetMs = o.resetMs, voiced = 0, silent = 0, real = false;
+    return {
+      start: function () { voiced = 0; silent = 0; real = false; },
+      frame: function (p) {
+        if (real) return false;
+        if (p >= 0.5) {
+          silent = 0; voiced += frameMs;
+          if (voiced >= bargeMs) { real = true; return true; }
+        } else if (p < 0.35) {
+          silent += frameMs;
+          if (silent >= resetMs) voiced = 0;
+        }
+        return false;
+      }
+    };
   }
   var FRAME_MAX = 512, FRAME_QUALITY = 0.6;   // the camera picture: at most this wide, at this JPEG quality
   function scaleSize(w, h, max) {
@@ -104,8 +126,8 @@
     return out;
   }
   var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers,
-    joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS,
-    TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, MIN_SPEECH_MS: MIN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
+    joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS, createBarge: createBarge,
+    TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, TURN_TIMEOUT_MS: TURN_TIMEOUT_MS, MIN_SPEECH_MS: MIN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;
   root.LiveHelpers = helpers;
@@ -201,7 +223,8 @@
     }
     return loadVad().then(function () {
       if (cb.ended()) return Promise.reject(ended);
-      var speaking = false, silent = 0, paused = false, voiced = 0, real = false, b = base(), det = null, turn = null;
+      var speaking = false, silent = 0, paused = false, b = base(), det = null, turn = null;
+      var barge = createBarge({ frameMs: FRAME_MS, bargeMs: BARGE_MS, resetMs: PLAIN_REDEMPTION_MS });
       function plain(why) {   // back to the plain pause, for the rest of this call
         if (turn) turn.off();
         try { if (det) det.setOptions({ redemptionMs: PLAIN_REDEMPTION_MS }); } catch (e) {}
@@ -209,7 +232,7 @@
       }
       if (root.LiveTurn) {
         turn = root.LiveTurn.createTurn({
-          frameMs: FRAME_MS, checkMs: TURN_CHECK_MS, doneP: TURN_DONE_P, minSpeechMs: MIN_SPEECH_MS,
+          frameMs: FRAME_MS, checkMs: TURN_CHECK_MS, doneP: TURN_DONE_P, minSpeechMs: MIN_SPEECH_MS, timeoutMs: TURN_TIMEOUT_MS,
           preFrames: Math.floor(PRE_SPEECH_MS / FRAME_MS),
           // the detector reports its speech end at once, with the audio it holds for the segment
           endSegment: function () {
@@ -218,7 +241,7 @@
           onError: function (e) { plain((e && e.message) || 'the model failed'); }
         });
       }
-      function resetSpeech() { speaking = false; silent = 0; paused = false; voiced = 0; real = false; if (turn) turn.reset(); }
+      function resetSpeech() { speaking = false; silent = 0; paused = false; barge.start(); if (turn) turn.reset(); }
       function useTurn(v) {   // the model is loaded while the call starts; until then (and without it) the plain pause
         if (!turn) return;
         if (!v.frameProcessor || typeof v.frameProcessor.endSegment !== 'function' || typeof v.handleFrameProcessorEvent !== 'function') {
@@ -237,20 +260,18 @@
         getStream: function () { return Promise.resolve(new MediaStream(cb.stream.getAudioTracks())); },
         pauseStream: function () { return Promise.resolve(); },        // End stops the tracks, not the detector
         resumeStream: function (st) { return Promise.resolve(st); },
-        onSpeechStart: function () { speaking = true; silent = 0; paused = false; voiced = 0; real = false; if (turn) turn.speechStart(); cb.onSpeechStart(); },
-        onVADMisfire: function () { speaking = false; voiced = 0; real = false; if (turn) turn.misfire(); if (cb.onMisfire) cb.onMisfire(); },
+        onSpeechStart: function () { speaking = true; silent = 0; paused = false; barge.start(); if (turn) turn.speechStart(); cb.onSpeechStart(); },
+        onVADMisfire: function () { speaking = false; if (turn) turn.misfire(); if (cb.onMisfire) cb.onMisfire(); },
         onSpeechEnd: function (audio) {
-          speaking = false; voiced = 0; real = false;
+          speaking = false;
           if (turn && !turn.speechEnd()) return;   // the end-of-turn check already ended this segment
           cb.onSpeechEnd(audio);
         },
         onFrameProcessed: function (p, frame) {   // a short silence inside a segment tells the server the person may be done
           if (turn && frame) turn.frame(p.isSpeech, frame);
           if (!speaking) return;
-          if (p.isSpeech >= 0.5) {
-            silent = 0; paused = false; voiced += FRAME_MS;
-            if (!real && voiced >= BARGE_MS) { real = true; if (cb.onSpeechRealStart) cb.onSpeechRealStart(); }
-          }
+          if (barge.frame(p.isSpeech) && cb.onSpeechRealStart) cb.onSpeechRealStart();
+          if (p.isSpeech >= 0.5) { silent = 0; paused = false; }
           else if (p.isSpeech < 0.35) { silent += FRAME_MS; if (silent >= PAUSE_MS && !paused) { paused = true; cb.onPause(); } }
         }
       }).then(function (v) { v.resetSpeech = resetSpeech; v.turn = turn; det = v; useTurn(v); return v; });

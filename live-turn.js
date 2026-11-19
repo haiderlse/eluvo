@@ -120,12 +120,13 @@
   // speech end at once. The detector's own later end of that same segment is then refused. One check runs at a time:
   // a pause that falls due while the last one's check is still running is checked as soon as that one is done.
   // opts: predict(features) -> P or a promise of it (or setModel later), endSegment(), onError(e), and the settings.
-  // A failed or malformed answer turns the check off for the call (onError, once); the detector's own ends go on.
+  // A failed or malformed answer, or none within timeoutMs, turns the check off for the call (onError, once); the
+  // detector's own ends go on. A reset (mute, pause) also forgets the audio heard before it.
   function createTurn(opts) {
     var frameMs = opts.frameMs || 32, checkMs = opts.checkMs || 200, doneP = opts.doneP || 0.6;
     var minFrames = Math.floor((opts.minSpeechMs || 250) / frameMs), preFrames = opts.preFrames || 0;
     var speechP = opts.speechP || 0.5, silenceP = opts.silenceP || 0.35, feat = opts.features || features;
-    var predict = opts.predict || null, dead = false;
+    var predict = opts.predict || null, dead = false, timeoutMs = opts.timeoutMs || 800, timer = null;
     var ring = new Float32Array(N_SAMPLES), total = 0, lastLen = 0;   // the last 8 s heard, and how much ever was
     // seg: this segment's number (any change voids a check in flight); heard: speech frames so far (the same);
     // spoke: this segment's speech frames, the one that started it included; asked: this pause has had its check
@@ -147,24 +148,30 @@
       if (first < n) out.set(ring.subarray(0, n - first), first);
       return out;
     }
+    function stopTimer() { if (timer !== null) { clearTimeout(timer); timer = null; } }
     function fail(e) {
-      busy = false;
+      busy = false; stopTimer();
       if (!predict) return;
       predict = null;
       if (opts.onError) opts.onError(e);
     }
     function check() {
-      var mine = seg, at = heard, p;
+      var mine = seg, at = heard, p, run = {};
       busy = true; asked = true;
       try { p = predict(feat(segmentAudio())); } catch (e) { fail(e); return; }
+      // a run that has not answered in timeoutMs is a failure: the check is off for the call, and its answer ignored
+      timer = setTimeout(function () { timer = null; run.over = true; fail(new Error('the model took over ' + timeoutMs + ' ms')); }, timeoutMs);
       Promise.resolve(p).then(function (v) {
+        if (run.over) return;
+        stopTimer();
         busy = false;
         if (dead || !predict) return;
         if (typeof v !== 'number' || !(v >= 0 && v <= 1)) { fail(new Error('not a probability')); return; }
         if (mine !== seg || at !== heard || !inSeg || ending) return;   // they spoke again, or the segment is over
         if (v >= doneP) { ending = true; opts.endSegment(); }
-      }, fail);
+      }, function (e) { if (!run.over) fail(e); });
     }
+    function forget() { ring.fill(0); total = 0; lastLen = 0; }   // nothing heard before now reaches the model
     function close() { inSeg = false; ending = false; seg++; }
 
     return {
@@ -189,9 +196,10 @@
         return true;
       },
       misfire: close,
-      reset: function () { close(); late = false; },   // the detector was paused under a segment (mute, pause)
+      // the detector was paused (mute, pause, end), maybe under a segment: the audio heard before it is forgotten too
+      reset: function () { close(); late = false; forget(); },
       setModel: function (fn) { if (!dead) predict = fn || null; },
-      off: function () { dead = true; predict = null; close(); ring = new Float32Array(0); total = 0; }
+      off: function () { dead = true; predict = null; stopTimer(); close(); ring = new Float32Array(0); total = 0; }
     };
   }
 
