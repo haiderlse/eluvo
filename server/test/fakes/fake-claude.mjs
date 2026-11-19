@@ -1,0 +1,31 @@
+// Stand-in for the `claude` CLI. Speaks the same stream-json shapes observed on the real one:
+//   in : {"type":"user","message":{"role":"user","content":[...blocks]}} per line
+//   out: {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":...}}}
+//        then {"type":"result","subtype":"success","is_error":false}
+// FAKE_CLAUDE_MODE: crash (exit 1 after the first delta), hang (never answers),
+// echo (replies with the text of the received message), unset (fixed reply).
+
+import readline from 'node:readline';
+
+const mode = process.env.FAKE_CLAUDE_MODE || '';
+const FIXED = '@@EMO warm\nHello there. Nice to see you.\n@@STATE {"step":1}';
+
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\n');
+const delta = (text) =>
+  send({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } } });
+
+send({ type: 'system', subtype: 'init', tools: [], mcp_servers: [], plugins: [] });
+
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  if (mode === 'hang') return;
+  const msg = JSON.parse(line);
+  const first = msg.message.content.find((b) => b.type === 'text');
+  const reply = mode === 'echo' ? first.text : FIXED;
+  const chunks = reply.match(/[\s\S]{1,12}/g);
+  delta(chunks[0]);
+  if (mode === 'crash') process.exit(1);
+  for (const c of chunks.slice(1)) delta(c);
+  send({ type: 'result', subtype: 'success', is_error: false });
+});
