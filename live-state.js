@@ -20,11 +20,17 @@
 
   var MAX_TEXT = 300, MAX_CHIPS = 3, CHIP_CHARS = 60;   // a tapped reply: the server takes up to 300 characters
 
-  // A story's chips: up to three short strings, each a button whose label is also what it sends.
+  // A story's chips: up to three short strings, each a button whose label is also what it sends. One that is too long
+  // is cut at a word (its label then ends in an ellipsis).
   function chipsOf(v) {
     if (!Array.isArray(v)) return [];
-    return v.filter(function (c) { return typeof c === 'string' && c.trim(); }).slice(0, MAX_CHIPS)
-      .map(function (c) { var t = c.trim().slice(0, CHIP_CHARS); return { label: t, text: t }; });
+    return v.filter(function (c) { return typeof c === 'string' && c.trim(); }).slice(0, MAX_CHIPS).map(function (c) {
+      var t = c.trim().replace(/\s+/g, ' ');
+      if (t.length <= CHIP_CHARS) return { label: t, text: t };
+      var cut = t.slice(0, CHIP_CHARS + 1), sp = cut.lastIndexOf(' ');
+      cut = (sp > 0 ? cut.slice(0, sp) : t.slice(0, CHIP_CHARS)).replace(/[\s,;:]+$/, '');
+      return { label: cut + '…', text: cut };
+    });
   }
   // The page's opening chips, as [label, text] pairs (the label can be shorter than what it sends).
   function openersOf(list) {

@@ -974,3 +974,14 @@ test('a segment that starts while Ali has more to say is still dropped when it e
   st.speechEnded();
   assert.equal(st.shouldSendClip(), true);   // between segments: nothing more to say, so a clip would be sent
 });
+
+test('a chip over 60 characters is cut at a word, with an ellipsis on its label only', () => {
+  const { st, log } = rig();
+  st.turnSent();
+  st.onServer({ type: 'transcript', text: 'x' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'story', state: { chips: ['Mostly study, honestly, and it has been weighing on me for weeks now'] } });
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(st.s.chips, [{ label: 'Mostly study, honestly, and it has been weighing on me for…', text: 'Mostly study, honestly, and it has been weighing on me for' }]);
+  assert.deepEqual(log.chips.at(-1), ['Mostly study, honestly, and it has been weighing on me for…']);
+});

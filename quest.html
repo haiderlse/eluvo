@@ -118,7 +118,7 @@
   /* reply buttons over the lower part of the video, shown once Ali has finished speaking */
   .livechips{justify-content:center;width:100%;max-width:60ch} .livechips[hidden]{display:none}
   .livechips .chip{max-width:100%;overflow-wrap:anywhere;text-wrap:balance}
-  @container (max-height:300px){ .subs{padding-top:22px;gap:4px} #subTxt{min-height:0;font-size:1rem;line-height:1.3} .fig{top:4px} .livestage #liveSub{min-height:0;font-size:.92rem;line-height:1.3} .livechips{gap:6px} .livechips .chip{min-height:34px;padding:5px 12px;font-size:.85rem} }
+  @container (max-height:300px){ .subs{padding-top:22px;gap:4px} #subTxt{min-height:0;font-size:1rem;line-height:1.3} .fig{top:4px} .livestage #liveSub{min-height:0;font-size:.92rem;line-height:1.3} .livechips{gap:6px} .livechips .chip{min-height:34px;padding:5px 12px;font-size:.85rem} .livestage .selfview{width:clamp(64px,14cqw,120px)} .livechips{max-width:none;padding-right:calc(clamp(64px,14cqw,120px) + 4px)} .livefine{font-size:.7rem;line-height:1.25} }
   @keyframes breathe{50%{transform:translateY(-.35%) scale(1.004)}}
   @keyframes talk{25%{transform:translateY(-.5%) rotate(-.5deg)}60%{transform:translateY(.1%) rotate(.45deg)}}
   @keyframes think{50%{transform:rotate(-1.1deg)}}
@@ -187,7 +187,7 @@
 <!-- This page is generated from artifact/c-quest.html by tools/build-site.mjs. Edit that file, then rebuild. -->
 <script src="config.js"></script>
 <script src="live-media.js?v=7293a7ef" defer></script>
-<script src="live-state.js?v=f48cb4b4" defer></script>
+<script src="live-state.js?v=66b77ad1" defer></script>
 <script src="live.js?v=529a5fb6" defer></script>
 </head>
 <body>
