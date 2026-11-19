@@ -816,3 +816,110 @@ test("the listening a server stop sends before the new turn does not use up that
   st.onServer({ type: 'state', state: 'listening' });   // nothing spoken
   assert.deepEqual(chips(), ['New one']);
 });
+
+// ---------- call controls: say that again (replay), slower, pause ----------
+const replayPiece = (st, n, ...texts) => texts.forEach((text) => st.onServer({ type: 'reply_delta', text, piece: n, replay: true }));
+function replayed(r) {   // the server's replay of the reply chipTurn spoke
+  r.st.onServer({ type: 'state', state: 'speaking' });
+  replayPiece(r.st, 8, 'That sounds like a lot.');
+  replayPiece(r.st, 9, 'Does that fit?');
+  r.st.onServer({ type: 'state', state: 'listening' });
+}
+
+test('repeat is sent only when Ali has nothing more to say, and not after the end', () => {
+  const a = shown();
+  assert.equal(a.st.repeat(), true);
+  assert.deepEqual(a.log.sent.at(-1), { type: 'repeat' });
+  const b = rig();
+  chipTurn(b.st);
+  start(b.st, 'That sounds like a lot.');   // still speaking
+  assert.equal(b.st.repeat(), false);
+  assert.ok(!b.types().includes('repeat'));
+  const c = shown();
+  c.st.end();
+  assert.equal(c.st.repeat(), false);
+});
+
+test('a replay drives the subtitle and the speaking state, commits nothing, sends no done_speaking and no spoke, and gives the chips back after', () => {
+  const r = shown();
+  const { st, log, types, chips } = r;
+  const guide = log.guide.length, done = count(types, 'done_speaking'), spoke = count(types, 'spoke'), subs = log.subs.length;
+  st.repeat();
+  replayed(r);
+  assert.deepEqual(chips(), []);   // hidden while he says it again
+  start(st, 'That sounds like a lot.');
+  assert.equal(st.s.audible, true);
+  end(st);
+  st.onAvatar({ type: 'utterance_start' });   // with no text: the replayed piece's own captions
+  assert.deepEqual(log.subs.slice(subs), ['That sounds like a lot.', 'Does that fit?']);
+  assert.deepEqual(chips(), []);
+  end(st);
+  assert.equal(log.guide.length, guide);
+  assert.equal(count(types, 'done_speaking'), done);
+  assert.equal(count(types, 'spoke'), spoke);
+  assert.deepEqual(chips(), ['Yeah, that fits', 'Not really', "I'm not sure"]);
+  st.end();
+  assert.equal(log.guide.length, guide);   // ending the call does not save the replay either
+});
+
+test('talking over a replay stops it and saves nothing; the next turn is normal', () => {
+  const r = shown();
+  const { st, log, types, chips } = r;
+  const guide = log.guide.length;
+  st.repeat();
+  replayed(r);
+  start(st, 'That sounds like a lot.');
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(types().slice(-1), ['interrupt']);
+  assert.equal(log.guide.length, guide);
+  replayPiece(st, 9, 'late');   // what was in flight is ignored
+  end(st); end(st);
+  assert.deepEqual(chips(), []);
+  assert.equal(st.shouldSendClip(), true);
+  st.speechEnded();   // their words go as a turn
+  st.turnSent();
+  st.onServer({ type: 'transcript', text: 'next' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  piece(st, 10, 'Fresh.');
+  start(st, 'Fresh.');
+  st.onServer({ type: 'story', state: { step: 5 } });
+  assert.deepEqual(log.guide.at(-1), ['Fresh.', { step: 5 }]);
+});
+
+test('pause stops Ali if he has more to say, hides the chips and sends pause_call; resume sends resume_call and gives them back', () => {
+  const a = rig();
+  chipTurn(a.st);
+  start(a.st, 'That sounds like a lot.');
+  a.st.pause();
+  assert.deepEqual(a.types().slice(-2), ['interrupt', 'pause_call']);
+  assert.equal(a.st.s.paused, true);
+  assert.equal(a.log.guide.length, 1);   // the reply was saved by its story; the cut adds nothing
+
+  const b = shown();
+  b.st.pause();
+  assert.deepEqual(b.types().slice(-1), ['pause_call']);
+  assert.ok(!b.types().includes('interrupt'));
+  assert.deepEqual(b.chips(), []);
+  assert.equal(b.st.chipTapped('Not really', grab), null);   // nothing is sent while paused
+  assert.equal(b.st.repeat(), false);
+  b.st.pause();
+  assert.equal(count(b.types, 'pause_call'), 1);
+  b.st.resume();
+  assert.deepEqual(b.types().slice(-1), ['resume_call']);
+  assert.equal(b.st.s.paused, false);
+  assert.equal(b.chips().length, 3);
+  b.st.resume();
+  assert.equal(count(b.types, 'resume_call'), 1);
+});
+
+test('pace sends slow or normal, and remembers which', () => {
+  const { st, log } = rig();
+  st.pace(true);
+  assert.deepEqual(log.sent.at(-1), { type: 'pace', value: 'slow' });
+  assert.equal(st.s.slow, true);
+  st.pace(false);
+  assert.deepEqual(log.sent.at(-1), { type: 'pace', value: 'normal' });
+  st.end();
+  st.pace(true);
+  assert.equal(log.sent.length, 2);
+});

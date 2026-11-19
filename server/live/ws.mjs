@@ -16,7 +16,9 @@ const MAX_CALL_MS = 30 * 60 * 1000;
 const MAX_VAD_MS = 5000;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const MAX_TEXT = 300; // a tapped reply
-const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'turn_text', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking']);
+const PACES = new Set(['slow', 'normal']);
+const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'turn_text', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking',
+  'repeat', 'pace', 'pause_call', 'resume_call']);
 const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
 
 const logError = (err) => console.error('[live] handler error:', err?.name, err?.code || '');
@@ -263,6 +265,13 @@ export function attachLive(server, deps) {
         case 'speech_start': return run(session.speechStart());
         case 'pause': return run(session.pause());
         case 'done_speaking': return run(session.doneSpeaking());
+        // the call controls: none calls the brain or counts against the daily limit
+        case 'repeat': return run(session.repeat()); // ignored during a turn, or within 3 s of the last
+        case 'pace':
+          if (!PACES.has(msg.value)) throw bad('pace');
+          return run(session.pace(msg.value));
+        case 'pause_call': return run(session.pauseCall());
+        case 'resume_call': return run(session.resumeCall());
         case 'spoke':
           if (lastTurnId && unlogged === lastTurnId) {
             stats.mark(lastTurnId, 'utterance_start');

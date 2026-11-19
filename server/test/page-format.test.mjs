@@ -107,3 +107,20 @@ test('the live stage has a place for reply buttons above the caption, and stays 
   const quest = fs.readFileSync('quest.html', 'utf8');
   assert.ok(quest.includes(stage), 'quest.html is stale: rebuild');
 });
+
+test('the live stage has Say that again, Slower and Pause beside Mute and End, as real buttons with names, hidden in the artifact', () => {
+  const stage = liveStage();
+  const ids = [];
+  const re = /<button class="sbtn" type="button" id="(live[A-Za-z]+)"( aria-pressed="false")?>([^<]+)<\/button>/g;
+  for (let m = re.exec(stage); m; m = re.exec(stage)) ids.push([m[1], !!m[2], m[3]]);
+  assert.deepEqual(ids, [
+    ['liveRepeat', false, 'Say that again'],
+    ['liveSlow', true, 'Slower'],
+    ['livePause', true, 'Pause'],
+    ['liveMute', true, 'Mute'],
+    ['liveEnd', false, 'End'],
+  ]);
+  assert.match(stage, /^<section [^>]* hidden>/);
+  const quest = fs.readFileSync('quest.html', 'utf8');
+  assert.ok(quest.includes(stage), 'quest.html is stale: rebuild');
+});

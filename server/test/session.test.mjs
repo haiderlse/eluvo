@@ -593,3 +593,128 @@ test('a text turn skips transcription and sends the same messages as a spoken on
   await waitFor(() => t.states().includes('silent_thinking'));
   assert.ok(t.states().indexOf('probe') >= 0 && t.states().indexOf('probe') < t.states().indexOf('silent_thinking')); // ends with ?
 });
+
+// ---------- call controls: say that again, slower, pause ----------
+const twoPieces = ['@@EMO concerned\nThat sounds really hard to deal with. ', 'Exams on top of work is heaps. Want to talk it through?\n@@STATE {"step":1}'];
+
+test('repeat replays the last reply\'s pieces with their emo and speed, with no brain call, no transcript and no story', async () => {
+  let clock = 1000;
+  const t = await setup({ items: twoPieces, now: () => clock });
+  await t.session.turn(turnArg());
+  await t.session.doneSpeaking();
+  const said = t.says().map((c) => c.body);
+  const sentBefore = t.sent.length;
+  const statesBefore = t.states().length;
+  clock += 5000;
+  await t.session.repeat();
+  assert.equal(t.brain.calls.length, 1);
+  assert.deepEqual(t.says().slice(2).map((c) => c.body), said);
+  assert.deepEqual(t.sent.slice(sentBefore), [
+    { type: 'state', state: 'speaking' },
+    { type: 'reply_delta', text: 'That sounds really hard to deal with.', piece: 3, replay: true },
+    { type: 'reply_delta', text: 'Exams on top of work is heaps.', piece: 4, replay: true },
+    { type: 'reply_delta', text: 'Want to talk it through?', piece: 4, replay: true },
+    { type: 'state', state: 'listening' },
+  ]);
+  // no done_speaking follows a replay, so the session puts the avatar back to listening itself
+  assert.deepEqual(t.states().slice(statesBefore), ['listening']);
+  assert.equal(t.st.summary().count, 1); // a replay is not a turn: no stage marks
+});
+
+test('repeat with nothing stored does nothing', async () => {
+  const t = await setup();
+  await t.session.repeat();
+  assert.equal(t.fake.calls.length, 0);
+  assert.deepEqual(t.sent, []);
+});
+
+test('repeat during an active turn is ignored', async () => {
+  let clock = 1000;
+  const t = await setup({ items: ['@@EMO neutral\nThis is the first one here. ', 150, 'More of it.\n@@STATE null'], now: () => clock });
+  await t.session.turn(turnArg());
+  clock += 5000;
+  const second = t.session.turn(turnArg());
+  await waitFor(() => t.sent.filter((m) => m.state === 'thinking').length === 2);
+  await t.session.repeat();
+  await second;
+  assert.ok(!t.sent.some((m) => m.replay));
+  assert.equal(t.says().length, 4); // two pieces for each turn, none replayed
+});
+
+test('repeat is allowed once every 3 s, and a reply that was cut, or a new turn, leaves nothing to repeat', async () => {
+  let clock = 1000;
+  const t = await setup({ now: () => clock });
+  await t.session.turn(turnArg());
+  clock += 100;
+  await t.session.repeat();
+  const n = t.says().length;
+  clock += 2000;
+  await t.session.repeat();
+  assert.equal(t.says().length, n);
+  clock += 1000;
+  await t.session.repeat();
+  assert.equal(t.says().length, n + 1);
+
+  const c = await setup({ items: ['@@EMO neutral\nThis is the first one here. ', 200, 'More.\n@@STATE null'], now: () => clock });
+  const running = c.session.turn(turnArg());
+  await waitFor(() => c.says().length === 1);
+  await c.session.interrupt();
+  await running;
+  clock += 5000;
+  await c.session.repeat();
+  assert.equal(c.says().length, 1);
+  assert.equal(c.session.repeatable(), 0);
+});
+
+test('an interrupt stops a replay, and its remaining pieces are not said', async () => {
+  let clock = 1000;
+  const t = await setup({ items: twoPieces, now: () => clock, avatarOpts: { sayDelayMs: 60 } });
+  await t.session.turn(turnArg());
+  await t.session.doneSpeaking();
+  clock += 5000;
+  const replaying = t.session.repeat();
+  await waitFor(() => t.says().length === 3);
+  await t.session.interrupt();
+  await replaying;
+  await sleep(100);
+  assert.equal(t.says().length, 3);
+  assert.ok(t.stops().length >= 1);
+  assert.equal(t.sent.at(-1).state, 'listening');
+});
+
+test('the stored pieces are cleared on close', async () => {
+  const t = await setup();
+  await t.session.turn(turnArg());
+  assert.equal(t.session.repeatable(), 1);
+  await t.session.close();
+  assert.equal(t.session.repeatable(), 0);
+});
+
+test('pace slow multiplies every next say speed by 0.9, within 0.8 to 1.3; normal puts it back', async () => {
+  const t = await setup({ items: ['@@EMO concerned\nThat sounds really hard to deal with.\n@@STATE null'], speedMap: { ...SPEED_MAP, concerned: 0.85 } });
+  await t.session.turn(turnArg());
+  await t.session.pace('slow');
+  await t.session.turn(turnArg());
+  await t.session.pace('normal');
+  await t.session.turn(turnArg());
+  assert.deepEqual(t.says().map((c) => c.body.speed), [0.85, 0.8, 0.85]); // 0.765 is clamped to 0.8
+  const w = await setup({ items: ['@@EMO happy\nThat is a great start to the week.\n@@STATE null'] });
+  await w.session.pace('slow');
+  await w.session.turn(turnArg());
+  assert.equal(w.says()[0].body.speed, 1.008); // 1.12 x 0.9
+});
+
+test('pauseCall sets the avatar paused, holds off listening gestures, and resumeCall sets listening', async () => {
+  const t = await setup({ items: warmItems, doneSpeakingMs: 60 });
+  await t.session.turn(turnArg());
+  await t.session.pauseCall();
+  assert.deepEqual(t.states().slice(-1), ['paused']);
+  await sleep(120); // the done-speaking fallback would have sent wrap_up and listening
+  await t.session.speechStart();
+  await t.session.pause();
+  assert.deepEqual(t.states().slice(-1), ['paused']);
+  await t.session.repeat(); // nothing is replayed while paused
+  assert.equal(t.says().length, 1);
+  await t.session.resumeCall();
+  assert.deepEqual(t.states().slice(-1), ['listening']);
+});

@@ -67,7 +67,8 @@
     // talking: voice detection heard something (the first flicker). realTalking: it has lasted long enough to be speech;
     // only that one interrupts Ali. Both clear when the segment ends or turns out to be a misfire.
     var s = { ended: false, srv: 'connecting', audible: false, awaitSpoke: false, ignoring: false, turn: null, tail: false,
-      talking: false, realTalking: false, newReply: false, recs: [], cur: null, reply: null, chips: [], lastChips: [] };
+      talking: false, realTalking: false, newReply: false, recs: [], cur: null, reply: null, chips: [], lastChips: [],
+      replay: null, paused: false, slow: false };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
@@ -78,8 +79,11 @@
     // chips: the reply buttons showing now. They appear once Ali has said the whole reply, so they never cover his
     // face while he talks, and clear when the person speaks for real, taps one, a new reply starts, or the call ends.
     // lastChips: the last reply's buttons.
+    // replay: "say that again" is playing (its record in recs). Its pieces drive the subtitle and the speaking state,
+    // but open no turn, save nothing and send no done_speaking or spoke; when they have all ended the chips come back.
+    // paused: the person paused the call. slow: "slower" is on.
 
-    function drawChips() { if (ui.chips) ui.chips(s.ended ? [] : s.chips); }
+    function drawChips() { if (ui.chips) ui.chips(s.ended || s.paused ? [] : s.chips); }
     function setChips(list) { s.chips = list; drawChips(); }
     function clearChips() { if (s.chips.length) setChips([]); }
     function offerChips(reply) {   // once per reply: its own chips, or the page's openers after a greeting with none
@@ -100,6 +104,16 @@
     }
 
     function current() { return s.recs[s.recs.length - 1] || null; }
+    function record(reply, replay) {   // a reply's (or a replay's) pieces; mine: the reply asked for last
+      return { pieces: 0, piece: null, ends: 0, starts: 0, texts: [], mine: !replay && !!reply, reply: reply, replay: replay,
+        complete: false, doneSent: false };
+    }
+    function addCaption(r, m) {
+      var p = typeof m.piece === 'number' ? m.piece : null;
+      if (p === null || p !== r.piece) { r.pieces += 1; r.texts.push([]); }   // the first sentence of a piece
+      r.piece = p;
+      r.texts[r.texts.length - 1].push(m.text);
+    }
     function owed(r) { return r.pieces > r.ends; }
     function moreToSay() {   // Ali has more to say: speaking, about to, or pieces still queued on the avatar
       return s.audible || s.srv === 'speaking' || s.srv === 'thinking' || s.recs.some(owed);
@@ -107,6 +121,10 @@
     function maybeDone(r) {   // once per reply: every piece has ended and the server says the reply is complete
       if (!r || r.doneSent || !r.complete || owed(r)) return;
       r.doneSent = true;
+      if (r.replay) {   // a replay is not a reply: no done_speaking, and the last reply's buttons come back
+        if (s.replay === r) { s.replay = null; setChips(s.lastChips); }
+        return;
+      }
       send({ type: 'done_speaking' });
       offerChips(r.reply);   // he has said it all: the reply buttons can cover the lower part of the video now
     }
@@ -130,7 +148,7 @@
         }
         q.addGuide(spoken.join(' '), null);
       }
-      s.ignoring = true; s.audible = false; s.srv = 'listening'; s.recs = []; s.cur = null;
+      s.ignoring = true; s.audible = false; s.srv = 'listening'; s.recs = []; s.cur = null; s.replay = null;
     }
 
     function onError(m) {
@@ -151,7 +169,7 @@
         commit(null);   // a turn still open when the next one starts is saved as it was
         // the server stops the avatar before every new turn, so no older reply can still be owed an end: one whose
         // queued sentences were stopped without an end reaching us must not take this reply's ends
-        s.recs = [];
+        s.recs = []; s.replay = null;
         s.ignoring = false; s.tail = false; ui.note(''); clearChips();
         if (m.text) q.addUser(m.text);
       } else if (t === 'state') {
@@ -167,16 +185,22 @@
         }
       } else if (t === 'reply_delta') {
         if (s.ignoring || typeof m.text !== 'string' || !m.text) return;
-        if (s.newReply || !s.recs.length) {   // the first sentence of a new reply: the tail before it is history
-          s.recs = s.recs.slice(-1).filter(owed).concat([{ pieces: 0, piece: null, ends: 0, starts: 0, texts: [], mine: s.newReply,
-            reply: s.newReply ? s.reply : null, complete: false, doneSent: false }]);
-          if (s.newReply) clearChips();
-          s.newReply = false;
+        if (m.replay === true) {   // "say that again": its own record, and nothing joins the turn
+          if (!s.replay) {
+            s.replay = record(null, true);
+            s.recs = s.recs.filter(owed).concat([s.replay]);
+            clearChips();
+          }
+          addCaption(s.replay, m);
+          ui.show();
+          return;
         }
-        var r2 = current(), p = typeof m.piece === 'number' ? m.piece : null;
-        if (p === null || p !== r2.piece) { r2.pieces += 1; r2.texts.push([]); }   // the first sentence of a piece
-        r2.piece = p;
-        r2.texts[r2.texts.length - 1].push(m.text);
+        if (s.newReply || !s.recs.length || s.replay) {   // the first sentence of a new reply: the tail before it is history
+          s.recs = s.recs.slice(-1).filter(owed).concat([record(s.newReply ? s.reply : null, false)]);
+          if (s.newReply) clearChips();
+          s.newReply = false; s.replay = null;
+        }
+        addCaption(current(), m);
         openTurn().sentences.push(m.text);   // the subtitle waits for his voice (utterance_start)
       } else if (t === 'story') {
         if (s.ignoring) {   // the cut turn's story is dropped on purpose: he never finished saying it
@@ -198,7 +222,7 @@
         var own = typeof m.text === 'string' && m.text ? m.text : '', fallback = nextPieceText();
         if (own || fallback) q.setSubtitle(own || fallback, '');   // the caption is what he is saying now
         var tt = null;
-        if (!s.tail && own) { tt = openTurn(); tt.spoken.push(own); }   // after the save it only drives audible
+        if (!s.tail && !s.replay && own) { tt = openTurn(); tt.spoken.push(own); }   // after the save, or in a replay, it only drives audible
         s.cur = { at: now(), audioMs: typeof m.audio_ms === 'number' ? m.audio_ms : 0, turn: tt, idx: tt ? tt.spoken.length - 1 : -1 };
         var r = current();
         if (s.awaitSpoke && r && r.mine && !s.newReply) { s.awaitSpoke = false; send({ type: 'spoke' }); }   // only this turn's own sentences
@@ -212,13 +236,13 @@
     }
 
     function onSpeechStart() {   // the first flicker of voice: Ali listens, but is not cut off yet
-      if (s.ended) return;
+      if (s.ended || s.paused) return;
       s.talking = true;
       send({ type: 'speech_start' });
       ui.show();
     }
     function onSpeechRealStart() {   // the voice lasted long enough to be speech: now he stops
-      if (s.ended) return;
+      if (s.ended || s.paused) return;
       s.talking = true; s.realTalking = true;
       clearChips();   // the person is answering in their own words
       if (moreToSay()) cut();
@@ -230,7 +254,7 @@
     function speechEnded() { s.talking = false; s.realTalking = false; }   // the segment ended, or it was a misfire
 
     function sent(hello) {   // a new reply was asked for
-      s.awaitSpoke = true; s.newReply = true;
+      s.awaitSpoke = true; s.newReply = true; s.replay = null;
       // the openers are read now: the greeting itself starts the saved conversation, after which the page has none
       s.reply = { asked: false, chips: null, openers: hello ? openersOf(openers()) : [], offered: false }; s.lastChips = [];
       clearChips();
@@ -239,21 +263,48 @@
     // A tapped reply: sent as the person's turn, with a camera picture (grab() gives one, or null). The person's line
     // is added when the server's transcript comes back, as for a spoken turn, so it is recorded once.
     function chipTapped(text, grab) {
-      if (s.ended || typeof text !== 'string') return null;
+      if (s.ended || s.paused || typeof text !== 'string') return null;
       text = text.trim();
       if (!text || text.length > MAX_TEXT) return null;
       clearChips();
       if (moreToSay()) cut();   // as when the person talks over him: he stops, and only what was heard is kept
       return Promise.resolve(grab ? grab() : null).catch(function () { return null; }).then(function (frame) {
-        if (s.ended) return;
+        if (s.ended || s.paused) return;
         sent(); s.srv = 'thinking';
         send({ type: 'turn_text', text: text, frame: frame || undefined, state: q.getState(), history: q.getHistory() });
         ui.show();
       });
     }
 
+    // The call controls. "Say that again" is asked for only when Ali has nothing more to say; the server ignores it
+    // during a turn and within 3 s of the last one.
+    function repeat() {
+      if (s.ended || s.paused || moreToSay()) return false;
+      s.ignoring = false;   // a cut turn's late messages are long gone by the time anyone taps this
+      send({ type: 'repeat' });
+      return true;
+    }
+    function pause() {   // Ali stops if he has more to say, and listens for nothing until resume
+      if (s.ended || s.paused) return;
+      if (moreToSay()) cut();
+      s.paused = true; drawChips();
+      send({ type: 'pause_call' });
+      ui.show();
+    }
+    function resume() {
+      if (s.ended || !s.paused) return;
+      s.paused = false; drawChips();
+      send({ type: 'resume_call' });
+      ui.show();
+    }
+    function pace(slow) {   // from his next piece on, for this call
+      if (s.ended) return;
+      s.slow = !!slow;
+      send({ type: 'pace', value: s.slow ? 'slow' : 'normal' });
+    }
+
     return {
-      s: s, COPY: COPY, onServer: onServer, onAvatar: onAvatar, onSpeechStart: onSpeechStart,
+      s: s, COPY: COPY, repeat: repeat, pause: pause, resume: resume, pace: pace, onServer: onServer, onAvatar: onAvatar, onSpeechStart: onSpeechStart,
       onSpeechRealStart: onSpeechRealStart, onMisfire: speechEnded, speechEnded: speechEnded, shouldSendClip: shouldSendClip,
       chipTapped: chipTapped,
       turnSent: function () { if (s.ended) return; sent(); s.srv = 'thinking'; ui.show(); },

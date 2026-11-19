@@ -97,6 +97,9 @@
   .livefine{font-size:.78rem;color:var(--on-cap-dim);text-align:center;max-width:56ch}
   /* a live caption is a whole spoken piece (up to 300 characters): wider, a little smaller, and never taller than the video allows */
   .livestage #liveSub{max-width:min(54ch,100%);font-size:clamp(.95rem,1.5cqw + .6rem,1.25rem);line-height:1.35;max-height:42cqh;overflow-y:auto;align-items:safe end;scrollbar-width:none}
+  /* the call controls wrap under the status on narrow or short stages */
+  .livestage .subrow{flex-wrap:wrap;row-gap:6px} .livectl{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-left:auto}
+  .sbtn[aria-pressed="true"]{background:var(--on-cap);color:#1F1A3A;border-color:var(--on-cap)} .sbtn:disabled{opacity:.5;cursor:not-allowed}
   /* reply buttons over the lower part of the video, shown once Ali has finished speaking */
   .livechips{justify-content:center;width:100%;max-width:60ch} .livechips[hidden]{display:none}
   .livechips .chip{max-width:100%;overflow-wrap:anywhere;text-wrap:balance}
@@ -241,7 +244,7 @@
       <div class="subs">
         <div class="chips livechips" id="liveChips" role="group" aria-label="Tap a reply" hidden></div>
         <p id="liveSub" aria-live="polite"></p>
-        <div class="subrow"><span class="status"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="livePill" aria-live="polite">Connecting</span></span><span class="sp"></span><button class="sbtn" type="button" id="liveMute" aria-pressed="false">Mute</button><button class="sbtn" type="button" id="liveEnd">End</button></div>
+        <div class="subrow"><span class="status"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="livePill" aria-live="polite">Connecting</span></span><span class="sp"></span><span class="livectl"><button class="sbtn" type="button" id="liveRepeat">Say that again</button><button class="sbtn" type="button" id="liveSlow" aria-pressed="false">Slower</button><button class="sbtn" type="button" id="livePause" aria-pressed="false">Pause</button><button class="sbtn" type="button" id="liveMute" aria-pressed="false">Mute</button><button class="sbtn" type="button" id="liveEnd">End</button></span></div>
         <p class="livefine">Your camera picture is sent to the AI each time you speak. Pictures and sound are not saved.</p>
         <p class="livefine">Use headphones so Ali doesn’t hear himself.</p>
       </div>

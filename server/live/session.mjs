@@ -11,6 +11,10 @@ const BACKCHANNEL_GAP_MS = 4000;
 const WRAP_UP_EMOS = new Set(['warm', 'happy']);
 const DONE_SPEAKING_MS = 20000; // with no done_speaking from the page, a reply counts as spoken after this
 const HOLD_MS = 600; // a first sentence under 4 words waits this long for the next one
+const REPEAT_GAP_MS = 3000; // "say that again" at most once in this long
+const SLOW = 0.9; // "slower": every speed times this, kept inside what the avatar accepts
+const MIN_SPEED = 0.8;
+const MAX_SPEED = 1.3;
 const MSG = {
   busy: 'Ali is with someone right now. Try again in a few minutes.',
   video: "Ali's video had a problem.",
@@ -34,6 +38,12 @@ export function createLiveSession({
   const pendingStops = new Set();
   let lastBackchannel = -Infinity;
   let pieceSeq = 0; // numbers every piece of the call; captions of one piece share it, so the page can count pieces
+  // The last completed reply's pieces ({sentences, emo}), kept in memory only so "say that again" can replay them.
+  // A new turn clears them (a cut or failed reply leaves nothing to repeat), and so does close.
+  let lastReply = null;
+  let lastRepeat = -Infinity;
+  let slow = false; // "slower", for this call only
+  let paused = false; // the person paused the call: no listening gestures until they resume
 
   const emit = (msg) => { try { send(msg); } catch { /* socket gone */ } };
   const gesture = (state) => avatar.state(id, state).catch(() => {});
@@ -81,8 +91,10 @@ export function createLiveSession({
     await stopNow();
   }
 
-  function begin(hello = false) {
-    const t = { hello, probe: null, turnId: null, controller: new AbortController(), interrupted: false, failed: false, chain: Promise.resolve(), emo: 'neutral', sayCount: 0 };
+  // replay: "say that again", the stored pieces said again with no brain call and nothing saved
+  function begin(hello = false, replay = false) {
+    const t = { hello, replay, probe: null, turnId: null, controller: new AbortController(), interrupted: false, failed: false, chain: Promise.resolve(), emo: 'neutral', sayCount: 0, pieces: [] };
+    if (!replay) lastReply = null;
     active = t;
     epoch += 1;
     clearWaiting();
@@ -101,18 +113,30 @@ export function createLiveSession({
       : { type: 'error', code, message: MSG.video });
   }
 
+  function speedOf(emo) {
+    const base = speedMap[emo];
+    if (typeof base !== 'number') return undefined; // the avatar's own speed
+    const v = Math.min(MAX_SPEED, Math.max(MIN_SPEED, slow ? base * SLOW : base));
+    return Math.round(v * 1000) / 1000;
+  }
+
   // One piece: one /say with its sentences joined, and one caption (reply_delta) per sentence, all with its number.
-  function queueSay(t, sentences) {
+  // A replayed piece keeps the mood it was first said in (emo); its captions are marked replay, so the page saves nothing.
+  function queueSay(t, sentences, emo) {
+    if (!t.replay) t.pieces.push({ sentences: [...sentences], emo: null });
+    const stored = t.pieces.at(-1);
     t.chain = t.chain.then(async () => {
       if (cancelled(t)) return;
+      const mood = t.replay ? emo : t.emo;
+      if (!t.replay) stored.emo = mood;
       if (t.sayCount === 0) {
-        stats.mark(t.turnId, 'first_sentence'); // the first piece is posted
+        if (!t.replay) stats.mark(t.turnId, 'first_sentence'); // the first piece is posted
         emit({ type: 'state', state: 'speaking' });
       }
       t.sayCount += 1;
       pieceSeq += 1;
-      for (const text of sentences) emit({ type: 'reply_delta', text, piece: pieceSeq });
-      t.inflight = avatar.say(id, sentences.join(' '), emoMap[t.emo], { speed: speedMap[t.emo] }).then(
+      for (const text of sentences) emit(t.replay ? { type: 'reply_delta', text, piece: pieceSeq, replay: true } : { type: 'reply_delta', text, piece: pieceSeq });
+      t.inflight = avatar.say(id, sentences.join(' '), emoMap[mood], { speed: speedOf(mood) }).then(
         () => { if (!cancelled(t)) speaking = true; return true; },
         (e) => { fail(t, e?.code || 'error'); return false; },
       );
@@ -131,8 +155,8 @@ export function createLiveSession({
       onState: (s) => { story = s; },
       onSpokenEnd: () => chunker.end(), // the rest is posted now, not after the long @@STATE line has streamed
     });
-    // after a probe head tilt has been sent (if any), without holding up the brain
-    (t.probe ?? Promise.resolve()).then(() => gesture('silent_thinking'));
+    // after a probe head tilt has been sent (if any), without holding up the brain; not once the turn is cut (a pause)
+    (t.probe ?? Promise.resolve()).then(() => { if (!cancelled(t)) gesture('silent_thinking'); });
     let first = true;
     try {
       for await (const delta of brain.reply({ ...args, signal: t.controller.signal })) {
@@ -159,6 +183,7 @@ export function createLiveSession({
     if (good && story) emit({ type: 'story', state: story });
     emit({ type: 'state', state: 'listening' });
     active = null;
+    if (good && t.sayCount > 0) lastReply = t.pieces;
     if (t.sayCount === 0) {
       await gesture('listening');
       return;
@@ -193,6 +218,7 @@ export function createLiveSession({
     }
     if (closed) return;
     const t = begin(hello);
+    paused = false; // a turn means the person is talking again
     t.turnId = turnId || randomUUID();
     if (transcribeAudio) {
       try {
@@ -215,6 +241,31 @@ export function createLiveSession({
     return finish(t, await streamReply(t, { state, history, text, frame }));
   }
 
+  // "Say that again": only when no turn is active, at most once every REPEAT_GAP_MS, and never while paused.
+  // Nothing goes to the brain and nothing is counted. The tail of the reply, if still queued, is stopped first.
+  async function repeat() {
+    if (active || paused || !lastReply) return;
+    const at = now();
+    if (at - lastRepeat < REPEAT_GAP_MS) return;
+    lastRepeat = at;
+    const pieces = lastReply;
+    while (pendingStops.size || speaking) {
+      if (pendingStops.size) await Promise.all([...pendingStops]);
+      else await stopQuietly();
+      if (active || closed || paused) return; // a turn began, or the call was paused, meanwhile
+    }
+    if (active || closed || paused) return;
+    const t = begin(false, true);
+    for (const p of pieces) queueSay(t, p.sentences, p.emo);
+    await t.chain;
+    if (active !== t || t.interrupted) return;
+    emit({ type: 'state', state: 'listening' });
+    active = null;
+    // The page sends no done_speaking for a replay. The avatar's gestures never start over speech, so it is put back
+    // in listening now: a reply's end gestures that were still waiting were cleared when the replay began.
+    await gesture('listening');
+  }
+
   const guard = (fn) => (...a) => (closed ? undefined : fn(...a));
 
   return {
@@ -225,16 +276,30 @@ export function createLiveSession({
       : run({ turnId, transcribeAudio: audio, state, history, frame }))),
     interrupt,
     doneSpeaking: guard(doneSpeaking),
-    speechStart: guard(() => gesture('listening')),
+    speechStart: guard(() => (paused ? undefined : gesture('listening'))),
     pause: guard(async () => {
       const at = now();
-      if (active || at - lastBackchannel < BACKCHANNEL_GAP_MS) return;
+      if (paused || active || at - lastBackchannel < BACKCHANNEL_GAP_MS) return;
       lastBackchannel = at;
       await gesture('backchannel');
+    }),
+    repeat: guard(repeat),
+    repeatable: () => (lastReply ? lastReply.length : 0), // how many pieces "say that again" would replay
+    pace: guard((value) => { slow = value === 'slow'; }), // from the next piece on
+    // Pause: the page has stopped Ali (interrupt) and its voice detection; the avatar shows no listening gestures.
+    pauseCall: guard(async () => {
+      paused = true;
+      clearWaiting(); // a reply's end gestures would end in listening
+      await gesture('paused');
+    }),
+    resumeCall: guard(async () => {
+      paused = false;
+      await gesture('listening');
     }),
     async close() {
       if (closed) return;
       closed = true;
+      lastReply = null;
       clearWaiting();
       if (active) await stopNow();
       await Promise.all([...pendingStops]);

@@ -115,11 +115,14 @@ Either `docker compose` (the plugin) or `docker-compose` (the standalone program
 ### During a call
 
 - **Reply buttons.** When Ali has finished saying a reply, up to three short replies he suggested appear over the bottom of the video. Tapping one sends it as your turn, with no microphone needed. After his greeting, the page's opening replies (such as "I feel stuck") appear if he suggested none. They go away when you start talking, tap one, or he starts a new reply.
+- **Say that again.** Ali says his last finished reply again, in the same mood, without asking Claude, and nothing is added to the conversation. It does not count against the daily limit, works at most once every 3 seconds, and does nothing while he is still talking or thinking. Talking over him stops it.
+- **Slower / Normal speed.** Ali speaks at 0.9 times his usual speed (never below 0.8 or above 1.3) from his next sentence group on, for this call only.
+- **Pause / Resume.** Pause stops Ali if he is talking and stops listening: the microphone sends nothing until you press Resume, and the avatar shows no listening gestures. The 30-minute limit still applies. Mute is different: it only turns your microphone off, and Ali may keep talking.
 
 The page and the server talk over the WebSocket at `/api/live`, in JSON:
 
-- **Page to server:** `auth`, `start`, `hello`, `turn` (a recording), `turn_text` (a tapped reply: `{text, frame?, state, history}`, text 1 to 300 characters, counted against the daily limit like a spoken turn), `interrupt`, `speech_start`, `pause` (a short silence), `spoke`, `done_speaking`.
-- **Server to page:** `ready`, `transcript`, `state` (`thinking`, `speaking` or `listening`), `reply_delta`, `story`, `error`.
+- **Page to server:** `auth`, `start`, `hello`, `turn` (a recording), `turn_text` (a tapped reply: `{text, frame?, state, history}`, text 1 to 300 characters, counted against the daily limit like a spoken turn), `interrupt`, `speech_start`, `pause` (a short silence), `spoke`, `done_speaking`, and the controls `repeat`, `pace` (`{value: "slow"}` or `"normal"`), `pause_call` and `resume_call`.
+- **Server to page:** `ready`, `transcript`, `state` (`thinking`, `speaking` or `listening`), `reply_delta` (`{text, piece}`, plus `replay: true` when Ali is saying a reply again), `story`, `error`.
 
 An unknown or malformed message, or any message but `auth` and `start` sent before `start`, gets `error` `bad_request`, and the call goes on.
 

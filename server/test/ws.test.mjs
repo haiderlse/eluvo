@@ -702,3 +702,121 @@ test('turn_text before start gets bad_request', async () => {
   c.send(textMsg('I feel stuck'));
   assert.equal((await c.next(ofType('error'))).code, 'bad_request');
 });
+
+// ---------- call controls: repeat, pace, pause_call, resume_call ----------
+// The fake Claude, wrapped to count the requests it is sent (a number per request, never the text).
+function countingClaude() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-claude-'));
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const counter = path.join(dir, 'requests');
+  const wrapper = path.join(dir, 'counting-claude.mjs');
+  fs.writeFileSync(wrapper, `import fs from 'node:fs';
+let buf = '';
+process.stdin.on('data', (d) => {
+  buf += d;
+  for (let i = buf.indexOf('\\n'); i >= 0; i = buf.indexOf('\\n')) {
+    if (buf.slice(0, i).includes('"type":"user"')) fs.appendFileSync(process.env.FAKE_CLAUDE_COUNT_FILE, '1\\n');
+    buf = buf.slice(i + 1);
+  }
+});
+await import(${JSON.stringify(new URL('./fakes/fake-claude.mjs', import.meta.url).href)});
+`);
+  return {
+    env: { CLAUDE_ARGS_PREFIX: wrapper, FAKE_CLAUDE_COUNT_FILE: counter },
+    requests: () => (fs.existsSync(counter) ? fs.readFileSync(counter, 'utf8').split('\n').filter(Boolean).length : 0),
+  };
+}
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(cond, ms = 2000) {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await sleepMs(10);
+}
+
+test('repeat replays the last reply with no brain call and no daily count; a second repeat within 3 s is ignored', async () => {
+  const claude = countingClaude();
+  const { server, avatar } = await liveStack({ env: { DAILY_LIMIT: '4', ...claude.env } });
+  const { c, sid } = await openCall(server); // create + offer = 2
+  const says = () => avatar.calls.filter((x) => x.path === `/v1/sessions/${sid}/say`).map((x) => x.body);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'hello', state: {}, history: [], frame: FRAME }); // 3
+  await c.next(ofType('story'));
+  await c.next(isListening);
+  assert.equal(claude.requests(), 1);
+  const greeting = says();
+  assert.ok(greeting.length >= 1);
+  c.send({ type: 'repeat' });
+  await c.next((m) => m.type === 'reply_delta' && m.replay === true);
+  await c.next(isListening);
+  await until(() => says().length === 2 * greeting.length);
+  assert.deepEqual(says().slice(greeting.length), greeting); // the same pieces, emo and speed
+  assert.equal(claude.requests(), 1); // the brain was not asked again
+  c.send({ type: 'repeat' }); // within 3 s: ignored
+  await sleepMs(400);
+  assert.equal(says().length, 2 * greeting.length);
+  c.drain();
+  c.send(textMsg('I feel stuck')); // 4: the repeat did not use the daily budget
+  assert.equal((await c.next(ofType('transcript'))).text, 'I feel stuck');
+  await c.next(ofType('story'));
+  await c.next(isListening);
+  assert.equal(claude.requests(), 2);
+});
+
+test('the replay is sent to the page as replay captions between speaking and listening, with no story', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
+  await c.next(ofType('story'));
+  await c.next(isListening);
+  c.drain();
+  c.send({ type: 'repeat' });
+  const out = [];
+  for (let m = await c.next(); ; m = await c.next()) { out.push(m); if (isListening(m)) break; }
+  assert.deepEqual(out.map(shape), ['state:speaking', 'reply_delta', 'reply_delta', 'state:listening']);
+  assert.ok(out.filter((m) => m.type === 'reply_delta').every((m) => m.replay === true));
+});
+
+test('pace slow multiplies the speed on the next /say, and normal puts it back', async () => {
+  const { server, avatar } = await liveStack();
+  const { c, sid } = await openCall(server);
+  const speeds = () => avatar.calls.filter((x) => x.path === `/v1/sessions/${sid}/say`).map((x) => x.body.speed);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'pace', value: 'slow' });
+  c.send(textMsg('I feel stuck'));
+  await collectTurn(c);
+  c.send({ type: 'pace', value: 'normal' });
+  c.send(textMsg('Go on'));
+  await collectTurn(c);
+  assert.deepEqual(speeds(), [0.972, 1.08]); // the fake replies warm, 1.08 by default
+});
+
+test('pause_call and resume_call set the avatar paused and listening', async () => {
+  const { server, avatar } = await liveStack();
+  const { c, sid } = await openCall(server);
+  const gestures = () => avatar.calls.filter((x) => x.path === `/v1/sessions/${sid}/state`).map((x) => x.body.state);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'pause_call' });
+  await until(() => gestures().includes('paused'));
+  assert.deepEqual(gestures(), ['paused']);
+  c.send({ type: 'speech_start' }); // nothing is heard while paused
+  c.send({ type: 'resume_call' });
+  await until(() => gestures().length === 2);
+  assert.deepEqual(gestures(), ['paused', 'listening']);
+});
+
+test('the call controls are refused before start, and a bad pace gets bad_request; the socket stays open', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  for (const type of ['repeat', 'pace', 'pause_call', 'resume_call']) {
+    c.send({ type, value: 'slow' });
+    assert.equal((await c.next(ofType('error'))).code, 'bad_request', type);
+  }
+  c.send({ type: 'start', avatarSessionId: sid });
+  for (const value of ['fast', undefined, 1]) {
+    c.send({ type: 'pace', value });
+    assert.equal((await c.next(ofType('error'))).code, 'bad_request', String(value));
+  }
+  c.send({ type: 'repeat' }); // nothing to repeat yet: no reply at all
+  c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
+  await c.next(ofType('story'));
+});

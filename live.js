@@ -11,19 +11,20 @@
   var TXT = {
     noMedia: 'Live needs your camera and microphone. You can keep talking to Ali in text.',
     setup: 'Live mode needs one more setup step on this computer. Run: node tools/live/fetch-vad.mjs',
-    pill: { connecting: 'Connecting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', muted: 'Muted' }
+    pill: { connecting: 'Connecting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', muted: 'Muted', paused: 'Paused' }
   };
-  var MOOD = { listening: 'listening', thinking: 'thinking', speaking: 'talking', connecting: 'idle', muted: 'idle' };
+  var MOOD = { listening: 'listening', thinking: 'thinking', speaking: 'talking', connecting: 'idle', muted: 'idle', paused: 'idle' };
   var health = null, call = null;
   var btn = $('liveBtn'), video = $('liveVideo'), audio = $('liveAudio'), selfView = $('selfView');
   var pill = $('livePill'), stage = $('liveStage'), muteBtn = $('liveMute'), chipsEl = $('liveChips');
+  var repeatBtn = $('liveRepeat'), slowBtn = $('liveSlow'), pauseBtn = $('livePause');
 
   function note(t) { var n = $('liveNote'); n.textContent = t || ''; n.hidden = !t; }
   function send(c, msg) { if (!c.ended && c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)); }
   function check(c) { if (c.ended) throw ENDED; }
 
   function show(c) {   // the pill: what Ali is doing right now
-    var s = c.muted ? 'muted' : c.st.s.audible ? 'speaking' : c.st.s.srv;
+    var s = c.st.s.paused ? 'paused' : c.muted ? 'muted' : c.st.s.audible ? 'speaking' : c.st.s.srv;
     pill.textContent = TXT.pill[s] || TXT.pill.listening;
     stage.dataset.mood = MOOD[s] || 'idle';
   }
@@ -145,6 +146,18 @@
     });
   }
 
+  // ---------- the microphone switch: off while muted or paused ----------
+  function applyMic(c) {
+    var off = c.muted || c.st.s.paused;
+    c.stream.getAudioTracks().forEach(function (t) { t.enabled = !off; });   // while off, no audio goes anywhere
+    try { if (c.vad) { if (off) c.vad.pause(); else c.vad.start(); } } catch (e) {}
+  }
+  function toggle(b, on, onText, offText) { b.setAttribute('aria-pressed', String(on)); b.textContent = on ? onText : offText; }
+  function resetControls() {
+    toggle(muteBtn, false, 'Unmute', 'Mute'); toggle(slowBtn, false, 'Normal speed', 'Slower'); toggle(pauseBtn, false, 'Resume', 'Pause');
+    repeatBtn.disabled = false;
+  }
+
   // ---------- start and end ----------
   function release(c) {   // a video session the socket never took: close it now rather than at the server's timeout
     if (!c.sess || c.accepted) return;
@@ -165,7 +178,7 @@
     M.clearFrame();
     if (call === c) call = null;
     btn.disabled = false;
-    muteBtn.setAttribute('aria-pressed', 'false'); muteBtn.textContent = 'Mute';
+    resetControls();
     Q.setLiveActive(false);
     note(message || '');
     if (needCode) Q.needCode();
@@ -209,12 +222,25 @@
   }
   btn.addEventListener('click', begin);
   $('liveEnd').addEventListener('click', function () { end(call, ''); });
-  muteBtn.addEventListener('click', function () {
+  muteBtn.addEventListener('click', function () {   // the microphone is off; Ali may keep talking
     var c = call; if (!c || c.ended || !c.stream) return;
     c.muted = !c.muted;
-    c.stream.getAudioTracks().forEach(function (t) { t.enabled = !c.muted; });
-    try { if (c.vad) { if (c.muted) c.vad.pause(); else c.vad.start(); } } catch (e) {}
-    muteBtn.setAttribute('aria-pressed', String(c.muted)); muteBtn.textContent = c.muted ? 'Unmute' : 'Mute';
+    applyMic(c);
+    toggle(muteBtn, c.muted, 'Unmute', 'Mute');
+    show(c);
+  });
+  repeatBtn.addEventListener('click', function () { var c = call; if (c && !c.ended) c.st.repeat(); });
+  slowBtn.addEventListener('click', function () {
+    var c = call; if (!c || c.ended) return;
+    c.st.pace(!c.st.s.slow);
+    toggle(slowBtn, c.st.s.slow, 'Normal speed', 'Slower');
+  });
+  pauseBtn.addEventListener('click', function () {   // Ali stops, and nothing is heard until Resume
+    var c = call; if (!c || c.ended || !c.stream) return;
+    if (c.st.s.paused) c.st.resume(); else c.st.pause();
+    applyMic(c);
+    toggle(pauseBtn, c.st.s.paused, 'Resume', 'Pause');
+    repeatBtn.disabled = c.st.s.paused;
     show(c);
   });
   $('liveStoryBtn').addEventListener('click', function () { $('storyBtn').click(); });
