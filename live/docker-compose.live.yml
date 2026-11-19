@@ -1,9 +1,16 @@
 # Live Ali: the three GPU services, all on one RTX 5060 Ti (Blackwell).
-#   docker compose -f live/docker-compose.live.yml up -d kokoro whisper     # no portrait needed
-#   docker compose -f live/docker-compose.live.yml up -d avatar              # needs live/models/avatars/ali.png
+#   docker-compose -f live/docker-compose.live.yml up -d kokoro whisper     # no portrait needed
+#   docker-compose -f live/docker-compose.live.yml up -d avatar              # needs live/models/avatars/ali.png
+# (this host has only the standalone docker-compose; with the Compose plugin, `docker compose` takes the same arguments)
 # Images are pinned; see live/README.md for how each tag was chosen.
 x-gpu: &gpu
   restart: unless-stopped
+  # Small, capped logs. No service below logs conversation text at the levels set here (checked with marker words).
+  logging:
+    driver: json-file
+    options:
+      max-size: "5m"
+      max-file: "2"
   deploy:
     resources:
       reservations:
@@ -18,6 +25,7 @@ services:
     image: eluvo-avatar:blackwell          # built by live/build-avatar.sh
     network_mode: host
     environment:
+      AVATAR_HOST: "127.0.0.1"             # only this computer's Node server calls the HTTP API; WebRTC media uses its own UDP sockets
       AVATAR_PORT: "4040"
       AVATAR_TTS_URL: http://127.0.0.1:8880
       AVATAR_TTS_MODEL: kokoro             # Kokoro-FastAPI rejects the service default "kokoro-82m-v1" (HTTP 400)
@@ -35,6 +43,10 @@ services:
     image: ghcr.io/remsky/kokoro-fastapi-gpu:v0.10.0-cu128@sha256:9af56c4aecc3ee152da9919f6b7f58db38d363f43a9bdb4fbb4cf07a35824264
     ports:
       - "127.0.0.1:8880:8880"
+    environment:
+      # Kokoro-FastAPI's loguru level (api/src/main.py, default DEBUG). DEBUG and INFO log the text of every request;
+      # one WARNING logs a chunk's text when it yields no audio. ERROR logs none of it.
+      API_LOG_LEVEL: ERROR
 
   whisper:
     <<: *gpu

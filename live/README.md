@@ -4,11 +4,18 @@ Three services on one RTX 5060 Ti (16 GB, Blackwell, compute capability 12.0 / s
 
 | Service | Image | Address | What it does |
 |---|---|---|---|
-| `avatar` | `eluvo-avatar:blackwell` (built here) | `127.0.0.1:4040` (host network, WebRTC) | Ditto photoreal talking head, TensorRT 10 |
+| `avatar` | `eluvo-avatar:blackwell` (built here) | `127.0.0.1:4040` (host network; the HTTP API listens on loopback only, WebRTC media on its own UDP ports) | Ditto photoreal talking head, TensorRT 10 |
 | `kokoro` | `ghcr.io/remsky/kokoro-fastapi-gpu:v0.10.0-cu128` (pinned by digest) | `127.0.0.1:8880` | Text to speech (OpenAI `/v1/audio/speech`) |
 | `whisper` | `ghcr.io/speaches-ai/speaches:latest-cuda` (pinned by digest) | `127.0.0.1:8002` | Speech to text (OpenAI `/v1/audio/transcriptions`), model `Systran/faster-whisper-small.en` |
 
-This host has the standalone `docker-compose` (v2.29), not the `docker compose` plugin; either works.
+This host has only the standalone `docker-compose` (v2.29); `docker compose` (the plugin) is not installed here, so the
+commands below use `docker-compose`. On a machine with the plugin, `docker compose` takes the same arguments. The
+project's start-up (`node tools/start.mjs --live`) uses whichever of the two is installed.
+
+Logs: every service uses Docker's `json-file` driver capped at 2 x 5 MB. No conversation text is logged: Kokoro runs
+with `API_LOG_LEVEL=ERROR` (its DEBUG and INFO lines quote each request's text); Whisper (speaches) and the avatar
+service log no text at their default levels. Checked with made-up marker words (`docker logs … | grep -c <marker>`
+is 0 for all three).
 
 ## Build (once)
 
@@ -93,6 +100,22 @@ docker run --rm --network host --entrypoint python eluvo-avatar:blackwell /app/s
   --base http://127.0.0.1:4040 --token "$AVATAR_API_TOKEN" --avatar ali
 ```
 
+The smoke test reports `second_speaker_refused: false` at its default (short) utterance. That is a timing artifact of
+the test, not a fault: it opens the second session only after `say`, and that connect takes about 10 s (5 s of STUN
+gathering in the aiortc test client plus 5 s on the server, see Known limits), by which time the 2-3 s utterance has
+ended and the speaker slot is free again. With an utterance that is still playing, a second session is refused.
+Probe (two sessions; A says a long paragraph; B says something 1 s later):
+
+```
+$ docker run --rm --network host -e AVATAR_API_TOKEN -v "$PWD/live:/live:ro" --entrypoint python \
+    eluvo-avatar:blackwell -I /live/avatar-probe.py busy
+session A say -> 202 audio_ms 15798
+session B say while A speaks -> 409 {'error': {'code': 'busy', 'message': 'another session is speaking; try again or fall back'}}
+```
+
+`live/avatar-probe.py` is a small aiortc client that connects like `smoke_test.py` but without client-side STUN.
+Its other modes: `timing` (WebRTC setup time, split into client and server parts) and `say "<text>"`.
+
 Emotion renders for choosing `AVATAR_EMO_MAP` (writes `live/data/emo/emo-0.png` … `emo-7.png` and `sheet.png`):
 
 ```bash
@@ -119,9 +142,30 @@ AVATAR_API_TOKEN=x docker-compose -f live/docker-compose.live.yml down
 - **Latency:** from `say` to the first spoken word 0.6-0.9 s (Kokoro TTS 77-284 ms of that).
 - **VRAM** with all three services up and one session speaking: 5074 MiB of 16311 MiB in use on the card
   (avatar 2540 MiB, Kokoro 1368 MiB, Whisper 812 MiB, the desktop about 300 MiB); GPU 88 %, 142 W.
-- **WebRTC setup takes about 5 s on the server** (and 5 s in the aiortc test client): aiortc waits for its STUN
-  timeout on every host interface while gathering candidates, and this host has many (Docker bridges, Tailscale).
-  This delays the start of a call, not each turn. Fixing it needs a change in avatar-service's `server.py`.
+- **WebRTC setup takes about 5 s on the server.** See Known limits.
+
+## Known limits
+
+- **Each call starts about 5 s late (WebRTC setup).** Measured: `POST /v1/sessions/{id}/offer` takes 5.01 s, every
+  time, before and after this round's changes. Cause: `avatar_service/server.py` (line 135) builds
+  `RTCConfiguration(...) if svc.s.ice_servers else None`. With `AVATAR_ICE_SERVERS` empty it passes `None`, and aiortc
+  then falls back to its default STUN server (`stun:stun.l.google.com:19302`). aioice queries STUN from every IPv4
+  host address (12 here: LAN, Docker bridges, Tailscale…) and waits up to its 5 s timeout for answers that some of
+  them never get. Measured in the image: default config 5.0 s (24 candidates); `iceServers=[]` 0.0 s (14 host
+  candidates, enough on a LAN).
+  No configuration fixes it cleanly. aiortc and aioice have no environment variable for this or for limiting
+  interfaces, and an empty `AVATAR_ICE_SERVERS` is exactly what produces `None`. An unresolvable STUN host
+  (`AVATAR_ICE_SERVERS=stun:stun.invalid:3478`) also gathers in 0.01 s, but the service returns that list to the
+  browser as `ice_servers`, so it is not applied. Smallest upstream patch (one line, not applied):
+
+  ```python
+  # avatar_service/server.py, in offer(): always pass a list; [] means no STUN (aiortc only uses Google's STUN for None)
+  cfg = RTCConfiguration([RTCIceServer(u) for u in svc.s.ice_servers])
+  ```
+
+  The smoke test's own client has the same 5 s (it calls `RTCPeerConnection()` with no configuration).
+- **The avatar's HTTP API is on loopback only** (`AVATAR_HOST=127.0.0.1`). Only the Node server on this computer
+  calls it. WebRTC media is unaffected (aiortc opens its own UDP sockets on every interface).
 
 ## AVATAR_EMO_MAP: waiting for the owner
 
