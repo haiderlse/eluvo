@@ -179,6 +179,7 @@
 <!-- This page is generated from artifact/c-quest.html by tools/build-site.mjs. Edit that file, then rebuild. -->
 <script src="config.js"></script>
 <script src="live-media.js" defer></script>
+<script src="live-state.js" defer></script>
 <script src="live.js" defer></script>
 </head>
 <body>
@@ -257,7 +258,7 @@
         <p id="liveSub" aria-live="polite"></p>
         <div class="subrow"><span class="status"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="livePill" aria-live="polite">Connecting</span></span><span class="sp"></span><button class="sbtn" type="button" id="liveMute" aria-pressed="false">Mute</button><button class="sbtn" type="button" id="liveEnd">End</button></div>
         <p class="livefine">Your camera picture is sent to the AI each time you speak. Nothing is saved.</p>
-        <p class="livefine">Use headphones so Ali doesn't hear himself.</p>
+        <p class="livefine">Use headphones so Ali doesn’t hear himself.</p>
       </div>
     </section>
 
@@ -760,7 +761,8 @@
     fetch:function(path,opts){return site.base==null?Promise.reject(new Error('no site')):siteFetch(path,opts)},
     wsUrl:function(){var b=site.base||'';if(!b)return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/live';return b.replace(/^http/,'ws')+'/api/live'},
     code:function(){return site.code||''},
-    needCode:function(){askCode(false)}
+    needCode:function(){askCode(false)},
+    stopDictation:function(){if(dict&&dict.active())dict.stop().catch(function(){})}
   };
 
   // ---------- boot ----------

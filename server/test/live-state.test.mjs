@@ -1,0 +1,160 @@
+// The message and turn logic of a live call, with no browser: server messages and avatar events in,
+// calls on a CQuest-shaped fake and a send function out.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const { createCallState } = createRequire(import.meta.url)('../../live-state.js');
+
+function rig() {
+  const log = { user: [], guide: [], subs: [], sent: [], notes: [], ended: [], shows: 0 };
+  const q = {
+    addUser: (t) => log.user.push(t),
+    addGuide: (t, st) => log.guide.push([t, st]),
+    setSubtitle: (t) => log.subs.push(t),
+  };
+  const ui = { note: (t) => log.notes.push(t), end: (m, needCode) => log.ended.push([m, !!needCode]), show: () => { log.shows++; } };
+  const st = createCallState({ q, send: (m) => log.sent.push(m), ui });
+  const types = () => log.sent.map((m) => m.type);
+  return { st, log, types };
+}
+const say = (st, ...texts) => texts.forEach((text) => st.onServer({ type: 'reply_delta', text }));
+const start = (st, text) => st.onAvatar({ type: 'utterance_start', text });
+
+test('a normal turn gives one addUser and one addGuide with the joined sentences and the story', () => {
+  const { st, log } = rig();
+  st.onServer({ type: 'transcript', text: 'I feel stuck' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  say(st, 'Hello there.', 'Nice to see you.');
+  st.onServer({ type: 'story', state: { step: 1 } });
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(log.user, ['I feel stuck']);
+  assert.deepEqual(log.guide, [['Hello there. Nice to see you.', { step: 1 }]]);
+  assert.deepEqual(log.subs, ['Hello there.', 'Nice to see you.']);
+});
+
+test('a turn with no story is committed on listening with null', () => {
+  const { st, log } = rig();
+  st.onServer({ type: 'transcript', text: 'hi' });
+  say(st, 'One.', 'Two.');
+  st.onServer({ type: 'state', state: 'listening' });
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(log.guide, [['One. Two.', null]]);
+});
+
+test('a turn is never committed twice', () => {
+  const { st, log } = rig();
+  say(st, 'Hi.');
+  st.onServer({ type: 'story', state: { step: 2 } });
+  st.onServer({ type: 'story', state: { step: 3 } });
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(log.guide.length, 1);
+});
+
+test('barge-in: interrupt first, then speech_start; late deltas and story are ignored; only what became audible is saved', () => {
+  const { st, log, types } = rig();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  say(st, 'Alpha.', 'Beta.', 'Gamma.');
+  start(st, 'Alpha.'); start(st, 'Beta.');
+  st.onSpeechStart();
+  assert.deepEqual(types().slice(-2), ['interrupt', 'speech_start']);
+  assert.deepEqual(log.guide, [['Alpha. Beta.', null]]);
+  const subs = log.subs.length;
+  say(st, 'Delta.');
+  st.onServer({ type: 'story', state: { step: 9 } });
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(log.guide.length, 1);
+  assert.equal(log.subs.length, subs);
+  // the next transcript opens a fresh turn
+  st.onServer({ type: 'transcript', text: 'sorry, go on' });
+  say(st, 'Fresh.');
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(log.guide[1], ['Fresh.', null]);
+});
+
+test('barge-in before anything was audible saves nothing', () => {
+  const { st, log, types } = rig();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  say(st, 'Alpha.');
+  st.onSpeechStart();
+  assert.deepEqual(types().slice(-2), ['interrupt', 'speech_start']);
+  st.onServer({ type: 'story', state: { step: 4 } });
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(log.guide.length, 0);
+});
+
+test('speech while Ali is not speaking sends only speech_start', () => {
+  const { st, types } = rig();
+  st.onServer({ type: 'state', state: 'listening' });
+  st.onSpeechStart();
+  assert.deepEqual(types(), ['speech_start']);
+});
+
+test('spoke is sent once per turn, on the first utterance_start', () => {
+  const { st, types } = rig();
+  st.helloSent();
+  start(st, 'Hi.'); start(st, 'Again.');
+  assert.deepEqual(types(), ['spoke']);
+  st.onServer({ type: 'state', state: 'listening' });
+  st.turnSent();
+  start(st, 'Reply.'); start(st, 'More.');
+  assert.deepEqual(types(), ['spoke', 'spoke']);
+});
+
+test('error codes map to the required action and copy', () => {
+  const cases = [
+    [{ code: 'busy' }, { ended: [['Ali is with someone right now. Try again in a few minutes.', false]], notes: [] }],
+    [{ code: 'call_ended', message: 'That is the end of our time.' }, { ended: [['That is the end of our time.', false]], notes: [] }],
+    [{ code: 'need_code' }, { ended: [['', true]], notes: [] }],
+    [{ code: 'weird' }, { ended: [["Ali's live video had a problem.", false]], notes: [] }],
+  ];
+  for (const [err, want] of cases) {
+    const { st, log } = rig();
+    st.onServer({ type: 'error', ...err });
+    assert.deepEqual(log.ended, want.ended, err.code);
+    assert.deepEqual(log.notes, want.notes, err.code);
+  }
+  for (const code of ['rate_limited', 'bad_audio', 'too_long']) {
+    const { st, log } = rig();
+    st.onServer({ type: 'error', code });
+    assert.deepEqual(log.ended, [], code);
+    assert.equal(log.notes.length, 1, code);
+    assert.ok(log.notes[0].length > 10, code);
+  }
+});
+
+test('the next transcript clears the note', () => {
+  const { st, log } = rig();
+  st.onServer({ type: 'error', code: 'bad_audio' });
+  st.onServer({ type: 'transcript', text: 'ok again' });
+  assert.equal(log.notes.at(-1), '');
+});
+
+test('nothing happens after the call has ended', () => {
+  const { st, log } = rig();
+  st.end();
+  st.onServer({ type: 'transcript', text: 'x' });
+  say(st, 'late');
+  st.onServer({ type: 'story', state: {} });
+  st.onServer({ type: 'state', state: 'listening' });
+  st.onServer({ type: 'error', code: 'busy' });
+  start(st, 'late'); st.onSpeechStart(); st.turnSent();
+  assert.deepEqual([log.user, log.guide, log.subs, log.sent, log.ended, log.notes], [[], [], [], [], [], []]);
+});
+
+test('listenReady does not overwrite a state the server already sent', () => {
+  const a = rig(); a.st.listenReady(); assert.equal(a.st.s.srv, 'listening');
+  const b = rig(); b.st.onServer({ type: 'state', state: 'thinking' }); b.st.listenReady(); assert.equal(b.st.s.srv, 'thinking');
+});
+
+test('ending the call saves what Ali had started to say, once', () => {
+  const { st, log } = rig();
+  st.onServer({ type: 'transcript', text: 'go' });
+  say(st, 'One.', 'Two.');
+  start(st, 'One.');
+  st.end(); st.end();
+  assert.deepEqual(log.guide, [['One.', null]]);
+});

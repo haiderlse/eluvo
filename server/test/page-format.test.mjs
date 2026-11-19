@@ -20,7 +20,7 @@ test('rules.txt asks for EMO first and emo in STATE', () => {
 
 test('the website page loads the Live scripts and the standalone artifact does not', () => {
   const quest = fs.readFileSync('quest.html', 'utf8');
-  assert.match(quest, /<script src="live-media\.js" defer><\/script>\s*<script src="live\.js" defer><\/script>/);
+  assert.match(quest, /<script src="live-media\.js" defer><\/script>\s*<script src="live-state\.js" defer><\/script>\s*<script src="live\.js" defer><\/script>/);
   assert.ok(quest.indexOf('config.js') < quest.indexOf('live.js'));
-  assert.ok(!html.includes('live.js') && !html.includes('live-media.js'));
+  assert.ok(!html.includes('live.js') && !html.includes('live-media.js') && !html.includes('live-state.js'));
 });

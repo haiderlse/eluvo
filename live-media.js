@@ -2,12 +2,9 @@
 // live in memory just long enough to be sent over the call, and the pure helpers also run under Node for tests.
 (function (root) {
   'use strict';
-  var VAD_VER = '0.0.30', ORT_VER = '1.22.0';
-  var CDN = 'https://cdn.jsdelivr.net/npm/';
-  var SOURCES = [
-    { ort: CDN + 'onnxruntime-web@' + ORT_VER + '/dist/', vad: CDN + '@ricky0123/vad-web@' + VAD_VER + '/dist/' },
-    { ort: 'vendor/vad/', vad: 'vendor/vad/' }
-  ];
+  // Voice detection (vad-web 0.0.30, onnxruntime-web 1.22.0) comes from this site only: vendor/vad/, filled by
+  // `node tools/live/fetch-vad.mjs`, which checks a SHA-384 hash of every file. No third-party script is loaded.
+  var VENDOR = 'vendor/vad/';
   var FRAME_MS = 32, PAUSE_MS = 350, REDEMPTION_MS = 700;
 
   // ---------- pure helpers ----------
@@ -47,6 +44,7 @@
     return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: { width: 1280 } });
   }
   var canvas = null;
+  function clearFrame() { if (canvas) { canvas.width = 0; canvas.height = 0; canvas = null; } }   // forget the last picture
   function grabFrame(video) {   // a small JPEG of the camera, as base64, or null
     return new Promise(function (resolve) {
       if (!video || !video.videoWidth) { resolve(null); return; }
@@ -66,30 +64,45 @@
     });
   }
 
-  // ---------- voice detection: the CDN first, then the copy in vendor/vad/ ----------
+  // ---------- voice detection ----------
   function loadScript(url) {
     return new Promise(function (resolve, reject) {
-      var s = document.createElement('script'), t = setTimeout(function () { s.remove(); reject(new Error('timeout')); }, 10000);
+      var s = document.createElement('script'), t = setTimeout(function () { s.remove(); reject(new Error('timeout')); }, 15000);
       s.src = url; s.async = true;
       s.onload = function () { clearTimeout(t); resolve(); };
       s.onerror = function () { clearTimeout(t); s.remove(); reject(new Error('load')); };
       document.head.appendChild(s);
     });
   }
-  function abs(p) { return /^https?:/.test(p) ? p : new URL(p, document.baseURI).href; }
-  function create(src, cb) {
-    var ort = abs(src.ort), vad = abs(src.vad);
-    return loadScript(ort + 'ort.wasm.min.js').then(function () { return loadScript(vad + 'bundle.min.js'); }).then(function () {
-      var speaking = false, silent = 0, paused = false;
+  function base() { return new URL(VENDOR, document.baseURI).href; }
+  var loading = null;
+  function loadVad() {   // fails with {code:'setup'} when vendor/vad/ is missing
+    if (root.vad && root.ort) return Promise.resolve();
+    if (!loading) {
+      loading = loadScript(base() + 'ort.wasm.min.js').then(function () { return loadScript(base() + 'bundle.min.js'); })
+        .catch(function () { loading = null; throw { code: 'setup' }; });
+    }
+    return loading;
+  }
+  function startVad(cb) {   // cb: stream, ended(), onSpeechStart, onSpeechEnd(Float32Array), onPause
+    var ended = { code: 'ended' };
+    function gone(v, started) {   // release a detector nobody wants: destroy() only works on one that was started
+      var done = started ? v.destroy() : v.start().then(function () { return v.destroy(); });
+      Promise.resolve(done).catch(function () { try { v.model.release(); } catch (e) {} });
+      return Promise.reject(ended);
+    }
+    return loadVad().then(function () {
+      if (cb.ended()) return Promise.reject(ended);
+      var speaking = false, silent = 0, paused = false, b = base();
       return root.vad.MicVAD.new({
-        model: 'v5', startOnLoad: false, baseAssetPath: vad, onnxWASMBasePath: ort,
+        model: 'v5', startOnLoad: false, baseAssetPath: b, onnxWASMBasePath: b,
         positiveSpeechThreshold: 0.5, negativeSpeechThreshold: 0.35,
         redemptionMs: REDEMPTION_MS, preSpeechPadMs: 300, minSpeechMs: 250,
         getStream: function () { return Promise.resolve(new MediaStream(cb.stream.getAudioTracks())); },
         pauseStream: function () { return Promise.resolve(); },        // End stops the tracks, not the detector
         resumeStream: function (st) { return Promise.resolve(st); },
         onSpeechStart: function () { speaking = true; silent = 0; paused = false; cb.onSpeechStart(); },
-        onVADMisfire: function () { speaking = false; if (cb.onMisfire) cb.onMisfire(); },
+        onVADMisfire: function () { speaking = false; },
         onSpeechEnd: function (audio) { speaking = false; cb.onSpeechEnd(audio); },
         onFrameProcessed: function (p) {   // a short silence inside a segment tells the server the person may be done
           if (!speaking) return;
@@ -97,15 +110,11 @@
           else if (p.isSpeech < 0.35) { silent += FRAME_MS; if (silent >= PAUSE_MS && !paused) { paused = true; cb.onPause(); } }
         }
       });
+    }).then(function (v) {
+      if (cb.ended()) return gone(v, false);   // End was pressed while it was loading
+      return v.start().then(function () { return cb.ended() ? gone(v, true) : v; });
     });
   }
-  function startVad(cb) {   // cb: stream, onSpeechStart, onSpeechEnd(Float32Array), onPause
-    var i = 0, last = null;
-    function next() {
-      if (i >= SOURCES.length) return Promise.reject(last || new Error('vad'));
-      return create(SOURCES[i++], cb).catch(function (e) { last = e; return next(); });
-    }
-    return next().then(function (v) { return v.start().then(function () { return v; }); });
-  }
-  root.LiveMedia = { getMedia: getMedia, grabFrame: grabFrame, startVad: startVad, toBase64: toBase64 };
+  function destroyVad(v) { try { var p = v.destroy(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+  root.LiveMedia = { destroyVad: destroyVad, getMedia: getMedia, grabFrame: grabFrame, clearFrame: clearFrame, loadVad: loadVad, startVad: startVad, toBase64: toBase64 };
 })(typeof window !== 'undefined' ? window : globalThis);
