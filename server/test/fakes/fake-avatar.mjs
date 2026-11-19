@@ -1,7 +1,7 @@
 // Fake avatar-service: records every call as {method, path, body, auth}.
 import http from 'node:http';
 
-export async function startFakeAvatar({ busy = false, sessionBusy = false, badBody = false, stallBody = false } = {}) {
+export async function startFakeAvatar({ busy = false, sessionBusy = false, badBody = false, stallBody = false, sayDelayMs = 0 } = {}) {
   const calls = [];
   let ready = true;
   let n = 0;
@@ -51,7 +51,8 @@ export async function startFakeAvatar({ busy = false, sessionBusy = false, badBo
       if (action === 'offer') return send(res, 200, { type: 'answer', sdp: 'v=0 answer' });
       if (action === 'say') {
         if (busy) return send(res, 409, { error: { code: 'busy' } });
-        return send(res, 202, { utterance_id: 'u1', tts_ms: 120, audio_ms: 900, lead_silence_ms: 40 });
+        const ok = () => send(res, 202, { utterance_id: 'u1', tts_ms: 120, audio_ms: 900, lead_silence_ms: 40 });
+        return sayDelayMs ? void setTimeout(ok, sayDelayMs) : ok();
       }
       if (action === 'stop') return send(res, 200, { cancelled: [] });
       if (action === 'state') {

@@ -11,6 +11,13 @@ after(async () => {
 });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(cond, ms = 1000) {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error('waitFor timed out');
+    await sleep(5);
+  }
+}
 const EMO_MAP = { neutral: 4, warm: 1, happy: 3, concerned: 2, surprised: 5 };
 
 // Fake brain: items are strings (yielded), numbers (delay in ms) or {throw: code}.
@@ -257,4 +264,110 @@ test('after close() calls are no-ops', async () => {
   assert.equal(t.fake.calls.length, before);
   assert.equal(t.brain.calls.length, 0);
   assert.deepEqual(t.sent, []);
+});
+
+// Holds the first wrap_up gesture until release() is called.
+function gateWrapUp(t) {
+  const orig = t.avatar.state.bind(t.avatar);
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const g = { entered: false, release: () => release() };
+  let first = true;
+  t.avatar.state = async (id, state) => {
+    if (state === 'wrap_up' && first) {
+      first = false;
+      g.entered = true;
+      await gate;
+    }
+    return orig(id, state);
+  };
+  return g;
+}
+const warmItems = ['@@EMO warm\nSo glad you came.\n@@STATE null'];
+
+test('interrupt during wrap_up sends no stale listening', async () => {
+  const t = await setup({ items: warmItems });
+  const g = gateWrapUp(t);
+  const running = t.session.turn(turnArg());
+  await waitFor(() => g.entered);
+  await t.session.interrupt();
+  g.release();
+  await running;
+  await sleep(30);
+  assert.equal(t.sent.filter((m) => m.state === 'listening').length, 1);
+  assert.ok(!t.states().includes('listening'));
+});
+
+test('a new turn during wrap_up gets no stale listening', async () => {
+  const t = await setup({ items: warmItems });
+  const g = gateWrapUp(t);
+  const first = t.session.turn(turnArg());
+  await waitFor(() => g.entered);
+  const second = t.session.turn(turnArg());
+  await waitFor(() => t.sent.filter((m) => m.state === 'thinking').length === 2);
+  g.release();
+  await Promise.all([first, second]);
+  const idx = t.sent.map((m) => m.state).lastIndexOf('thinking');
+  const after = t.sent.slice(idx).filter((m) => m.state === 'listening');
+  assert.equal(after.length, 1);
+  assert.equal(t.sent.at(-1).state, 'listening');
+});
+
+test('interrupt stops immediately and again after an in-flight say settles', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nOnly one here.\n@@STATE null'], avatarOpts: { sayDelayMs: 300 } });
+  const running = t.session.turn(turnArg());
+  await waitFor(() => t.says().length === 1);
+  await sleep(50);
+  const started = Date.now();
+  const stopping = t.session.interrupt();
+  await waitFor(() => t.stops().length === 1, 100);
+  assert.ok(Date.now() - started < 100);
+  await stopping;
+  assert.equal(t.stops().length, 2);
+  await running;
+  assert.equal(t.says().length, 1);
+});
+
+test('interrupt with no say in flight sends exactly one stop', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nFirst one here. ', 200, 'Next.\n@@STATE null'], avatarOpts: { sayDelayMs: 0 } });
+  const running = t.session.turn(turnArg());
+  await waitFor(() => t.says().length === 1);
+  await sleep(30);
+  await t.session.interrupt();
+  await running;
+  assert.equal(t.stops().length, 1);
+});
+
+test('every stop precedes the new turn first say after interrupt then hello', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nOnly one here.\n@@STATE null'], avatarOpts: { sayDelayMs: 150 } });
+  const running = t.session.turn(turnArg());
+  await waitFor(() => t.says().length === 1);
+  const i = t.session.interrupt();
+  const h = t.session.hello({ state: {}, history: [], frame: null });
+  await Promise.all([running, i, h]);
+  const paths = t.fake.calls.map((c) => c.path.split('/').pop());
+  assert.equal(paths.filter((p) => p === 'say').length, 2);
+  const secondSay = paths.lastIndexOf('say');
+  assert.ok(paths.lastIndexOf('stop') < secondSay);
+  assert.equal(paths.filter((p) => p === 'stop').length, 2);
+});
+
+test('close is re-entrant and closes brain and avatar once', async () => {
+  const t = await setup();
+  const a = t.session.close();
+  const b = t.session.close();
+  const c = t.session.turn(turnArg());
+  await Promise.all([a, b, c]);
+  assert.equal(t.brain.closed, 1);
+  assert.equal(t.fake.calls.filter((x) => x.method === 'DELETE').length, 1);
+  assert.equal(t.brain.calls.length, 0);
+});
+
+test('no stt_done mark for a turn interrupted during transcription', async () => {
+  const t = await setup({ transcribe: async () => { await sleep(80); return 'hi'; } });
+  const running = t.session.turn(turnArg({ turnId: 'X' }));
+  await sleep(20);
+  await t.session.interrupt();
+  await running;
+  assert.equal(t.st.summary().count, 0);
 });

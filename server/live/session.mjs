@@ -17,13 +17,14 @@ const MSG = {
 export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, transcribe, send, stats = sharedStats, now = Date.now }) {
   let active = null;
   let closed = false;
+  const pendingStops = new Set();
   let lastBackchannel = -Infinity;
 
   const emit = (msg) => { try { send(msg); } catch { /* socket gone */ } };
   const gesture = (state) => avatar.state(id, state).catch(() => {});
 
-  async function interrupt() {
-    if (closed) return;
+  // Stops Ali now. A /say already on the wire gets one follow-up /stop once it settles.
+  function stopNow() {
     const t = active;
     active = null;
     if (t) {
@@ -31,9 +32,19 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
       t.controller.abort();
     }
     emit({ type: 'state', state: 'listening' });
-    // Let an in-flight /say settle first so /stop cannot overtake it.
-    if (t) await t.chain;
-    await avatar.stop(id).catch(() => {});
+    const inflight = t?.inflight;
+    const p = (async () => {
+      await avatar.stop(id).catch(() => {});
+      if (inflight && (await inflight)) await avatar.stop(id).catch(() => {});
+    })();
+    pendingStops.add(p);
+    p.finally(() => pendingStops.delete(p));
+    return p;
+  }
+
+  async function interrupt() {
+    if (closed) return;
+    await stopNow();
   }
 
   function begin() {
@@ -62,11 +73,9 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
       }
       t.sayCount += 1;
       emit({ type: 'reply_delta', text });
-      try {
-        await avatar.say(id, text, emoMap[t.emo]);
-      } catch (e) {
-        fail(t, e?.code || 'error');
-      }
+      t.inflight = avatar.say(id, text, emoMap[t.emo]).then(() => true, (e) => { fail(t, e?.code || 'error'); return false; });
+      await t.inflight;
+      t.inflight = null;
     });
   }
 
@@ -96,18 +105,25 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
   }
 
   async function finish(t, { story, ok }) {
-    if (t.interrupted) return;
+    const live = () => active === t && !t.interrupted;
+    if (!live()) return;
     if (ok && !t.failed) {
       if (story) emit({ type: 'story', state: story });
-      if (t.sayCount > 0 && WRAP_UP_EMOS.has(t.emo)) await gesture('wrap_up');
+      if (t.sayCount > 0 && WRAP_UP_EMOS.has(t.emo)) {
+        await gesture('wrap_up');
+        if (!live()) return;
+      }
     }
-    if (active === t) active = null;
     emit({ type: 'state', state: 'listening' });
     await gesture('listening');
+    if (active === t) active = null;
   }
 
   async function run({ turnId, text, transcribeAudio, state, history, frame }) {
-    while (active) await interrupt();
+    while (active || pendingStops.size) {
+      if (active) await stopNow();
+      else await Promise.all([...pendingStops]);
+    }
     if (closed) return;
     const t = begin();
     t.turnId = turnId || randomUUID();
@@ -119,8 +135,8 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
         emit({ type: 'error', code: 'stt_failed', message: MSG.stt });
         return finish(t, { story: null, ok: false });
       }
-      stats.mark(t.turnId, 'stt_done');
       if (t.interrupted) return;
+      stats.mark(t.turnId, 'stt_done');
       text = String(text ?? '').trim();
       if (!text) return finish(t, { story: null, ok: false });
       emit({ type: 'transcript', text });
@@ -144,8 +160,9 @@ export function createLiveSession({ brain, avatar, avatarSessionId: id, emoMap, 
     }),
     async close() {
       if (closed) return;
-      if (active) await interrupt();
       closed = true;
+      if (active) await stopNow();
+      await Promise.all([...pendingStops]);
       try { await brain.close(); } catch { /* ignore */ }
       await avatar.close(id).catch(() => {});
     },
