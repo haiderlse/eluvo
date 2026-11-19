@@ -27,6 +27,89 @@ Only this computer can reach a site started this way. To look at the pages witho
 
 More detail, and how to put Ali online for other people, is in `server/README.md`.
 
+## Live Ali
+
+Live Ali is a photoreal, hands-free video call with Ali. You speak, he answers in a moving face, and he can see you through your camera. It runs on your own computer's graphics card, and the cartoon Ali keeps working if it is off or fails.
+
+### What the computer needs
+
+- An NVIDIA graphics card with about 6 GB of free video memory. The tested target is an RTX 5060 Ti with 16 GB.
+- Docker, with the NVIDIA runtime.
+- About 35 GB of disk space for the images and models.
+- Chrome.
+
+### First-time setup
+
+1. Build the avatar engine: `bash live/build-avatar.sh`.
+2. Download the models. When the build finishes it prints the command, which looks like `bash ~/.cache/eluvo/avatar-service/scripts/download_models.sh live/models`. This is a large download and happens once.
+3. Put Ali's portrait at `live/models/avatars/ali.png`. It must be:
+   - head and shoulders, facing the camera;
+   - mouth closed;
+   - evenly lit;
+   - an even pixel width and height (for example 512 by 512);
+   - a face you have the right to animate.
+
+### Start it
+
+```bash
+node tools/start.mjs --live
+```
+
+The first start builds engines and takes 5 to 15 minutes. Later starts are quicker. The program waits for Kokoro (his voice), Whisper (his hearing) and the avatar (his face), and prints a line for each one when it is ready. If one is not ready after 15 minutes, it says which, and starts without Live. `--no-open` still works with `--live`.
+
+### Settings
+
+Put these in `server/.env`. Anything you set there is never overwritten by `--live`.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `LIVE` | off | `1` turns Live on. `--live` sets it for you when everything is ready. |
+| `LLM_BACKEND` | `claude-code` with `--live` | `claude-code` uses your Claude subscription (owner only, see below). `anthropic` uses the API key. |
+| `LLM_MODEL` | `claude-opus-5-5` | The Claude model for live calls. |
+| `LLM_EFFORT` | `low` | How long Claude thinks before replying. |
+| `LLM_TIMEOUT_MS` | `20000` | How long to wait for a reply before giving up. |
+| `AVATAR_BASE_URL` | `http://127.0.0.1:4040` with `--live` | Where the avatar service is. |
+| `AVATAR_API_TOKEN` | none | A password for the avatar service, if you set one. It never reaches the browser. |
+| `AVATAR_NAME` | `ali` with `--live` | Which portrait to use (`live/models/avatars/<name>.png`). |
+| `AVATAR_EMO_MAP` | none | Which expression each mood uses. The values are to be chosen from test renders (not measured yet). |
+| `AVATAR_ICE_SERVERS` | the avatar service's own | A list that replaces the connection helpers (STUN and TURN servers). Needed for stage 2. |
+| `WHISPER_MODEL` | `whisper-1` | The model name sent to Whisper. |
+| `LIVE_MAX_CALL_MS` | `1800000` (30 minutes) | The longest a call can last. |
+
+### Privacy
+
+- Each time you speak, the picture from your camera goes to the AI along with your words.
+- Nothing is saved: not the pictures, not the audio.
+- Nothing is captured before you press Start live.
+
+### Claude Code is for the owner only
+
+The `claude-code` backend uses the owner's Claude subscription. Only the owner may use it. For anyone else, set `LLM_BACKEND=anthropic` and an Anthropic API key.
+
+### Stage 2: showing it to someone else
+
+Live runs on your computer, so someone else needs a way in. Do all of these:
+
+1. Set `LLM_BACKEND=anthropic` and your API key.
+2. Run a Cloudflare Tunnel to `localhost:8787`.
+3. Add a TURN server to `AVATAR_ICE_SERVERS` (Cloudflare's TURN service works). The tunnel does not carry the video, so without TURN the face may not appear.
+4. Set `ACCESS_CODE`. Live refuses to turn on for other computers without one.
+5. Set `ALLOWED_ORIGINS` to the tunnel address.
+
+Only one person can use Live at a time.
+
+### The timing page
+
+On the machine itself, run `curl localhost:8787/api/live/stats`. It shows how long each step of a call takes. Other computers cannot see it.
+
+### Licence note
+
+Ditto's face-detection models appear to derive from InsightFace, which is licensed for non-commercial research. Resolve this before any commercial use.
+
+### What has and has not been tested
+
+Unit and integration tests ran against stand-ins, and a headless browser check ran against stand-ins. The real avatar, Kokoro and Whisper on the GPU have not been run yet. The frame rate, the timing, talking over Ali, and vision have not been run yet either. The start program's `--live` steps were tested with fakes, not with real Docker.
+
 ## What is in here
 
 - `index.html` – coach directory mockup with Kim Ali as co-founder and a Coach Kim AI chat. On GitHub Pages the chat uses scripted demo replies; the live AI version runs inside claude.ai.

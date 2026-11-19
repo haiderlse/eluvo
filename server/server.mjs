@@ -42,7 +42,10 @@ const hasChat = Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN);
 const hasTts = Boolean(EL_KEY && EL_VOICE);
 const LOCAL_WHISPER = OA_BASE !== "https://api.openai.com"; // a local Whisper server needs no key
 const hasStt = (STT_PROVIDER === "elevenlabs" && Boolean(EL_KEY)) || (STT_PROVIDER === "openai" && (Boolean(OA_KEY) || LOCAL_WHISPER));
-const LIVE = env.LIVE === "1";
+// Live opens a camera and microphone call, so it must not be open to other computers without a code.
+const LOCAL_ONLY = HOST === "127.0.0.1" || HOST === "localhost";
+const LIVE_REFUSED = env.LIVE === "1" && !LOCAL_ONLY && !ACCESS_CODE;
+const LIVE = env.LIVE === "1" && !LIVE_REFUSED;
 
 // Models that accept a server-side fallback when a safety check declines a request.
 const FALLBACK_MODELS = new Set(["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"]);
@@ -417,6 +420,8 @@ export const started = new Promise((resolve) => {
     console.log(`  Ali's voice  (ElevenLabs):     ${hasTts ? "ready" : "off: set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID"}`);
     console.log(`  Ali's ears   (${STT_PROVIDER || "none"}):${" ".repeat(Math.max(1, 16 - (STT_PROVIDER || "none").length))}${hasStt ? "ready" : "off: set ELEVENLABS_API_KEY or OPENAI_API_KEY"}`);
     console.log(`  Access code: ${ACCESS_CODE ? "on" : "off"}   Allowed sites: ${ORIGINS.join(", ")}   Reachable from: ${HOST === "127.0.0.1" || HOST === "localhost" ? "this computer only" : "any computer that can reach this one"}`);
+    console.log(`  Ali's face   (Live):           ${LIVE ? "on" : LIVE_REFUSED ? "off: needs an access code" : "off"}`);
+    if (LIVE_REFUSED) console.log("Live needs an access code when other computers can reach this server. Set ACCESS_CODE in server/.env.");
     resolve(port);
   });
 });

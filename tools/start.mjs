@@ -3,6 +3,7 @@
 //   node tools/start.mjs            start
 //   node tools/start.mjs --keys     ask for every key again (Enter keeps the one already saved)
 //   node tools/start.mjs --no-open  start without opening the browser
+//   node tools/start.mjs --live     also start Live Ali (photoreal face), which needs a GPU and Docker; see README.md
 // On Windows double-click start.bat; on a Mac double-click start.command. Both run this file.
 import fs from "node:fs";
 import path from "node:path";
@@ -10,6 +11,8 @@ import readline from "node:readline";
 import { Writable } from "node:stream";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { bringUpLive } from "./live/up.mjs";
+import { waitForParts } from "./live/wait.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const serverDir = path.join(root, "server");
@@ -101,6 +104,11 @@ if (firstRun || envText !== fs.readFileSync(envFile, "utf8")) {
 // ---------- 3. the server, and the browser ----------
 // Only this computer can reach the server, so nobody else on the network can spend the keys.
 if (!process.env.HOST) process.env.HOST = "127.0.0.1";
+if (args.has("--live")) {
+  const run = (cmd, cmdArgs) => spawnSync(cmd, cmdArgs, { cwd: root, stdio: "inherit" });
+  await bringUpLive({ run, waitForParts, exists: fs.existsSync, log: (line) => console.log(line), env: process.env, saved });
+  console.log("");
+}
 const { started } = await import(pathToFileURL(path.join(serverDir, "server.mjs")).href);
 const port = await started;
 const url = `http://localhost:${port}/`;

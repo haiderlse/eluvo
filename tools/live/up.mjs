@@ -1,0 +1,68 @@
+// What `node tools/start.mjs --live` does before the server starts. Every outside effect is passed in, so the
+// decisions can be tested without Docker. It never throws for an expected problem: it says why and returns
+// { live: false }, and the cartoon Ali starts as usual.
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { HASHES } from "./fetch-vad.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export const COMPOSE_FILE = "live/docker-compose.live.yml";
+export const PARTS = {
+  kokoro: "http://127.0.0.1:8880/health",
+  whisper: "http://127.0.0.1:8001/health",
+  avatar: "http://127.0.0.1:4040/health",
+};
+export const DEFAULTS = {
+  STT_PROVIDER: "openai",
+  OPENAI_BASE_URL: "http://127.0.0.1:8001",
+  AVATAR_BASE_URL: "http://127.0.0.1:4040",
+  AVATAR_NAME: "ali",
+  LLM_BACKEND: "claude-code",
+};
+const WAIT_MS = 900_000;
+const PROGRESS_MS = 30_000;
+const LABELS = { kokoro: "Kokoro (his voice)", whisper: "Whisper (his hearing)", avatar: "the avatar (his face)" };
+
+// run(cmd, args) -> { status }, waitForParts(parts, ms, opts), exists(path) -> bool, log(line), env: where LIVE and
+// the defaults are set. saved: the values already in server/.env, which the defaults must not override.
+export async function bringUpLive({ run, waitForParts, exists, log, env, saved = {} }) {
+  const off = (why) => {
+    log(why);
+    log("Starting without Live. The cartoon Ali still works.");
+    env.LIVE = "0";
+    return { live: false, why };
+  };
+
+  const vadDir = path.join(root, "vendor", "vad");
+  if (!Object.keys(HASHES).every((name) => exists(path.join(vadDir, name)))) {
+    log("Live: fetching the voice-detection files (one time)...");
+    const r = run(process.execPath, [path.join(root, "tools", "live", "fetch-vad.mjs")]);
+    if (r.status !== 0) return off("Live could not get its voice-detection files, so it cannot start. Check your internet connection, then try again.");
+  }
+
+  if (run("docker", ["--version"]).status !== 0) return off("Live needs Docker, and Docker was not found on this computer. Install Docker with the NVIDIA runtime, then try again.");
+
+  log("Live: starting Ali's face, voice and hearing with Docker.");
+  log("The first start builds engines and takes 5 to 15 minutes. Later starts are much quicker.");
+  if (run("docker", ["compose", "-f", COMPOSE_FILE, "up", "-d"]).status !== 0) return off("Docker could not start Live's parts. Run `docker compose -f " + COMPOSE_FILE + " up -d` to see why.");
+
+  const started = Date.now();
+  const timer = setInterval(() => log(`  Live: still starting (${Math.round((Date.now() - started) / 1000)} s)...`), PROGRESS_MS);
+  timer.unref?.();
+  let ready;
+  try {
+    ready = await waitForParts(PARTS, WAIT_MS, {});
+  } finally {
+    clearInterval(timer);
+  }
+  for (const name of Object.keys(PARTS)) if (ready[name]) log(`  ${LABELS[name]}: ready`);
+  const missing = Object.keys(PARTS).filter((name) => !ready[name]);
+  if (missing.length) return off(`Live is not ready: ${missing.map((n) => LABELS[n]).join(", ")} did not answer in time. Check with \`docker compose -f ${COMPOSE_FILE} logs\`.`);
+
+  for (const [key, value] of Object.entries(DEFAULTS)) {
+    if (!env[key] && !saved[key]) env[key] = value;
+  }
+  env.LIVE = "1";
+  log("Ali's face (Live): ready");
+  return { live: true };
+}
