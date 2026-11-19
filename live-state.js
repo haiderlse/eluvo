@@ -77,7 +77,7 @@
     var s = { ended: false, srv: 'connecting', audible: false, awaitSpoke: false, ignoring: false, turn: null, tail: false,
       talking: false, realTalking: false, newReply: false, recs: [], cur: null, reply: null, chips: [], lastChips: [],
       replay: null, paused: false, slow: false, busyAtStart: null, ready: false, canRepeat: false, aside: null,
-      repeatAsked: false, stopSeen: false, ctl: '' };
+      repeatAsked: false, stopSeen: false, ctl: '', thinkingCap: false };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
@@ -96,6 +96,11 @@
     // reply to say again (its listening says so; a new turn clears it). aside: chips that real speech hid in this segment.
     // repeatAsked, stopSeen: "say that again" was asked after a cut, and the server's stop for that cut has arrived; only
     // then can a speaking state or a replay caption be the replay's, and end the ignore window.
+    // thinkingCap: the subtitle is the neutral "…" shown while Ali thinks about a turn, until his voice starts.
+
+    function caption(text) { s.thinkingCap = false; q.setSubtitle(text, ''); }
+    function thinking() { s.thinkingCap = true; q.setSubtitle('…', 'thinking'); }
+    function unthink() { if (s.thinkingCap) caption(''); }   // the turn came to nothing: no stale "…"
 
     function controls() {   // the controls are drawn from the state: nothing reaches the server before the call is up
       var up = s.ready && !s.ended;
@@ -171,7 +176,9 @@
           spoken[c.idx] = heardOf(spoken[c.idx], c.audioMs, now() - c.at);   // the audible piece: only what had started
         }
         q.addGuide(spoken.join(' '), null);
-      }
+        caption(spoken[spoken.length - 1]);   // the subtitle shows what was saved of the piece he was on
+      } else if (t) caption('');   // nothing of this reply was heard, so nothing was saved
+      else unthink();   // a tail already saved, or a replay, keeps its subtitle
       s.ignoring = true; s.audible = false; s.srv = 'listening'; s.recs = []; s.cur = null; s.replay = null;
       s.repeatAsked = false; s.stopSeen = false;
     }
@@ -185,7 +192,7 @@
 
     function onError(m) {
       var c = m.code;
-      if (NOTE[c]) ui.note(m.message || NOTE[c]);
+      if (NOTE[c]) { ui.note(m.message || NOTE[c]); unthink(); }
       else if (c === 'busy') ui.end(COPY.busy, false);
       else if (c === 'need_code') ui.end('', true);
       else if (c === 'call_ended' || c === 'bad_session') ui.end(m.message || COPY.problem, false);
@@ -206,6 +213,7 @@
         s.repeatAsked = false; s.canRepeat = false;   // a new turn: the server no longer keeps the reply before
         if (s.reply) { s.reply.heard = true; s.reply.aside = null; }
         if (m.text) q.addUser(m.text);
+        if (s.newReply && !s.thinkingCap) thinking();   // a server stop before this turn may have cleared it
       } else if (t === 'state') {
         if (typeof m.canRepeat === 'boolean') s.canRepeat = m.canRepeat;   // the server's own word, ignore window or not
         if (s.ignoring && m.state === 'speaking' && s.repeatAsked && s.stopSeen) { s.ignoring = false; s.repeatAsked = false; }   // the replay
@@ -220,6 +228,7 @@
           if (r && !s.ignoring) { r.complete = true; maybeDone(r); }
           if (s.newReply && !s.ignoring) offerChips(s.reply);   // nothing was spoken for the reply asked for
           if (!s.ignoring) restoreAside(m);
+          if (s.newReply) unthink();   // no reply came for the turn asked for
         }
       } else if (t === 'reply_delta') {
         if (s.ignoring && m.replay === true && s.repeatAsked && s.stopSeen) { s.ignoring = false; s.repeatAsked = false; }
@@ -259,7 +268,7 @@
         if (s.realTalking) { cut(); show(); return; }
         s.audible = true;
         var own = typeof m.text === 'string' && m.text ? m.text : '', fallback = nextPieceText();
-        if (own || fallback) q.setSubtitle(own || fallback, '');   // the caption is what he is saying now
+        if (own || fallback) caption(own || fallback);   // the caption is what he is saying now, in place of any "…"
         var tt = null;
         if (!s.tail && !s.replay && own) { tt = openTurn(); tt.spoken.push(own); }   // after the save, or in a replay, it only drives audible
         s.cur = { at: now(), audioMs: typeof m.audio_ms === 'number' ? m.audio_ms : 0, turn: tt, idx: tt ? tt.spoken.length - 1 : -1 };
@@ -308,6 +317,7 @@
       s.lastChips = []; s.aside = null;
       s.canRepeat = false;   // the server drops its stored reply when a turn begins
       clearChips();
+      thinking();   // until his first utterance_start: the last caption is not what he is saying now
     }
 
     // A tapped reply: sent as the person's turn, with a camera picture (grab() gives one, or null). The person's line

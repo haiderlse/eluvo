@@ -8,12 +8,13 @@ const { createCallState } = createRequire(import.meta.url)('../../live-state.js'
 
 const OPENERS = [['I feel stuck', 'I feel stuck'], ['Interview coming up', 'I have got an interview coming up']];
 function rig({ now, openers = OPENERS } = {}) {
-  const log = { user: [], guide: [], subs: [], sent: [], notes: [], ended: [], shows: 0, support: 0, chips: [], controls: [] };
+  // subs: the captions (what Ali says). caps: every subtitle set, with its kind, the thinking placeholder included.
+  const log = { user: [], guide: [], subs: [], caps: [], sent: [], notes: [], ended: [], shows: 0, support: 0, chips: [], controls: [] };
   const q = {
     showSupport: () => { log.support++; },
     addUser: (t) => log.user.push(t),
     addGuide: (t, st) => log.guide.push([t, st]),
-    setSubtitle: (t) => log.subs.push(t),
+    setSubtitle: (t, kind = '') => { log.caps.push([t, kind]); if (kind !== 'thinking') log.subs.push(t); },
     getState: () => ({ step: 2 }),
     getHistory: () => [{ role: 'assistant', content: 'Hi.' }],
   };
@@ -1146,4 +1147,104 @@ test('a turn is not sent while paused: turnSent refuses, and a paused error is a
   b.st.onServer({ type: 'error', code: 'paused' });
   assert.equal(b.log.notes.length, 1);
   assert.deepEqual(b.log.ended, []);
+});
+
+// ---------- fix round 1: a thinking caption, and honest captions after an interruption ----------
+const THINKING = ['…', 'thinking'];
+const cap = (log) => log.caps.at(-1);   // the subtitle showing now
+
+test('a sent turn, the greeting and a tap each show the thinking placeholder until his first utterance_start', async () => {
+  const a = rig();
+  a.st.helloSent();
+  assert.deepEqual(cap(a.log), THINKING);
+  a.st.onServer({ type: 'state', state: 'thinking' });
+  a.st.onServer({ type: 'state', state: 'speaking' });
+  piece(a.st, 1, 'Hey there.');
+  a.st.onServer({ type: 'story', state: { step: 0 } });
+  a.st.onServer({ type: 'state', state: 'listening', canRepeat: true });   // the server is done before his voice starts
+  assert.deepEqual(cap(a.log), THINKING);
+  start(a.st, 'Hey there.');
+  assert.deepEqual(cap(a.log), ['Hey there.', '']);
+
+  const b = rig();
+  b.st.listenReady();
+  b.st.turnSent();
+  assert.deepEqual(cap(b.log), THINKING);
+  b.st.onServer({ type: 'transcript', text: 'hi' });
+  assert.deepEqual(cap(b.log), THINKING);
+  assert.deepEqual(b.log.subs, []);   // the placeholder is not a caption
+
+  const c = shown();
+  const going = c.st.chipTapped('Not really', grab);
+  await going;
+  assert.deepEqual(cap(c.log), THINKING);
+});
+
+test('the thinking placeholder is cleared when the turn comes to nothing: refused, no transcript, or no reply', () => {
+  const refused = rig();
+  refused.st.turnSent();
+  refused.st.onServer({ type: 'error', code: 'rate_limited' });
+  refused.st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(cap(refused.log), ['', '']);
+
+  const cough = rig();
+  cough.st.turnSent();
+  cough.st.onServer({ type: 'state', state: 'listening', canRepeat: false });
+  assert.deepEqual(cap(cough.log), ['', '']);
+
+  const failed = rig();
+  failed.st.turnSent();
+  failed.st.onServer({ type: 'transcript', text: 'hi' });
+  failed.st.onServer({ type: 'state', state: 'thinking' });
+  failed.st.onServer({ type: 'error', code: 'brain_failed' });
+  failed.st.onServer({ type: 'state', state: 'listening', canRepeat: false });
+  assert.deepEqual(cap(failed.log), ['', '']);
+
+  const hello = rig();   // a greeting over the daily limit gets an error and no listening
+  hello.st.helloSent();
+  hello.st.onServer({ type: 'error', code: 'rate_limited' });
+  assert.deepEqual(cap(hello.log), ['', '']);
+});
+
+test('a barge-in sets the subtitle to the trimmed text of the piece that was saved', () => {
+  const { st, log, tick } = bargeRig();
+  st.onAvatar({ type: 'utterance_start', text: three, audio_ms: 3000 });
+  assert.equal(log.subs.at(-1), three);
+  tick(400);
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(log.guide, [['We start right here. Alpha one is here.', null]]);
+  assert.deepEqual(cap(log), ['Alpha one is here.', '']);
+});
+
+test('a barge-in in the gap after a piece ended keeps that piece whole as the subtitle', () => {
+  const { st, log } = bargeRig();
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(log.guide, [['We start right here.', null]]);
+  assert.deepEqual(cap(log), ['We start right here.', '']);
+});
+
+test('a barge-in that saves nothing clears the subtitle', () => {
+  const a = rig();   // captions arrived, but none had become audible
+  a.st.onServer({ type: 'transcript', text: 'tell me' });
+  a.st.onServer({ type: 'state', state: 'speaking' });
+  say(a.st, 'Alpha.');
+  a.st.onSpeechStart(); a.st.onSpeechRealStart();
+  assert.equal(a.log.guide.length, 0);
+  assert.deepEqual(cap(a.log), ['', '']);
+
+  const b = rig();   // still thinking: the placeholder goes
+  b.st.turnSent();
+  b.st.onSpeechStart(); b.st.onSpeechRealStart();
+  assert.deepEqual(b.types(), ['speech_start', 'interrupt']);
+  assert.deepEqual(cap(b.log), ['', '']);
+});
+
+test('a barge-in on the tail of a reply already saved leaves the subtitle as it is', () => {
+  const { st, log } = rig();
+  committedTurn(st);
+  start(st, 'One.');
+  const n = log.caps.length;
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(log.guide, [['One. Two.', { step: 1 }]]);
+  assert.equal(log.caps.length, n);   // what is showing was saved, whole
 });
