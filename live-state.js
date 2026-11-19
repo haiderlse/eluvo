@@ -68,7 +68,7 @@
     // only that one interrupts Ali. Both clear when the segment ends or turns out to be a misfire.
     var s = { ended: false, srv: 'connecting', audible: false, awaitSpoke: false, ignoring: false, turn: null, tail: false,
       talking: false, realTalking: false, newReply: false, recs: [], cur: null, reply: null, chips: [], lastChips: [],
-      replay: null, paused: false, slow: false };
+      replay: null, paused: false, slow: false, busyAtStart: null };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
@@ -82,6 +82,7 @@
     // replay: "say that again" is playing (its record in recs). Its pieces drive the subtitle and the speaking state,
     // but open no turn, save nothing and send no done_speaking or spoke; when they have all ended the chips come back.
     // paused: the person paused the call. slow: "slower" is on.
+    // busyAtStart: whether Ali had more to say when the person's current voice segment began (null between segments).
 
     function drawChips() { if (ui.chips) ui.chips(s.ended || s.paused ? [] : s.chips); }
     function setChips(list) { s.chips = list; drawChips(); }
@@ -238,6 +239,7 @@
     function onSpeechStart() {   // the first flicker of voice: Ali listens, but is not cut off yet
       if (s.ended || s.paused) return;
       s.talking = true;
+      s.busyAtStart = moreToSay();   // a quick "yes" said while he was silent stays a turn, even if he starts again
       send({ type: 'speech_start' });
       ui.show();
     }
@@ -248,10 +250,14 @@
       if (moreToSay()) cut();
       ui.show();
     }
-    // a segment that ended before real speech while Ali has more to say is a backchannel or a cough: drop it.
+    // a segment that began while Ali had more to say, and ended before real speech, is a backchannel or a cough: drop it.
     // Ask this BEFORE speechEnded() clears the flags.
-    function shouldSendClip() { return !moreToSay() || s.realTalking; }
-    function speechEnded() { s.talking = false; s.realTalking = false; }   // the segment ended, or it was a misfire
+    function shouldSendClip() {
+      var busy = s.busyAtStart === null ? moreToSay() : s.busyAtStart;
+      return !busy || s.realTalking;
+    }
+    // the segment ended, or it was a misfire, or the detector was paused under it (mute, pause), which fires nothing
+    function speechEnded() { s.talking = false; s.realTalking = false; s.busyAtStart = null; }
 
     function sent(hello) {   // a new reply was asked for
       s.awaitSpoke = true; s.newReply = true; s.replay = null;
@@ -287,6 +293,7 @@
     function pause() {   // Ali stops if he has more to say, and listens for nothing until resume
       if (s.ended || s.paused) return;
       if (moreToSay()) cut();
+      speechEnded();   // the detector stops mid-segment without a callback: a stale real start would cut him later
       s.paused = true; drawChips();
       send({ type: 'pause_call' });
       ui.show();

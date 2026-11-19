@@ -151,6 +151,10 @@
     var off = c.muted || c.st.s.paused;
     c.stream.getAudioTracks().forEach(function (t) { t.enabled = !off; });   // while off, no audio goes anywhere
     try { if (c.vad) { if (off) c.vad.pause(); else c.vad.start(); } } catch (e) {}
+    if (off) {   // pausing the detector fires no callback: forget the segment it was in, here and in the state unit
+      if (c.vad && c.vad.resetSpeech) c.vad.resetSpeech();
+      c.st.onMisfire();
+    }
   }
   function toggle(b, on, onText, offText) { b.setAttribute('aria-pressed', String(on)); b.textContent = on ? onText : offText; }
   function resetControls() {

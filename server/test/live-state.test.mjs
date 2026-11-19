@@ -923,3 +923,54 @@ test('pace sends slow or normal, and remembers which', () => {
   st.pace(true);
   assert.equal(log.sent.length, 2);
 });
+
+// ---------- C1: muting or pausing mid-speech leaves no stale "the person is talking" ----------
+test('a real start, then pause and resume, then Ali speaking gives no interrupt', () => {
+  const { st, types } = rig();
+  st.onServer({ type: 'state', state: 'listening' });
+  st.onSpeechStart(); st.onSpeechRealStart();   // Ali is silent: no cut
+  st.pause(); st.resume();   // the detector was paused mid-segment, and fires nothing
+  st.onServer({ type: 'state', state: 'speaking' });
+  start(st, 'Hi.');
+  assert.deepEqual(types(), ['speech_start', 'pause_call', 'resume_call']);
+  assert.equal(st.s.talking, false);
+  assert.equal(st.s.realTalking, false);
+});
+
+test('a real start, then mute (which ends the segment as a misfire), then Ali speaking gives no interrupt', () => {
+  for (const arrives of ['state', 'utterance']) {
+    const { st, types } = rig();
+    st.onServer({ type: 'state', state: 'listening' });
+    st.onSpeechStart(); st.onSpeechRealStart();
+    st.onMisfire();   // what live.js does on mute, with the media counters reset
+    if (arrives === 'state') st.onServer({ type: 'state', state: 'speaking' });
+    start(st, 'Hi.');
+    assert.deepEqual(types(), ['speech_start'], arrives);
+  }
+});
+
+// ---------- C2: whether to send a short clip is decided when it starts ----------
+test('a segment that starts while Ali is silent is sent even if his reply starts before it ends', () => {
+  const { st } = rig();
+  st.onServer({ type: 'state', state: 'listening' });
+  st.onSpeechStart();   // a quick "yes"
+  st.onServer({ type: 'state', state: 'speaking' });   // his next reply starts before it ends
+  piece(st, 1, 'So, about that.');
+  start(st, 'So, about that.');
+  assert.equal(st.shouldSendClip(), true);
+  st.speechEnded();
+});
+
+test('a segment that starts while Ali has more to say is still dropped when it ends short, even if he has finished by then', () => {
+  const { st } = rig();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 1, 'Alpha.');
+  start(st, 'Alpha.');
+  st.onSpeechStart();   // a backchannel over him
+  end(st);
+  st.onServer({ type: 'state', state: 'listening' });   // he has nothing more to say now
+  assert.equal(st.shouldSendClip(), false);
+  st.speechEnded();
+  assert.equal(st.shouldSendClip(), true);   // between segments: nothing more to say, so a clip would be sent
+});

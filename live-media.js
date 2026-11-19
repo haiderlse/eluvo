@@ -128,7 +128,10 @@
     }
     return loading;
   }
-  function startVad(cb) {   // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array), onMisfire?, onPause
+  // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array), onMisfire?, onPause.
+  // The detector it gives back has resetSpeech(): call it when pausing the detector (mute, pause), which fires no
+  // callback, so a half-counted segment cannot later fire a false real start.
+  function startVad(cb) {
     var ended = { code: 'ended' };
     function gone(v, started) {   // release a detector nobody wants: destroy() only works on one that was started
       var done = started ? v.destroy() : v.start().then(function () { return v.destroy(); });
@@ -138,6 +141,7 @@
     return loadVad().then(function () {
       if (cb.ended()) return Promise.reject(ended);
       var speaking = false, silent = 0, paused = false, voiced = 0, real = false, b = base();
+      function resetSpeech() { speaking = false; silent = 0; paused = false; voiced = 0; real = false; }
       return root.vad.MicVAD.new({
         model: 'v5', startOnLoad: false, baseAssetPath: b, onnxWASMBasePath: b,
         positiveSpeechThreshold: 0.5, negativeSpeechThreshold: 0.35,
@@ -156,7 +160,7 @@
           }
           else if (p.isSpeech < 0.35) { silent += FRAME_MS; if (silent >= PAUSE_MS && !paused) { paused = true; cb.onPause(); } }
         }
-      });
+      }).then(function (v) { v.resetSpeech = resetSpeech; return v; });
     }).then(function (v) {
       if (cb.ended()) return gone(v, false);   // End was pressed while it was loading
       return v.start().then(function () { return cb.ended() ? gone(v, true) : v; });
