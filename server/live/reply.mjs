@@ -16,7 +16,6 @@ function sentenceEnd(text) {
     if (ch !== '.' && ch !== '!' && ch !== '?') continue;
     if (!/\s/.test(text[i + 1])) continue;
     if (ch === '.') {
-      if (i > 0 && /\d/.test(text[i - 1])) continue;
       const word = /([A-Za-z]+)$/.exec(text.slice(0, i));
       if (word && ABBREVIATIONS.has(word[1].toLowerCase())) continue;
     }
@@ -69,6 +68,8 @@ export function createReplyParser({ onEmo, onSentence, onState }) {
   }
 
   function decideHead(force) {
+    head = head.replace(/^\s+/, '');
+    if (head === '' && !force) return;
     const nl = head.indexOf('\n');
     let emo = 'neutral';
     let rest = head;
@@ -122,7 +123,8 @@ export function createReplyParser({ onEmo, onSentence, onState }) {
       let state = null;
       if (phase === 'state') {
         try {
-          state = JSON.parse(stateRaw.trim());
+          const parsed = JSON.parse(stateRaw.trim());
+          state = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
         } catch {
           state = null;
         }

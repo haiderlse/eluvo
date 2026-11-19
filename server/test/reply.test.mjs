@@ -71,3 +71,25 @@ test('invalid STATE json gives null', () => {
 test('spokenText strips EMO line and STATE tail', () => {
   assert.equal(spokenText('@@EMO warm\nHello there. Nice.\n@@STATE {"a":1}'), 'Hello there. Nice.');
 });
+
+test('splits after a sentence ending in a number', () => {
+  assert.deepEqual(sentences(run(["It's 5. Okay."])), ["It's 5.", 'Okay.']);
+  assert.deepEqual(sentences(run(['That was in 2024. Then it changed.'])), ['That was in 2024.', 'Then it changed.']);
+});
+
+test('leading whitespace before EMO marker is skipped', () => {
+  const input = '\n@@EMO warm\nHi there.';
+  const ev = run([input]);
+  assert.deepEqual(emos(ev), ['warm']);
+  assert.deepEqual(sentences(ev), ['Hi there.']);
+  assert.equal(spokenText(input), 'Hi there.');
+  const ev2 = run([...'  \n @@EMO warm\nHi there.']);
+  assert.deepEqual(emos(ev2), ['warm']);
+  assert.deepEqual(sentences(ev2), ['Hi there.']);
+});
+
+test('non-object STATE json gives null', () => {
+  for (const j of ['5', '"x"', '[1,2]', 'null', 'true']) {
+    assert.equal(state(run(['Hi.\n@@STATE ' + j])), null, j);
+  }
+});
