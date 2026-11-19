@@ -36,7 +36,7 @@
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'chip'; b.textContent = item.label;
       b.addEventListener('click', function () {
-        if (call === c) c.st.chipTapped(item.text, function () { return M.grabFrame(selfView); });
+        if (call === c) { c.st.chipTapped(item.text, function () { return M.grabFrame(selfView); }); sync(c); }
       });
       chipsEl.appendChild(b);
     });
@@ -78,6 +78,7 @@
       if (c.ended) return;
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
       c.st.onAvatar(m);
+      sync(c);
     };
     pc.ontrack = function (e) {
       if (c.ended) return;
@@ -113,6 +114,7 @@
         if (m.type === 'ready') { c.onReady(); return; }
         if (m.type !== 'error') c.accepted = true;   // the server took the start: the video session is the call's now
         c.st.onServer(m);
+        sync(c);
       };
       ws.onerror = function () { fail('problem'); };
       ws.onclose = function (e) {
@@ -124,6 +126,15 @@
   }
 
   // ---------- hands-free listening ----------
+  // The last spoken turn's audio, kept in memory only (never stored) while a sentence that goes on from it can still
+  // join it: until his reply to it starts (live-state.js canMerge), the call ends, or HOLD_MS pass.
+  var HOLD_MS = 30000;
+  function forget(c) { if (c.held) { clearTimeout(c.held.timer); c.held = null; } }
+  function hold(c, samples) {
+    forget(c);
+    var h = c.held = { samples: samples, timer: setTimeout(function () { if (c.held === h) c.held = null; }, HOLD_MS) };
+  }
+  function sync(c) { if (c.held && !c.st.canMerge()) forget(c); }   // after anything that can close the merge
   function startListening(c) {
     return M.startVad({
       stream: c.stream,
@@ -137,11 +148,17 @@
         var wanted = c.st.shouldSendClip();   // before speechEnded clears the flags
         c.st.speechEnded();
         if (!wanted || c.muted || c.ended || samples.length < 3200) return;   // a backchannel over Ali, or under 0.2 s, is not a turn
-        if (samples.length > 30 * 16000) samples = samples.subarray(samples.length - 30 * 16000);
-        var wav = H.floatTo16kWav(samples, 16000);
+        var cap = H.MAX_CLIP_S * 16000;
+        if (samples.length > cap) samples = samples.subarray(samples.length - cap);
         M.grabFrame(selfView).then(function (frame) {
-          if (c.ended || c.muted || !c.st.turnSent()) return;   // muted or paused while the picture was taken: dropped
-          send(c, { type: 'turn', audio: H.toBase64(wav), frame: frame || undefined, state: Q.getState(), history: Q.getHistory(), vadMs: Math.round(performance.now() - t0) });
+          if (c.ended || c.muted) return;
+          // Ali is still thinking about the last turn: this one goes on from it, so both go as one turn (the server drops
+          // the old one), unless together they would pass the cap
+          var joined = c.held && c.st.canMerge() ? H.joinClips(c.held.samples, samples, 16000) : null;
+          if (!c.st.turnSent(!!joined)) return;   // paused while the picture was taken: dropped
+          var clip = joined || samples;
+          hold(c, clip);
+          send(c, { type: 'turn', audio: H.toBase64(H.floatTo16kWav(clip, 16000)), frame: frame || undefined, state: Q.getState(), history: Q.getHistory(), vadMs: Math.round(performance.now() - t0) });
         });
       }
     }).then(function (v) {
@@ -175,6 +192,7 @@
     if (!c || c.ended) return;
     c.st.end();   // marks the call ended, and saves what Ali had started to say
     c.ended = true;
+    forget(c);   // the last turn's audio is let go
     release(c);
     if (c.abort) c.abort();
     if (c.ws) { c.ws.onopen = c.ws.onmessage = c.ws.onerror = c.ws.onclose = null; try { c.ws.close(1000); } catch (e) {} }
@@ -247,6 +265,7 @@
   pauseBtn.addEventListener('click', function () {   // Ali stops, and nothing is heard until Resume
     var c = call; if (!c || c.ended || !c.stream) return;
     if (c.st.s.paused) c.st.resume(); else c.st.pause();
+    sync(c);
     applyMic(c);
     toggle(pauseBtn, c.st.s.paused, 'Resume', 'Pause');
     show(c);

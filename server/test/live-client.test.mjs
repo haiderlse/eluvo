@@ -73,3 +73,25 @@ test('normalizeIceServers gives [] for a missing or non-list value', () => {
   assert.deepEqual(normalizeIceServers('stun:s.example.org'), []);
   assert.deepEqual(normalizeIceServers([]), []);
 });
+
+// ---------- a sentence that goes on while Ali thinks: one turn with both clips ----------
+const { joinClips, MAX_CLIP_S, JOIN_GAP_MS } = createRequire(import.meta.url)('../../live-media.js');
+
+test('joinClips: the last turn\'s audio, about 200 ms of silence, then the new clip', () => {
+  assert.equal(JOIN_GAP_MS, 200);
+  const a = Float32Array.from([0.1, 0.2]), b = Float32Array.from([0.3]);
+  const out = joinClips(a, b, 16000);
+  assert.equal(out.length, 2 + 3200 + 1);
+  assert.deepEqual(Array.from(out.subarray(0, 2)), [0.1, 0.2].map(Math.fround));
+  assert.ok(out.subarray(2, 3202).every((v) => v === 0));
+  assert.equal(out[3202], Math.fround(0.3));
+});
+
+test('joinClips: a merge that would pass the 30 s cap is not made (the new clip goes alone)', () => {
+  assert.equal(MAX_CLIP_S, 30);
+  const cap = 30 * 16000;
+  const b = new Float32Array(16000);
+  assert.equal(joinClips(new Float32Array(cap - 16000 - 3200), b, 16000).length, cap);   // exactly 30 s: kept
+  assert.equal(joinClips(new Float32Array(cap - 16000 - 3199), b, 16000), null);
+  assert.equal(joinClips(null, b, 16000), null);
+});

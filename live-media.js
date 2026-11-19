@@ -33,6 +33,19 @@
     }
     return out;
   }
+  // A sentence that goes on while Ali is still thinking about the last turn joins it: one turn whose audio is the last
+  // turn's, JOIN_GAP_MS of silence, then the new clip. null when there is nothing to join, or the whole would pass the
+  // MAX_CLIP_S cap of every turn (the new clip then goes alone).
+  var MAX_CLIP_S = 30, JOIN_GAP_MS = 200;
+  function joinClips(prev, next, rate) {
+    rate = rate || 16000;
+    if (!prev || !prev.length) return null;
+    var gap = Math.round(rate * JOIN_GAP_MS / 1000), n = prev.length + gap + next.length;
+    if (n > MAX_CLIP_S * rate) return null;
+    var out = new Float32Array(n);
+    out.set(prev); out.set(next, prev.length + gap);
+    return out;
+  }
   var FRAME_MAX = 512, FRAME_QUALITY = 0.6;   // the camera picture: at most this wide, at this JPEG quality
   function scaleSize(w, h, max) {
     max = max || FRAME_MAX;
@@ -91,6 +104,7 @@
     return out;
   }
   var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers,
+    joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS,
     TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, MIN_SPEECH_MS: MIN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;

@@ -137,7 +137,8 @@ The page decides when you have finished speaking, on your own computer: no extra
 - If not, it does not ask again during that same quiet spell, and Ali waits up to 1.6 s of quiet, so a pause to think does not cut you off. (The model grows surer you have finished the longer the quiet lasts, so asking again would end a mid-thought pause early.) If you start speaking again, your next pause gets its own check.
 - Without the model the page waits for a plain 0.7 s pause, as before. That happens when the model was never fetched, cannot load, or fails during a call; the browser console then says so in one line. `--live` fetches the model on first use, or run `node tools/live/fetch-turn.mjs`.
 - Add `?turn=off` to the page address (for example `quest.html?turn=off`) to switch the model off and compare.
-- The model only decides *when* your turn ends. Whether it is sent (a short "mm" over Ali is still dropped, and Mute and Pause still send nothing) works as before.
+- The model only decides *when* your turn ends. Whether it is sent works as before: Mute and Pause still send nothing, and a short "mm" over Ali is still dropped, but only if he is still talking when it ends. A quick "Yes." that starts as he finishes his question is a turn.
+- **A sentence that goes on.** Ali thinking about your turn is not Ali talking. If you add something before his reply to that turn starts ("I've got an interview on Friday." … "At Google."), the page sends one turn with both recordings, 0.2 s apart (never over 30 s in all; past that, the new part goes alone). The server stops the old turn, as for any new turn, and Ali answers both together. Your line appears once in the conversation, as the whole. The page keeps the last turn's recording in memory only for this, until his reply starts, the call ends, or 30 s pass.
 
 The settings are constants at the top of `live-media.js`:
 
@@ -148,6 +149,8 @@ The settings are constants at the top of `live-media.js`:
 | `MIN_SPEECH_MS` | `250` | The least speech the voice detector sends as a turn at all. Every segment that long is checked. |
 | `REDEMPTION_MS` | `1600` | The longest quiet spell before your turn ends anyway, while the model is on. |
 | `PLAIN_REDEMPTION_MS` | `700` | The quiet spell that ends a turn when the model is off. |
+| `MAX_CLIP_S` | `30` | The longest recording sent as one turn, a merged one included. |
+| `JOIN_GAP_MS` | `200` | The silence put between the two recordings of a merged turn. |
 
 On this computer (Chrome, no GPU used) the model takes about 140 to 170 ms to answer. A finished sentence is therefore sent 0.4 to 0.5 s after the last speech the page heard, instead of 0.7 s.
 
