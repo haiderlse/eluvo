@@ -69,13 +69,22 @@ test('rules.txt keeps the safety, format and vision rules, and asks for wording 
   assert.match(r, /on a new final line, write the marker @@STATE/);
   assert.match(r, /Treat it as background awareness only/);
   assert.match(r, /never comment on their body, age, ethnicity, health or attractiveness/i);
-  assert.match(r, /Under 45 words, except the scene \(40 to 70 words\)\. Shorter is better: one or two short sentences is often enough\./);
+  assert.match(r, /Under 45 words, except the scene \(40 to 70 words\) and a support reply\. Shorter is better: one or two short sentences is often enough\./);
   assert.match(r, /One question at a time/i);
   assert.match(r, /Never tell them what they should feel/);
   assert.match(r, /Australian spelling/);
-  assert.match(r, /no markdown, no emojis/);
+  assert.match(r, /headings, lists, markdown or emojis/);
   assert.match(r, /write for the ear/i);
-  assert.match(r, /No "um" or "uh"/);
+  assert.match(r, /Write only what is said aloud: no "um" or "uh", stage directions, bracketed sounds/);
   assert.equal((r.match(/\b(um|uh)\b/gi) || []).length, 2); // only in the rule against them: never told to say them
-  assert.ok(!/stage directions?/i.test(r) || /No stage directions/.test(r));
+  assert.equal((r.match(/stage directions?/gi) || []).length, 1); // only in that rule
+});
+
+test('rules.txt keeps support replies plain and asks the questions the arc needs', () => {
+  const r = fs.readFileSync('server/rules.txt', 'utf8');
+  assert.ok(r.includes('For a support reply (see LINES YOU DO NOT CROSS), skip the openers and keep it plain and complete.'));
+  assert.ok(r.includes('Always ask when the step calls for a question'));
+  assert.ok(r.includes('One question at a time, usually at the end.'));
+  assert.ok(!r.includes('or a dash')); // the voice does not reliably pause on a dash
+  assert.ok(!r.includes('fair enough, that')); // the example no longer models a stock phrase
 });
