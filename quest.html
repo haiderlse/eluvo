@@ -288,6 +288,7 @@
 <script>
 (function(){
   'use strict';
+  var EMOS=['neutral','warm','happy','concerned','surprised'];
   var VOICES=['Over-thinker','Overwhelmed','Pleaser','Doubter','Comparer','Snooze Button'];
   var SKILLS=['Calm','Curiosity','Clarity','Compassion','Confidence','Courage','Creativity','Connectedness'];
   var PREVIEW='quest-preview.html';
@@ -327,6 +328,8 @@
 '',
 'HOW YOU TALK',
 'This is a relaxed chat, like a friendly mate who happens to be good at this, sitting across from them in a comfy chair. Everything you say is spoken aloud and shown as subtitles, so talk the way a person talks: contractions, everyday words, and the odd "yeah", "fair enough" or "no worries" where it fits. Never sound like a form, a script or a clinician. Short: two or three short sentences per message, under 45 words, except the scene. Never give more than three examples. One question at a time, always at the end. Plain words a 15-year-old reads easily. Australian spelling. No headings, no lists, no markdown, no emojis. Use their words back to them. Warm and easygoing, never gushing. Never shame. Never tell them what they should feel. If they say they do not know, or seem stuck, slow down, say that is fine, and offer two concrete options. If they go off track, answer briefly and kindly, then come back to the step you were on.',
+'Respond warmly to how things sound. Name your own reaction, like "that sounds like a lot" or "oh, that is a tough spot", rather than telling them what they feel.',
+'Sometimes a camera picture comes with their message. Treat it as background awareness only. Make a remark about what you see only when you first say hello, when something clearly changes, or when they ask. Even then, no more than once every few turns. Never comment on their body, age, ethnicity, health or attractiveness. If the picture is dark or unclear, say nothing about it.',
 '',
 'LINES YOU DO NOT CROSS',
 '- Stay on this week and this task. Never ask where a voice came from, or about childhood, family history, trauma or past events that shaped them. If they bring it up, acknowledge it in one sentence, say this session is for the work side of things, and suggest talking with someone they trust.',
@@ -336,14 +339,15 @@
 '- If they ask for a human, say this version cannot connect them to one, and that in the full product a person at their school, uni or service follows up. Set "support" to true.',
 '',
 'OUTPUT FORMAT, every message, no exceptions',
-'First write your message to the person. Then, on a new final line, write the marker @@STATE followed by one JSON object on a single line with exactly these keys:',
-'{"step": the arc step number you are on, "setting": string or null, "voice": one of the six voice names or null, "fits": true, false or null, "reply": their kind reply in their words or null, "skill": one of the eight skill names or null, "action": their small real action in their words or null, "prediction": what the voice predicts or null, "sealed": true or false, "support": true or false, "chips": an array of up to 3 short replies the person might tap, each under 7 words, written in their voice, or [] when a free answer is better}',
+'The very first line of every message is the marker @@EMO followed by one word: neutral, warm, happy, concerned or surprised. Pick the one that matches how you feel about what they just said. That line is never spoken, so then start your message to the person on the next line.',
+'Then write your message to the person. Then, on a new final line, write the marker @@STATE followed by one JSON object on a single line with exactly these keys:',
+'{"step": the arc step number you are on, "setting": string or null, "voice": one of the six voice names or null, "fits": true, false or null, "reply": their kind reply in their words or null, "skill": one of the eight skill names or null, "action": their small real action in their words or null, "prediction": what the voice predicts or null, "sealed": true or false, "support": true or false, "emo": the same word you used on the @@EMO line, "chips": an array of up to 3 short replies the person might tap, each under 7 words, written in their voice, or [] when a free answer is better}',
 'Carry forward everything already known. Set "voice" only after you have reflected it, and "fits" only after they answer. Set "sealed" to true at step 10 and keep it true. Chips are optional helpers and never the "right" answer; when you ask something hard, include "I\'m not sure" as one of them. Never mention the marker or the JSON to the person.'
   ].join('\n');
 
   // ---------- state ----------
   var KEY='cquest-session-v1';
-  function blank(){return {step:0,setting:null,voice:null,fits:null,reply:null,skill:null,action:null,prediction:null,sealed:false,support:false}}
+  function blank(){return {step:0,setting:null,voice:null,fits:null,reply:null,skill:null,action:null,prediction:null,sealed:false,support:false,emo:'neutral'}}
   var S={started:false,turns:[],state:blank(),chips:[]};
   function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.turns)&&v.state)return v}catch(e){}return null}
   function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -358,7 +362,7 @@
   var OPENERS=[['I feel stuck','I feel stuck'],['Interview coming up','I’ve got an interview coming up'],['Rejected again','I keep getting rejected'],['Not sure what I want','I don’t know what I want to do']];
 
   // ---------- helpers ----------
-  function shown(t){var i=t.indexOf('@@');if(i>=0)t=t.slice(0,i);return t.replace(/@+\s*$/,'').replace(/\s+$/,'')}
+  function shown(t){t=t.replace(/^\s*@@EMO[^\n]*\n?/,'');var i=t.indexOf('@@');if(i>=0)t=t.slice(0,i);return t.replace(/@+\s*$/,'').replace(/\s+$/,'')}
   function parseState(t){var i=t.lastIndexOf('@@STATE');if(i<0)return null;var a=t.indexOf('{',i),b=t.lastIndexOf('}');if(a<0||b<a)return null;try{return JSON.parse(t.slice(a,b+1))}catch(e){return null}}
   function str(v,n){return typeof v==='string'&&v.trim()?v.trim().slice(0,n||220):null}
   function applyState(o){
@@ -372,6 +376,7 @@
     st.action=str(o.action)||st.action;st.prediction=str(o.prediction)||st.prediction;
     if(o.sealed===true)st.sealed=true;
     st.support=o.support===true;
+    var em=str(o.emo,20);if(em&&EMOS.indexOf(em)>=0)st.emo=em;
     S.chips=Array.isArray(o.chips)?o.chips.map(function(c){return str(c,60)}).filter(Boolean).slice(0,3):[];
   }
   function node(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}

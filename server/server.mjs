@@ -130,7 +130,7 @@ function requireAccess(req) {
 }
 
 // ---------- Ali's replies ----------
-const STATE_KEYS = ["step", "setting", "voice", "fits", "reply", "skill", "action", "prediction", "sealed", "support"];
+const STATE_KEYS = ["step", "setting", "voice", "fits", "reply", "skill", "action", "prediction", "sealed", "support", "emo"];
 function cleanState(state) {
   const out = {};
   if (state && typeof state === "object") {
