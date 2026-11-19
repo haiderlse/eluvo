@@ -175,8 +175,13 @@ export function attachLive(server, deps) {
       send({ type: 'state', state: 'listening' });
     }
 
-    // Both kinds of turn: counted against the daily limit, numbered, and timed the same way.
+    // Both kinds of turn: counted against the daily limit, numbered, and timed the same way. A turn that crossed a
+    // pause on the way is refused first, uncounted, and the call stays paused (only resume_call un-pauses it).
     function newTurn(arrival) {
+      if (session.isPaused()) {
+        refuse('paused', 'The call is paused.');
+        return null;
+      }
       try {
         deps.countTurn();
       } catch {
@@ -190,9 +195,21 @@ export function attachLive(server, deps) {
       return turnId;
     }
 
+    // A malformed turn of either kind: bad_request, then listening (the page set itself to thinking).
+    function parsed(read) {
+      try {
+        return read();
+      } catch (err) {
+        if (!(err instanceof BadRequest || err?.status === 400)) throw err;
+        refuse('bad_request', 'That message was not understood.');
+        return null;
+      }
+    }
+
     function turn(msg) {
       const arrival = Date.now();
-      const p = payload(msg, { audio: true });
+      const p = parsed(() => payload(msg, { audio: true }));
+      if (!p) return;
       if (!p.check.ok) {
         return p.check.code === 'too_long'
           ? refuse('too_long', 'That was too long. Say it in a shorter piece.')
@@ -208,14 +225,11 @@ export function attachLive(server, deps) {
     function turnText(msg) {
       const arrival = Date.now();
       const text = typeof msg.text === 'string' ? msg.text.trim() : '';
-      let p;
-      try {
+      const p = parsed(() => {
         if (!text || text.length > MAX_TEXT) throw bad('text');
-        p = payload(msg, { audio: false });
-      } catch (err) {
-        if (!(err instanceof BadRequest || err?.status === 400)) throw err;
-        return refuse('bad_request', 'That message was not understood.'); // the page set itself to thinking
-      }
+        return payload(msg, { audio: false });
+      });
+      if (!p) return;
       const turnId = newTurn(arrival);
       if (!turnId) return;
       run(session.turn({ text, frame: p.frame, state: p.state, history: p.history, turnId }));

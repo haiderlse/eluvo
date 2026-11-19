@@ -820,3 +820,38 @@ test('the call controls are refused before start, and a bad pace gets bad_reques
   c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
   await c.next(ofType('story'));
 });
+
+// ---------- fix round 1 ----------
+test('a turn or turn_text while paused gets error paused then listening, is not counted, and the call stays paused', async () => {
+  const { server, avatar } = await liveStack({ env: { DAILY_LIMIT: '3' } });
+  const { c, sid } = await openCall(server); // create + offer = 2
+  const gestures = () => avatar.calls.filter((x) => x.path === `/v1/sessions/${sid}/state`).map((x) => x.body.state);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'pause_call' });
+  await until(() => gestures().includes('paused'));
+  for (const msg of [turnMsg(), textMsg('Not really'), turnMsg(), textMsg('Yeah')]) {
+    c.send(msg);
+    assert.deepEqual(await c.next(), { type: 'error', code: 'paused', message: 'The call is paused.' });
+    assert.deepEqual(await c.next(), LISTENING);
+  }
+  c.send({ type: 'speech_start' }); // still paused: no listening gesture
+  await sleepMs(100);
+  assert.deepEqual(gestures(), ['paused']);
+  c.send({ type: 'resume_call' });
+  await until(() => gestures().length === 2);
+  c.send(textMsg('I feel stuck')); // 3: none of the refused turns used the daily budget
+  assert.equal((await c.next(ofType('transcript'))).text, 'I feel stuck');
+});
+
+test('an audio turn with a malformed frame, audio or vadMs gets bad_request then listening, like turn_text', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  for (const bad of [turnMsg({ frame: '!!!' }), turnMsg({ audio: '' }), turnMsg({ audio: 'not base64!' }), turnMsg({ vadMs: 'x' })]) {
+    c.send(bad);
+    assert.equal((await c.next()).code, 'bad_request');
+    assert.deepEqual(await c.next(), LISTENING);
+  }
+  c.send(turnMsg());
+  assert.equal((await c.next(ofType('transcript'))).text, 'hello there');
+});

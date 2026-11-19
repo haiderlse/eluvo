@@ -30,6 +30,7 @@
   }
 
   function drawChips(c, list) {   // the reply buttons: live-state.js decides which, and when
+    var focused = chipsEl.contains(document.activeElement);   // removing a focused button would drop keyboard focus
     chipsEl.textContent = '';
     list.forEach(function (item) {
       var b = document.createElement('button');
@@ -40,6 +41,10 @@
       chipsEl.appendChild(b);
     });
     chipsEl.hidden = !list.length;
+    if (focused && !list.length && !pauseBtn.disabled) pauseBtn.focus();   // the next control along, not the page top
+  }
+  function drawControls(on) {   // live-state.js says which call controls work now: none before the call is up
+    pauseBtn.disabled = !on.pause; slowBtn.disabled = !on.pace; repeatBtn.disabled = !on.repeat;
   }
 
   // ---------- Ali's video: WebRTC, receive only ----------
@@ -135,8 +140,7 @@
         if (samples.length > 30 * 16000) samples = samples.subarray(samples.length - 30 * 16000);
         var wav = H.floatTo16kWav(samples, 16000);
         M.grabFrame(selfView).then(function (frame) {
-          if (c.ended) return;
-          c.st.turnSent();
+          if (c.ended || c.muted || !c.st.turnSent()) return;   // muted or paused while the picture was taken: dropped
           send(c, { type: 'turn', audio: H.toBase64(wav), frame: frame || undefined, state: Q.getState(), history: Q.getHistory(), vadMs: Math.round(performance.now() - t0) });
         });
       }
@@ -159,7 +163,7 @@
   function toggle(b, on, onText, offText) { b.setAttribute('aria-pressed', String(on)); b.textContent = on ? onText : offText; }
   function resetControls() {
     toggle(muteBtn, false, 'Unmute', 'Mute'); toggle(slowBtn, false, 'Normal speed', 'Slower'); toggle(pauseBtn, false, 'Resume', 'Pause');
-    repeatBtn.disabled = false;
+    drawControls({ pause: false, pace: false, repeat: false });   // the next call enables them once it is up
   }
 
   // ---------- start and end ----------
@@ -196,7 +200,8 @@
     c.st = H.createCallState({
       q: Q, send: function (m) { send(c, m); },
       openers: function () { return Q.openers ? Q.openers() : []; },
-      ui: { note: note, end: function (m, nc) { end(c, m, nc); }, show: function () { show(c); }, chips: function (list) { drawChips(c, list); } }
+      ui: { note: note, end: function (m, nc) { end(c, m, nc); }, show: function () { show(c); }, chips: function (list) { drawChips(c, list); },
+        controls: drawControls }
     });
     btn.disabled = true;
     if (Q.stopDictation) Q.stopDictation();   // the dictation microphone must not run beside the call
@@ -244,7 +249,6 @@
     if (c.st.s.paused) c.st.resume(); else c.st.pause();
     applyMic(c);
     toggle(pauseBtn, c.st.s.paused, 'Resume', 'Pause');
-    repeatBtn.disabled = c.st.s.paused;
     show(c);
   });
   $('liveStoryBtn').addEventListener('click', function () { $('storyBtn').click(); });

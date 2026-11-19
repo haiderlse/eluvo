@@ -122,9 +122,11 @@ Either `docker compose` (the plugin) or `docker-compose` (the standalone program
 The page and the server talk over the WebSocket at `/api/live`, in JSON:
 
 - **Page to server:** `auth`, `start`, `hello`, `turn` (a recording), `turn_text` (a tapped reply: `{text, frame?, state, history}`, text 1 to 300 characters, counted against the daily limit like a spoken turn), `interrupt`, `speech_start`, `pause` (a short silence), `spoke`, `done_speaking`, and the controls `repeat`, `pace` (`{value: "slow"}` or `"normal"`), `pause_call` and `resume_call`.
-- **Server to page:** `ready`, `transcript`, `state` (`thinking`, `speaking` or `listening`), `reply_delta` (`{text, piece}`, plus `replay: true` when Ali is saying a reply again), `story`, `error`.
+- **Server to page:** `ready`, `transcript`, `state` (`thinking`, `speaking` or `listening`), `reply_delta` (`{text, piece}`, plus `replay: true` when Ali is saying a reply again), `story`, `error`. The `listening` that ends a reply (or a replay) has `canRepeat`: `true` when a finished reply is stored for "Say that again". The page enables that button from it, and only while Ali has nothing more to say.
 
-The first message must be `auth`, or the socket is closed (4401). After that, an unknown or malformed message, or a call message sent before `start`, gets `error` `bad_request`, and the call goes on.
+The first message must be `auth`, or the socket is closed (4401). After that, an unknown or malformed message, or a call message sent before `start`, gets `error` `bad_request`, and the call goes on. A malformed `turn` or `turn_text` also gets a `listening` after the error.
+
+A `turn` or `turn_text` that arrives while the call is paused gets `error` `paused` ("The call is paused."), then `listening`. It is not counted against the daily limit, and the call stays paused: only `resume_call` resumes it. The page keeps Pause, Slower and Say that again disabled until the call is up, so nothing they send is lost while it is connecting.
 
 ### Settings
 

@@ -1,6 +1,7 @@
 // Live Ali, the message and turn logic of one call, with no browser in it: server messages and avatar events
 // go in, and calls on a CQuest-shaped object (q), a send function and a small ui object come out.
-// ui: note(text), end(message, needCode), show(), chips(list of {label, text}: the reply buttons to draw now).
+// ui: note(text), end(message, needCode), show(), chips(list of {label, text}: the reply buttons to draw now),
+// controls({pause, pace, repeat}: which call controls are enabled now).
 // Also loadable in Node, for tests. Nothing is stored here.
 (function (root) {
   'use strict';
@@ -10,12 +11,13 @@
     rate: 'Ali needs a short break. Try again in a little while.',
     badAudio: 'I could not hear that clearly. Say it again?',
     tooLong: 'That was a long one. Try a shorter piece.',
-    retry: 'Ali could not answer just then. Say it again?'
+    retry: 'Ali could not answer just then. Say it again?',
+    paused: 'The call is paused.'
   };
   // errors that cost one turn, not the call: a short note, and the call goes on
   var NOTE = {
     stt_failed: COPY.badAudio, brain_failed: COPY.retry, brain_timeout: COPY.retry, refused: COPY.retry,
-    bad_request: COPY.retry, rate_limited: COPY.rate, bad_audio: COPY.badAudio, too_long: COPY.tooLong
+    bad_request: COPY.retry, rate_limited: COPY.rate, bad_audio: COPY.badAudio, too_long: COPY.tooLong, paused: COPY.paused
   };
 
   var MAX_TEXT = 300, MAX_CHIPS = 3, CHIP_CHARS = 60;   // a tapped reply: the server takes up to 300 characters
@@ -74,7 +76,8 @@
     // only that one interrupts Ali. Both clear when the segment ends or turns out to be a misfire.
     var s = { ended: false, srv: 'connecting', audible: false, awaitSpoke: false, ignoring: false, turn: null, tail: false,
       talking: false, realTalking: false, newReply: false, recs: [], cur: null, reply: null, chips: [], lastChips: [],
-      replay: null, paused: false, slow: false, busyAtStart: null };
+      replay: null, paused: false, slow: false, busyAtStart: null, ready: false, canRepeat: false, aside: null,
+      repeatAsked: false, stopSeen: false, ctl: '' };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
@@ -89,6 +92,20 @@
     // but open no turn, save nothing and send no done_speaking or spoke; when they have all ended the chips come back.
     // paused: the person paused the call. slow: "slower" is on.
     // busyAtStart: whether Ali had more to say when the person's current voice segment began (null between segments).
+    // ready: the call is up (listenReady), so the controls can reach the server. canRepeat: the server keeps a finished
+    // reply to say again (its listening says so; a new turn clears it). aside: chips that real speech hid in this segment.
+    // repeatAsked, stopSeen: "say that again" was asked after a cut, and the server's stop for that cut has arrived; only
+    // then can a speaking state or a replay caption be the replay's, and end the ignore window.
+
+    function controls() {   // the controls are drawn from the state: nothing reaches the server before the call is up
+      var up = s.ready && !s.ended;
+      var c = { pause: up, pace: up, repeat: up && !s.paused && s.canRepeat && !moreToSay() };
+      var key = JSON.stringify(c);
+      if (key === s.ctl) return;
+      s.ctl = key;
+      if (ui.controls) ui.controls(c);
+    }
+    function show() { ui.show(); controls(); }
 
     function drawChips() { if (ui.chips) ui.chips(s.ended || s.paused ? [] : s.chips); }
     function setChips(list) { s.chips = list; drawChips(); }
@@ -156,6 +173,14 @@
         q.addGuide(spoken.join(' '), null);
       }
       s.ignoring = true; s.audible = false; s.srv = 'listening'; s.recs = []; s.cur = null; s.replay = null;
+      s.repeatAsked = false; s.stopSeen = false;
+    }
+    function restoreAside(m) {   // the turn came to nothing (no transcript): what it hid comes back
+      var a = s.reply && !s.reply.heard ? s.reply.aside : null;
+      if (!a) return;
+      s.reply.aside = null;
+      if (typeof m.canRepeat !== 'boolean') s.canRepeat = a.canRepeat;
+      if (a.chips.length) { s.lastChips = a.chips; setChips(a.chips); }
     }
 
     function onError(m) {
@@ -178,19 +203,26 @@
         // queued sentences were stopped without an end reaching us must not take this reply's ends
         s.recs = []; s.replay = null;
         s.ignoring = false; s.tail = false; ui.note(''); clearChips();
+        s.repeatAsked = false; s.canRepeat = false;   // a new turn: the server no longer keeps the reply before
+        if (s.reply) { s.reply.heard = true; s.reply.aside = null; }
         if (m.text) q.addUser(m.text);
       } else if (t === 'state') {
+        if (typeof m.canRepeat === 'boolean') s.canRepeat = m.canRepeat;   // the server's own word, ignore window or not
+        if (s.ignoring && m.state === 'speaking' && s.repeatAsked && s.stopSeen) { s.ignoring = false; s.repeatAsked = false; }   // the replay
         if (s.ignoring && m.state !== 'listening') return;
+        if (s.ignoring) s.stopSeen = true;   // the server has stopped the cut turn: nothing more of it is coming
         s.srv = m.state;
         if (m.state === 'thinking' && s.reply) s.reply.asked = true;
-        if (m.state === 'speaking' && s.realTalking) { cut(); ui.show(); return; }
+        if (m.state === 'speaking' && s.realTalking) { cut(); show(); return; }
         if (m.state === 'listening') {
           commit(null); s.audible = false;
           var r = current();
           if (r && !s.ignoring) { r.complete = true; maybeDone(r); }
           if (s.newReply && !s.ignoring) offerChips(s.reply);   // nothing was spoken for the reply asked for
+          if (!s.ignoring) restoreAside(m);
         }
       } else if (t === 'reply_delta') {
+        if (s.ignoring && m.replay === true && s.repeatAsked && s.stopSeen) { s.ignoring = false; s.repeatAsked = false; }
         if (s.ignoring || typeof m.text !== 'string' || !m.text) return;
         if (m.replay === true) {   // "say that again": its own record, and nothing joins the turn
           if (!s.replay) {
@@ -199,7 +231,7 @@
             clearChips();
           }
           addCaption(s.replay, m);
-          ui.show();
+          show();
           return;
         }
         if (s.newReply || !s.recs.length || s.replay) {   // the first sentence of a new reply: the tail before it is history
@@ -217,14 +249,14 @@
         if (s.reply && s.reply.asked && !s.reply.offered) s.reply.chips = chipsOf(m.state && m.state.chips);
         commit(m.state || null);
       }
-      ui.show();
+      show();
     }
 
     function onAvatar(m) {   // events from the avatar's data channel
       if (s.ended || !m) return;
       if (m.type === 'utterance_start') {
         if (s.ignoring) return;
-        if (s.realTalking) { cut(); ui.show(); return; }
+        if (s.realTalking) { cut(); show(); return; }
         s.audible = true;
         var own = typeof m.text === 'string' && m.text ? m.text : '', fallback = nextPieceText();
         if (own || fallback) q.setSubtitle(own || fallback, '');   // the caption is what he is saying now
@@ -239,22 +271,23 @@
           if (owed(s.recs[i])) { s.recs[i].ends += 1; maybeDone(s.recs[i]); break; }
         }
       } else return;
-      ui.show();
+      show();
     }
 
     function onSpeechStart() {   // the first flicker of voice: Ali listens, but is not cut off yet
       if (s.ended || s.paused) return;
-      s.talking = true;
+      s.talking = true; s.aside = null;
       s.busyAtStart = moreToSay();   // a quick "yes" said while he was silent stays a turn, even if he starts again
       send({ type: 'speech_start' });
-      ui.show();
+      show();
     }
     function onSpeechRealStart() {   // the voice lasted long enough to be speech: now he stops
       if (s.ended || s.paused) return;
       s.talking = true; s.realTalking = true;
+      if (s.chips.length) s.aside = s.chips;   // kept in case this turns out to be a cough (no transcript)
       clearChips();   // the person is answering in their own words
       if (moreToSay()) cut();
-      ui.show();
+      show();
     }
     // a segment that began while Ali had more to say, and ended before real speech, is a backchannel or a cough: drop it.
     // Ask this BEFORE speechEnded() clears the flags.
@@ -265,10 +298,15 @@
     // the segment ended, or it was a misfire, or the detector was paused under it (mute, pause), which fires nothing
     function speechEnded() { s.talking = false; s.realTalking = false; s.busyAtStart = null; }
 
-    function sent(hello) {   // a new reply was asked for
+    // A new reply was asked for. aside: the chips that were showing; with whether a repeat was possible, they come back
+    // if the server returns to listening with no transcript for this turn (a cough, or a refused turn).
+    function sent(hello, aside) {
       s.awaitSpoke = true; s.newReply = true; s.replay = null;
       // the openers are read now: the greeting itself starts the saved conversation, after which the page has none
-      s.reply = { asked: false, chips: null, openers: hello ? openersOf(openers()) : [], offered: false }; s.lastChips = [];
+      s.reply = { asked: false, chips: null, openers: hello ? openersOf(openers()) : [], offered: false, heard: false,
+        aside: { chips: aside || [], canRepeat: s.canRepeat } };
+      s.lastChips = []; s.aside = null;
+      s.canRepeat = false;   // the server drops its stored reply when a turn begins
       clearChips();
     }
 
@@ -278,57 +316,72 @@
       if (s.ended || s.paused || typeof text !== 'string') return null;
       text = text.trim();
       if (!text || text.length > MAX_TEXT) return null;
+      var had = s.chips;
       clearChips();
       if (moreToSay()) cut();   // as when the person talks over him: he stops, and only what was heard is kept
       return Promise.resolve(grab ? grab() : null).catch(function () { return null; }).then(function (frame) {
         if (s.ended || s.paused) return;
-        sent(); s.srv = 'thinking';
+        sent(false, had); s.srv = 'thinking';
         send({ type: 'turn_text', text: text, frame: frame || undefined, state: q.getState(), history: q.getHistory() });
-        ui.show();
+        show();
       });
     }
 
-    // The call controls. "Say that again" is asked for only when Ali has nothing more to say; the server ignores it
-    // during a turn and within 3 s of the last one.
+    // The call controls, none of which acts before the call is up (a message sent earlier would be lost).
+    // "Say that again" is asked for only when Ali has nothing more to say; the server ignores it during a turn and
+    // within 3 s of the last one. It keeps the ignore window: the replay itself ends it (see onServer).
     function repeat() {
-      if (s.ended || s.paused || moreToSay()) return false;
-      s.ignoring = false;   // a cut turn's late messages are long gone by the time anyone taps this
+      if (s.ended || !s.ready || s.paused || moreToSay()) return false;
+      s.repeatAsked = true;
       send({ type: 'repeat' });
       return true;
     }
     function pause() {   // Ali stops if he has more to say, and listens for nothing until resume
-      if (s.ended || s.paused) return;
+      if (s.ended || !s.ready || s.paused) return;
       if (moreToSay()) cut();
       speechEnded();   // the detector stops mid-segment without a callback: a stale real start would cut him later
       s.paused = true; drawChips();
       send({ type: 'pause_call' });
-      ui.show();
+      show();
     }
     function resume() {
       if (s.ended || !s.paused) return;
       s.paused = false; drawChips();
       send({ type: 'resume_call' });
-      ui.show();
+      show();
     }
     function pace(slow) {   // from his next piece on, for this call
-      if (s.ended) return;
+      if (s.ended || !s.ready) return;
       s.slow = !!slow;
       send({ type: 'pace', value: s.slow ? 'slow' : 'normal' });
     }
 
+    controls();   // disabled until the call is up
     return {
-      s: s, COPY: COPY, repeat: repeat, pause: pause, resume: resume, pace: pace, onServer: onServer, onAvatar: onAvatar, onSpeechStart: onSpeechStart,
+      s: s, COPY: COPY, repeat: repeat, pause: pause, resume: resume, pace: pace,
+      onServer: function (m) { onServer(m); controls(); }, onAvatar: function (m) { onAvatar(m); controls(); }, onSpeechStart: onSpeechStart,
       onSpeechRealStart: onSpeechRealStart, onMisfire: speechEnded, speechEnded: speechEnded, shouldSendClip: shouldSendClip,
       chipTapped: chipTapped,
-      turnSent: function () { if (s.ended) return; sent(); s.srv = 'thinking'; ui.show(); },
-      helloSent: function () { if (!s.ended) sent(true); },
-      listenReady: function () { if (!s.ended && s.srv === 'connecting') { s.srv = 'listening'; ui.show(); } },
+      // a spoken turn is about to be sent; false: it must not be (the call is paused or over)
+      turnSent: function () {
+        if (s.ended || s.paused) return false;
+        sent(false, s.chips.length ? s.chips : s.aside); s.srv = 'thinking'; show();
+        return true;
+      },
+      helloSent: function () { if (!s.ended) { sent(true); controls(); } },
+      listenReady: function () {   // the call is up: the controls work from now on
+        if (s.ended) return;
+        s.ready = true;
+        if (s.srv === 'connecting') { s.srv = 'listening'; ui.show(); }
+        controls();
+      },
       end: function () {   // the call is over; keep what Ali had really started to say
         if (s.ended) return;
         var t = s.turn;
         s.ended = true; s.turn = null;
         if (t && t.spoken.length) q.addGuide(t.spoken.join(' '), null);
         s.chips = []; drawChips();
+        controls();
       }
     };
   }

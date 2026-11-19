@@ -20,6 +20,7 @@ const MSG = {
   video: "Ali's video had a problem.",
   brain: 'Ali could not answer just then. Try again.',
   stt: 'I could not hear that. Try again.',
+  paused: 'The call is paused.',
 };
 
 // speedMap: Ali's speech speed per mood (avatar.mjs SPEEDS, or AVATAR_SPEED_MAP). holdMs: how long a short first
@@ -181,9 +182,9 @@ export function createLiveSession({
     if (active !== t || t.interrupted) return;
     const good = ok && !t.failed;
     if (good && story) emit({ type: 'story', state: story });
-    emit({ type: 'state', state: 'listening' });
-    active = null;
     if (good && t.sayCount > 0) lastReply = t.pieces;
+    emit({ type: 'state', state: 'listening', canRepeat: !!lastReply }); // the page enables "say that again" from this
+    active = null;
     if (t.sayCount === 0) {
       await gesture('listening');
       return;
@@ -218,7 +219,6 @@ export function createLiveSession({
     }
     if (closed) return;
     const t = begin(hello);
-    paused = false; // a turn means the person is talking again
     t.turnId = turnId || randomUUID();
     if (transcribeAudio) {
       try {
@@ -259,7 +259,7 @@ export function createLiveSession({
     for (const p of pieces) queueSay(t, p.sentences, p.emo);
     await t.chain;
     if (active !== t || t.interrupted) return;
-    emit({ type: 'state', state: 'listening' });
+    emit({ type: 'state', state: 'listening', canRepeat: !!lastReply });
     active = null;
     // The page sends no done_speaking for a replay. The avatar's gestures never start over speech, so it is put back
     // in listening now: a reply's end gestures that were still waiting were cleared when the replay began.
@@ -268,12 +268,22 @@ export function createLiveSession({
 
   const guard = (fn) => (...a) => (closed ? undefined : fn(...a));
 
+  // A turn sent while paused (it crossed the pause on the way) is refused: the call stays paused until resume_call.
+  function refusePaused() {
+    emit({ type: 'error', code: 'paused', message: MSG.paused });
+    emit({ type: 'state', state: 'listening' });
+  }
+
   return {
     hello: guard(({ state, history, frame, turnId } = {}) => run({ turnId, text: HELLO_TEXT, state, history, frame, hello: true })),
     // {audio} is transcribed first; {text} (a tapped reply) skips that and is otherwise the same turn
-    turn: guard(({ audio, text, frame, state, history, turnId } = {}) => (typeof text === 'string'
-      ? run({ turnId, text, typed: true, state, history, frame })
-      : run({ turnId, transcribeAudio: audio, state, history, frame }))),
+    turn: guard(({ audio, text, frame, state, history, turnId } = {}) => {
+      if (paused) return refusePaused();
+      return typeof text === 'string'
+        ? run({ turnId, text, typed: true, state, history, frame })
+        : run({ turnId, transcribeAudio: audio, state, history, frame });
+    }),
+    isPaused: () => paused,
     interrupt,
     doneSpeaking: guard(doneSpeaking),
     speechStart: guard(() => (paused ? undefined : gesture('listening'))),

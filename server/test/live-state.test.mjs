@@ -8,7 +8,7 @@ const { createCallState } = createRequire(import.meta.url)('../../live-state.js'
 
 const OPENERS = [['I feel stuck', 'I feel stuck'], ['Interview coming up', 'I have got an interview coming up']];
 function rig({ now, openers = OPENERS } = {}) {
-  const log = { user: [], guide: [], subs: [], sent: [], notes: [], ended: [], shows: 0, support: 0, chips: [] };
+  const log = { user: [], guide: [], subs: [], sent: [], notes: [], ended: [], shows: 0, support: 0, chips: [], controls: [] };
   const q = {
     showSupport: () => { log.support++; },
     addUser: (t) => log.user.push(t),
@@ -20,11 +20,13 @@ function rig({ now, openers = OPENERS } = {}) {
   const ui = {
     note: (t) => log.notes.push(t), end: (m, needCode) => log.ended.push([m, !!needCode]), show: () => { log.shows++; },
     chips: (list) => log.chips.push(list.map((c) => c.label)),
+    controls: (c) => log.controls.push({ ...c }),
   };
   const st = createCallState({ q, send: (m) => log.sent.push(m), ui, now, openers: () => openers });
   const types = () => log.sent.map((m) => m.type);
   const chips = () => log.chips.at(-1) || [];   // what is showing now
-  return { st, log, types, chips };
+  const controls = () => log.controls.at(-1);   // which call controls are enabled now
+  return { st, log, types, chips, controls };
 }
 const say = (st, ...texts) => texts.forEach((text) => st.onServer({ type: 'reply_delta', text }));
 const start = (st, text) => st.onAvatar({ type: 'utterance_start', text });
@@ -733,8 +735,9 @@ test("the greeting shows the page's opening chips when its story has none, and i
   assert.deepEqual(c.chips(), []);
 });
 
-function shown() {   // a rig where the chips of a finished reply are showing
+function shown() {   // a rig where the chips of a finished reply are showing, on a call that is up
   const r = rig();
+  r.st.listenReady();
   chipTurn(r.st);
   start(r.st, 'a'); end(r.st); start(r.st, 'b'); end(r.st);
   assert.equal(r.chips().length, 3);
@@ -888,6 +891,7 @@ test('talking over a replay stops it and saves nothing; the next turn is normal'
 
 test('pause stops Ali if he has more to say, hides the chips and sends pause_call; resume sends resume_call and gives them back', () => {
   const a = rig();
+  a.st.listenReady();
   chipTurn(a.st);
   start(a.st, 'That sounds like a lot.');
   a.st.pause();
@@ -914,6 +918,7 @@ test('pause stops Ali if he has more to say, hides the chips and sends pause_cal
 
 test('pace sends slow or normal, and remembers which', () => {
   const { st, log } = rig();
+  st.listenReady();
   st.pace(true);
   assert.deepEqual(log.sent.at(-1), { type: 'pace', value: 'slow' });
   assert.equal(st.s.slow, true);
@@ -927,6 +932,7 @@ test('pace sends slow or normal, and remembers which', () => {
 // ---------- C1: muting or pausing mid-speech leaves no stale "the person is talking" ----------
 test('a real start, then pause and resume, then Ali speaking gives no interrupt', () => {
   const { st, types } = rig();
+  st.listenReady();
   st.onServer({ type: 'state', state: 'listening' });
   st.onSpeechStart(); st.onSpeechRealStart();   // Ali is silent: no cut
   st.pause(); st.resume();   // the detector was paused mid-segment, and fires nothing
@@ -984,4 +990,160 @@ test('a chip over 60 characters is cut at a word, with an ellipsis on its label 
   st.onServer({ type: 'state', state: 'listening' });
   assert.deepEqual(st.s.chips, [{ label: 'Mostly study, honestly, and it has been weighing on me for…', text: 'Mostly study, honestly, and it has been weighing on me for' }]);
   assert.deepEqual(log.chips.at(-1), ['Mostly study, honestly, and it has been weighing on me for…']);
+});
+
+// ---------- fix round 1: the call controls wait for the call; a cough keeps the buttons; a paused call stays paused ----------
+test('before the call is up, pause, pace and repeat send nothing and change nothing; the controls are disabled until then', () => {
+  const { st, log, controls } = rig();
+  assert.deepEqual(controls(), { pause: false, pace: false, repeat: false });   // drawn at once, before any message
+  st.helloSent();
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.pause(); st.pace(true);
+  assert.equal(st.repeat(), false);
+  assert.deepEqual(log.sent, []);
+  assert.equal(st.s.paused, false);
+  assert.equal(st.s.slow, false);
+  assert.deepEqual(controls(), { pause: false, pace: false, repeat: false });
+  st.listenReady();
+  assert.deepEqual(controls(), { pause: true, pace: true, repeat: false });   // nothing to say again yet
+  st.pace(true);
+  st.pause();
+  assert.deepEqual(log.sent.map((m) => m.type), ['pace', 'interrupt', 'pause_call']);   // he was thinking: pause cuts him
+  assert.equal(st.s.slow, true);
+  assert.equal(st.s.paused, true);
+  st.end();
+  assert.deepEqual(controls(), { pause: false, pace: false, repeat: false });
+});
+
+test('"say that again" is enabled only when a reply is stored on the server and Ali has nothing more to say', () => {
+  const { st, controls } = rig();
+  st.listenReady();
+  st.turnSent();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 1, 'That sounds like a lot.');
+  st.onServer({ type: 'story', state: { step: 4 } });
+  st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  assert.equal(controls().repeat, false);   // the piece is still to be said
+  start(st, 'That sounds like a lot.');
+  assert.equal(controls().repeat, false);
+  end(st);
+  assert.equal(controls().repeat, true);
+  st.pause();
+  assert.equal(controls().repeat, false);
+  st.resume();
+  assert.equal(controls().repeat, true);
+  st.turnSent();   // a new turn clears what the server keeps
+  assert.equal(controls().repeat, false);
+  st.onServer({ type: 'transcript', text: 'x' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'state', state: 'listening', canRepeat: false });   // it failed: nothing stored
+  assert.equal(controls().repeat, false);
+});
+
+test('a cough: the chips that were showing come back when the server returns to listening with no transcript', () => {
+  for (const how of ['empty', 'refused']) {
+    const { st, chips, log } = shown();
+    st.onSpeechStart();
+    assert.equal(st.shouldSendClip(), true);
+    st.speechEnded();
+    assert.equal(st.turnSent(), true);
+    assert.deepEqual(chips(), []);
+    if (how === 'refused') st.onServer({ type: 'error', code: 'bad_audio' });
+    st.onServer({ type: 'state', state: 'listening', ...(how === 'empty' ? { canRepeat: false } : {}) });
+    assert.deepEqual(chips(), ['Yeah, that fits', 'Not really', "I'm not sure"], how);
+    assert.equal(log.user.length, 1, how);
+  }
+});
+
+test('a real transcript discards the chips that were kept aside', () => {
+  const { st, chips } = shown();
+  st.turnSent();
+  st.onServer({ type: 'transcript', text: 'something else' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'state', state: 'listening' });   // and the reply failed
+  assert.deepEqual(chips(), []);
+});
+
+test('chips that real speech hid come back too, if that speech gave no transcript', () => {
+  const { st, chips } = shown();
+  st.onSpeechStart(); st.onSpeechRealStart();
+  assert.deepEqual(chips(), []);
+  st.speechEnded();
+  st.turnSent();
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(chips().length, 3);
+});
+
+test('a refused tap gives its chips back', async () => {
+  const { st, chips } = shown();
+  await st.chipTapped('Not really', grab);
+  assert.deepEqual(chips(), []);
+  st.onServer({ type: 'error', code: 'rate_limited' });
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(chips().length, 3);
+});
+
+test('repeat after a pause that cut Ali keeps the ignore window: late messages of the cut turn commit nothing, and the replay still shows', () => {
+  const { st, log, types } = rig();
+  st.listenReady();
+  st.turnSent();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 1, 'Alpha one.');
+  start(st, 'Alpha one.');
+  st.pause();   // cuts him: what was heard is saved
+  assert.deepEqual(log.guide, [['Alpha one.', null]]);
+  st.resume();
+  assert.equal(st.repeat(), true);
+  piece(st, 2, 'Beta late.');   // still in flight from the cut turn
+  st.onServer({ type: 'story', state: { step: 9 } });
+  st.onServer({ type: 'state', state: 'speaking' });   // the cut turn's, sent before the server stopped it
+  assert.equal(st.s.ignoring, true);
+  st.onServer({ type: 'state', state: 'listening' });   // the server's stop
+  assert.deepEqual(log.guide, [['Alpha one.', null]]);
+  st.onServer({ type: 'state', state: 'speaking' });   // the replay begins
+  assert.equal(st.s.ignoring, false);
+  replayPiece(st, 3, 'Alpha one.');
+  st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  const subs = log.subs.length;
+  start(st, 'Alpha one.');
+  assert.deepEqual(log.subs.slice(subs), ['Alpha one.']);
+  end(st);
+  assert.deepEqual(log.guide, [['Alpha one.', null]]);
+  assert.equal(count(types, 'done_speaking'), 0);
+});
+
+test('a replay caption after the stop also ends the ignore window', () => {
+  const { st } = rig();
+  st.listenReady();
+  st.turnSent();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 1, 'Alpha one.');
+  start(st, 'Alpha one.');
+  st.pause(); st.resume(); st.repeat();
+  replayPiece(st, 2, 'too early');   // before the server's stop: not the new replay
+  assert.equal(st.s.ignoring, true);
+  st.onServer({ type: 'state', state: 'listening' });
+  replayPiece(st, 3, 'Alpha one.');
+  assert.equal(st.s.ignoring, false);
+  assert.equal(st.s.replay.pieces, 1);
+});
+
+test('a turn is not sent while paused: turnSent refuses, and a paused error is a note that keeps the call', () => {
+  const { st, log } = rig();
+  st.listenReady();
+  st.pause();
+  assert.equal(st.turnSent(), false);
+  assert.equal(st.s.srv, 'listening');
+  st.onServer({ type: 'error', code: 'paused', message: 'The call is paused.' });
+  assert.deepEqual(log.notes, ['The call is paused.']);
+  assert.deepEqual(log.ended, []);
+  const b = rig();
+  b.st.onServer({ type: 'error', code: 'paused' });
+  assert.equal(b.log.notes.length, 1);
+  assert.deepEqual(b.log.ended, []);
 });

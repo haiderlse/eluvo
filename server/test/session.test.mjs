@@ -86,7 +86,7 @@ test('turn sends transcript, thinking, then one say per piece with mapped emo an
     { type: 'reply_delta', text: 'Exams on top of work is heaps.', piece: 2 },
     { type: 'reply_delta', text: 'Want to talk it through?', piece: 2 },
     { type: 'story', state: { step: 1 } },
-    { type: 'state', state: 'listening' },
+    { type: 'state', state: 'listening', canRepeat: true },
   ]);
   const serialized = JSON.stringify(t.sent);
   assert.ok(!serialized.includes('@@'));
@@ -119,7 +119,7 @@ test('the rest of the reply is posted as soon as the @@STATE marker arrives, bef
   assert.equal(t.sent.at(-1).type, 'reply_delta'); // listening comes only after the stream has ended
   await running;
   assert.deepEqual(t.says().map((c) => c.body.text), ['That sounds really hard to deal with.', 'Exams on top of work is heaps. Want to talk?']);
-  assert.deepEqual(t.sent.slice(-2), [{ type: 'story', state: { step: 1 } }, { type: 'state', state: 'listening' }]);
+  assert.deepEqual(t.sent.slice(-2), [{ type: 'story', state: { step: 1 } }, { type: 'state', state: 'listening', canRepeat: true }]);
 });
 
 test('a long reply flushes its rest past 220 characters: three says, captions in pieces 1, 2 and 3 in order', async () => {
@@ -310,7 +310,7 @@ test('empty transcript ends the turn quietly', async () => {
   const t = await setup({ transcribe: async () => '   ' });
   await t.session.turn(turnArg());
   assert.equal(t.brain.calls.length, 0);
-  assert.deepEqual(t.sent, [{ type: 'state', state: 'listening' }]);
+  assert.deepEqual(t.sent, [{ type: 'state', state: 'listening', canRepeat: false }]);
 });
 
 test('transcribe failure sends stt_failed and returns to listening', async () => {
@@ -318,7 +318,7 @@ test('transcribe failure sends stt_failed and returns to listening', async () =>
   await t.session.turn(turnArg());
   assert.deepEqual(t.sent, [
     { type: 'error', code: 'stt_failed', message: 'I could not hear that. Try again.' },
-    { type: 'state', state: 'listening' },
+    { type: 'state', state: 'listening', canRepeat: false },
   ]);
 });
 
@@ -327,7 +327,7 @@ test('brain error sends error and returns to listening', async () => {
   await t.session.turn(turnArg());
   assert.deepEqual(t.sent.slice(-2), [
     { type: 'error', code: 'brain_failed', message: 'Ali could not answer just then. Try again.' },
-    { type: 'state', state: 'listening' },
+    { type: 'state', state: 'listening', canRepeat: false },
   ]);
   assert.equal(t.says().length, 0);
 });
@@ -356,7 +356,7 @@ test('avatar busy on say sends error busy and returns to listening', async () =>
   await t.session.turn(turnArg());
   assert.deepEqual(t.sent.slice(-2), [
     { type: 'error', code: 'busy', message: 'Ali is with someone right now. Try again in a few minutes.' },
-    { type: 'state', state: 'listening' },
+    { type: 'state', state: 'listening', canRepeat: false },
   ]);
   assert.equal(t.sent.filter((m) => m.type === 'error').length, 1);
   assert.equal(t.says().length, 1);
@@ -589,7 +589,7 @@ test('a text turn skips transcription and sends the same messages as a spoken on
     { type: 'state', state: 'thinking' },
     { type: 'state', state: 'speaking' },
   ]);
-  assert.deepEqual(t.sent.at(-1), { type: 'state', state: 'listening' });
+  assert.deepEqual(t.sent.at(-1), { type: 'state', state: 'listening', canRepeat: true });
   await waitFor(() => t.states().includes('silent_thinking'));
   assert.ok(t.states().indexOf('probe') >= 0 && t.states().indexOf('probe') < t.states().indexOf('silent_thinking')); // ends with ?
 });
@@ -614,7 +614,7 @@ test('repeat replays the last reply\'s pieces with their emo and speed, with no 
     { type: 'reply_delta', text: 'That sounds really hard to deal with.', piece: 3, replay: true },
     { type: 'reply_delta', text: 'Exams on top of work is heaps.', piece: 4, replay: true },
     { type: 'reply_delta', text: 'Want to talk it through?', piece: 4, replay: true },
-    { type: 'state', state: 'listening' },
+    { type: 'state', state: 'listening', canRepeat: true },
   ]);
   // no done_speaking follows a replay, so the session puts the avatar back to listening itself
   assert.deepEqual(t.states().slice(statesBefore), ['listening']);
@@ -717,4 +717,60 @@ test('pauseCall sets the avatar paused, holds off listening gestures, and resume
   assert.equal(t.says().length, 1);
   await t.session.resumeCall();
   assert.deepEqual(t.states().slice(-1), ['listening']);
+});
+
+// ---------- fix round 1 ----------
+test('a turn while paused is refused with error paused, then listening; it does not un-pause or reach the brain', async () => {
+  const t = await setup();
+  await t.session.pauseCall();
+  assert.equal(t.session.isPaused(), true);
+  await t.session.turn(turnArg());
+  await t.session.turn({ text: 'Not really', frame: 'F', state: {}, history: [] });
+  assert.deepEqual(t.sent, [
+    { type: 'error', code: 'paused', message: 'The call is paused.' },
+    { type: 'state', state: 'listening' },
+    { type: 'error', code: 'paused', message: 'The call is paused.' },
+    { type: 'state', state: 'listening' },
+  ]);
+  assert.equal(t.brain.calls.length, 0);
+  assert.equal(t.session.isPaused(), true);
+  await t.session.speechStart(); // still paused: no listening gesture
+  assert.deepEqual(t.states(), ['paused']);
+  await t.session.resumeCall(); // only resume clears it
+  assert.equal(t.session.isPaused(), false);
+  await t.session.turn(turnArg());
+  assert.equal(t.brain.calls.length, 1);
+});
+
+test('the listening after a reply says whether a reply is stored for "say that again"', async () => {
+  let clock = 1000;
+  const t = await setup({ now: () => clock });
+  await t.session.turn(turnArg());
+  assert.deepEqual(t.sent.at(-1), { type: 'state', state: 'listening', canRepeat: true });
+  clock += 5000;
+  await t.session.repeat();
+  assert.deepEqual(t.sent.at(-1), { type: 'state', state: 'listening', canRepeat: true }); // still stored after a replay
+  const f = await setup({ items: [{ throw: 'brain_failed' }] });
+  await f.session.turn(turnArg());
+  assert.deepEqual(f.sent.at(-1), { type: 'state', state: 'listening', canRepeat: false });
+});
+
+test('silent_thinking is not sent once the turn was cut while the probe tilt was still on its way', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nGood question. ', 300, 'Let me think.\n@@STATE null'] });
+  const orig = t.avatar.state.bind(t.avatar);
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let probing = false;
+  t.avatar.state = async (id, state) => {
+    if (state === 'probe') { probing = true; await gate; }
+    return orig(id, state);
+  };
+  const running = t.session.turn({ text: 'what now?', frame: 'F', state: {}, history: [] });
+  await waitFor(() => probing);
+  await t.session.interrupt();
+  release();
+  await running;
+  await sleep(50);
+  assert.ok(t.states().includes('probe'));
+  assert.ok(!t.states().includes('silent_thinking'));
 });
