@@ -73,7 +73,7 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn } = {}) {
       t.wake?.();
     } else if (ev.type === 'result') {
       if (ev.is_error) failTurn(t, brainError('brain_failed', 'Claude Code reported an error.'));
-      else { t.queue.push({ done: true }); t.wake?.(); }
+      else { t.finished = true; t.queue.push({ done: true }); t.wake?.(); }
     }
   }
 
@@ -99,7 +99,8 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn } = {}) {
     const gone = () => {
       if (proc !== p) return;
       proc = null;
-      if (turn) failTurn(turn, brainError('brain_failed', 'The Claude Code process ended unexpectedly.'));
+      // An exit after the result is fine: the consumer still drains what is buffered.
+      if (turn && !turn.finished) failTurn(turn, brainError('brain_failed', 'The Claude Code process ended unexpectedly.'));
     };
     child.on('error', gone);
     child.on('close', gone);
@@ -112,7 +113,7 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn } = {}) {
     if (turn) throw brainError('brain_failed', 'a reply is already in progress');
 
     const timeoutMs = Number(env.LLM_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS;
-    const t = { queue: [], error: null, wake: null, proc: null };
+    const t = { queue: [], error: null, wake: null, proc: null, finished: false };
     turn = t;
     let completed = false;
     let timer = null;

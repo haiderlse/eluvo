@@ -34,4 +34,5 @@ rl.on('line', (line) => {
   if (mode === 'crash') process.exit(1);
   for (const c of chunks.slice(1)) delta(c);
   send({ type: 'result', subtype: 'success', is_error: false });
+  if (mode === 'exit-after-result') process.exit(0);
 });

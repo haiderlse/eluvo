@@ -7,7 +7,8 @@
 //   3. REGISTRY: the CLI's ~/.claude/sessions/<pid>.json and <pid>.*.key for OUR child pids must be
 //      gone 1.5 s after brain.close(); otherwise FAIL. Else "registry files cleaned up".
 //   4. FAIL on any other new non-empty file. Zero-byte markers and new directories are listed only.
-// Walked areas: ~/.claude (minus the big caches named in SKIP), <tmpdir>/claude-<uid>/, our scratch dir.
+// Walked areas: ~/.claude (minus plugins, security and skills, named in SKIP and echoed; uploads and
+// file-history ARE walked and content-checked), <tmpdir>/claude-<uid>/, our scratch dir.
 //
 // Usage: node tools/live/check-claude-code-privacy.mjs [--ignore=<substring>]...
 // --ignore skips paths containing the substring and is echoed, so it is never silent
@@ -37,7 +38,7 @@ const PROJECTS = path.join(CLAUDE_HOME, 'projects');
 const SESSIONS = path.join(CLAUDE_HOME, 'sessions');
 const TMP_AREA = path.join(os.tmpdir(), 'claude-' + process.getuid());
 // Large caches under ~/.claude that the CLI does not write session data to. Named, not hidden.
-const SKIP = ['plugins', 'security', 'skills', 'file-history', 'uploads'].map((n) => path.join(CLAUDE_HOME, n));
+const SKIP = ['plugins', 'security', 'skills'].map((n) => path.join(CLAUDE_HOME, n));
 const IGNORE = process.argv.filter((a) => a.startsWith('--ignore=')).map((a) => a.slice(9));
 const MAX_SCAN_BYTES = 256 * 1024 * 1024;
 
@@ -73,13 +74,15 @@ function changes(before, after) {
 
 function leaks(p) {
   try {
-    if (fs.statSync(p).size > MAX_SCAN_BYTES) return ['unscanned (too large)'];
+    if (fs.statSync(p).size > MAX_SCAN_BYTES) return ['unscanned: too large'];
     const data = fs.readFileSync(p);
     const hit = [];
     if (data.includes(MARKER)) hit.push('prompt marker');
     if (data.includes(JPEG_PREFIX)) hit.push('JPEG base64');
     return hit;
-  } catch { return []; }
+  } catch (err) {
+    return ['unreadable: ' + (err.code || 'error')]; // an unreadable file is never treated as clean
+  }
 }
 
 async function timedTurn(brain, text) {

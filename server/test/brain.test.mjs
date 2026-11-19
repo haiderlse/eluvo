@@ -179,6 +179,19 @@ test('the next reply does not wait for the old process to die', async () => {
   assert.equal(calls.length, 2);
 });
 
+test('a process that exits right after the result still gives the complete reply; the next reply respawns', async () => {
+  const { brain, env, calls } = fakeBrain({ FAKE_CLAUDE_MODE: 'exit-after-result' });
+  let out = '';
+  for await (const d of brain.reply(turn())) {
+    out += d;
+    await sleep(15); // slow consumer: the child is long gone while deltas are still buffered
+  }
+  assert.equal(out, FIXED);
+  env.FAKE_CLAUDE_MODE = '';
+  assert.equal(await collect(brain.reply(turn())), FIXED);
+  assert.equal(calls.length, 2);
+});
+
 test('a timeout is followed by a working next turn', async () => {
   const { brain, env, calls } = fakeBrain({ FAKE_CLAUDE_MODE: 'hang', LLM_TIMEOUT_MS: '300' });
   await assert.rejects(collect(brain.reply(turn())), { code: 'brain_timeout' });
