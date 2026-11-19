@@ -36,6 +36,8 @@ services:
     volumes:
       - ./models:/models
       - ./data:/data
+      # Ali's voice and default face class. Without this file the service falls back to its own default voice.
+      - ./avatars.json:/models/avatars/avatars.json:ro
 
   kokoro:
     <<: *gpu
