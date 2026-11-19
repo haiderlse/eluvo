@@ -29,29 +29,44 @@ export function buildArgs(env, rulesPath = RULES_PATH) {
     '--no-session-persistence',
     '--system-prompt-file', rulesPath,
     '--model', env.LLM_MODEL || 'claude-opus-5-5',
+    '--effort', env.LLM_EFFORT || 'low',
   ];
 }
 
 export function createClaudeCodeBrain(env, { spawn = nodeSpawn } = {}) {
   let proc = null; // { child, fresh }
   let cwd = null; // one empty scratch directory, reused across respawns, removed on close()
-  let turn = null; // the reply in flight: { push(item) }
+  let turn = null; // the reply in flight
   let closed = false;
 
-  function kill() {
-    const p = proc;
-    proc = null;
-    if (p) p.child.kill('SIGKILL');
+  // Kill one specific process (default: the current one). Safe to call twice.
+  function kill(p = proc) {
+    if (!p) return;
+    if (proc === p) proc = null;
+    p.child.kill('SIGKILL');
+  }
+
+  // End a turn at once: drop buffered deltas, kill its process, free the brain for the next reply.
+  function failTurn(t, err) {
+    if (t.error) return;
+    t.error = err;
+    t.queue.length = 0;
+    if (turn === t) turn = null;
+    kill(t.proc);
+    t.wake?.();
   }
 
   function handleLine(p, line) {
-    if (proc !== p || !turn || !line.trim()) return; // ignore a process we already killed
+    const t = turn;
+    if (proc !== p || !t || t.error || !line.trim()) return; // ignore a process we already killed
     let ev;
     try { ev = JSON.parse(line); } catch { return; }
     if (ev.type === 'stream_event' && ev.event?.type === 'content_block_delta' && ev.event.delta?.type === 'text_delta') {
-      turn.push({ delta: ev.event.delta.text });
+      t.queue.push({ delta: ev.event.delta.text });
+      t.wake?.();
     } else if (ev.type === 'result') {
-      turn.push(ev.is_error ? { error: brainError('brain_failed', 'Claude Code reported an error.') } : { done: true });
+      if (ev.is_error) failTurn(t, brainError('brain_failed', 'Claude Code reported an error.'));
+      else { t.queue.push({ done: true }); t.wake?.(); }
     }
   }
 
@@ -77,7 +92,7 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn } = {}) {
     const gone = () => {
       if (proc !== p) return;
       proc = null;
-      if (turn) turn.push({ error: brainError('brain_failed', 'The Claude Code process ended unexpectedly.') });
+      if (turn) failTurn(turn, brainError('brain_failed', 'The Claude Code process ended unexpectedly.'));
     };
     child.on('error', gone);
     child.on('close', gone);
@@ -90,46 +105,48 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn } = {}) {
     if (turn) throw brainError('brain_failed', 'a reply is already in progress');
 
     const timeoutMs = Number(env.LLM_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS;
-    const queue = [];
-    let wake = null;
-    const push = (item) => { queue.push(item); wake?.(); wake = null; };
-    const myTurn = { push };
-    turn = myTurn;
-    const onAbort = () => push({ error: brainError('aborted', 'reply aborted') });
-    signal?.addEventListener('abort', onAbort, { once: true });
+    const t = { queue: [], error: null, wake: null, proc: null };
+    turn = t;
+    let completed = false;
     let timer = null;
+    const onAbort = () => failTurn(t, brainError('aborted', 'reply aborted'));
+    signal?.addEventListener('abort', onAbort, { once: true });
     const arm = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => push({ error: brainError('brain_timeout', 'Claude Code took too long to answer.') }), timeoutMs);
+      timer = setTimeout(() => failTurn(t, brainError('brain_timeout', 'Claude Code took too long to answer.')), timeoutMs);
     };
 
     try {
       const p = proc || start();
+      t.proc = p;
       const replay = p.fresh ? historyText(history) : '';
       p.fresh = false;
       const content = userContent({ state, text: replay + text, frame });
       p.child.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n');
       arm();
       for (;;) {
-        while (!queue.length) await new Promise((r) => { wake = r; });
-        const item = queue.shift();
-        if (item.error) throw item.error;
-        if (item.done) return;
+        while (!t.error && !t.queue.length) await new Promise((r) => { t.wake = r; });
+        if (t.error) throw t.error; // abort, timeout and crash win over anything buffered
+        const item = t.queue.shift();
+        if (item.done) { completed = true; return; }
         arm(); // the timeout is idle time: it restarts on every delta
         yield item.delta;
       }
     } catch (err) {
-      kill(); // any failure, abort or timeout leaves the process in an unknown state
-      throw err.code ? err : brainError('brain_failed', 'Claude Code could not be started.');
+      failTurn(t, err.code ? err : brainError('brain_failed', 'Claude Code could not be started.'));
+      throw t.error;
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
-      if (turn === myTurn) turn = null;
+      // Stopping early (break, return()) leaves the CLI mid-reply: kill it so the next turn starts clean.
+      if (!completed) failTurn(t, brainError('aborted', 'reply ended early'));
+      if (turn === t) turn = null;
     }
   }
 
   function close() {
     closed = true;
+    if (turn) failTurn(turn, brainError('aborted', 'brain closed'));
     kill();
     if (cwd) fs.rmSync(cwd, { recursive: true, force: true });
     cwd = null;

@@ -17,8 +17,9 @@ function fakeBrain(extra = {}) {
   const env = { ...process.env, LLM_BACKEND: 'claude-code', CLAUDE_BIN: process.execPath, CLAUDE_ARGS_PREFIX: FAKE, ...extra };
   const calls = [];
   const spawn = (cmd, args, opts) => {
-    calls.push({ cmd, args, cwd: opts.cwd });
-    return realSpawn(cmd, args, opts);
+    const child = realSpawn(cmd, args, opts);
+    calls.push({ cmd, args, cwd: opts.cwd, child });
+    return child;
   };
   const brain = createBrain(env, { spawn });
   brains.push(brain);
@@ -76,6 +77,9 @@ test('hung process times out', async () => {
 
 test('spawn args include the privacy flags', () => {
   const args = buildArgs({ LLM_MODEL: 'm-1' }, '/x/rules.txt');
+  assert.ok(args.some((a, i) => a === '--effort' && args[i + 1] === 'low'));
+  const hi = buildArgs({ LLM_EFFORT: 'high' }, '/x');
+  assert.equal(hi[hi.indexOf('--effort') + 1], 'high');
   const has = (...seq) => args.some((_, i) => seq.every((s, j) => args[i + j] === s));
   assert.ok(args.includes('--no-session-persistence'));
   assert.ok(has('--tools', ''));
@@ -93,6 +97,49 @@ test('spawn uses an empty scratch directory that close() removes', async () => {
   assert.deepEqual(fs.readdirSync(cwd), []);
   brain.close();
   assert.equal(fs.existsSync(cwd), false);
+});
+
+const exited = (child) => new Promise((r) => (child.exitCode !== null || child.signalCode ? r(true) : child.once('exit', () => r(true))));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('breaking out of a reply kills the process; the next turn is a complete fresh reply', async () => {
+  const { brain, calls } = fakeBrain();
+  for await (const _ of brain.reply(turn())) break;
+  assert.equal(await collect(brain.reply(turn({ text: 'next' }))), FIXED);
+  assert.equal(calls.length, 2);
+  await exited(calls[0].child);
+});
+
+test('abort takes priority over buffered deltas and kills the child at once', async () => {
+  const { brain, env, calls } = fakeBrain({ FAKE_CLAUDE_MODE: 'flood', LLM_TIMEOUT_MS: '5000' });
+  const ac = new AbortController();
+  const it = brain.reply(turn({ signal: ac.signal }))[Symbol.asyncIterator]();
+  assert.equal((await it.next()).done, false);
+  await sleep(100); // let more deltas buffer
+  ac.abort();
+  await exited(calls[0].child); // killed without resuming the iterator
+  await assert.rejects(it.next(), { code: 'aborted' });
+  // a new reply started without draining the old iterator works
+  env.FAKE_CLAUDE_MODE = '';
+  assert.equal(await collect(brain.reply(turn())), FIXED);
+  assert.equal(calls.length, 2);
+});
+
+test('close() ends an in-flight reply promptly with aborted', async () => {
+  const { brain } = fakeBrain({ FAKE_CLAUDE_MODE: 'hang', LLM_TIMEOUT_MS: '5000' });
+  const pending = collect(brain.reply(turn()));
+  setTimeout(() => brain.close(), 50);
+  const t0 = Date.now();
+  await assert.rejects(pending, { code: 'aborted' });
+  assert.ok(Date.now() - t0 < 200);
+});
+
+test('a timeout is followed by a working next turn', async () => {
+  const { brain, env, calls } = fakeBrain({ FAKE_CLAUDE_MODE: 'hang', LLM_TIMEOUT_MS: '300' });
+  await assert.rejects(collect(brain.reply(turn())), { code: 'brain_timeout' });
+  env.FAKE_CLAUDE_MODE = '';
+  assert.equal(await collect(brain.reply(turn())), FIXED);
+  assert.equal(calls.length, 2);
 });
 
 test('userContent puts state first and adds the image only when given', () => {

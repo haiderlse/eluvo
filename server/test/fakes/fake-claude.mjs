@@ -3,7 +3,8 @@
 //   out: {"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":...}}}
 //        then {"type":"result","subtype":"success","is_error":false}
 // FAKE_CLAUDE_MODE: crash (exit 1 after the first delta), hang (never answers),
-// echo (replies with the text of the received message), unset (fixed reply).
+// echo (replies with the text of the received message), flood (200 deltas at once, never finishes),
+// unset (fixed reply).
 
 import readline from 'node:readline';
 
@@ -21,6 +22,10 @@ rl.on('line', (line) => {
   if (!line.trim()) return;
   if (mode === 'hang') return;
   const msg = JSON.parse(line);
+  if (mode === 'flood') {
+    for (let i = 0; i < 200; i++) delta('x' + i + ' ');
+    return;
+  }
   const first = msg.message.content.find((b) => b.type === 'text');
   const reply = mode === 'echo' ? first.text : FIXED;
   const chunks = reply.match(/[\s\S]{1,12}/g);
