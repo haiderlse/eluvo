@@ -1,3 +1,5 @@
 server/.env
 node_modules/
+live/models
+live/data/
 vendor/

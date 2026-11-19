@@ -1,0 +1,4 @@
+# TensorRT 10.13.3.9 for CUDA 12 / Python 3.12 (pypi.nvidia.com). Format: URL SHA256 SIZE
+https://pypi.nvidia.com/tensorrt-cu12-libs/tensorrt_cu12_libs-10.13.3.9-py2.py3-none-manylinux_2_28_x86_64.whl bf2008eca911411aa93b852825ea992de33396451ea11713a6eb97c411d3b2e9 3115257094
+https://pypi.nvidia.com/tensorrt-cu12-bindings/tensorrt_cu12_bindings-10.13.3.9-cp312-none-manylinux_2_28_x86_64.whl 193174cd0aa5ec7d63943d8d3f84ca9ec525477a9db3a9100bf2f77071b3fae8 1184541
+https://pypi.nvidia.com/tensorrt-cu12/tensorrt_cu12-10.13.3.9.tar.gz b507abc536ceeaac3b2e6527bd65100bef19000d204e7072db6fe85f9f859a84 18175

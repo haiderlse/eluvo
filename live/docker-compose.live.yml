@@ -1,0 +1,56 @@
+# Live Ali: the three GPU services, all on one RTX 5060 Ti (Blackwell).
+#   docker compose -f live/docker-compose.live.yml up -d kokoro whisper     # no portrait needed
+#   docker compose -f live/docker-compose.live.yml up -d avatar              # needs live/models/avatars/ali.png
+# Images are pinned; see live/README.md for how each tag was chosen.
+x-gpu: &gpu
+  restart: unless-stopped
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: 1
+            capabilities: [gpu]
+
+services:
+  avatar:
+    <<: *gpu
+    image: eluvo-avatar:blackwell          # built by live/build-avatar.sh
+    network_mode: host
+    environment:
+      AVATAR_PORT: "4040"
+      AVATAR_TTS_URL: http://127.0.0.1:8880
+      AVATAR_TTS_MODEL: kokoro             # Kokoro-FastAPI rejects the service default "kokoro-82m-v1" (HTTP 400)
+      AVATAR_API_TOKEN: ${AVATAR_API_TOKEN:?set AVATAR_API_TOKEN}
+      AVATAR_MAX_SPEAKERS: "1"
+      AVATAR_CORS_ORIGINS: http://localhost:8787,http://127.0.0.1:8787
+      AVATAR_ICE_SERVERS: ${AVATAR_ICE_SERVERS:-}
+    volumes:
+      - ./models:/models
+      - ./data:/data
+
+  kokoro:
+    <<: *gpu
+    # v0.10.0-cu128: the cu128 build has sm_120 kernels (the default cu126 tags do not run on Blackwell).
+    image: ghcr.io/remsky/kokoro-fastapi-gpu:v0.10.0-cu128@sha256:9af56c4aecc3ee152da9919f6b7f58db38d363f43a9bdb4fbb4cf07a35824264
+    ports:
+      - "127.0.0.1:8880:8880"
+
+  whisper:
+    <<: *gpu
+    # speaches (faster-whisper, OpenAI-compatible), latest-cuda as of 2026-11-19, pinned by digest.
+    image: ghcr.io/speaches-ai/speaches:latest-cuda@sha256:6ec12ebf890a17e0d4b242a8ba9e0eb1fb836e60e8a3c857aea9838d541579ac
+    ports:
+      # The plan says 8001, but on this host 8001 is already taken by another app's Whisper; default 8002.
+      # Point the server at it with OPENAI_BASE_URL=http://127.0.0.1:8002 (see live/README.md).
+      - "127.0.0.1:${WHISPER_PORT:-8002}:8000"
+    environment:
+      WHISPER__MODEL: Systran/faster-whisper-small.en
+      WHISPER__COMPUTE_TYPE: float16
+      WHISPER__TTL: "-1"   # keep the model loaded (the first load on Blackwell takes ~30 s)
+      PRELOAD_MODELS: '["Systran/faster-whisper-small.en"]'
+    volumes:
+      - whisper-cache:/home/ubuntu/.cache/huggingface/hub
+
+volumes:
+  whisper-cache:
