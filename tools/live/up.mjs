@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { HASHES } from "./fetch-vad.mjs";
+import { HASHES as TURN_HASHES } from "./fetch-turn.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const COMPOSE_FILE = "live/docker-compose.live.yml";
@@ -55,6 +56,13 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
     log("Live: fetching the voice-detection files (one time)...");
     const r = run(process.execPath, [path.join(root, "tools", "live", "fetch-vad.mjs")]);
     if (r.status !== 0) return off("Live could not get its voice-detection files, so it cannot start. Check your internet connection, then try again.");
+  }
+  // The end-of-turn model is optional: without it Ali waits for a plain pause before answering, as before.
+  const turnDir = path.join(root, "vendor", "turn");
+  if (!Object.keys(TURN_HASHES).every((name) => exists(path.join(turnDir, name)))) {
+    log("Live: fetching the end-of-turn model (one time)...");
+    const r = run(process.execPath, [path.join(root, "tools", "live", "fetch-turn.mjs")]);
+    if (r.status !== 0) log("Live could not get its end-of-turn model, so Ali will wait for a plain pause before answering. To add it later, run: node tools/live/fetch-turn.mjs");
   }
 
   if (run("docker", ["--version"]).status !== 0) return off("Live needs Docker, and Docker was not found on this computer. Install Docker with the NVIDIA runtime, then try again.");

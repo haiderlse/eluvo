@@ -157,6 +157,20 @@ test('bringUpLive: fetch-vad runs only when vendor/vad is incomplete', async () 
   const f = fakes();
   await bringUpLive(f.deps);
   assert.ok(!f.calls.some((c) => c.includes('fetch-vad')));
+  assert.ok(!f.calls.some((c) => c.includes('fetch-turn')));
+});
+
+test('bringUpLive: a missing end-of-turn model is fetched, and a failed fetch still starts Live', async () => {
+  const f = fakes({
+    exists: (p) => !p.includes(`${path.sep}turn${path.sep}`),
+    run: (cmd, args) => { f.calls.push([cmd, ...args].join(' ')); return { status: args.some((a) => String(a).includes('fetch-turn')) ? 1 : 0 }; },
+  });
+  const r = await bringUpLive(f.deps);
+  assert.ok(f.calls.some((c) => c.includes('fetch-turn.mjs')));
+  assert.ok(!f.calls.some((c) => c.includes('fetch-vad')));
+  assert.equal(r.live, true);
+  assert.equal(f.deps.env.LIVE, '1');
+  assert.ok(f.lines.join('\n').includes('node tools/live/fetch-turn.mjs'));
 });
 
 test('bringUpLive: values the owner set in the environment or server/.env are never overwritten', async () => {
