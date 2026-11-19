@@ -1,7 +1,7 @@
 // Fake avatar-service: records every call as {method, path, body, auth}.
 import http from 'node:http';
 
-export async function startFakeAvatar({ busy = false, sessionBusy = false } = {}) {
+export async function startFakeAvatar({ busy = false, sessionBusy = false, badBody = false, stallBody = false } = {}) {
   const calls = [];
   let ready = true;
   let n = 0;
@@ -25,6 +25,15 @@ export async function startFakeAvatar({ busy = false, sessionBusy = false } = {}
 
       if (req.method === 'GET' && path === '/health') {
         return send(res, ready ? 200 : 503, { status: ready ? 'ready' : 'starting' });
+      }
+      if (stallBody && req.method === 'POST' && path !== '/v1/sessions') {
+        // headers and a partial body, then stall until the client gives up
+        res.writeHead(200, { 'content-type': 'application/json', 'content-length': '500' });
+        return res.write('{"type":');
+      }
+      if (badBody && req.method === 'POST') {
+        res.writeHead(path === '/v1/sessions' ? 201 : 200, { 'content-type': 'application/json' });
+        return res.end('not json');
       }
       if (req.method === 'POST' && path === '/v1/sessions') {
         if (sessionBusy) return send(res, 429, { error: { code: 'too_many_sessions' } });

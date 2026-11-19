@@ -23,27 +23,42 @@ export function parseEmoMap(str) {
   return map;
 }
 
-export function createAvatar({ baseUrl, token, name }) {
-  const base = String(baseUrl).replace(/\/+$/, '');
+export function createAvatar({ baseUrl, token, name, timeouts = {} }) {
+  if (typeof baseUrl !== 'string' || !baseUrl.trim()) throw new Error('createAvatar: baseUrl is required');
+  const base = baseUrl.trim().replace(/\/+$/, '');
+  const defaultMs = timeouts.default ?? DEFAULT_TIMEOUT_MS;
+  const offerMs = timeouts.offer ?? OFFER_TIMEOUT_MS;
 
-  async function call(method, path, body, timeoutMs = DEFAULT_TIMEOUT_MS) {
+  // readBody: true when the caller uses the result; false when the body is ignored.
+  async function call(method, path, body, { timeoutMs = defaultMs, readBody = true } = {}) {
     const headers = {};
     if (token) headers.authorization = `Bearer ${token}`;
     if (body !== undefined) headers['content-type'] = 'application/json';
+    const signal = AbortSignal.timeout(timeoutMs);
     let res;
     try {
       res = await fetch(base + path, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
       });
+    } catch {
+      throw new AvatarError('unreachable', 'avatar service unreachable', 0);
+    }
+    if (res.ok && !readBody) {
+      res.body?.cancel().catch(() => {});
+      return null;
+    }
+    let text;
+    try {
+      text = await res.text();
     } catch {
       throw new AvatarError('unreachable', 'avatar service unreachable', 0);
     }
     let data = null;
     try {
-      data = await res.json();
+      data = JSON.parse(text);
     } catch {
       data = null;
     }
@@ -51,27 +66,33 @@ export function createAvatar({ baseUrl, token, name }) {
       const code = data?.error?.code || 'error';
       throw new AvatarError(code, data?.error?.message || `avatar service returned ${res.status}`, res.status);
     }
+    if (data === null || typeof data !== 'object') {
+      throw new AvatarError('bad_response', 'avatar service sent an unreadable response', res.status);
+    }
     return data;
   }
 
+  const sid = (id) => encodeURIComponent(id);
+  const ignore = { readBody: false };
+
   return {
     createSession: () => call('POST', '/v1/sessions', { avatar: name }),
-    offer: (id, sdp) =>
-      call('POST', `/v1/sessions/${encodeURIComponent(id)}/offer`, { type: 'offer', sdp }, OFFER_TIMEOUT_MS),
-    say: (id, text, emo) => call('POST', `/v1/sessions/${encodeURIComponent(id)}/say`, { text, emo }),
+    offer: (id, sdp) => call('POST', `/v1/sessions/${sid(id)}/offer`, { type: 'offer', sdp }, { timeoutMs: offerMs }),
+    say: (id, text, emo) => call('POST', `/v1/sessions/${sid(id)}/say`, { text, emo }),
     async stop(id) {
-      await call('POST', `/v1/sessions/${encodeURIComponent(id)}/stop`, {});
+      await call('POST', `/v1/sessions/${sid(id)}/stop`, {}, ignore);
     },
     async state(id, state) {
-      await call('POST', `/v1/sessions/${encodeURIComponent(id)}/state`, { state });
+      await call('POST', `/v1/sessions/${sid(id)}/state`, { state }, ignore);
     },
     async close(id) {
-      await call('DELETE', `/v1/sessions/${encodeURIComponent(id)}`);
+      await call('DELETE', `/v1/sessions/${sid(id)}`, undefined, ignore);
     },
+    // /health is not a /v1 call: no Authorization header.
     async health() {
       try {
-        const headers = token ? { authorization: `Bearer ${token}` } : {};
-        const res = await fetch(`${base}/health`, { headers, signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS) });
+        const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(defaultMs) });
+        res.body?.cancel().catch(() => {});
         return res.status === 200;
       } catch {
         return false;

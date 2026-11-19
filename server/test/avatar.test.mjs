@@ -132,3 +132,39 @@ test('stats falls back to earliest mark, keeps 50 turns, stores no text', () => 
   assert.equal(typeof stats.mark, 'function');
   assert.deepEqual(createStats().summary(), { count: 0, p50: {}, p95: {} });
 });
+
+test('2xx with an unparseable body is bad_response for createSession, offer and say', async () => {
+  const f = await fake({ badBody: true });
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali' });
+  for (const fn of [() => av.createSession(), () => av.offer('s1', 'x'), () => av.say('s1', 'hi', 4)]) {
+    await assert.rejects(fn(), (e) => e instanceof AvatarError && e.code === 'bad_response' && e.status >= 200 && e.status < 300);
+  }
+  await av.stop('s1');
+  await av.state('s1', 'idle');
+  await av.close('s1');
+});
+
+test('a stalled body read is unreachable', async () => {
+  const f = await fake({ stallBody: true });
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali', timeouts: { default: 100, offer: 100 } });
+  await assert.rejects(av.say('s1', 'hi', 4), (e) => e.code === 'unreachable' && e.status === 0);
+  await assert.rejects(av.offer('s1', 'x'), (e) => e.code === 'unreachable' && e.status === 0);
+  await av.stop('s1');
+});
+
+test('health sends no Authorization header', async () => {
+  const f = await fake();
+  const av = createAvatar({ baseUrl: f.url, token: 'secret', name: 'ali' });
+  assert.equal(await av.health(), true);
+  const h = f.calls.find((c) => c.path === '/health');
+  assert.equal(h.auth, undefined);
+});
+
+test('baseUrl is required and a trailing slash is stripped', async () => {
+  assert.throws(() => createAvatar({ baseUrl: '', token: '', name: 'a' }), /baseUrl/);
+  assert.throws(() => createAvatar({ token: '', name: 'a' }), /baseUrl/);
+  const f = await fake();
+  const av = createAvatar({ baseUrl: `${f.url}/`, token: '', name: 'ali' });
+  await av.createSession();
+  assert.equal(f.calls.at(-1).path, '/v1/sessions');
+});
