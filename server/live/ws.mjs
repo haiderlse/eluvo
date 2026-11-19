@@ -1,0 +1,195 @@
+// The live-call WebSocket at /api/live. One live session per server process.
+// Never logs or stores audio, frames, transcripts or reply text.
+import { randomUUID } from 'node:crypto';
+import { WebSocketServer } from 'ws';
+import { createLiveSession } from './session.mjs';
+import { stats } from './stats.mjs';
+import { wavSeconds } from './wav.mjs';
+
+const MAX_PAYLOAD = 3_000_000;
+const AUTH_DEADLINE_MS = 5000;
+const MAX_SECONDS = 30;
+const MAX_VAD_MS = 5000;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'interrupt', 'speech_start', 'pause', 'spoke']);
+const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
+
+// The socket's own peer address decides; headers such as x-forwarded-for are never consulted.
+export function isLocal(remoteAddress) {
+  return remoteAddress === '127.0.0.1' || remoteAddress === '::1' || remoteAddress === '::ffff:127.0.0.1';
+}
+
+class BadRequest extends Error {}
+const bad = (why) => new BadRequest(why);
+
+function b64(value, { required }) {
+  if (value === undefined && !required) return undefined;
+  if (typeof value !== 'string' || !value || !BASE64.test(value)) throw bad('bad base64');
+  return value;
+}
+
+// deps: { accessCode, origins, limit(req,'live'), countTurn(), cleanState, cleanHistory, transcribe(buf,'audio/wav'),
+//         createBrain(), avatar, emoMap, claimSession(id), releaseSession(id), isLive() }
+export function attachLive(server, deps) {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
+  let active = false; // only one live session per server process
+
+  function originAllowed(req) {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    if (deps.origins.includes('*') || deps.origins.includes(origin)) return true;
+    try {
+      return new URL(origin).host === req.headers.host;
+    } catch {
+      return false;
+    }
+  }
+
+  function reject(socket, status, text) {
+    socket.write(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    socket.destroy();
+  }
+
+  server.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => {});
+    const { pathname } = new URL(req.url, 'http://localhost');
+    if (!deps.isLive() || pathname !== '/api/live') return reject(socket, 404, 'Not Found');
+    if (!originAllowed(req)) return reject(socket, 403, 'Forbidden');
+    try {
+      deps.limit(req, 'live');
+    } catch {
+      return reject(socket, 429, 'Too Many Requests');
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws));
+  });
+
+  function onConnection(ws) {
+    const send = (msg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
+    const fail = (code, message) => send({ type: 'error', code, message });
+    let authed = false;
+    let session = null;
+    let sessionId = null;
+    let holding = false; // this socket owns the single live slot
+    let lastTurnId = null;
+
+    const deadline = setTimeout(() => { if (!authed) ws.close(4401, 'auth'); }, AUTH_DEADLINE_MS);
+    deadline.unref();
+
+    function parse(raw, isBinary) {
+      if (isBinary) throw bad('binary');
+      let msg;
+      try { msg = JSON.parse(raw.toString('utf8')); } catch { throw bad('json'); }
+      if (!msg || typeof msg !== 'object' || Array.isArray(msg) || !TYPES.has(msg.type)) throw bad('type');
+      return msg;
+    }
+
+    function payload(msg, { audio }) {
+      const out = {
+        frame: b64(msg.frame, { required: false }),
+        state: deps.cleanState(msg.state),
+        history: deps.cleanHistory(msg.history),
+      };
+      if (audio) {
+        const wav = Buffer.from(b64(msg.audio, { required: true }), 'base64');
+        const seconds = wavSeconds(wav);
+        if (seconds === null) throw bad('wav');
+        out.tooLong = seconds > MAX_SECONDS;
+        out.audio = wav;
+        if (msg.vadMs !== undefined && (typeof msg.vadMs !== 'number' || !Number.isFinite(msg.vadMs))) throw bad('vadMs');
+      }
+      return out;
+    }
+
+    function start(msg) {
+      if (session) throw bad('already started');
+      if (active) {
+        fail('busy', BUSY_MESSAGE);
+        ws.close(1000, 'busy');
+        return;
+      }
+      if (typeof msg.avatarSessionId !== 'string' || !deps.claimSession(msg.avatarSessionId)) {
+        fail('bad_session', 'That video session is not valid. Start again.');
+        return;
+      }
+      sessionId = msg.avatarSessionId;
+      let brain;
+      try {
+        brain = deps.createBrain();
+      } catch {
+        fail('server_error', 'Ali is not available right now.');
+        ws.close(1011, 'brain');
+        return;
+      }
+      active = holding = true;
+      session = createLiveSession({
+        brain, avatar: deps.avatar, avatarSessionId: sessionId, emoMap: deps.emoMap,
+        transcribe: (wav) => deps.transcribe(wav, 'audio/wav'), send,
+      });
+    }
+
+    function turn(msg) {
+      const arrival = Date.now();
+      const p = payload(msg, { audio: true });
+      if (p.tooLong) return fail('too_long', 'That was too long. Say it in a shorter piece.');
+      try {
+        deps.countTurn();
+      } catch {
+        return fail('rate_limited', 'The daily limit for this demo has been reached.');
+      }
+      const turnId = randomUUID();
+      lastTurnId = turnId;
+      stats.mark(turnId, 'ws_in', arrival);
+      if (typeof msg.vadMs === 'number') stats.mark(turnId, 'vad_end', arrival - Math.min(MAX_VAD_MS, Math.max(0, msg.vadMs)));
+      run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId }));
+    }
+
+    function run(promise) {
+      Promise.resolve(promise).catch(() => fail('server_error', 'Something went wrong on the server.'));
+    }
+
+    function handle(msg) {
+      if (!authed) {
+        if (msg.type !== 'auth') return ws.close(4401, 'auth');
+        if (deps.accessCode && msg.code !== deps.accessCode) return ws.close(4401, 'auth');
+        authed = true;
+        clearTimeout(deadline);
+        return send({ type: 'ready' });
+      }
+      if (msg.type === 'auth') throw bad('already authed');
+      if (msg.type === 'start') return start(msg);
+      if (!session) throw bad('not started');
+      switch (msg.type) {
+        case 'hello': {
+          const p = payload(msg, { audio: false });
+          return run(session.hello({ state: p.state, history: p.history, frame: p.frame, turnId: randomUUID() }));
+        }
+        case 'turn': return turn(msg);
+        case 'interrupt': return run(session.interrupt());
+        case 'speech_start': return run(session.speechStart());
+        case 'pause': return run(session.pause());
+        case 'spoke': if (lastTurnId) stats.mark(lastTurnId, 'utterance_start'); return undefined;
+        default: throw bad('type');
+      }
+    }
+
+    ws.on('message', (raw, isBinary) => {
+      try {
+        handle(parse(raw, isBinary));
+      } catch (err) {
+        if (err instanceof BadRequest || err?.status === 400) fail('bad_request', 'That message was not understood.');
+        else fail('server_error', 'Something went wrong on the server.');
+      }
+    });
+    ws.on('error', () => {});
+    ws.on('close', async () => {
+      clearTimeout(deadline);
+      try {
+        if (session) await session.close();
+      } catch { /* already closing */ }
+      if (sessionId) deps.releaseSession(sessionId);
+      if (holding) active = false;
+    });
+  }
+
+  return { close: () => wss.close() };
+}

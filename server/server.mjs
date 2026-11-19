@@ -8,12 +8,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
+import { attachLive, isLocal } from "./live/ws.mjs";
+import { createBrain } from "./live/brain.mjs";
+import { createAvatar, parseEmoMap } from "./live/avatar.mjs";
+import { createProxy } from "./live/proxy.mjs";
+import { stats } from "./live/stats.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.resolve(here, "..");
 
 // ---------- settings ----------
-loadEnvFile(path.join(here, ".env"));
+if (process.env.ELUVO_NO_ENV_FILE !== "1") loadEnvFile(path.join(here, ".env")); // tests set this so real keys never leak in
 const env = process.env;
 const PORT = Number(env.PORT || 8787);
 const HOST = env.HOST || ""; // empty: reachable from other machines, which a host needs. tools/start.mjs sets 127.0.0.1.
@@ -25,7 +30,7 @@ const EL_TTS_MODEL = env.ELEVENLABS_TTS_MODEL || ""; // empty: ElevenLabs picks 
 const EL_STT_MODEL = env.ELEVENLABS_STT_MODEL || "scribe_v2";
 const EL_BASE = trimSlash(env.ELEVENLABS_BASE_URL || "https://api.elevenlabs.io");
 const OA_KEY = env.OPENAI_API_KEY || "";
-const OA_STT_MODEL = env.OPENAI_STT_MODEL || "whisper-1";
+const OA_STT_MODEL = env.WHISPER_MODEL || env.OPENAI_STT_MODEL || "whisper-1";
 const OA_BASE = trimSlash(env.OPENAI_BASE_URL || "https://api.openai.com");
 const STT_PROVIDER = (env.STT_PROVIDER || (EL_KEY ? "elevenlabs" : OA_KEY ? "openai" : "")).toLowerCase();
 const ACCESS_CODE = env.ACCESS_CODE || "";
@@ -35,7 +40,9 @@ const RULES = fs.readFileSync(path.join(here, "rules.txt"), "utf8").trim();
 
 const hasChat = Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN);
 const hasTts = Boolean(EL_KEY && EL_VOICE);
-const hasStt = (STT_PROVIDER === "elevenlabs" && Boolean(EL_KEY)) || (STT_PROVIDER === "openai" && Boolean(OA_KEY));
+const LOCAL_WHISPER = OA_BASE !== "https://api.openai.com"; // a local Whisper server needs no key
+const hasStt = (STT_PROVIDER === "elevenlabs" && Boolean(EL_KEY)) || (STT_PROVIDER === "openai" && (Boolean(OA_KEY) || LOCAL_WHISPER));
+const LIVE = env.LIVE === "1";
 
 // Models that accept a server-side fallback when a safety check declines a request.
 const FALLBACK_MODELS = new Set(["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"]);
@@ -98,17 +105,20 @@ async function readJson(req, limit = 200_000) {
 
 // ---------- limits: per visitor and for the whole day ----------
 const WINDOW_MS = 5 * 60 * 1000;
-const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10 };
+const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20 };
 const hits = new Map();
 let day = "";
 let dayCount = 0;
-function limit(req, kind) {
+function countDaily() {
   const today = new Date().toISOString().slice(0, 10);
   if (today !== day) {
     day = today;
     dayCount = 0;
   }
   if (++dayCount > DAILY_LIMIT) throw new HttpError(429, "rate_limited", "The daily limit for this demo has been reached.");
+}
+function limit(req, kind) {
+  countDaily();
   const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
   const key = kind + "|" + ip;
   const now = Date.now();
@@ -151,6 +161,17 @@ function cleanTurns(turns) {
   }
   while (out.length && out[0].role !== "user") out.shift();
   if (!out.length || out[out.length - 1].role !== "user") throw new HttpError(400, "bad_request", "The last turn must be the person's message.");
+  return out;
+}
+// Like cleanTurns, for a live call's history: an empty list is fine and the last turn may be Ali's.
+function cleanHistory(turns) {
+  if (turns === undefined) return [];
+  if (!Array.isArray(turns)) throw new HttpError(400, "bad_request", "history must be a list.");
+  const out = [];
+  for (const t of turns.slice(-30)) {
+    if (!t || (t.role !== "user" && t.role !== "assistant") || typeof t.content !== "string" || !t.content.trim()) continue;
+    out.push({ role: t.role, content: t.content.slice(0, 2500) });
+  }
   return out;
 }
 async function chat(body) {
@@ -217,12 +238,8 @@ async function tts(body) {
 }
 
 // ---------- Ali's ears ----------
-async function stt(req) {
+async function transcribe(audio, type) {
   if (!hasStt) throw new HttpError(503, "not_configured", "Speech-to-text is not set up on the server.");
-  const type = String(req.headers["content-type"] || "audio/webm").split(";")[0];
-  if (!type.startsWith("audio/") && !type.startsWith("video/")) throw new HttpError(400, "bad_request", "Send the recording as audio.");
-  const audio = await readBody(req, 6_000_000);
-  if (audio.length < 800) throw new HttpError(400, "bad_request", "That recording was too short.");
   const ext = type.includes("mp4") ? "mp4" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : type.includes("mpeg") ? "mp3" : "webm";
   const form = new FormData();
   form.append("file", new Blob([audio], { type }), "speech." + ext);
@@ -234,7 +251,7 @@ async function stt(req) {
   } else {
     form.append("model", OA_STT_MODEL);
     url = `${OA_BASE}/v1/audio/transcriptions`;
-    headers = { authorization: `Bearer ${OA_KEY}` };
+    headers = OA_KEY ? { authorization: `Bearer ${OA_KEY}` } : {};
   }
   const r = await fetch(url, { method: "POST", headers, body: form });
   if (!r.ok) {
@@ -242,8 +259,23 @@ async function stt(req) {
     throw new HttpError(r.status === 429 ? 429 : 502, r.status === 429 ? "rate_limited" : "upstream_error", "The listening service had a problem.");
   }
   const j = await r.json();
-  return { text: String(j.text || "").trim().slice(0, 1200) };
+  return String(j.text || "").trim().slice(0, 1200);
 }
+async function stt(req) {
+  if (!hasStt) throw new HttpError(503, "not_configured", "Speech-to-text is not set up on the server.");
+  const type = String(req.headers["content-type"] || "audio/webm").split(";")[0];
+  if (!type.startsWith("audio/") && !type.startsWith("video/")) throw new HttpError(400, "bad_request", "Send the recording as audio.");
+  const audio = await readBody(req, 6_000_000);
+  if (audio.length < 800) throw new HttpError(400, "bad_request", "That recording was too short.");
+  return { text: await transcribe(audio, type) };
+}
+
+// ---------- live Ali: avatar proxy (see live/proxy.mjs) ----------
+const avatar = LIVE
+  ? createAvatar({ baseUrl: env.AVATAR_BASE_URL || "http://127.0.0.1:8080", token: env.AVATAR_API_TOKEN || "", name: env.AVATAR_NAME || "" })
+  : null;
+const proxy = LIVE ? createProxy({ avatar, iceServersEnv: env.AVATAR_ICE_SERVERS, HttpError, requireAccess, limit, readJson }) : null;
+const EMO_MAP = parseEmoMap(env.AVATAR_EMO_MAP);
 
 // ---------- the site's own files ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
@@ -282,6 +314,20 @@ const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://localhost");
   cors(req, res);
   try {
+    if (pathname.startsWith("/avatar/")) {
+      if (!LIVE) return send(res, 404, { error: "not_found" });
+      if (req.method === "OPTIONS") {
+        res.writeHead(204);
+        return res.end();
+      }
+      if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
+      return send(res, 200, await proxy.route(req, pathname));
+    }
+    if (pathname === "/api/live" || pathname === "/api/live/stats") {
+      // not a plain-HTTP route: the socket is /api/live; stats are for the machine owner only (socket address, never headers)
+      if (!LIVE || pathname === "/api/live" || req.method !== "GET" || !isLocal(req.socket.remoteAddress)) return send(res, 404, { error: "not_found" });
+      return send(res, 200, stats.summary());
+    }
     if (!pathname.startsWith("/api/")) {
       if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "method_not_allowed" });
       return serveFile(req, res, pathname);
@@ -291,7 +337,7 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (pathname === "/api/health" && req.method === "GET") {
-      return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req) });
+      return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live: LIVE && (await proxy.healthy()) });
     }
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
     if (pathname === "/api/unlock") {
@@ -321,6 +367,24 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+if (LIVE) {
+  attachLive(server, {
+    accessCode: ACCESS_CODE,
+    origins: ORIGINS,
+    limit,
+    countTurn: countDaily,
+    cleanState,
+    cleanHistory,
+    transcribe,
+    createBrain: () => createBrain(env),
+    avatar,
+    emoMap: EMO_MAP,
+    claimSession: proxy.claimSession,
+    releaseSession: proxy.releaseSession,
+    isLive: () => LIVE,
+  });
+}
+
 server.on("error", (err) => {
   if (err.code === "EADDRINUSE") console.error(`\nPort ${PORT} is already in use. Eluvo may already be running: try http://localhost:${PORT}/\nIf it is something else, add PORT=8788 to server/.env and start again.\n`);
   else console.error("\nThe server could not start:", err.message, "\n");
@@ -329,11 +393,12 @@ server.on("error", (err) => {
 // Resolves with the port once the server is listening. tools/start.mjs waits for this before opening the browser.
 export const started = new Promise((resolve) => {
   server.listen({ port: PORT, host: HOST || undefined }, () => {
-    console.log(`Eluvo server on http://localhost:${PORT}/quest.html`);
+    const port = server.address().port; // the real port, which matters when PORT is 0
+    console.log(`Eluvo server on http://localhost:${port}/quest.html`);
     console.log(`  Ali's brain  (Claude ${MODEL}): ${hasChat ? "ready" : "MISSING: set ANTHROPIC_API_KEY"}`);
     console.log(`  Ali's voice  (ElevenLabs):     ${hasTts ? "ready" : "off: set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID"}`);
     console.log(`  Ali's ears   (${STT_PROVIDER || "none"}):${" ".repeat(Math.max(1, 16 - (STT_PROVIDER || "none").length))}${hasStt ? "ready" : "off: set ELEVENLABS_API_KEY or OPENAI_API_KEY"}`);
     console.log(`  Access code: ${ACCESS_CODE ? "on" : "off"}   Allowed sites: ${ORIGINS.join(", ")}   Reachable from: ${HOST === "127.0.0.1" || HOST === "localhost" ? "this computer only" : "any computer that can reach this one"}`);
-    resolve(PORT);
+    resolve(port);
   });
 });
