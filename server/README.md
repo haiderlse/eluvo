@@ -124,7 +124,7 @@ The page and the server talk over the WebSocket at `/api/live`, in JSON:
 - **Page to server:** `auth`, `start`, `hello`, `turn` (a recording), `turn_text` (a tapped reply: `{text, frame?, state, history}`, text 1 to 300 characters, counted against the daily limit like a spoken turn), `interrupt`, `speech_start`, `pause` (a short silence), `spoke`, `done_speaking`, and the controls `repeat`, `pace` (`{value: "slow"}` or `"normal"`), `pause_call` and `resume_call`.
 - **Server to page:** `ready`, `transcript`, `state` (`thinking`, `speaking` or `listening`), `reply_delta` (`{text, piece}`, plus `replay: true` when Ali is saying a reply again), `story`, `error`.
 
-An unknown or malformed message, or any message but `auth` and `start` sent before `start`, gets `error` `bad_request`, and the call goes on.
+The first message must be `auth`, or the socket is closed (4401). After that, an unknown or malformed message, or a call message sent before `start`, gets `error` `bad_request`, and the call goes on.
 
 ### Settings
 
