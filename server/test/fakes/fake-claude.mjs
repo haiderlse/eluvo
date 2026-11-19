@@ -4,11 +4,12 @@
 //        then {"type":"result","subtype":"success","is_error":false}
 // FAKE_CLAUDE_MODE: crash (exit 1 after the first delta), hang (never answers),
 // echo (replies with the text of the received message), flood (200 deltas at once, never finishes),
-// unset (fixed reply).
+// stubborn (like hang, but ignores SIGTERM), unset (fixed reply).
 
 import readline from 'node:readline';
 
 const mode = process.env.FAKE_CLAUDE_MODE || '';
+if (mode === 'stubborn') process.on('SIGTERM', () => {});
 const FIXED = '@@EMO warm\nHello there. Nice to see you.\n@@STATE {"step":1}';
 
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\n');
@@ -20,7 +21,7 @@ send({ type: 'system', subtype: 'init', tools: [], mcp_servers: [], plugins: [] 
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', (line) => {
   if (!line.trim()) return;
-  if (mode === 'hang') return;
+  if (mode === 'hang' || mode === 'stubborn') return;
   const msg = JSON.parse(line);
   if (mode === 'flood') {
     for (let i = 0; i < 200; i++) delta('x' + i + ' ');

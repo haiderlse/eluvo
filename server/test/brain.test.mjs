@@ -18,6 +18,9 @@ function fakeBrain(extra = {}) {
   const calls = [];
   const spawn = (cmd, args, opts) => {
     const child = realSpawn(cmd, args, opts);
+    child.signals = [];
+    const kill = child.kill.bind(child);
+    child.kill = (sig) => { child.signals.push(sig); return kill(sig); };
     calls.push({ cmd, args, cwd: opts.cwd, child });
     return child;
   };
@@ -132,6 +135,48 @@ test('close() ends an in-flight reply promptly with aborted', async () => {
   const t0 = Date.now();
   await assert.rejects(pending, { code: 'aborted' });
   assert.ok(Date.now() - t0 < 200);
+});
+
+async function abortMidReply(mode) {
+  const { brain, calls } = fakeBrain({ FAKE_CLAUDE_MODE: mode, LLM_TIMEOUT_MS: '5000' });
+  const ac = new AbortController();
+  const pending = collect(brain.reply(turn({ signal: ac.signal })));
+  await sleep(150); // the fake has started and is silent
+  const t0 = Date.now();
+  ac.abort();
+  await assert.rejects(pending, { code: 'aborted' });
+  return { child: calls[0].child, ms: Date.now() - t0 };
+}
+
+test('a process that exits on SIGTERM is not sent SIGKILL, and the turn ends at once', async () => {
+  const { child, ms } = await abortMidReply('hang');
+  assert.ok(ms < 200);
+  await exited(child);
+  await sleep(700); // past the 500 ms grace
+  assert.deepEqual(child.signals, ['SIGTERM']);
+});
+
+test('a process that ignores SIGTERM is killed within about a second, and the turn ends at once', async () => {
+  const t0 = Date.now();
+  const { child, ms } = await abortMidReply('stubborn');
+  assert.ok(ms < 200);
+  await exited(child);
+  assert.ok(Date.now() - t0 < 1000 + 150);
+  assert.deepEqual(child.signals, ['SIGTERM', 'SIGKILL']);
+});
+
+test('the next reply does not wait for the old process to die', async () => {
+  const { brain, env, calls } = fakeBrain({ FAKE_CLAUDE_MODE: 'stubborn', LLM_TIMEOUT_MS: '5000' });
+  const ac = new AbortController();
+  const pending = collect(brain.reply(turn({ signal: ac.signal })));
+  await sleep(150);
+  ac.abort();
+  await assert.rejects(pending, { code: 'aborted' });
+  env.FAKE_CLAUDE_MODE = '';
+  const t0 = Date.now();
+  assert.equal(await collect(brain.reply(turn())), FIXED);
+  assert.ok(Date.now() - t0 < 400);
+  assert.equal(calls.length, 2);
 });
 
 test('a timeout is followed by a working next turn', async () => {

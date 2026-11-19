@@ -11,6 +11,7 @@ import { userContent, historyText, brainError } from './brain-content.mjs';
 
 const RULES_PATH = fileURLToPath(new URL('../rules.txt', import.meta.url));
 const DEFAULT_TIMEOUT_MS = 20000;
+const KILL_GRACE_MS = 500;
 
 // Flags from spec 5.4. `--verbose` is required by the CLI for stream-json output in -p mode.
 // Never `--bare`: it turns off subscription login.
@@ -39,11 +40,17 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn } = {}) {
   let turn = null; // the reply in flight
   let closed = false;
 
-  // Kill one specific process (default: the current one). Safe to call twice.
+  // Stop one specific process (default: the current one), gracefully: SIGTERM lets the CLI remove its
+  // own session registry files; SIGKILL follows after KILL_GRACE_MS if it has not exited. We stop
+  // reading its output at once (proc is cleared), so the caller never waits for it to die.
   function kill(p = proc) {
     if (!p) return;
     if (proc === p) proc = null;
-    p.child.kill('SIGKILL');
+    if (p.child.exitCode !== null || p.child.signalCode) return;
+    p.child.kill('SIGTERM');
+    const timer = setTimeout(() => p.child.kill('SIGKILL'), KILL_GRACE_MS);
+    timer.unref();
+    p.child.once('exit', () => clearTimeout(timer));
   }
 
   // End a turn at once: drop buffered deltas, kill its process, free the brain for the next reply.
