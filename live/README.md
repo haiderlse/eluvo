@@ -45,6 +45,19 @@ Set `ELUVO_WHEELHOUSE` to reuse a wheelhouse (on this host: `/mnt/games/eluvo-li
   sm_120 added; nvcc 12.8 comes as `.deb`s and is removed again in the same layer.
 - Ditto's `TRTWrapper` never loads that plugin (TensorRT 8.6 engines carried it). `avatar-patch/patch_ditto_trt10.py`
   makes Ditto load `/opt/trt10/libgrid_sample_3d_plugin.so` before any engine is deserialized.
+- **No 5 s wait at the start of each call.** Upstream `avatar_service/server.py` (`offer()`, line 135) builds
+  `RTCConfiguration(...) if svc.s.ice_servers else None`. With `AVATAR_ICE_SERVERS` empty it passes `None`, and aiortc
+  then falls back to Google's STUN server (`stun:stun.l.google.com:19302`); aioice queries it from every IPv4 host
+  address (12 here: LAN, Docker bridges, Tailscale…) and waits its full 5 s timeout for the ones that never answer.
+  `avatar-patch/patch_ice_servers.py` (run by `build-avatar.sh` on the clone; safe to run twice, and it stops the
+  build if upstream changed the line) makes it always pass a list:
+  `cfg = RTCConfiguration([RTCIceServer(u) for u in svc.s.ice_servers])`. An empty list means no STUN: host
+  candidates only, gathered at once, which a browser on the same LAN needs. A configured `AVATAR_ICE_SERVERS`
+  (stage 2, a TURN server) is used exactly as before.
+  Measured with `live/avatar-probe.py timing` (client without STUN, so the server part is separate):
+  `POST /v1/sessions/{id}/offer` **5.01 s before, 0.14 s after**; whole setup 5.08 s → 0.22 s; video 25.0 fps both
+  times. The smoke test's own client still spends 5 s gathering on its side (it calls `RTCPeerConnection()` with
+  Google's STUN); a browser given `ice_servers: []` does not.
 
 ### The network workaround (why there is a wheelhouse)
 
@@ -101,8 +114,8 @@ docker run --rm --network host --entrypoint python eluvo-avatar:blackwell /app/s
 ```
 
 The smoke test reports `second_speaker_refused: false` at its default (short) utterance. That is a timing artifact of
-the test, not a fault: it opens the second session only after `say`, and that connect takes about 10 s (5 s of STUN
-gathering in the aiortc test client plus 5 s on the server, see Known limits), by which time the 2-3 s utterance has
+the test, not a fault: it opens the second session only after `say`, and that connect takes about 5 s (STUN
+gathering in the aiortc test client; the server part was another 5 s before the ICE patch), by which time the 2-3 s utterance has
 ended and the speaker slot is free again. With an utterance that is still playing, a second session is refused.
 Probe (two sessions; A says a long paragraph; B says something 1 s later):
 
@@ -114,7 +127,8 @@ session B say while A speaks -> 409 {'error': {'code': 'busy', 'message': 'anoth
 ```
 
 `live/avatar-probe.py` is a small aiortc client that connects like `smoke_test.py` but without client-side STUN.
-Its other modes: `timing` (WebRTC setup time, split into client and server parts) and `say "<text>"`.
+Its other modes: `timing` (WebRTC setup time, split into client and server parts), `say "<text>"`, and `stop`
+(three sentences, `/stop` once the first has started; prints the data-channel events without their text).
 
 Emotion renders for choosing `AVATAR_EMO_MAP` (writes `live/data/emo/emo-0.png` … `emo-7.png` and `sheet.png`):
 
@@ -142,30 +156,19 @@ AVATAR_API_TOKEN=x docker-compose -f live/docker-compose.live.yml down
 - **Latency:** from `say` to the first spoken word 0.6-0.9 s (Kokoro TTS 77-284 ms of that).
 - **VRAM** with all three services up and one session speaking: 5074 MiB of 16311 MiB in use on the card
   (avatar 2540 MiB, Kokoro 1368 MiB, Whisper 812 MiB, the desktop about 300 MiB); GPU 88 %, 142 W.
-- **WebRTC setup takes about 5 s on the server.** See Known limits.
+- **WebRTC setup:** 0.14 s on the server (5.01 s before the ICE patch, see "Why the image differs").
 
 ## Known limits
 
-- **Each call starts about 5 s late (WebRTC setup).** Measured: `POST /v1/sessions/{id}/offer` takes 5.01 s, every
-  time, before and after this round's changes. Cause: `avatar_service/server.py` (line 135) builds
-  `RTCConfiguration(...) if svc.s.ice_servers else None`. With `AVATAR_ICE_SERVERS` empty it passes `None`, and aiortc
-  then falls back to its default STUN server (`stun:stun.l.google.com:19302`). aioice queries STUN from every IPv4
-  host address (12 here: LAN, Docker bridges, Tailscale…) and waits up to its 5 s timeout for answers that some of
-  them never get. Measured in the image: default config 5.0 s (24 candidates); `iceServers=[]` 0.0 s (14 host
-  candidates, enough on a LAN).
-  No configuration fixes it cleanly. aiortc and aioice have no environment variable for this or for limiting
-  interfaces, and an empty `AVATAR_ICE_SERVERS` is exactly what produces `None`. An unresolvable STUN host
-  (`AVATAR_ICE_SERVERS=stun:stun.invalid:3478`) also gathers in 0.01 s, but the service returns that list to the
-  browser as `ice_servers`, so it is not applied. Smallest upstream patch (one line, not applied):
-
-  ```python
-  # avatar_service/server.py, in offer(): always pass a list; [] means no STUN (aiortc only uses Google's STUN for None)
-  cfg = RTCConfiguration([RTCIceServer(u) for u in svc.s.ice_servers])
-  ```
-
-  The smoke test's own client has the same 5 s (it calls `RTCPeerConnection()` with no configuration).
 - **The avatar's HTTP API is on loopback only** (`AVATAR_HOST=127.0.0.1`). Only the Node server on this computer
   calls it. WebRTC media is unaffected (aiortc opens its own UDP sockets on every interface).
+- **`AVATAR_ICE_SERVERS` is a comma-separated list of URLs**, and the service hands it to the browser as plain strings
+  (`ice_servers: ["stun:host:3478"]`). It has no field for TURN credentials. The page turns the strings into
+  `RTCIceServer` objects (`normalizeIceServers` in `live-media.js`), reading credentials written as
+  `turn:user:pass@host:3478` and dropping a TURN entry without them (the browser would refuse the whole list).
+  The avatar's own aiortc cannot take credentials that way, so for a TURN server also set the Node server's
+  `AVATAR_ICE_SERVERS` in `server/.env` as JSON (objects with `urls`, `username`, `credential`); it takes precedence
+  over the service's list for the browser.
 
 ## AVATAR_EMO_MAP: waiting for the owner
 

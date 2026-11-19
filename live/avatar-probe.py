@@ -1,6 +1,9 @@
 """Probe the avatar service: WebRTC setup timing, a marker /say, and the 409-busy check.
 
-usage: avatar-probe.py timing | say "<text>" | busy  (token from AVATAR_API_TOKEN, base http://127.0.0.1:4040)
+usage: avatar-probe.py timing | say "<text>" | busy | stop  (token from AVATAR_API_TOKEN, base http://127.0.0.1:4040)
+
+stop: says three sentences, calls /stop once the first has started, and prints the data-channel events (type, id,
+cancelled, time; never the text).
 """
 import asyncio, json, os, sys, time
 import aiohttp
@@ -26,7 +29,16 @@ async def connect(http, client_ice):
     sid = s["session_id"]
     pc.addTransceiver("video", direction="recvonly")
     pc.addTransceiver("audio", direction="recvonly")
-    pc.createDataChannel("events")
+    events = []
+    ch = pc.createDataChannel("events")
+
+    @ch.on("message")
+    def on_message(msg):
+        try:
+            e = json.loads(msg)
+        except ValueError:
+            return
+        events.append({k: e[k] for k in ("type", "id", "cancelled") if k in e} | {"t": round(time.time() - t0, 2)})
 
     @pc.on("track")
     def on_track(track):
@@ -55,6 +67,7 @@ async def connect(http, client_ice):
     t4 = time.time()
     timing = {"client_gather_s": round(t2 - t1, 2), "server_offer_answer_s": round(t3 - t2, 2),
               "total_setup_s": round(t4 - t0, 2), "state": pc.connectionState}
+    pc.events = events
     return pc, sid, frames, timing
 
 
@@ -89,6 +102,26 @@ async def main(mode):
             for pc, sid, *_ in (a, b):
                 await api(http, "DELETE", f"/v1/sessions/{sid}")
                 await pc.close()
+        elif mode == "stop":
+            pc, sid, frames, timing = await connect(http, [])
+            print(json.dumps(timing))
+            for text in ("This is the first of three sentences, and it runs for a few seconds.",
+                         "This is the second sentence, which should never be heard.",
+                         "And this third one should never be heard either."):
+                st, j = await api(http, "POST", f"/v1/sessions/{sid}/say", {"text": text})
+                print("say ->", st, {k: j.get(k) for k in ("utterance_id", "audio_ms") if isinstance(j, dict)})
+            for _ in range(200):
+                if any(e["type"] == "utterance_start" for e in pc.events):
+                    break
+                await asyncio.sleep(0.05)
+            await asyncio.sleep(0.5)
+            st, j = await api(http, "POST", f"/v1/sessions/{sid}/stop")
+            print("stop ->", st, j)
+            await asyncio.sleep(3)
+            for e in pc.events:
+                print(json.dumps(e))
+            await api(http, "DELETE", f"/v1/sessions/{sid}")
+            await pc.close()
 
 
 asyncio.run(main(sys.argv[1]))

@@ -34,7 +34,51 @@
     for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return btoa(s);
   }
-  var helpers = { floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64 };
+  // The avatar service lists ICE servers as plain strings ("stun:host:3478", its AVATAR_ICE_SERVERS); the Node
+  // server's own AVATAR_ICE_SERVERS JSON may give RTCIceServer objects. RTCPeerConnection needs objects, and refuses
+  // the whole list if a TURN server has no username and credential, so those are dropped, as is anything unreadable.
+  // A TURN string may carry them as turn:user:pass@host:port.
+  var ICE_URL = /^(stuns?|turns?):(.+)$/;
+  function iceUrlOk(u) { return typeof u === 'string' && ICE_URL.test(u) && !/\s/.test(u); }
+  function isTurn(u) { return /^turns?:/.test(u); }
+  function iceFromString(str) {
+    var m = ICE_URL.exec(str.trim());
+    if (!m) return null;
+    var at = m[2].lastIndexOf('@'), cred = at >= 0 ? m[2].slice(0, at) : '', colon = cred.indexOf(':');
+    if (at < 0) return iceUrlOk(str.trim()) ? { urls: str.trim() } : null;
+    if (!isTurn(m[1] + ':') || colon <= 0) return null;
+    var out;
+    try {
+      out = { urls: m[1] + ':' + m[2].slice(at + 1), username: decodeURIComponent(cred.slice(0, colon)),
+        credential: decodeURIComponent(cred.slice(colon + 1)) };
+    } catch (e) { return null; }
+    return iceUrlOk(out.urls) && out.credential ? out : null;
+  }
+  function iceFromObject(o) {
+    var urls = o.urls, list = typeof urls === 'string' ? [urls] : urls;
+    if (!Array.isArray(list) || !list.length) return null;
+    for (var i = 0; i < list.length; i++) if (!iceUrlOk(list[i])) return null;
+    var out = { urls: Array.isArray(urls) ? list.slice() : urls };
+    if (typeof o.username === 'string' && o.username) out.username = o.username;
+    if (typeof o.credential === 'string' && o.credential) out.credential = o.credential;
+    return out;
+  }
+  function normalizeIceServers(list) {
+    var out = [];
+    if (!Array.isArray(list)) return out;
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i], s = null;
+      if (typeof e === 'string') s = iceFromString(e);
+      else if (e && typeof e === 'object' && !Array.isArray(e)) s = iceFromObject(e);
+      if (!s) continue;
+      var urls = typeof s.urls === 'string' ? [s.urls] : s.urls, turn = false;
+      for (var j = 0; j < urls.length; j++) if (isTurn(urls[j])) turn = true;
+      if (turn && !(s.username && s.credential)) continue;
+      out.push(s);
+    }
+    return out;
+  }
+  var helpers = { floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;
   root.LiveHelpers = helpers;

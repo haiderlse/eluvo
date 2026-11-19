@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const { floatTo16kWav, scaleSize } = createRequire(import.meta.url)('../../live-media.js');
+const { floatTo16kWav, scaleSize, normalizeIceServers } = createRequire(import.meta.url)('../../live-media.js');
 
 test('floatTo16kWav writes a 44-byte RIFF/WAVE header for 16 kHz mono PCM16', () => {
   const n = 160;
@@ -35,4 +35,36 @@ test('scaleSize keeps the aspect ratio and never scales up', () => {
   assert.deepEqual(scaleSize(640, 480), { w: 640, h: 480 });
   assert.deepEqual(scaleSize(720, 1280), { w: 432, h: 768 });
   assert.deepEqual(scaleSize(1000, 1000, 500), { w: 500, h: 500 });
+});
+
+// The avatar service sends ice_servers as plain strings (AVATAR_ICE_SERVERS split on commas); the browser's
+// RTCPeerConnection needs RTCIceServer objects, and throws on a TURN server without a username and credential.
+test('normalizeIceServers turns a plain stun: string into an RTCIceServer', () => {
+  assert.deepEqual(normalizeIceServers(['stun:stun.example.org:3478']), [{ urls: 'stun:stun.example.org:3478' }]);
+});
+test('normalizeIceServers reads turn: credentials written as user:pass@host', () => {
+  assert.deepEqual(normalizeIceServers(['turn:ali:s3cret@turn.example.org:3478?transport=udp']),
+    [{ urls: 'turn:turn.example.org:3478?transport=udp', username: 'ali', credential: 's3cret' }]);
+  assert.deepEqual(normalizeIceServers(['turns:a%40b:p%3Aw@turn.example.org:5349']),
+    [{ urls: 'turns:turn.example.org:5349', username: 'a@b', credential: 'p:w' }]);
+});
+test('normalizeIceServers drops a turn: server without credentials (the browser would refuse the whole list)', () => {
+  assert.deepEqual(normalizeIceServers(['turn:turn.example.org:3478', 'stun:s.example.org']), [{ urls: 'stun:s.example.org' }]);
+  assert.deepEqual(normalizeIceServers([{ urls: 'turn:turn.example.org' }]), []);
+});
+test('normalizeIceServers passes RTCIceServer objects through', () => {
+  const turn = { urls: ['turn:t.example.org:3478', 'turns:t.example.org:5349'], username: 'u', credential: 'p' };
+  assert.deepEqual(normalizeIceServers([turn, { urls: 'stun:s.example.org' }]), [turn, { urls: 'stun:s.example.org' }]);
+  assert.notEqual(normalizeIceServers([turn])[0], turn);   // a copy, not the caller's object
+});
+test('normalizeIceServers drops junk entries', () => {
+  assert.deepEqual(normalizeIceServers([42, null, '', '   ', 'http://x.example.org', 'stun:', {}, { urls: 7 }, { urls: [] },
+    { urls: ['stun:ok.example.org', 'ftp://no'] }, ['stun:s.example.org'], 'stun:good.example.org']),
+  [{ urls: 'stun:good.example.org' }]);
+});
+test('normalizeIceServers gives [] for a missing or non-list value', () => {
+  assert.deepEqual(normalizeIceServers(undefined), []);
+  assert.deepEqual(normalizeIceServers(null), []);
+  assert.deepEqual(normalizeIceServers('stun:s.example.org'), []);
+  assert.deepEqual(normalizeIceServers([]), []);
 });

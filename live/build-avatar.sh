@@ -6,7 +6,7 @@
 # 1. Clones stone-shi-org/avatar-service at a pinned commit (reset and cleaned on every run, so it is repeatable).
 # 2. Overlays live/avatar-patch/: a CUDA 12.8 + TensorRT 10.13 Dockerfile on the Kokoro cu128 image, an engines.py
 #    that builds every TensorRT engine from ONNX on first start, a Ditto patch that loads the grid-sample plugin,
-#    and an entrypoint and model download script to match.
+#    an entrypoint and model download script to match, and patch_ice_servers.py (no 5 s STUN wait per call).
 # 3. Fills the wheelhouse (every Python wheel, the TensorRT wheels and the nvcc .debs the build needs), hash-verified,
 #    with live/avatar-patch/fetch-wheels.sh (aria2c, 16 IPv4 connections per file; a no-op when complete).
 # 4. Builds with the wheelhouse as the `wheels` build context, so the build itself downloads no Python package.
@@ -33,6 +33,7 @@ cp "$PATCH/engines.py"           "$SRC/avatar_service/engines.py"
 cp "$PATCH/entrypoint.sh"        "$SRC/scripts/entrypoint.sh"
 cp "$PATCH/download_models.sh"   "$SRC/scripts/download_models.sh"
 cp "$PATCH/patch_ditto_trt10.py" "$SRC/scripts/patch_ditto_trt10.py"
+python3 "$PATCH/patch_ice_servers.py" "$SRC"
 
 echo "==> wheelhouse $WHEELHOUSE"
 bash "$PATCH/fetch-wheels.sh" "$WHEELHOUSE" "${WHEELHOUSE_PROGRESS:-/dev/stderr}" \

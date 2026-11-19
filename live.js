@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var Q = window.CQuest, M = window.LiveMedia, H = window.LiveHelpers;
-  if (!Q || !M || !H || !H.createCallState) return;   // standalone artifact, or a scripts failure: the page stays as it was
+  if (!Q || !M || !H || !H.createCallState || !H.normalizeIceServers) return;   // standalone artifact, or a scripts failure: the page stays as it was
   var $ = function (id) { return document.getElementById(id); };
   var ENDED = { code: 'ended' };   // not an error: the call was ended while it was still being set up
   var TXT = {
@@ -50,7 +50,7 @@
     });
   }
   function connectVideo(c, sess) {
-    var pc = c.pc = new RTCPeerConnection({ iceServers: sess.ice_servers || [] });
+    var pc = c.pc = new RTCPeerConnection({ iceServers: H.normalizeIceServers(sess.ice_servers) });   // the avatar's strings become RTCIceServer objects
     var remote = new MediaStream();
     pc.addTransceiver('audio', { direction: 'recvonly' });
     pc.addTransceiver('video', { direction: 'recvonly' });
