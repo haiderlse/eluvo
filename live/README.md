@@ -176,6 +176,7 @@ Settings in `docker-compose.live.yml` (avatar service), chosen from "Measuring m
 | `AVATAR_LISTEN_GESTURE_MIN_S` / `MAX_S` | 3 / 7 | 6 / 15 | A random listening gesture every 3-7 s while Ali listens. |
 | `AVATAR_IDLE_LOOP_SECONDS` | 20 | 8 | A longer idle loop (510 frames, played back and forth) repeats less visibly. |
 | `AVATAR_GESTURE_ANCHORS` | 4 | 2 | Idle frames each gesture is rendered from: a gesture starts sooner and splices in more smoothly. |
+| `AVATAR_GESTURE_CLIPS` | `nod,tilt,smile` | `nod,glance_down,tilt,smile` | Which gesture clips are rendered. `glance_down` reads as a wince on Ali's portrait (the eyes shut and the brow furrows), so it is left out. Listening then plays only nods; `silent_thinking`, whose only clip is `glance_down`, shows the plain idle loop (the service skips clips it does not have, without an error). |
 
 Changing the gesture scale, the idle length or the anchors re-renders the idle loop and the 4 x 4 gesture clips at
 the next start, cached in `live/data/idle/`: ready 40-50 s after the container starts here (about 6 s with the
@@ -190,6 +191,9 @@ the WebRTC client still receives 25.0 fps idle, during gestures and while speaki
 `invalid_speed`), and an `avatars.json` entry takes an optional `speed` as that avatar's default. It reaches Kokoro as
 the request's `speed` only when set and not 1.0. One sentence: 5610 ms of audio at 1.0, 5387 ms at 1.08.
 The Node client sends it as `avatar.say(id, text, emo, { speed })`.
+
+**Ali's voice** is Kokoro's `am_michael` at speed 1.08 (`avatars.json`), chosen by the owner from A/B clips (it was
+`bm_daniel` at 1.0).
 
 ## Stop
 
