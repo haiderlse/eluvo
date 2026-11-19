@@ -88,3 +88,22 @@ test('rules.txt keeps support replies plain and asks the questions the arc needs
   assert.ok(!r.includes('or a dash')); // the voice does not reliably pause on a dash
   assert.ok(!r.includes('fair enough, that')); // the example no longer models a stock phrase
 });
+
+// The live stage, as written in the page (it only ever shows on the website, once live.js turns it on).
+const liveStage = () => {
+  const at = html.indexOf('<section class="stage livestage"');
+  assert.ok(at >= 0, 'live stage not found');
+  return html.slice(at, html.indexOf('</section>', at) + '</section>'.length);
+};
+
+test('the live stage has a place for reply buttons above the caption, and stays hidden in the artifact', () => {
+  const stage = liveStage();
+  assert.match(stage, /^<section class="stage livestage" id="liveStage"[^>]* hidden>/);   // nothing live shows without live.js
+  assert.match(html, /<button class="tool" type="button" id="liveBtn" hidden>Start live<\/button>/);
+  const chips = /<div class="chips livechips" id="liveChips" role="group" aria-label="([^"]+)" hidden><\/div>/.exec(stage);
+  assert.ok(chips, 'reply buttons container');
+  assert.ok(stage.indexOf('id="liveChips"') < stage.indexOf('id="liveSub"'));   // above the subtitle
+  assert.match(html, /openers:function\(\)\{/);   // the page hands its opening chips to the live call
+  const quest = fs.readFileSync('quest.html', 'utf8');
+  assert.ok(quest.includes(stage), 'quest.html is stale: rebuild');
+});

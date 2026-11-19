@@ -184,7 +184,8 @@ export function createLiveSession({
     await gesture('listening');
   }
 
-  async function run({ turnId, text, transcribeAudio, state, history, frame, hello = false }) {
+  // A turn is spoken (transcribeAudio), typed or tapped (typed: text from the page), or the greeting (neither).
+  async function run({ turnId, text, transcribeAudio, typed = false, state, history, frame, hello = false }) {
     while (active || pendingStops.size || speaking) {
       if (active) await stopNow();
       else if (pendingStops.size) await Promise.all([...pendingStops]);
@@ -203,9 +204,11 @@ export function createLiveSession({
       }
       if (t.interrupted) return;
       stats.mark(t.turnId, 'stt_done');
+    }
+    if (transcribeAudio || typed) {
       text = String(text ?? '').trim();
       if (!text) return finish(t, { story: null, ok: false });
-      emit({ type: 'transcript', text });
+      emit({ type: 'transcript', text }); // the page shows the person's line from this, for both paths
       if (text.endsWith('?')) t.probe = gesture('probe'); // a head tilt while Ali thinks about the question
     }
     emit({ type: 'state', state: 'thinking' });
@@ -216,7 +219,10 @@ export function createLiveSession({
 
   return {
     hello: guard(({ state, history, frame, turnId } = {}) => run({ turnId, text: HELLO_TEXT, state, history, frame, hello: true })),
-    turn: guard(({ audio, frame, state, history, turnId } = {}) => run({ turnId, transcribeAudio: audio, state, history, frame })),
+    // {audio} is transcribed first; {text} (a tapped reply) skips that and is otherwise the same turn
+    turn: guard(({ audio, text, frame, state, history, turnId } = {}) => (typeof text === 'string'
+      ? run({ turnId, text, typed: true, state, history, frame })
+      : run({ turnId, transcribeAudio: audio, state, history, frame }))),
     interrupt,
     doneSpeaking: guard(doneSpeaking),
     speechStart: guard(() => gesture('listening')),

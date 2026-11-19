@@ -575,3 +575,21 @@ test('the fallback timer is cleared by close', async () => {
   await sleep(120);
   assert.equal(t.states().length, n);
 });
+
+// ---------- a tapped reply: turn({text}) ----------
+test('a text turn skips transcription and sends the same messages as a spoken one', async () => {
+  let asked = 0;
+  const t = await setup({ transcribe: async () => { asked += 1; return 'never'; } });
+  await t.session.turn({ text: '  what now?  ', frame: 'FRAME', state: { s: 1 }, history: [] });
+  assert.equal(asked, 0);
+  assert.equal(t.brain.calls[0].text, 'what now?');
+  assert.equal(t.brain.calls[0].frame, 'FRAME');
+  assert.deepEqual(t.sent.slice(0, 3), [
+    { type: 'transcript', text: 'what now?' },
+    { type: 'state', state: 'thinking' },
+    { type: 'state', state: 'speaking' },
+  ]);
+  assert.deepEqual(t.sent.at(-1), { type: 'state', state: 'listening' });
+  await waitFor(() => t.states().includes('silent_thinking'));
+  assert.ok(t.states().indexOf('probe') >= 0 && t.states().indexOf('probe') < t.states().indexOf('silent_thinking')); // ends with ?
+});

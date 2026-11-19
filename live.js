@@ -16,7 +16,7 @@
   var MOOD = { listening: 'listening', thinking: 'thinking', speaking: 'talking', connecting: 'idle', muted: 'idle' };
   var health = null, call = null;
   var btn = $('liveBtn'), video = $('liveVideo'), audio = $('liveAudio'), selfView = $('selfView');
-  var pill = $('livePill'), stage = $('liveStage'), muteBtn = $('liveMute');
+  var pill = $('livePill'), stage = $('liveStage'), muteBtn = $('liveMute'), chipsEl = $('liveChips');
 
   function note(t) { var n = $('liveNote'); n.textContent = t || ''; n.hidden = !t; }
   function send(c, msg) { if (!c.ended && c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)); }
@@ -26,6 +26,19 @@
     var s = c.muted ? 'muted' : c.st.s.audible ? 'speaking' : c.st.s.srv;
     pill.textContent = TXT.pill[s] || TXT.pill.listening;
     stage.dataset.mood = MOOD[s] || 'idle';
+  }
+
+  function drawChips(c, list) {   // the reply buttons: live-state.js decides which, and when
+    chipsEl.textContent = '';
+    list.forEach(function (item) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.textContent = item.label;
+      b.addEventListener('click', function () {
+        if (call === c) c.st.chipTapped(item.text, function () { return M.grabFrame(selfView); });
+      });
+      chipsEl.appendChild(b);
+    });
+    chipsEl.hidden = !list.length;
   }
 
   // ---------- Ali's video: WebRTC, receive only ----------
@@ -165,7 +178,8 @@
     var c = call = { ended: false, muted: false };
     c.st = H.createCallState({
       q: Q, send: function (m) { send(c, m); },
-      ui: { note: note, end: function (m, nc) { end(c, m, nc); }, show: function () { show(c); } }
+      openers: function () { return Q.openers ? Q.openers() : []; },
+      ui: { note: note, end: function (m, nc) { end(c, m, nc); }, show: function () { show(c); }, chips: function (list) { drawChips(c, list); } }
     });
     btn.disabled = true;
     if (Q.stopDictation) Q.stopDictation();   // the dictation microphone must not run beside the call

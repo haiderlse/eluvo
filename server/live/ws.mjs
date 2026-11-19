@@ -15,7 +15,8 @@ const PING_MS = 15000;
 const MAX_CALL_MS = 30 * 60 * 1000;
 const MAX_VAD_MS = 5000;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
-const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking']);
+const MAX_TEXT = 300; // a tapped reply
+const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'turn_text', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking']);
 const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
 
 const logError = (err) => console.error('[live] handler error:', err?.name, err?.code || '');
@@ -172,6 +173,21 @@ export function attachLive(server, deps) {
       send({ type: 'state', state: 'listening' });
     }
 
+    // Both kinds of turn: counted against the daily limit, numbered, and timed the same way.
+    function newTurn(arrival) {
+      try {
+        deps.countTurn();
+      } catch {
+        refuse('rate_limited', 'The daily limit for this demo has been reached.');
+        return null;
+      }
+      const turnId = randomUUID();
+      logTurn();
+      lastTurnId = unlogged = turnId;
+      stats.mark(turnId, 'ws_in', arrival);
+      return turnId;
+    }
+
     function turn(msg) {
       const arrival = Date.now();
       const p = payload(msg, { audio: true });
@@ -180,17 +196,27 @@ export function attachLive(server, deps) {
           ? refuse('too_long', 'That was too long. Say it in a shorter piece.')
           : refuse('bad_audio', 'That recording could not be used.');
       }
-      try {
-        deps.countTurn();
-      } catch {
-        return refuse('rate_limited', 'The daily limit for this demo has been reached.');
-      }
-      const turnId = randomUUID();
-      logTurn();
-      lastTurnId = unlogged = turnId;
-      stats.mark(turnId, 'ws_in', arrival);
+      const turnId = newTurn(arrival);
+      if (!turnId) return;
       if (typeof msg.vadMs === 'number') stats.mark(turnId, 'vad_end', arrival - Math.min(MAX_VAD_MS, Math.max(0, msg.vadMs)));
       run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId }));
+    }
+
+    // A tapped reply: its text is the turn, with no transcription (and so no stt_done mark).
+    function turnText(msg) {
+      const arrival = Date.now();
+      const text = typeof msg.text === 'string' ? msg.text.trim() : '';
+      let p;
+      try {
+        if (!text || text.length > MAX_TEXT) throw bad('text');
+        p = payload(msg, { audio: false });
+      } catch (err) {
+        if (!(err instanceof BadRequest || err?.status === 400)) throw err;
+        return refuse('bad_request', 'That message was not understood.'); // the page set itself to thinking
+      }
+      const turnId = newTurn(arrival);
+      if (!turnId) return;
+      run(session.turn({ text, frame: p.frame, state: p.state, history: p.history, turnId }));
     }
 
     function run(promise) {
@@ -232,6 +258,7 @@ export function attachLive(server, deps) {
           return run(session.hello({ state: p.state, history: p.history, frame: p.frame, turnId: randomUUID() }));
         }
         case 'turn': return turn(msg);
+        case 'turn_text': return turnText(msg);
         case 'interrupt': return run(session.interrupt());
         case 'speech_start': return run(session.speechStart());
         case 'pause': return run(session.pause());

@@ -112,6 +112,17 @@ node tools/start.mjs --live
 
 Either `docker compose` (the plugin) or `docker-compose` (the standalone program) works; the start-up uses whichever is installed. The first start builds engines and takes 5 to 15 minutes. Later starts are quicker. The program waits for Kokoro (his voice), Whisper (his hearing) and the avatar (his face), and prints a line for each one when it is ready. If one is not ready after 15 minutes, it says which, and starts without Live. `--no-open` still works with `--live`.
 
+### During a call
+
+- **Reply buttons.** When Ali has finished saying a reply, up to three short replies he suggested appear over the bottom of the video. Tapping one sends it as your turn, with no microphone needed. After his greeting, the page's opening replies (such as "I feel stuck") appear if he suggested none. They go away when you start talking, tap one, or he starts a new reply.
+
+The page and the server talk over the WebSocket at `/api/live`, in JSON:
+
+- **Page to server:** `auth`, `start`, `hello`, `turn` (a recording), `turn_text` (a tapped reply: `{text, frame?, state, history}`, text 1 to 300 characters, counted against the daily limit like a spoken turn), `interrupt`, `speech_start`, `pause` (a short silence), `spoke`, `done_speaking`.
+- **Server to page:** `ready`, `transcript`, `state` (`thinking`, `speaking` or `listening`), `reply_delta`, `story`, `error`.
+
+An unknown or malformed message, or any message but `auth` and `start` sent before `start`, gets `error` `bad_request`, and the call goes on.
+
 ### Settings
 
 Put these in `server/.env`. Anything you set there is never overwritten by `--live`. If the GPU services are not ready, `--live` turns Live off for that run, even if `LIVE=1` is saved.

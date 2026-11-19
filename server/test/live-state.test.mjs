@@ -6,18 +6,25 @@ import { createRequire } from 'node:module';
 
 const { createCallState } = createRequire(import.meta.url)('../../live-state.js');
 
-function rig({ now } = {}) {
-  const log = { user: [], guide: [], subs: [], sent: [], notes: [], ended: [], shows: 0, support: 0 };
+const OPENERS = [['I feel stuck', 'I feel stuck'], ['Interview coming up', 'I have got an interview coming up']];
+function rig({ now, openers = OPENERS } = {}) {
+  const log = { user: [], guide: [], subs: [], sent: [], notes: [], ended: [], shows: 0, support: 0, chips: [] };
   const q = {
     showSupport: () => { log.support++; },
     addUser: (t) => log.user.push(t),
     addGuide: (t, st) => log.guide.push([t, st]),
     setSubtitle: (t) => log.subs.push(t),
+    getState: () => ({ step: 2 }),
+    getHistory: () => [{ role: 'assistant', content: 'Hi.' }],
   };
-  const ui = { note: (t) => log.notes.push(t), end: (m, needCode) => log.ended.push([m, !!needCode]), show: () => { log.shows++; } };
-  const st = createCallState({ q, send: (m) => log.sent.push(m), ui, now });
+  const ui = {
+    note: (t) => log.notes.push(t), end: (m, needCode) => log.ended.push([m, !!needCode]), show: () => { log.shows++; },
+    chips: (list) => log.chips.push(list.map((c) => c.label)),
+  };
+  const st = createCallState({ q, send: (m) => log.sent.push(m), ui, now, openers: () => openers });
   const types = () => log.sent.map((m) => m.type);
-  return { st, log, types };
+  const chips = () => log.chips.at(-1) || [];   // what is showing now
+  return { st, log, types, chips };
 }
 const say = (st, ...texts) => texts.forEach((text) => st.onServer({ type: 'reply_delta', text }));
 const start = (st, text) => st.onAvatar({ type: 'utterance_start', text });
@@ -662,4 +669,150 @@ test('a barge-in in the gap after a piece ended keeps that piece whole', () => {
   tick(100); end(st);   // cancelled or short: it has ended, so it counts whole
   st.onSpeechStart(); st.onSpeechRealStart();
   assert.deepEqual(log.guide, [['We start right here. ' + three, null]]);
+});
+
+// ---------- reply buttons (chips) over the video ----------
+// a spoken turn whose story carries chips, up to the point where Ali has said it all but the avatar has not finished
+function chipTurn(st, chips = ['Yeah, that fits', 'Not really', "I'm not sure"]) {
+  st.turnSent();
+  st.onServer({ type: 'transcript', text: 'tell me' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 1, 'That sounds like a lot.');
+  piece(st, 2, 'Does that fit?');
+  st.onServer({ type: 'story', state: { step: 4, chips } });
+  st.onServer({ type: 'state', state: 'listening' });
+}
+const grab = () => Promise.resolve('JPEG');
+
+test('chips from the story show only once Ali has finished speaking that reply (done_speaking)', () => {
+  const { st, types, chips } = rig();
+  chipTurn(st);
+  assert.deepEqual(chips(), []);
+  start(st, 'That sounds like a lot.'); end(st);
+  assert.deepEqual(chips(), []);   // piece 2 is still to come: they would cover his face
+  start(st, 'Does that fit?');
+  assert.deepEqual(chips(), []);
+  end(st);
+  assert.equal(count(types, 'done_speaking'), 1);
+  assert.deepEqual(chips(), ['Yeah, that fits', 'Not really', "I'm not sure"]);
+});
+
+test('chips show on listening when nothing was spoken; at most three short strings are kept', () => {
+  const { st, chips } = rig();
+  st.turnSent();
+  st.onServer({ type: 'transcript', text: 'x' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'story', state: { step: 1, chips: ['One', 7, '', '  Two  ', 'Three', 'Four'] } });
+  assert.deepEqual(chips(), []);
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(chips(), ['One', 'Two', 'Three']);
+});
+
+test("the greeting shows the page's opening chips when its story has none, and its own when it has some", () => {
+  const a = rig();
+  a.st.helloSent();
+  a.st.onServer({ type: 'state', state: 'thinking' });
+  a.st.onServer({ type: 'state', state: 'speaking' });
+  piece(a.st, 1, 'Hey, good to see you.');
+  a.st.onServer({ type: 'story', state: { step: 0, chips: [] } });
+  a.st.onServer({ type: 'state', state: 'listening' });
+  start(a.st, 'Hey, good to see you.'); end(a.st);
+  assert.deepEqual(a.chips(), ['I feel stuck', 'Interview coming up']);
+
+  const b = rig();
+  b.st.helloSent();
+  b.st.onServer({ type: 'state', state: 'thinking' });
+  b.st.onServer({ type: 'story', state: { chips: ['Hi Ali'] } });
+  b.st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(b.chips(), ['Hi Ali']);
+
+  const c = rig();   // a later turn with no chips shows none (the openers are for the greeting only)
+  chipTurn(c.st, []);
+  start(c.st, 'x'); end(c.st); start(c.st, 'y'); end(c.st);
+  assert.deepEqual(c.chips(), []);
+});
+
+function shown() {   // a rig where the chips of a finished reply are showing
+  const r = rig();
+  chipTurn(r.st);
+  start(r.st, 'a'); end(r.st); start(r.st, 'b'); end(r.st);
+  assert.equal(r.chips().length, 3);
+  return r;
+}
+
+test('chips clear on real speech, not on a flicker', () => {
+  const { st, chips } = shown();
+  st.onSpeechStart();
+  assert.equal(chips().length, 3);
+  st.onSpeechRealStart();
+  assert.deepEqual(chips(), []);
+});
+
+test('chips clear when a new reply starts, and when the call ends', () => {
+  const a = shown();
+  a.st.onServer({ type: 'transcript', text: 'something else' });   // e.g. a short spoken "yes"
+  assert.deepEqual(a.chips(), []);
+  const b = shown();
+  b.st.end();
+  assert.deepEqual(b.chips(), []);
+});
+
+test('a tap clears the chips and sends turn_text with a frame, the state and the history; the line is recorded once, from the transcript', async () => {
+  const { st, log, chips, types } = shown();
+  const before = log.sent.length;
+  const going = st.chipTapped('  Not really ', grab);
+  assert.deepEqual(chips(), []);
+  await going;
+  assert.deepEqual(log.sent.slice(before), [{ type: 'turn_text', text: 'Not really', frame: 'JPEG', state: { step: 2 }, history: [{ role: 'assistant', content: 'Hi.' }] }]);
+  assert.equal(st.s.srv, 'thinking');
+  assert.deepEqual(log.user, ['tell me']);   // nothing yet: the server's transcript is the one place the line is added
+  st.onServer({ type: 'transcript', text: 'Not really' });
+  assert.deepEqual(log.user, ['tell me', 'Not really']);
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 3, 'Fair.');
+  start(st, 'Fair.');
+  assert.equal(count(types, 'spoke'), 2);   // the tapped turn gets its own spoke
+});
+
+test('a tap with no frame sends turn_text without one; an empty or over-long text, or a tap after the end, sends nothing', async () => {
+  const a = shown();
+  await a.st.chipTapped('Yeah', () => Promise.resolve(null));
+  assert.deepEqual(a.log.sent.at(-1), { type: 'turn_text', text: 'Yeah', frame: undefined, state: { step: 2 }, history: [{ role: 'assistant', content: 'Hi.' }] });
+  const b = shown();
+  const n = b.log.sent.length;
+  assert.equal(b.st.chipTapped('   ', grab), null);
+  assert.equal(b.st.chipTapped('x'.repeat(301), grab), null);
+  assert.equal(b.st.chipTapped(5, grab), null);
+  b.st.end();
+  assert.equal(b.st.chipTapped('Yeah', grab), null);
+  const c = shown();
+  const going = c.st.chipTapped('Yeah', grab);
+  c.st.end();   // ended while the frame was being taken
+  await going;
+  assert.equal(b.log.sent.length, n);
+  assert.ok(!c.types().includes('turn_text'));
+});
+
+test('a cut reply never shows its chips', () => {
+  const { st, chips } = rig();
+  chipTurn(st);
+  start(st, 'That sounds like a lot.');
+  st.onSpeechStart(); st.onSpeechRealStart();
+  end(st); end(st);
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(chips(), []);
+});
+
+test("the listening a server stop sends before the new turn does not use up that turn's chips; a late story of the old reply is not taken", () => {
+  const { st, chips } = rig();
+  st.turnSent();
+  st.onServer({ type: 'story', state: { step: 3, chips: ['Old one'] } });   // the reply before, finishing as the clip went out
+  st.onServer({ type: 'state', state: 'listening' });   // and the server stopping it before this turn
+  assert.deepEqual(chips(), []);
+  st.onServer({ type: 'transcript', text: 'yes' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'story', state: { step: 4, chips: ['New one'] } });
+  st.onServer({ type: 'state', state: 'listening' });   // nothing spoken
+  assert.deepEqual(chips(), ['New one']);
 });

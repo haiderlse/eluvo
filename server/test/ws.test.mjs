@@ -639,3 +639,66 @@ test('wrong codes sent to /api/health count toward the cap; empty codes and the 
   const h = await fetch(server.http + '/api/health', { headers: { 'x-eluvo-code': 'wrong' } });
   assert.equal(h.status, 200);
 });
+
+// ---------- tapped replies: turn_text ----------
+const textMsg = (text, extra = {}) => ({ type: 'turn_text', text, frame: FRAME, state: { step: 1 }, history: [], ...extra });
+const shape = (m) => (m.type === 'state' ? `state:${m.state}` : m.type);
+// every message of one turn, up to the listening that follows its story (or follows an error)
+async function collectTurn(c) {
+  const out = [];
+  for (;;) {
+    const m = await c.next();
+    out.push(m);
+    if (isListening(m) && out.some((x) => x.type === 'story' || x.type === 'error')) return out;
+  }
+}
+
+test('turn_text gives the same message sequence as a spoken turn, with the typed text as the transcript and no stt_done mark', async () => {
+  const { server, stub } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send(textMsg('  I feel stuck  '));
+  const typed = await collectTurn(c);
+  assert.deepEqual(typed[0], { type: 'transcript', text: 'I feel stuck' });
+  assert.equal(stub.seen.bodies.length, 0); // Whisper was never asked
+  const s1 = await (await fetch(server.http + '/api/live/stats')).json();
+  assert.equal(s1.count, 1);
+  assert.ok('ws_in' in s1.p50 && 'first_token' in s1.p50 && !('stt_done' in s1.p50));
+  c.send(turnMsg());
+  const spoken = await collectTurn(c);
+  assert.deepEqual(typed.map(shape), spoken.map(shape));
+  assert.deepEqual(typed.map(shape).slice(0, 3), ['transcript', 'state:thinking', 'state:speaking']);
+  assert.deepEqual(typed.map(shape).slice(-2), ['story', 'state:listening']);
+});
+
+test('turn_text counts against the daily limit like a spoken turn', async () => {
+  const { server } = await liveStack({ env: { DAILY_LIMIT: '3' } });
+  const { c, sid } = await openCall(server); // create + offer = 2
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send(textMsg('I feel stuck')); // 3
+  await collectTurn(c);
+  c.drain();
+  c.send(textMsg('Not sure'));
+  assert.equal((await c.next()).code, 'rate_limited');
+  assert.deepEqual(await c.next(), LISTENING);
+});
+
+test('an empty, over-long or malformed turn_text gets bad_request then listening, and the socket stays open', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  for (const bad of [textMsg(''), textMsg('    '), textMsg('x'.repeat(301)), textMsg(42), { type: 'turn_text' }, textMsg('ok', { frame: '!!!' })]) {
+    c.send(bad);
+    assert.equal((await c.next()).code, 'bad_request', JSON.stringify(bad).slice(0, 60));
+    assert.deepEqual(await c.next(), LISTENING);
+  }
+  c.send(textMsg('y'.repeat(300))); // exactly 300 is fine
+  assert.equal((await c.next(ofType('transcript'))).text, 'y'.repeat(300));
+});
+
+test('turn_text before start gets bad_request', async () => {
+  const { server } = await liveStack();
+  const { c } = await openCall(server);
+  c.send(textMsg('I feel stuck'));
+  assert.equal((await c.next(ofType('error'))).code, 'bad_request');
+});
