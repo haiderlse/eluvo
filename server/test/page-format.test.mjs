@@ -30,3 +30,28 @@ test('the Live notice says pictures and sound are not saved, and the page has th
   assert.ok(!html.includes('Nothing is saved.'));
   assert.ok(html.includes('Ali can talk in Live mode. Typing needs an Anthropic API key on the server.'));
 });
+
+// Static only: the page's start-up runs in a browser. This pins that Live-only mode (no API key, LLM_BACKEND=claude-code)
+// draws the saved conversation and the story panel through the same function resume() uses, without the chips.
+test('Live-only mode draws the saved conversation and story through the same code as resume, without chips', () => {
+  const body = (name) => {
+    const at = html.indexOf(`function ${name}(`);
+    assert.ok(at >= 0, `${name}() not found in artifact/c-quest.html`);
+    let depth = 0;
+    for (let i = html.indexOf('{', at); i < html.length; i++) {
+      if (html[i] === '{') depth++;
+      else if (html[i] === '}' && --depth === 0) return html.slice(at, i + 1);
+    }
+    throw new Error(`${name}() is not closed`);
+  };
+  const saved = body('showSaved'), resume = body('resume'), live = body('liveOnly'), ready = body('siteReady');
+  assert.match(saved, /S\.turns\.forEach\(function\(t\)\{logAdd\(/);   // the conversation log
+  assert.match(saved, /renderStory\(\)/);                              // the story panel
+  assert.ok(!saved.includes('renderChips') && !saved.includes('composer.hidden'));
+  assert.match(resume, /showSaved\(\)/);
+  assert.match(live, /if\(S\.started\)showSaved\(\)/);
+  assert.ok(!live.includes('renderChips'));
+  assert.match(ready, /if\(!h\.chat\)\{liveOnly\(\);return\}/);
+  const quest = fs.readFileSync('quest.html', 'utf8');                // the generated page is up to date
+  assert.ok(quest.includes(saved) && quest.includes(live));
+});

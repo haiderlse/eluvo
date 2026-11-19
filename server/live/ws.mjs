@@ -165,18 +165,25 @@ export function attachLive(server, deps) {
       });
     }
 
+    // A turn refused here never reaches the session, but the page has already set itself to thinking:
+    // after the error, hand it back to listening, as the session does when a turn fails.
+    function refuse(code, message) {
+      fail(code, message);
+      send({ type: 'state', state: 'listening' });
+    }
+
     function turn(msg) {
       const arrival = Date.now();
       const p = payload(msg, { audio: true });
       if (!p.check.ok) {
         return p.check.code === 'too_long'
-          ? fail('too_long', 'That was too long. Say it in a shorter piece.')
-          : fail('bad_audio', 'That recording could not be used.');
+          ? refuse('too_long', 'That was too long. Say it in a shorter piece.')
+          : refuse('bad_audio', 'That recording could not be used.');
       }
       try {
         deps.countTurn();
       } catch {
-        return fail('rate_limited', 'The daily limit for this demo has been reached.');
+        return refuse('rate_limited', 'The daily limit for this demo has been reached.');
       }
       const turnId = randomUUID();
       logTurn();

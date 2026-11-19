@@ -71,6 +71,9 @@
       if (t === 'error') { onError(m); return; }
       if (t === 'transcript') {
         commit(null);   // a turn still open when the next one starts is saved as it was
+        // the server stops the avatar before every new turn, so no older reply can still be owed an end: one whose
+        // queued sentences were stopped without an end reaching us must not take this reply's ends
+        s.recs = [];
         s.ignoring = false; s.tail = false; ui.note('');
         if (m.text) q.addUser(m.text);
       } else if (t === 'state') {

@@ -329,3 +329,26 @@ test("a cut turn's story is dropped but still shows the support box when it asks
   assert.equal(log.support, 1);
   assert.equal(log.guide.length, 0);
 });
+
+test('a reply left owing ends (a quiet stop) does not take the next turn\'s ends: done_speaking after its last sentence, once', () => {
+  const { st, types } = rig();
+  st.helloSent();
+  st.onServer({ type: 'state', state: 'speaking' });
+  say(st, 'One.', 'Two.');
+  start(st, 'One.'); end(st);
+  st.onServer({ type: 'state', state: 'listening' });   // 'Two.' was stopped on the server; its end never comes
+  assert.equal(count(types, 'done_speaking'), 0);
+  st.turnSent();
+  st.onServer({ type: 'transcript', text: 'next' });   // the server stopped the avatar before this turn began
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  say(st, 'Fresh.', 'More.');
+  st.onServer({ type: 'state', state: 'listening' });
+  start(st, 'Fresh.'); end(st);
+  assert.equal(count(types, 'done_speaking'), 0);   // only the first of the new reply's two sentences has ended
+  start(st, 'More.'); end(st);
+  assert.equal(count(types, 'done_speaking'), 1);
+  end(st);
+  st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(count(types, 'done_speaking'), 1);
+});

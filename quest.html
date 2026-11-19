@@ -631,13 +631,14 @@
   }
 
   // ---------- start, resume, reset ----------
-  function resume(){
-    composer.hidden=!sample;$('aiNote').hidden=true;if(!log.querySelector('.guide'))logAdd('guide',HELLO);
+  function showSaved(){   // draw the saved conversation and the story panel (also in Live-only mode, with no composer)
+    $('aiNote').hidden=true;if(!log.querySelector('.guide'))logAdd('guide',HELLO);
     S.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.role==='user'?t.content:shown(t.content))});
     var g=lastGuide();if(g){seq.text=g;seq.lines=splitLines(g);showLine(seq.lines.length-1)}
     note(sealedOpen()?'Welcome back. Have you done your small action?':'Welcome back. Carry on where you left off.');
-    renderStory();renderChips();mood();
+    renderStory();mood();
   }
+  function resume(){composer.hidden=!sample;showSaved();renderChips()}
   var resetArmed=false;
   $('resetBtn').addEventListener('click',function(){
     if(!resetArmed){resetArmed=true;this.textContent='Tap again to clear this story';return}
@@ -727,8 +728,9 @@
     if(h.stt&&navigator.mediaDevices&&window.MediaRecorder)initDictation(recorderDictation());
     if(S.started)resume();else renderChips();
   }
-  function liveOnly(){
+  function liveOnly(){   // no typed chat and no chips, but a returning visitor still sees the conversation so far
     composer.hidden=true;var o=$('offline');o.hidden=false;o.textContent='Ali can talk in Live mode. Typing needs an Anthropic API key on the server.';
+    if(S.started)showSaved();
   }
   function askCode(wrong){
     composer.hidden=true;var o=$('offline');o.hidden=false;o.textContent=wrong?'That code is not right. Try again.':'This preview is by invitation. Enter your access code to talk to Ali.';

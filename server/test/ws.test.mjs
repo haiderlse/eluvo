@@ -130,6 +130,8 @@ function connect(url, opts) {
   };
 }
 const ofType = (t) => (m) => m.type === t;
+const LISTENING = { type: 'state', state: 'listening' };
+const isListening = (m) => m.type === 'state' && m.state === 'listening';
 
 async function post(server, path, body, headers = {}) {
   const r = await fetch(server.http + path, {
@@ -312,7 +314,8 @@ test('a recording over 30 seconds gets too_long', async () => {
   const { c, sid } = await openCall(server);
   c.send({ type: 'start', avatarSessionId: sid });
   c.send(turnMsg({ audio: makeWav(31).toString('base64') }));
-  assert.equal((await c.next(ofType('error'))).code, 'too_long');
+  assert.equal((await c.next()).code, 'too_long');
+  assert.deepEqual(await c.next(), LISTENING); // the page set itself to thinking; the refused turn hands it back
   c.send(turnMsg({ audio: makeWav(29).toString('base64') }));
   assert.equal((await c.next(ofType('transcript'))).text, 'hello there');
 });
@@ -432,10 +435,14 @@ test('failed upgrades do not use the daily budget', async () => {
   c.send({ type: 'start', avatarSessionId: sid });
   c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
   await c.next(ofType('story'));
+  await c.next(isListening); // the greeting is over
   c.send(turnMsg());
   await c.next(ofType('transcript'));
+  await c.next(isListening); // that turn is over
+  c.drain();
   c.send(turnMsg());
-  assert.equal((await c.next(ofType('error'))).code, 'rate_limited');
+  assert.equal((await c.next()).code, 'rate_limited');
+  assert.deepEqual(await c.next(), LISTENING);
 });
 
 test('hello counts against the daily limit and only one hello is allowed per socket', async () => {
@@ -448,10 +455,13 @@ test('hello counts against the daily limit and only one hello is allowed per soc
   c.send({ type: 'start', avatarSessionId: sid });
   c.send({ type: 'hello', state: {}, history: [], frame: FRAME }); // 3
   await c.next(ofType('story'));
+  await c.next(isListening); // the greeting is over
   c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
   assert.equal((await c.next(ofType('error'))).code, 'bad_request');
+  c.drain();
   c.send(turnMsg());
-  assert.equal((await c.next(ofType('error'))).code, 'rate_limited');
+  assert.equal((await c.next()).code, 'rate_limited');
+  assert.deepEqual(await c.next(), LISTENING);
 });
 
 test('a client that stops answering pings is dropped and the slot is freed', async () => {
@@ -534,7 +544,8 @@ test('audio in the wrong format gets bad_audio', async () => {
   const { c, sid } = await openCall(server);
   c.send({ type: 'start', avatarSessionId: sid });
   c.send(turnMsg({ audio: Buffer.from('not a wav file at all, just text').toString('base64') }));
-  assert.equal((await c.next(ofType('error'))).code, 'bad_audio');
+  assert.equal((await c.next()).code, 'bad_audio');
+  assert.deepEqual(await c.next(), LISTENING); // otherwise the page stays on "Thinking"
 });
 
 test('done_speaking is accepted only after start and sends the avatar listening gesture', async () => {
