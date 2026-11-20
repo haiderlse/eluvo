@@ -303,6 +303,21 @@ test('the end-of-turn settings: check after 200 ms, end at P 0.6, wait 1.6 s oth
   assert.equal(M.BARGE_MS, 400);            // barge-in is a different rule, unchanged
 });
 
+test('the clip keeps 500 ms before the first frame called speech, so a soft first sound is not cut', () => {
+  assert.equal(M.PRE_SPEECH_MS, 500);
+});
+
+test('createVoiced counts the speech frames of a segment (p 0.5 or more), from its start', () => {
+  const v = M.createVoiced({ frameMs: 32 });
+  v.start();
+  for (const p of [0.9, 0.6, 0.5, 0.49, 0.2, 0.95]) v.frame(p);
+  assert.equal(v.ms(), 128);
+  v.start();
+  assert.equal(v.ms(), 0);
+  v.frame(0.7);
+  assert.equal(v.ms(), 32);
+});
+
 test('?turn=off in the page address turns the check off, for A/B testing', () => {
   assert.equal(M.turnOn(''), true);
   assert.equal(M.turnOn('?code=1'), true);

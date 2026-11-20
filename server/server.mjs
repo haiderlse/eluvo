@@ -279,6 +279,9 @@ async function transcribe(audio, type) {
     headers = { "xi-api-key": EL_KEY };
   } else {
     form.append("model", OA_STT_MODEL);
+    // a local Whisper (speaches): our own voice detection already gated the clip, so its VAD filter stays off even if a
+    // server default changes (a short "the food" must not be filtered again). OpenAI's API does not take this field.
+    if (LOCAL_WHISPER) form.append("vad_filter", "false");
     url = `${OA_BASE}/v1/audio/transcriptions`;
     headers = OA_KEY ? { authorization: `Bearer ${OA_KEY}` } : {};
   }

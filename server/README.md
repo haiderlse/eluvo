@@ -159,6 +159,7 @@ The settings are constants at the top of `live-media.js`:
 | `PLAIN_REDEMPTION_MS` | `700` | The quiet spell that ends a turn when the model is off. Also the quiet that starts the barge-in count again. |
 | `TURN_TIMEOUT_MS` | `800` | The longest the model may take to answer. Longer counts as a failure: the plain pause for the rest of the call. |
 | `BARGE_MS` | `400` | The speech, within one 0.7 s window, that stops Ali when you talk over him. |
+| `PRE_SPEECH_MS` | `500` | The sound kept before the first moment the detector calls speech. The detector notices speech up to 0.3 s after it starts, so less than this can cut the first sound of a short answer. |
 | `MAX_CLIP_S` | `30` | The longest recording sent as one turn, a merged one included. |
 | `JOIN_GAP_MS` | `200` | The silence put between the two recordings of a merged turn. |
 
@@ -226,6 +227,15 @@ Only one person can use Live at a time.
 ### The timing page
 
 On the machine itself, run `curl localhost:8787/api/live/stats`. It shows how long each step of a call takes. Other computers cannot see it.
+
+It also counts, since the server started, numbers only:
+- `noReply`: why turns ended with no reply. `empty_transcript` (Whisper heard no words), `stt_failed`, `interrupted_before_stt` and `interrupted_in_brain` (a newer turn or a stop came first), `merged` (a sentence that went on joined it), `paused`, and, for sounds the page never sent, `too_short` (under the detector's or the page's minimum) and `ignored_noise` (a sound over Ali that was not real speech).
+- `bargeIns`: how often your real speech stopped Ali's voice, and `bargeEmpty`: how many of those turns had no words, which points to Ali's own voice or a noise reaching the microphone.
+- `missed`: how often Ali said "Sorry, I missed that" (below).
+
+The console shows the same: each turn's timing line ends in `no_reply=<reason>` when it got no reply, a page-dropped sound prints `[live] turn no_reply=<reason>`, and each call ends with one `[live] call …` line of its counts. No words or audio are ever printed.
+
+When a turn with at least 0.25 s of real speech comes back from Whisper with no words, Ali says one short line such as "Sorry, I missed that. Say it again?" through the avatar (not Claude), at most once every 20 s. The conversation records your line as `(inaudible)`. The local Whisper is always asked with `vad_filter=false`, since the page's own detector already decided what is speech.
 
 ### Licence note
 

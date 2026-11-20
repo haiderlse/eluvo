@@ -24,7 +24,7 @@ after(async () => {
 });
 
 // ---------- helpers ----------
-async function startStubWhisper() {
+async function startStubWhisper(text = 'hello there') {
   const seen = { auth: [], bodies: [] };
   const server = http.createServer((req, res) => {
     const chunks = [];
@@ -33,7 +33,7 @@ async function startStubWhisper() {
       seen.auth.push(req.headers.authorization);
       seen.bodies.push(Buffer.concat(chunks).toString('latin1'));
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end('{"text":"hello there"}');
+      res.end(JSON.stringify({ text }));
     });
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -332,6 +332,8 @@ test('local whisper works with no OPENAI_API_KEY', async () => {
   assert.equal(stub.seen.auth.length, 1);
   assert.equal(stub.seen.auth[0], undefined);
   assert.match(stub.seen.bodies[0], /name="model"\r\n\r\nsmall\r\n/);
+  // our own voice detection already gated the clip: the local Whisper is told not to drop any of it again
+  assert.match(stub.seen.bodies[0], /name="vad_filter"\r\n\r\nfalse\r\n/);
   // the HTTP route uses the same path
   const r = await fetch(server.http + '/api/stt', { method: 'POST', headers: { 'content-type': 'audio/wav', 'x-eluvo-code': CODE }, body: makeWav(1) });
   assert.deepEqual(await r.json(), { text: 'hello there' });
@@ -341,7 +343,7 @@ test('stats route answers a plain local request and refuses one that carries pro
   const { server } = await liveStack();
   const plain = await fetch(server.http + '/api/live/stats');
   assert.equal(plain.status, 200);
-  assert.deepEqual(Object.keys(await plain.json()).sort(), ['count', 'p50', 'p95']);
+  assert.deepEqual(Object.keys(await plain.json()).sort(), ['bargeEmpty', 'bargeIns', 'count', 'missed', 'noReply', 'nudges', 'p50', 'p95']);
   for (const h of [{ 'x-forwarded-for': '8.8.8.8' }, { 'cf-connecting-ip': '8.8.8.8' }, { forwarded: 'for=8.8.8.8' }]) {
     const r = await fetch(server.http + '/api/live/stats', { headers: h });
     assert.equal(r.status, 404, JSON.stringify(h));
@@ -841,7 +843,8 @@ test('a turn or turn_text while paused gets error paused then listening, is not 
   c.send({ type: 'resume_call' });
   await until(() => gestures().length === 2);
   c.send(textMsg('I feel stuck')); // 3: none of the refused turns used the daily budget
-  assert.equal((await c.next(ofType('transcript'))).text, 'I feel stuck');
+  assert.equal((await c.next(ofType('transcript'))).text, 'I feel stuck');  const s = await (await fetch(server.http + '/api/live/stats')).json();
+  assert.deepEqual(s.noReply, { paused: 4 });   // each refused turn is counted as paused
 });
 
 test('an audio turn with a malformed frame, audio or vadMs gets bad_request then listening, like turn_text', async () => {
@@ -1135,4 +1138,70 @@ test('a switch whose new brain cannot be made costs nothing: brain_failed, liste
   assert.deepEqual(await c.next(), LISTENING);
   assert.deepEqual(await c.next(), { type: 'mode', value: 'quest', ok: false });
   assert.equal(stack.counts.turns, 1, 'the failed switch was not counted');
+});
+
+// ---------- why a turn got no reply, barge-ins and the missed line ----------
+const liveLines = (server, prefix) => server.output().split('\n').filter((l) => l.startsWith(prefix));
+async function untilLine(server, prefix, n = 1) {
+  const end = Date.now() + 3000;
+  while (liveLines(server, prefix).length < n && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+  return liveLines(server, prefix);
+}
+
+test('an empty transcript after real speech gets the missed line, and its turn line says why there was no reply', async () => {
+  const { server } = await liveStack({ whisper: await startStubWhisper('') });
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send(turnMsg({ speechMs: 420, barge: true }));
+  assert.deepEqual(await c.next(ofType('transcript')), { type: 'transcript', text: '(inaudible)' });
+  await c.next((m) => m.type === 'reply_delta');
+  await c.next((m) => isListening(m) && m.canRepeat === false);
+  c.send({ type: 'spoke' });
+  const [line] = await untilLine(server, '[live] turn');
+  assert.match(line, /^\[live\] turn stt=\d+ first_sentence=\d+ first_word=\d+ no_reply=empty_transcript$/);
+  const s = await (await fetch(server.http + '/api/live/stats')).json();
+  assert.deepEqual(s.noReply, { empty_transcript: 1 });
+  assert.equal(s.missed, 1);
+  assert.equal(s.bargeEmpty, 1);
+});
+
+test('speechMs, merged and barge must be the right types', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  for (const bad of [{ speechMs: 'lots' }, { speechMs: NaN }, { merged: 'yes' }, { barge: 1 }]) {
+    c.send(turnMsg(bad));
+    assert.equal((await c.next(ofType('error'))).code, 'bad_request', JSON.stringify(bad));
+  }
+});
+
+test('a barge-in is counted, and the call prints one line of counts when it ends, numbers only', async () => {
+  const { server } = await liveStack({ whisper: await startStubWhisper('') });
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'interrupt', why: 'barge' });
+  c.send({ type: 'interrupt', why: 'merge' });
+  c.send({ type: 'interrupt' });
+  c.send(turnMsg());
+  await c.next((m) => isListening(m) && m.canRepeat === false);
+  c.send({ type: 'dropped', reason: 'too_short' });
+  c.send({ type: 'dropped', reason: 'ignored_noise' });
+  await untilLine(server, '[live] turn', 2);
+  const s = await (await fetch(server.http + '/api/live/stats')).json();
+  assert.equal(s.bargeIns, 1);
+  assert.deepEqual(s.noReply, { empty_transcript: 1, too_short: 1, ignored_noise: 1 });
+  c.ws.close();
+  const [call] = await untilLine(server, '[live] call');
+  assert.equal(call, '[live] call turns=1 barge_ins=1 barge_empty=0 nudges=0 missed=0 no_reply=empty_transcript:1,ignored_noise:1,too_short:1');
+  assert.deepEqual(liveLines(server, '[live] turn no_reply='), ['[live] turn no_reply=too_short', '[live] turn no_reply=ignored_noise']);
+});
+
+test('interrupt and dropped take only known reasons', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  for (const bad of [{ type: 'interrupt', why: 'because' }, { type: 'interrupt', why: 5 }, { type: 'dropped', reason: 'empty_transcript' }, { type: 'dropped' }]) {
+    c.send(bad);
+    assert.equal((await c.next(ofType('error'))).code, 'bad_request', JSON.stringify(bad));
+  }
 });

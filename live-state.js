@@ -87,7 +87,8 @@
       talking: false, realTalking: false, newReply: false, recs: [], cur: null, reply: null, chips: [], lastChips: [],
       replay: null, paused: false, slow: false, busyAtStart: null, ready: false, canRepeat: false, aside: null,
       repeatAsked: false, stopSeen: false, ctl: '', thinkingCap: false, userLine: null, mergeable: false, merging: false,
-      pending: false, olderEnd: false, stopSent: false, mode: MODES[o.mode] ? o.mode : 'quest', switching: null, uiMode: '' };
+      pending: false, olderEnd: false, stopSent: false, mode: MODES[o.mode] ? o.mode : 'quest', switching: null, uiMode: '',
+      barged: false };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
@@ -122,6 +123,7 @@
     // server belongs to the mode that was left: an error is only its note, a transcript is recorded in that mode, a story's
     // state is kept there (a support story shows), and the rest (his late reply) is dropped. A mode message is always the
     // truth: the page takes the server's mode, switch or not.
+    // barged: the current voice segment stopped his voice (a barge-in); its turn is marked so, for the server's counts.
 
     function caption(text) { s.thinkingCap = false; q.setSubtitle(text, ''); }
     function thinking() { s.thinkingCap = true; q.setSubtitle('…', 'thinking'); }
@@ -209,8 +211,11 @@
       return '';
     }
 
-    function cut() {   // the person talks over Ali: stop him, and keep only what he really started to say
-      send({ type: 'interrupt' });
+    // the person talks over Ali: stop him, and keep only what he really started to say. why: barge (real speech over his
+    // voice), speech (over his thinking), merge, turn, tap, pause or switch: the server counts the barge-ins.
+    function cut(why) {
+      if (why === 'barge') s.barged = true;
+      send({ type: 'interrupt', why: why });
       var t = s.turn, c = s.cur;
       s.turn = null;
       if (t && t.spoken.length) {
@@ -292,7 +297,7 @@
         if (s.ignoring) s.stopSeen = true;   // the server has stopped the cut turn: nothing more of it is coming
         s.srv = m.state;
         if (m.state === 'thinking' && s.reply) s.reply.asked = true;
-        if (m.state === 'speaking' && s.realTalking) { cut(); show(); return; }
+        if (m.state === 'speaking' && s.realTalking) { cut('barge'); show(); return; }
         if (m.state === 'listening') {
           // the end of the reply before the turn just sent, crossing it, is not this turn's. This turn's own finish
           // (it says canRepeat; a stop does not) means it ended with no voice: an empty transcript, an error, no reply.
@@ -344,7 +349,7 @@
         if (s.ignoring) return;
         var mine = current();
         if (mine && mine.mine && !s.newReply) closeMerge();   // his reply to the last turn has a voice now
-        if (s.realTalking) { cut(); show(); return; }
+        if (s.realTalking) { cut('barge'); show(); return; }
         s.audible = true;
         var own = typeof m.text === 'string' && m.text ? m.text : '', fallback = nextPieceText();
         if (own || fallback) caption(own || fallback);   // the caption is what he is saying now, in place of any "…"
@@ -376,7 +381,7 @@
       s.talking = true; s.realTalking = true;
       if (s.chips.length) s.aside = s.chips;   // kept in case this turns out to be a cough (no transcript)
       clearChips();   // the person is answering in their own words
-      if (moreToSay()) cut();
+      if (moreToSay()) cut(aliTalking() ? 'barge' : 'speech');
       show();
     }
     // a segment that began while Ali was talking, and ended before real speech while he still had more to say, is a
@@ -387,7 +392,7 @@
       return !busy || s.realTalking || !moreToSay();
     }
     // the segment ended, or it was a misfire, or the detector was paused under it (mute, pause), which fires nothing
-    function speechEnded() { s.talking = false; s.realTalking = false; s.busyAtStart = null; }
+    function speechEnded() { s.talking = false; s.realTalking = false; s.busyAtStart = null; s.barged = false; }
 
     // A new reply was asked for. aside: the chips that were showing; with whether a repeat was possible, they come back
     // if the server returns to listening with no transcript for this turn (a cough, or a refused turn).
@@ -411,7 +416,7 @@
       closeMerge();   // a tap is a turn of its own: the last line is recorded before its history is read
       var had = s.chips;
       clearChips();
-      if (moreToSay()) cut();   // as when the person talks over him: he stops, and only what was heard is kept
+      if (moreToSay()) cut('tap');   // as when the person talks over him: he stops, and only what was heard is kept
       return Promise.resolve(grab ? grab() : null).catch(function () { return null; }).then(function (frame) {
         if (s.ended || s.paused || s.switching) return;
         sent(false, had); s.srv = 'thinking';
@@ -427,7 +432,7 @@
       if (s.ended || !s.ready || s.paused || s.switching || !MODES[value] || value === s.mode) return false;
       closeMerge();
       var had = s.chips, cutNow = moreToSay();
-      if (cutNow) cut(); else commit(null);
+      if (cutNow) cut('switch'); else commit(null);
       s.switching = { from: s.mode, chips: cutNow ? [] : had, canRepeat: cutNow ? false : s.canRepeat };
       s.ignoring = true; s.reply = null; s.newReply = false; s.awaitSpoke = false;
       s.lastChips = []; s.aside = null; s.canRepeat = false;
@@ -470,7 +475,7 @@
     function pause() {   // Ali stops if he has more to say, and listens for nothing until resume
       if (s.ended || !s.ready || s.paused || s.switching) return;
       closeMerge();
-      if (moreToSay()) cut();
+      if (moreToSay()) cut('pause');
       speechEnded();   // the detector stops mid-segment without a callback: a stale real start would cut him later
       s.paused = true; drawChips();
       send({ type: 'pause_call' });
@@ -493,6 +498,7 @@
       s: s, COPY: COPY, repeat: repeat, pause: pause, resume: resume, pace: pace,
       onServer: function (m) { onServer(m); controls(); }, onAvatar: function (m) { onAvatar(m); controls(); }, onSpeechStart: onSpeechStart,
       onSpeechRealStart: onSpeechRealStart, onMisfire: speechEnded, speechEnded: speechEnded, shouldSendClip: shouldSendClip,
+      barged: function () { return s.barged; },   // ask before speechEnded(), as shouldSendClip
       chipTapped: chipTapped,
       switchMode: function (value, grab) { var r = switchMode(value, grab); controls(); return r; },
       // a spoken turn is about to be sent; false: it must not be (the call is paused or over). merged: its audio is the
@@ -505,7 +511,7 @@
         // Ali was only thinking: he is stopped, as for a barge-in, so nothing of the old turn's reply can join this one.
         // A merge always gets a stop of its own, once: none if one was already sent for the turn it joins (a barge-in),
         // so the old turn's transcript that may cross it is told apart from the merged one.
-        if (merged ? !s.stopSent : s.srv === 'thinking' && !aliTalking() && !s.ignoring) cut();
+        if (merged ? !s.stopSent : s.srv === 'thinking' && !aliTalking() && !s.ignoring) cut(merged ? 'merge' : 'turn');
         s.olderEnd = s.pending;   // the reply before has not ended yet: its listening comes first
         sent(false, s.chips.length ? s.chips : s.aside); s.srv = 'thinking'; s.mergeable = true; show();
         return true;

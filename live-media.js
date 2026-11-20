@@ -5,7 +5,10 @@
   // Voice detection (vad-web 0.0.30, onnxruntime-web 1.22.0) comes from this site only: vendor/vad/, filled by
   // `node tools/live/fetch-vad.mjs`, which checks a SHA-384 hash of every file. No third-party script is loaded.
   var VENDOR = 'vendor/vad/';
-  var FRAME_MS = 32, PAUSE_MS = 350, BARGE_MS = 400, PRE_SPEECH_MS = 300;   // BARGE_MS: speech needed before Ali is cut off
+  var FRAME_MS = 32, PAUSE_MS = 350, BARGE_MS = 400;   // BARGE_MS: speech needed before Ali is cut off
+  // PRE_SPEECH_MS: audio kept before the first frame the detector calls speech. That frame comes 0-300 ms after the
+  // sound really starts, so 300 ms left a quiet first syllable cut or bare (measured, Task 3.1); 500 ms keeps a margin.
+  var PRE_SPEECH_MS = 500;
   // MIN_SPEECH_MS: the least speech the detector sends as a segment at all (shorter is a misfire).
   // The end of a turn (live-turn.js; server/README.md, "When Ali answers"). In every segment the detector would send,
   // when a pause reaches TURN_CHECK_MS of silence the Smart Turn model is asked, once for that pause, whether the
@@ -68,6 +71,12 @@
       }
     };
   }
+  // How much real speech a segment holds (frames the detector scores 0.5 or more), sent with its turn: an empty
+  // transcript after this much speech gets the guide's "sorry, I missed that".
+  function createVoiced(o) {
+    var frameMs = o.frameMs, ms = 0;
+    return { start: function () { ms = 0; }, frame: function (p) { if (p >= 0.5) ms += frameMs; }, ms: function () { return ms; } };
+  }
   var FRAME_MAX = 512, FRAME_QUALITY = 0.6;   // the camera picture: at most this wide, at this JPEG quality
   function scaleSize(w, h, max) {
     max = max || FRAME_MAX;
@@ -126,7 +135,7 @@
     return out;
   }
   var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers,
-    joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS, createBarge: createBarge,
+    joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS, createBarge: createBarge, createVoiced: createVoiced, PRE_SPEECH_MS: PRE_SPEECH_MS,
     TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, TURN_TIMEOUT_MS: TURN_TIMEOUT_MS, MIN_SPEECH_MS: MIN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;
@@ -207,7 +216,7 @@
     };
   }
 
-  // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array), onMisfire?, onPause.
+  // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array, {speechMs}), onMisfire?, onPause.
   // The detector it gives back has resetSpeech(): call it when pausing the detector (mute, pause), which fires no
   // callback, so a half-counted segment cannot later fire a false real start.
   // The end-of-turn check only decides WHEN a segment ends: it makes the detector end it early, and the clip then goes
@@ -225,6 +234,7 @@
       if (cb.ended()) return Promise.reject(ended);
       var speaking = false, silent = 0, paused = false, b = base(), det = null, turn = null;
       var barge = createBarge({ frameMs: FRAME_MS, bargeMs: BARGE_MS, resetMs: PLAIN_REDEMPTION_MS });
+      var voiced = createVoiced({ frameMs: FRAME_MS });
       function plain(why) {   // back to the plain pause, for the rest of this call
         if (turn) turn.off();
         try { if (det) det.setOptions({ redemptionMs: PLAIN_REDEMPTION_MS }); } catch (e) {}
@@ -260,16 +270,17 @@
         getStream: function () { return Promise.resolve(new MediaStream(cb.stream.getAudioTracks())); },
         pauseStream: function () { return Promise.resolve(); },        // End stops the tracks, not the detector
         resumeStream: function (st) { return Promise.resolve(st); },
-        onSpeechStart: function () { speaking = true; silent = 0; paused = false; barge.start(); if (turn) turn.speechStart(); cb.onSpeechStart(); },
+        onSpeechStart: function () { speaking = true; silent = 0; paused = false; barge.start(); voiced.start(); if (turn) turn.speechStart(); cb.onSpeechStart(); },
         onVADMisfire: function () { speaking = false; if (turn) turn.misfire(); if (cb.onMisfire) cb.onMisfire(); },
         onSpeechEnd: function (audio) {
           speaking = false;
           if (turn && !turn.speechEnd()) return;   // the end-of-turn check already ended this segment
-          cb.onSpeechEnd(audio);
+          cb.onSpeechEnd(audio, { speechMs: voiced.ms() });
         },
         onFrameProcessed: function (p, frame) {   // a short silence inside a segment tells the server the person may be done
           if (turn && frame) turn.frame(p.isSpeech, frame);
           if (!speaking) return;
+          voiced.frame(p.isSpeech);
           if (barge.frame(p.isSpeech) && cb.onSpeechRealStart) cb.onSpeechRealStart();
           if (p.isSpeech >= 0.5) { silent = 0; paused = false; }
           else if (p.isSpeech < 0.35) { silent += FRAME_MS; if (silent >= PAUSE_MS && !paused) { paused = true; cb.onPause(); } }

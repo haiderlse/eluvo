@@ -4,13 +4,25 @@ import { randomUUID } from 'node:crypto';
 import { createReplyParser } from './reply.mjs';
 import { createSpeechChunker } from './speech-chunks.mjs';
 import { parseSpeedMap } from './avatar.mjs';
-import { stats as sharedStats } from './stats.mjs';
+import { stats as sharedStats, NO_REPLY } from './stats.mjs';
 
 // What the brain is told when a call starts, or when it switches to the other mode (a greeting, not a turn).
 export const HELLO_TEXTS = Object.freeze({
   quest: '(The person has just started a live video call. Greet them in one or two sentences.)',
   free: '(The person has just started a relaxed open chat with you on a live video call. Greet them in one short sentence and invite them to talk about whatever they like.)',
 });
+// A real speech segment (MISSED_SPEECH_MS or more, as the page measured it) that came back with no words: the guide
+// asks again with one of these, through the avatar and not the brain, at most once every MISSED_GAP_MS. The person's
+// line in the history is MISSED_MARK, so it is honest about what was heard.
+export const MISSED_LINES = Object.freeze([
+  'Sorry, I missed that. Say it again?',
+  'Sorry, I didn\'t catch that. Could you say it again?',
+  'Hmm, I didn\'t quite hear you. One more time?',
+  'Sorry, that didn\'t come through. Say it again?',
+]);
+export const MISSED_MARK = '(inaudible)';
+const MISSED_SPEECH_MS = 250;
+const MISSED_GAP_MS = 20000;
 const BACKCHANNEL_GAP_MS = 4000;
 const WRAP_UP_EMOS = new Set(['warm', 'happy']);
 const DONE_SPEAKING_MS = 20000; // with no done_speaking from the page, a reply counts as spoken after this
@@ -55,6 +67,7 @@ export function createLiveSession({
   brain, mode = 'quest', avatar, avatarSessionId: id, emoMap, speedMap = parseSpeedMap(process.env.AVATAR_SPEED_MAP), transcribe, send,
   stats = sharedStats, now = Date.now, doneSpeakingMs = DONE_SPEAKING_MS, holdMs = HOLD_MS,
   frameEvery = parseFrameEvery(process.env.LIVE_FRAME_EVERY), frameHello = parseFrameHello(process.env.LIVE_FRAME_HELLO),
+  missedGapMs = MISSED_GAP_MS,
 }) {
   let active = null;
   let closed = false;
@@ -74,9 +87,23 @@ export function createLiveSession({
   let counted = 0; // user turns that reached the brain this call (not repeats, refusals or empty transcripts)
   let paused = false; // the person paused the call: no listening gestures until they resume
   let generation = 0; // bumped by a mode switch: a turn still waiting to start belongs to the mode that was left
+  let lastMissed = -Infinity;
+  let missedAt = Math.floor(Math.random() * MISSED_LINES.length); // the next missed line, so they vary
+  // this call's counts, numbers only: the ws layer prints them when the call ends
+  const calls = { turns: 0, bargeIns: 0, bargeEmpty: 0, nudges: 0, missed: 0, noReply: {} };
 
   const emit = (msg) => { try { send(msg); } catch { /* socket gone */ } };
   const gesture = (state) => avatar.state(id, state).catch(() => {});
+  // why a person's turn (t: its turn object, or null for a clip the page dropped) ended with no reply; once per turn
+  function noReply(t, reason) {
+    if (!NO_REPLY.includes(reason)) return;
+    if (t) {
+      if (t.noReply) return;
+      t.noReply = reason;
+    }
+    stats.noReply(t ? t.turnId : null, reason);
+    calls.noReply[reason] = (calls.noReply[reason] || 0) + 1;
+  }
 
   function clearWaiting() {
     if (waiting) clearTimeout(waiting.timer);
@@ -89,14 +116,18 @@ export function createLiveSession({
     return p;
   }
 
-  // Stops Ali now. A /say already on the wire gets one follow-up /stop once it settles.
-  function stopNow() {
+  // Stops Ali now. A /say already on the wire gets one follow-up /stop once it settles. why: what stopped it, as the
+  // page says ('merge': a merged turn replaces it; 'pause'; anything else is counted by the stage it was at).
+  function stopNow(why) {
     const t = active;
     active = null;
     speaking = false;
     epoch += 1;
     clearWaiting();
     if (t) {
+      if (t.user && t.sayCount === 0 && !t.failed) {
+        noReply(t, why === 'merge' ? 'merged' : why === 'pause' ? 'paused' : t.stage === 'stt' ? 'interrupted_before_stt' : 'interrupted_in_brain');
+      }
       t.interrupted = true;
       t.chunker?.cancel(); // a held first fragment and the rest not yet sent are dropped, and their timer cleared
       t.controller.abort();
@@ -116,9 +147,14 @@ export function createLiveSession({
     return trackStop(avatar.stop(id).catch(() => {}));
   }
 
-  async function interrupt() {
+  // why (from the page): 'barge' when the person's real speech stopped the guide's voice, which is counted
+  async function interrupt({ why } = {}) {
     if (closed) return;
-    await stopNow();
+    if (why === 'barge') {
+      calls.bargeIns += 1;
+      stats.bargeIn();
+    }
+    await stopNow(why);
   }
 
   // replay: "say that again", the stored pieces said again with no brain call and nothing saved
@@ -211,7 +247,7 @@ export function createLiveSession({
     if (active !== t || t.interrupted) return;
     const good = ok && !t.failed;
     if (good && story) emit({ type: 'story', state: story });
-    if (good && t.sayCount > 0) lastReply = t.pieces;
+    if (good && t.sayCount > 0 && !t.canned) lastReply = t.pieces; // a missed line is not a reply to say again
     emit({ type: 'state', state: 'listening', canRepeat: !!lastReply }); // the page enables "say that again" from this
     active = null;
     if (t.sayCount === 0) {
@@ -239,31 +275,64 @@ export function createLiveSession({
     await gesture('listening');
   }
 
-  // A turn is spoken (transcribeAudio), typed or tapped (typed: text from the page), or the greeting (neither).
-  async function run({ turnId, text, transcribeAudio, typed = false, state, history, frame, hello = false }) {
+  // A real speech segment came back with no words. One short canned line, asking again,
+  // through the avatar only; the person's line is MISSED_MARK. The turn is not a reply, so nothing is kept to repeat.
+  async function sayMissed(t) {
+    lastMissed = now();
+    calls.missed += 1;
+    stats.missed();
+    const line = MISSED_LINES[missedAt % MISSED_LINES.length];
+    missedAt += 1;
+    t.canned = true;
+    t.emo = 'warm';
+    emit({ type: 'transcript', text: MISSED_MARK });
+    emit({ type: 'state', state: 'thinking' });
+    queueSay(t, [line]);
+    await t.chain;
+    return finish(t, { story: null, ok: true });
+  }
+
+  // A turn is spoken (transcribeAudio), typed or tapped (typed: text from the page), or the greeting (hello). speechMs: how much real speech the page heard in a spoken turn. merged: it replaces
+  // the turn before (the page joined their audio). barge: its speech stopped the guide's voice.
+  async function run({ turnId, text, transcribeAudio, typed = false, state, history, frame, hello = false, speechMs, merged = false, barge = false }) {
     const gen = generation;
     while (active || pendingStops.size || speaking) {
-      if (active) await stopNow();
+      if (active) await stopNow(merged ? 'merge' : undefined);
       else if (pendingStops.size) await Promise.all([...pendingStops]);
       else await stopQuietly();
     }
     if (closed || gen !== generation) return;
     const t = begin(hello);
     t.turnId = turnId || randomUUID();
+    t.user = Boolean(transcribeAudio || typed);
+    if (t.user) {
+      calls.turns += 1;
+    }
     if (transcribeAudio) {
+      t.stage = 'stt';
       try {
         text = await transcribe(transcribeAudio);
       } catch {
         if (t.interrupted) return;
+        noReply(t, 'stt_failed');
         emit({ type: 'error', code: 'stt_failed', message: MSG.stt });
         return finish(t, { story: null, ok: false });
       }
       if (t.interrupted) return;
       stats.mark(t.turnId, 'stt_done');
     }
+    t.stage = 'brain';
     if (transcribeAudio || typed) {
       text = String(text ?? '').trim();
-      if (!text) return finish(t, { story: null, ok: false });
+      if (!text) {
+        noReply(t, 'empty_transcript');
+        if (barge) {
+          calls.bargeEmpty += 1;
+          stats.falseBarge();
+        }
+        if (transcribeAudio && speechMs >= MISSED_SPEECH_MS && now() - lastMissed >= missedGapMs) return sayMissed(t);
+        return finish(t, { story: null, ok: false });
+      }
       emit({ type: 'transcript', text }); // the page shows the person's line from this, for both paths
       if (text.endsWith('?')) t.probe = gesture('probe'); // a head tilt while Ali thinks about the question
     }
@@ -330,12 +399,20 @@ export function createLiveSession({
     switchTo: guard(switchTo),
     mode: () => mode,
     // {audio} is transcribed first; {text} (a tapped reply) skips that and is otherwise the same turn
-    turn: guard(({ audio, text, frame, state, history, turnId } = {}) => {
-      if (paused) return refusePaused();
+    turn: guard(({ audio, text, frame, state, history, turnId, speechMs, merged, barge } = {}) => {
+      if (paused) {
+        noReply({ turnId }, 'paused');
+        return refusePaused();
+      }
       return typeof text === 'string'
         ? run({ turnId, text, typed: true, state, history, frame })
-        : run({ turnId, transcribeAudio: audio, state, history, frame });
+        : run({ turnId, transcribeAudio: audio, state, history, frame, speechMs, merged: merged === true, barge: barge === true });
     }),
+    // A clip the page did not send (too_short, ignored_noise, paused): counted, nothing else.
+    dropped: guard((reason) => {
+      if (['too_short', 'ignored_noise', 'paused'].includes(reason)) noReply(null, reason);
+    }),
+    counts: () => ({ ...calls, noReply: { ...calls.noReply } }),
     isPaused: () => paused,
     interrupt,
     doneSpeaking: guard(doneSpeaking),

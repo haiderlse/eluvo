@@ -1,6 +1,9 @@
 // Per-turn latency marks. Stores only stage names and millisecond numbers, never text.
 
 export const STAGES = ['vad_end', 'ws_in', 'stt_done', 'first_token', 'first_sentence', 'utterance_start'];
+// Why a turn ended with no reply (counts only). The page reports the last three for clips it never sent (too_short:
+// under the detector's or the page's minimum; ignored_noise: a sound over the guide that was not real speech; paused).
+export const NO_REPLY = ['empty_transcript', 'stt_failed', 'interrupted_before_stt', 'interrupted_in_brain', 'too_short', 'merged', 'paused', 'ignored_noise'];
 const WINDOW = 50;
 
 function pct(sorted, p) {
@@ -10,15 +13,36 @@ function pct(sorted, p) {
 
 export function createStats() {
   const turns = new Map(); // turnId -> { stage: ms }, insertion order = age
+  const reasons = new Map(); // turnId -> why it got no reply (same window as turns)
+  const noReplies = {}; // reason -> count, since the server started
+  let bargeIns = 0; // the person's real speech stopped the guide's voice
+  let bargeEmpty = 0; // ... and the turn it became had no words (a sign of the guide's own voice or a noise)
+  let nudges = 0; // check-ins after a silence
+  let missed = 0; // "sorry, I missed that" lines
 
   function mark(turnId, stage, at = Date.now()) {
     let t = turns.get(turnId);
     if (!t) {
       t = {};
       turns.set(turnId, t);
-      while (turns.size > WINDOW) turns.delete(turns.keys().next().value);
+      while (turns.size > WINDOW) {
+        const old = turns.keys().next().value;
+        turns.delete(old);
+        reasons.delete(old);
+      }
     }
     t[stage] = at;
+  }
+
+  // A turn (turnId, or null for a clip the page dropped) ended with no reply. Only the first reason of a turn counts.
+  function noReply(turnId, reason) {
+    if (!NO_REPLY.includes(reason)) return;
+    if (turnId != null) {
+      if (reasons.has(turnId)) return;
+      reasons.set(turnId, reason);
+      while (reasons.size > WINDOW) reasons.delete(reasons.keys().next().value);
+    }
+    noReplies[reason] = (noReplies[reason] || 0) + 1;
   }
 
   function summary() {
@@ -38,7 +62,7 @@ export function createStats() {
       p50[stage] = pct(sorted, 50);
       p95[stage] = pct(sorted, 95);
     }
-    return { count: turns.size, p50, p95 };
+    return { count: turns.size, p50, p95, noReply: { ...noReplies }, bargeIns, bargeEmpty, nudges, missed };
   }
 
   // One line per turn for the console: milliseconds from the end of speech, stage names only, never text.
@@ -48,10 +72,17 @@ export function createStats() {
     if (!t) return null;
     const base = t.vad_end ?? t.ws_in ?? Math.min(...Object.values(t));
     const parts = LINE.filter(([, stage]) => t[stage] !== undefined).map(([name, stage]) => `${name}=${Math.round(t[stage] - base)}`);
+    if (reasons.has(turnId)) parts.push(`no_reply=${reasons.get(turnId)}`);
     return ['[live] turn', ...parts].join(' ');
   }
 
-  return { mark, summary, turnLine };
+  return {
+    mark, summary, turnLine, noReply,
+    bargeIn: () => { bargeIns += 1; },
+    falseBarge: () => { bargeEmpty += 1; },
+    nudge: () => { nudges += 1; },
+    missed: () => { missed += 1; },
+  };
 }
 
 export const stats = createStats();

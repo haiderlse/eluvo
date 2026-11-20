@@ -20,7 +20,12 @@ const MAX_TEXT = 300; // a tapped reply
 const PACES = new Set(['slow', 'normal']);
 const SWITCH_GAP_MS = 5000; // a mode switch at most once in this long, per call
 const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'turn_text', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking',
-  'repeat', 'pace', 'pause_call', 'resume_call', 'mode']);
+  'repeat', 'pace', 'pause_call', 'resume_call', 'mode', 'dropped']);
+// Why the page stopped the guide (interrupt): barge (the person's real speech over the guide's voice, counted), merge (a
+// sentence that goes on joins the last turn), and the rest. Why the page dropped a clip without sending it (dropped).
+const STOP_WHYS = new Set(['barge', 'speech', 'merge', 'turn', 'tap', 'pause', 'switch']);
+const DROP_REASONS = new Set(['too_short', 'ignored_noise', 'paused']);
+const MAX_DROP_LINES = 200; // per call: the counts go on, the console lines stop
 const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
 
 const logError = (err) => console.error('[live] handler error:', err?.name, err?.code || '');
@@ -42,6 +47,12 @@ function b64(value, { required }) {
 //         maxCallMs?, switchMs? }
 // start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'ali' (default) | 'kiran' }. A call keeps its persona;
 // its mode can change with { type: 'mode', value, state, history, frame }.
+// One line of counts when a call ends: numbers and reason names only.
+function callLine(c) {
+  const why = Object.keys(c.noReply).sort().map((k) => `${k}:${c.noReply[k]}`).join(',');
+  return `[live] call turns=${c.turns} barge_ins=${c.bargeIns} barge_empty=${c.bargeEmpty} nudges=${c.nudges} missed=${c.missed} no_reply=${why || 'none'}`;
+}
+
 export function attachLive(server, deps) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   let active = false; // only one live session per server process
@@ -139,6 +150,8 @@ export function attachLive(server, deps) {
         history: deps.cleanHistory(msg.history),
       };
       if (audio) {
+        if (msg.speechMs !== undefined && (typeof msg.speechMs !== 'number' || !Number.isFinite(msg.speechMs))) throw bad('speechMs');
+        if ((msg.merged !== undefined && typeof msg.merged !== 'boolean') || (msg.barge !== undefined && typeof msg.barge !== 'boolean')) throw bad('flags');
         const wav = Buffer.from(b64(msg.audio, { required: true }), 'base64');
         out.check = inspectWav(wav);
         out.audio = wav;
@@ -195,8 +208,9 @@ export function attachLive(server, deps) {
 
     // Both kinds of turn: counted against the daily limit, numbered, and timed the same way. A turn that crossed a
     // pause on the way is refused first, uncounted, and the call stays paused (only resume_call un-pauses it).
-    function newTurn(arrival) {
+    function newTurn(arrival, { person = true } = {}) {
       if (session.isPaused()) {
+        if (person) session.dropped('paused'); // the person's turn crossed the pause: counted, never sent on
         refuse('paused', 'The call is paused.');
         return null;
       }
@@ -236,7 +250,19 @@ export function attachLive(server, deps) {
       const turnId = newTurn(arrival);
       if (!turnId) return;
       if (typeof msg.vadMs === 'number') stats.mark(turnId, 'vad_end', arrival - Math.min(MAX_VAD_MS, Math.max(0, msg.vadMs)));
-      run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId }));
+      const speechMs = typeof msg.speechMs === 'number' ? Math.min(60000, Math.max(0, msg.speechMs)) : undefined;
+      run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId, speechMs, merged: msg.merged === true, barge: msg.barge === true }));
+    }
+
+    // A clip the page did not send: counted, and one line, with the reason only
+    let dropLines = 0;
+    function dropped(msg) {
+      if (!DROP_REASONS.has(msg.reason)) throw bad('reason');
+      session.dropped(msg.reason);
+      if (dropLines < MAX_DROP_LINES) {
+        dropLines += 1;
+        (deps.log || console.log)(`[live] turn no_reply=${msg.reason}`);
+      }
     }
 
     // A tapped reply: its text is the turn, with no transcription (and so no stt_done mark).
@@ -335,7 +361,10 @@ export function attachLive(server, deps) {
         }
         case 'turn': return turn(msg);
         case 'turn_text': return turnText(msg);
-        case 'interrupt': return run(session.interrupt());
+        case 'interrupt':
+          if (msg.why !== undefined && !STOP_WHYS.has(msg.why)) throw bad('why');
+          return run(session.interrupt({ why: msg.why }));
+        case 'dropped': return dropped(msg);
         case 'speech_start': return run(session.speechStart());
         case 'pause': return run(session.pause());
         case 'done_speaking': return run(session.doneSpeaking());
@@ -371,6 +400,7 @@ export function attachLive(server, deps) {
       clearTimeout(cap);
       clearInterval(heartbeat);
       logTurn();
+      if (session) (deps.log || console.log)(callLine(session.counts()));
       // release the slot and the video session first, synchronously: cleanup below can never hold them
       if (holding) active = false;
       holding = false;
