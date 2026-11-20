@@ -1,6 +1,7 @@
 // Builds the website copy of the C-Quest session from the one source file, artifact/c-quest.html.
 //   node tools/build-site.mjs
-// Writes quest.html (the page on the site, which also loads the Live Ali scripts) and server/rules.txt (Ali's instructions, used by the server).
+// Writes quest.html (the page on the site, which also loads the Live Ali scripts), server/rules.txt (Ali's C-Quest instructions)
+// and server/rules-<persona>-<mode>.txt (each guide's instructions for C-Quest and for free chat), used by the server.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,10 +10,16 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const src = fs.readFileSync(path.join(root, "artifact/c-quest.html"), "utf8");
 
-// Ali's instructions live in the page as a list of lines; the server needs the same text.
-const rulesMatch = /var RULES=\[\n([\s\S]*?)\n\s*\]\.join\('\\n'\);/.exec(src);
-if (!rulesMatch) throw new Error("Could not find Ali's instructions in artifact/c-quest.html");
-const rules = new Function("return [" + rulesMatch[1] + "].join('\\n')")();
+// The guide's instructions live in the page as named parts, with the function that puts them together; the server needs
+// every persona's set for each mode. rules.txt stays Ali's C-Quest set, for /api/chat (the typed chat).
+const rulesBlock = /\/\/ RULES-BEGIN\n([\s\S]*?)\n\s*\/\/ RULES-END/.exec(src);
+if (!rulesBlock) throw new Error("Could not find the guide's instructions in artifact/c-quest.html");
+const rulesFor = new Function(rulesBlock[1] + "; return rulesFor;")();
+const PERSONAS = ["ali", "kiran"], MODES = ["quest", "free"];
+for (const persona of PERSONAS) for (const mode of MODES) {
+  fs.writeFileSync(path.join(root, `server/rules-${persona}-${mode}.txt`), rulesFor(persona, mode) + "\n");
+}
+const rules = rulesFor("ali", "quest");
 fs.writeFileSync(path.join(root, "server/rules.txt"), rules + "\n");
 
 // The Live scripts carry a hash of their contents, so a browser never runs a cached old copy beside a newer server.
@@ -72,4 +79,4 @@ if (!fs.existsSync(config)) {
 window.ELUVO_API = "";
 `);
 }
-console.log("Built quest.html (" + page.length + " bytes) and server/rules.txt (" + rules.length + " characters).");
+console.log("Built quest.html (" + page.length + " bytes), server/rules.txt (" + rules.length + " characters) and " + PERSONAS.length * MODES.length + " persona rules files.");

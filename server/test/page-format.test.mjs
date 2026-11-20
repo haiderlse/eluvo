@@ -126,3 +126,68 @@ test('the live stage has Say that again, Slower and Pause beside Mute and End, a
   const quest = fs.readFileSync('quest.html', 'utf8');
   assert.ok(quest.includes(stage), 'quest.html is stale: rebuild');
 });
+
+// ---------- the guide's rules: shared parts, a C-Quest set and a free-chat set, per persona ----------
+const RULES_SHA = 'f57a8539c385f2be97b2e25aaa9d2750b29d736a44e5554d46744e0369cbf380';   // server/rules.txt before the split
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const rulesFile = (p, m) => fs.readFileSync(`server/rules-${p}-${m}.txt`, 'utf8');
+const CRISIS = fs.readFileSync('server/rules.txt', 'utf8').split('\n').find((l) => l.startsWith('- If they mention self-harm'));
+
+test("Ali's C-Quest rules are byte for byte what they were before the split, in rules.txt and rules-ali-quest.txt", () => {
+  assert.equal(sha(fs.readFileSync('server/rules.txt')), RULES_SHA);
+  assert.equal(sha(fs.readFileSync('server/rules-ali-quest.txt')), RULES_SHA);
+});
+
+test('every rules file keeps the crisis rule word for word, the AI disclosure, how to talk, the vision rule and both markers', () => {
+  assert.ok(CRISIS && CRISIS.includes('Lifeline 13 11 14'));
+  for (const p of ['ali', 'kiran']) for (const m of ['quest', 'free']) {
+    const r = rulesFile(p, m), at = `${p}-${m}`;
+    assert.ok(r.includes(CRISIS), at + ': crisis rule');
+    for (const n of ['Lifeline 13 11 14', 'Kids Helpline 1800 55 1800', 'headspace 1800 650 890', '000 if they are in danger']) assert.ok(r.includes(n), at + ': ' + n);
+    assert.ok(r.includes(' is an AI character. You are not a real person, not a coach and not a therapist, and you say so plainly if asked.'), at + ': AI disclosure');
+    assert.ok(r.includes('\nHOW YOU TALK\n'), at + ': how you talk');
+    assert.ok(r.includes('Treat it as background awareness only.'), at + ': vision rule');
+    assert.ok(r.includes('\nLINES YOU DO NOT CROSS\n'), at);
+    assert.match(r, /The very first line of every message is the marker @@EMO/, at);
+    assert.match(r, /on a new final line, write the marker @@STATE/, at);
+    assert.ok(r.includes('Carry forward everything already known.'), at + ': carry the state forward');
+    assert.ok(r.includes('"chips": an array of up to 3 short replies the person might tap, each under 7 words, written in their voice'), at + ': chip rules');
+  }
+});
+
+test('the free-chat rules have no story: no arc, no voices list, no sealed prediction, and only emo, support and chips in the state', () => {
+  for (const p of ['ali', 'kiran']) {
+    const r = rulesFile(p, 'free');
+    for (const gone of ['THE ARC', 'The six voices', 'Over-thinker', 'Snooze Button', 'sealed', 'PREDICTION', 'WHAT THIS SESSION IS', 'HOW IT STARTS', '"step"', 'Leader skills']) {
+      assert.ok(!r.includes(gone), `${p}: ${gone}`);
+    }
+    assert.ok(r.includes('{"emo": the same word you used on the @@EMO line, "support": true or false, "chips": '), p + ': free state keys');
+    assert.match(r, /relaxed, open conversation/);
+    assert.match(r, /switch with the C-Quest button/);
+    assert.match(r, /declines? briefly and kindly/);
+  }
+});
+
+test("Kiran's rules name her and say she is not the real Kiran; Ali's do not mention Kiran", () => {
+  const LINE = 'You are an AI guide. You are not the real Kiran and must never claim to be her or speak for her.';
+  for (const m of ['quest', 'free']) {
+    const k = rulesFile('kiran', m), a = rulesFile('ali', m);
+    assert.ok(k.startsWith('You are Kiran, the on-screen guide for C-Quest'), m);
+    assert.ok(k.includes(LINE), m);
+    assert.ok(!/\bAli\b/.test(k), m + ': no Ali in Kiran\'s rules');
+    assert.ok(a.startsWith('You are Ali, the on-screen guide for C-Quest'), m);
+    assert.ok(!a.includes('Kiran'), m);
+  }
+  assert.ok(rulesFile('kiran', 'quest').includes('"Hey, I am Kiran. How can I help you today?"'));
+});
+
+test('the rules are built from one block in the page, which the artifact uses for Ali in C-Quest only', () => {
+  const block = /\/\/ RULES-BEGIN\n([\s\S]*?)\n\s*\/\/ RULES-END/.exec(html);
+  assert.ok(block, 'rules block');
+  const rulesFor = new Function(block[1] + '; return rulesFor;')();
+  for (const p of ['ali', 'kiran']) for (const m of ['quest', 'free']) assert.equal(rulesFor(p, m) + '\n', rulesFile(p, m), `${p}-${m} is stale: rebuild`);
+  assert.match(html, /var RULES=rulesFor\('ali','quest'\);/);
+  assert.ok(!/\{\{NAME\}\}/.test(rulesFor('ali', 'quest')));
+  assert.ok(!html.includes('Free chat'), 'the artifact has no Free chat button');
+  assert.ok(!html.includes('rules-free'));
+});
