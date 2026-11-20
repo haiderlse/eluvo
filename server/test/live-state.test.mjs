@@ -1332,6 +1332,26 @@ test('a merge sent before the old transcript, or crossing it, still gives one li
   replyStarts(crossed.st, 'Right.');
   assert.deepEqual(crossed.log.user, ['A. B.']);
 
+  // the old turn had begun its reply too: its transcript and its sentences are the cut turn's, and nothing of them stays
+  const late = rig();
+  thinkingTurn(late.st, null);
+  late.st.turnSent(true);
+  late.st.onServer({ type: 'transcript', text: 'A.' });
+  late.st.onServer({ type: 'state', state: 'thinking' });
+  late.st.onServer({ type: 'state', state: 'speaking' });
+  piece(late.st, 1, 'Old.');
+  late.st.onServer({ type: 'state', state: 'listening' });
+  late.st.onServer({ type: 'transcript', text: 'A. B.' });
+  late.st.onServer({ type: 'state', state: 'thinking' });
+  replyStarts(late.st, 'New.');
+  late.st.onServer({ type: 'story', state: { step: 3, chips: ['Tell me more', 'Thanks'] } });
+  late.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  end(late.st);
+  assert.deepEqual(late.log.user, ['A. B.']);
+  assert.deepEqual(late.log.guide, [['New.', { step: 3, chips: ['Tell me more', 'Thanks'] }]]);
+  assert.deepEqual(late.chips(), ['Tell me more', 'Thanks']);
+  assert.deepEqual(late.types(), ['interrupt', 'spoke', 'done_speaking']);
+
   const twice = rig();   // two continuations: one line, the last
   thinkingTurn(twice.st, 'A.');
   twice.st.turnSent(true);
@@ -1375,6 +1395,71 @@ test('a real barge-in while Ali only thinks keeps the turn open for the merge', 
   st.onServer({ type: 'transcript', text: 'A. B.' });
   replyStarts(st, 'Right.');
   assert.deepEqual(log.user, ['A. B.']);
+});
+
+test('a merge stops the old turn itself, so the old reply that was on its way is not taken as the merged one\'s', () => {
+  const { st, log, types } = rig();
+  thinkingTurn(st, 'A.');
+  st.turnSent(true);
+  assert.deepEqual(types(), ['interrupt']);
+  st.onServer({ type: 'state', state: 'speaking' });   // the old turn's reply, sent before the server had the merge
+  piece(st, 1, 'Old.');
+  st.onServer({ type: 'state', state: 'listening' });
+  st.onServer({ type: 'transcript', text: 'A. B.' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  replyStarts(st, 'New.');
+  st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  end(st);
+  assert.deepEqual(log.user, ['A. B.']);
+  assert.deepEqual(log.guide, [['New.', null]]);
+});
+
+test('a continuation that reaches real speech sends one interrupt, whether or not the stop has come back', () => {
+  for (const stopFirst of [true, false]) {
+    const { st, log, types } = rig();
+    thinkingTurn(st, 'A.');
+    st.onSpeechStart(); st.onSpeechRealStart();
+    if (stopFirst) st.onServer({ type: 'state', state: 'listening' });
+    st.speechEnded();
+    st.turnSent(true);
+    if (!stopFirst) st.onServer({ type: 'state', state: 'listening' });
+    st.onServer({ type: 'transcript', text: 'A. B.' });
+    st.onServer({ type: 'state', state: 'thinking' });
+    replyStarts(st, 'Right.');
+    assert.equal(types().filter((t) => t === 'interrupt').length, 1, `stop first: ${stopFirst}`);
+    assert.deepEqual(log.user, ['A. B.']);
+  }
+});
+
+test('a turn that ends with no transcript (a cough) closes the merge: the next sentence is a turn of its own', () => {
+  const { st, log, types } = rig();
+  st.onServer({ type: 'state', state: 'listening' });
+  st.turnSent();
+  assert.equal(st.canMerge(), true);
+  st.onServer({ type: 'state', state: 'listening', canRepeat: false });   // Whisper heard nothing: no transcript, no thinking
+  assert.equal(st.canMerge(), false);   // live.js lets the held clip go
+  assert.equal(st.turnSent(true), true);
+  assert.deepEqual(types(), []);   // not a merge: no stop of its own
+  st.onServer({ type: 'transcript', text: 'B.' });
+  st.onServer({ type: 'state', state: 'thinking' });
+  replyStarts(st, 'Right.');
+  assert.deepEqual(log.user, ['B.']);
+});
+
+test('the end of the reply before, crossing the turn just sent, does not close that turn\'s merge', () => {
+  const { st, types } = rig();
+  thinkingTurn(st, 'Tell me.');
+  replyStarts(st, 'Alpha.');   // his reply is speaking; its finish has not come back yet
+  st.onSpeechStart(); st.onSpeechRealStart();   // the person talks over him
+  st.speechEnded();
+  st.turnSent();
+  assert.deepEqual(types().filter((t) => t === 'interrupt'), ['interrupt']);
+  st.onServer({ type: 'state', state: 'listening', canRepeat: true });   // the reply before's finish, crossing the stop
+  assert.equal(st.canMerge(), true);
+  st.onServer({ type: 'state', state: 'listening' });   // the stop
+  assert.equal(st.canMerge(), true);
+  st.onServer({ type: 'state', state: 'listening', canRepeat: false });   // this turn's own finish, with no transcript
+  assert.equal(st.canMerge(), false);
 });
 
 test('a turn sent alone while the last still thinks (the merge would pass 30 s) keeps both lines, in order', () => {

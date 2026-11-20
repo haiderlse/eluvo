@@ -77,7 +77,8 @@
     var s = { ended: false, srv: 'connecting', audible: false, awaitSpoke: false, ignoring: false, turn: null, tail: false,
       talking: false, realTalking: false, newReply: false, recs: [], cur: null, reply: null, chips: [], lastChips: [],
       replay: null, paused: false, slow: false, busyAtStart: null, ready: false, canRepeat: false, aside: null,
-      repeatAsked: false, stopSeen: false, ctl: '', thinkingCap: false, userLine: null, mergeable: false, merging: false };
+      repeatAsked: false, stopSeen: false, ctl: '', thinkingCap: false, userLine: null, mergeable: false, merging: false,
+      pending: false, olderEnd: false, stopSent: false };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
@@ -97,6 +98,10 @@
     // it (live.js sends one turn with both clips' audio; the server drops the old turn). userLine: the person's line,
     // held until his reply starts (or the turn ends without it), so a merged turn replaces it and it is recorded once.
     // merging: a merged turn was sent, so transcripts until the line is recorded replace it.
+    // pending: the reply asked for last has had no listening of its own yet (every reply asked for ends in one: its
+    // finish, or the stop that drops it). olderEnd: when the last turn was sent, the reply before it was still pending,
+    // so the next listening is that one's end (the server sends it first), not this turn's.
+    // stopSent: an interrupt went out after the last reply was asked for, so that reply's stop is on its way or done.
     // ready: the call is up (listenReady), so the controls can reach the server. canRepeat: the server keeps a finished
     // reply to say again (its listening says so; a new turn clears it). aside: chips that real speech hid in this segment.
     // repeatAsked, stopSeen: "say that again" was asked after a cut, and the server's stop for that cut has arrived; only
@@ -196,7 +201,7 @@
       } else if (t) caption('');   // nothing of this reply was heard, so nothing was saved
       else unthink();   // a tail already saved, or a replay, keeps its subtitle
       s.ignoring = true; s.audible = false; s.srv = 'listening'; s.recs = []; s.cur = null; s.replay = null;
-      s.repeatAsked = false; s.stopSeen = false;
+      s.repeatAsked = false; s.stopSeen = false; s.stopSent = true;
     }
     function restoreAside(m) {   // the turn came to nothing (no transcript): what it hid comes back
       var a = s.reply && !s.reply.heard ? s.reply.aside : null;
@@ -222,7 +227,10 @@
       if (t === 'error') { onError(m); return; }
       if (t === 'transcript') {
         // the old turn's transcript, crossing the merged turn that replaces it: the server stops that turn (its
-        // listening comes before the merged turn's transcript), so nothing of it is kept, its line included
+        // listening comes before the merged turn's transcript), so nothing of it is kept, its line included.
+        // This relies on that order: session.mjs run() sends the stop's listening synchronously, before the merged
+        // turn's transcript. If it ever flipped, the merged turn's transcript would be dropped here, and its reply
+        // ignored (the ignore window would stay open).
         if (s.ignoring && s.merging && !s.stopSeen) return;
         commit(null);   // a turn still open when the next one starts is saved as it was
         // the server stops the avatar before every new turn, so no older reply can still be owed an end: one whose
@@ -246,9 +254,12 @@
         if (m.state === 'thinking' && s.reply) s.reply.asked = true;
         if (m.state === 'speaking' && s.realTalking) { cut(); show(); return; }
         if (m.state === 'listening') {
-          // the server finished a turn (its finish says canRepeat; a stop does not), and not an older one crossing
-          // the turn just sent: nothing can join it now
-          if (typeof m.canRepeat === 'boolean' && !(s.reply && !s.reply.asked)) closeMerge();
+          // the end of the reply before the turn just sent, crossing it, is not this turn's. This turn's own finish
+          // (it says canRepeat; a stop does not) means it ended with no voice: an empty transcript, an error, no reply.
+          // Nothing can join it now. A stop leaves the merge open: only a cut of ours stops a turn, and a merge may follow.
+          var own = !s.olderEnd;
+          if (s.olderEnd) s.olderEnd = false; else s.pending = false;
+          if (own && typeof m.canRepeat === 'boolean') closeMerge();
           commit(null); s.audible = false;
           var r = current();
           if (r && !s.ignoring) { r.complete = true; maybeDone(r); }
@@ -341,7 +352,7 @@
     // A new reply was asked for. aside: the chips that were showing; with whether a repeat was possible, they come back
     // if the server returns to listening with no transcript for this turn (a cough, or a refused turn).
     function sent(hello, aside) {
-      s.awaitSpoke = true; s.newReply = true; s.replay = null; s.mergeable = false;
+      s.awaitSpoke = true; s.newReply = true; s.replay = null; s.mergeable = false; s.pending = true; s.stopSent = false;
       // the openers are read now: the greeting itself starts the saved conversation, after which the page has none
       s.reply = { asked: false, chips: null, openers: hello ? openersOf(openers()) : [], offered: false, heard: false,
         aside: { chips: aside || [], canRepeat: s.canRepeat } };
@@ -413,9 +424,10 @@
         if (merged) s.merging = true;
         else flushUser();   // the line before is its own, and is recorded before this turn's history is read
         // Ali was only thinking: he is stopped, as for a barge-in, so nothing of the old turn's reply can join this one.
-        // A merge always gets a stop of its own (unless one is on its way), so the old turn's transcript that may
-        // cross it is told apart from the merged one.
-        if (merged ? !s.ignoring || s.stopSeen : s.srv === 'thinking' && !aliTalking() && !s.ignoring) cut();
+        // A merge always gets a stop of its own, once: none if one was already sent for the turn it joins (a barge-in),
+        // so the old turn's transcript that may cross it is told apart from the merged one.
+        if (merged ? !s.stopSent : s.srv === 'thinking' && !aliTalking() && !s.ignoring) cut();
+        s.olderEnd = s.pending;   // the reply before has not ended yet: its listening comes first
         sent(false, s.chips.length ? s.chips : s.aside); s.srv = 'thinking'; s.mergeable = true; show();
         return true;
       },
