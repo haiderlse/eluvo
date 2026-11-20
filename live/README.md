@@ -57,6 +57,9 @@ Set `ELUVO_WHEELHOUSE` to reuse a wheelhouse (on this host: `/mnt/games/eluvo-li
 - **More head movement while speaking, and a speech speed.** `avatar-patch/patch_pose_gain.py` and
   `avatar-patch/patch_tts_speed.py` (same rules: run by `build-avatar.sh`, safe twice, stop the build if upstream
   changed). See "Head movement, gestures and speed" below.
+- **No head jumps between sentences, or into and out of speaking.** `avatar-patch/patch_flush_pause.py`,
+  `patch_stream_linger.py` and `patch_boundary_fade.py` (same rules, applied in that order; their tests are
+  `avatar-patch/test_smooth_motion.py`). See "Smooth boundaries" below.
   Measured with `live/avatar-probe.py timing` (client without STUN, so the server part is separate):
   `POST /v1/sessions/{id}/offer` **5.01 s before, 0.14 s after**; whole setup 5.08 s → 0.22 s; video 25.0 fps both
   times. The smoke test's own client still spends 5 s gathering on its side (it calls `RTCPeerConnection()` with
@@ -186,6 +189,32 @@ Measured 2026-11-19 (one 7.5 s sentence through the patched `DittoRenderer.strea
 the same seed): at gain 1.0 pitch / yaw / roll sd 1.42 / 1.32 / 0.35 degrees, range 6.2 / 5.9 / 1.4; at gain 1.5
 sd 2.10 / 1.93 / 0.53, range 9.1 / 8.6 / 2.1 (x1.48, as `measure_motion.py` found). Render speed 34 fps both ways;
 the WebRTC client still receives 25.0 fps idle, during gestures and while speaking (`smoke_test.py`).
+
+**Smooth boundaries.** Upstream cut the video hard between the idle loop and speech, and between a reply's pieces
+(diagnosis: `.superpowers/sdd/round1/jerk-diagnosis.md`). Three patches fix it:
+
+- `patch_flush_pause.py`: when no sentence is waiting, the stream renders silence (the flush). Its first 12 frames
+  (480 ms) are now shown as the sentence's closing pause, with silence on the audio track, instead of being skipped
+  (that skip was a 13-14 px jump at almost every piece boundary). `utterance_end` still fires when the audio ends.
+- `patch_stream_linger.py`: `AVATAR_STREAM_LINGER_S` (here 4.0; upstream 1.0) keeps one Ditto stream for a reply, so a
+  piece that comes 1.4 s or more after the first no longer restarts the stream (an 18 px snap to the portrait's pose).
+  A lingering stream renders nothing (0.6 % GPU measured). A piece joins the running stream only while something is
+  still playing; otherwise (a new turn) the old stream ends at once and a fresh one starts, which is quicker. `/stop`
+  now aborts the stream instead of first rendering everything queued: a new turn 0.2 s after `/stop` spoke after
+  0.72 s instead of 6.5 s.
+- `patch_boundary_fade.py`: each flush is just long enough that Ditto emits the whole pause at once (`flush_len`),
+  and over the pause the head eases back to the stream's first pose (Ditto's `fade_type="d0"` on pitch, yaw, roll and
+  position) while the lips close (`mouth_alpha`). The next piece eases out again over 12 frames. The video
+  cross-fades 4 frames from the idle loop into speech (over the 120 ms of lead silence, so the first word is not
+  later) and 6 frames back. A queued piece that is not ready yet holds the pause's last frame for up to 400 ms
+  instead of flashing the idle loop.
+
+Measured with the diagnosis probe on the live service, cases (a)-(e) (largest eye step in px around each boundary;
+normal speech p95 3.3-3.9 px, max 4.9-6.0): turn start 7.8-9.5 before, 3.9-4.1 after; piece boundary 13.8-17.7
+before, 3.1-4.8 after; turn end 18.0-25.3 before, 2.9-4.6 after in (a)-(c), with 6.8 and 9.1 in (d)/(e) where the
+tracker jumps between the two images of a dissolve (per-frame image change there is 3-4, below normal speech; in (e)
+a blink is dissolving). A piece that comes after the first has finished playing enters from the idle loop with a
+dissolve (5.7-6.0, before 9.1-12.1). Full table: `.superpowers/sdd/round1/task-jerk-fix-report.md`.
 
 **Speech speed.** `POST /v1/sessions/{id}/say` takes an optional `speed` (a number 0.8..1.3; otherwise 400
 `invalid_speed`), and an `avatars.json` entry takes an optional `speed` as that avatar's default. It reaches Kokoro as

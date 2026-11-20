@@ -36,6 +36,7 @@ services:
       # Livelier Ali (live/README.md "Head movement, gestures and speed"). Changing the gesture scale, the idle length or the
       # anchors re-renders the idle loop and gesture clips on the next start (40-50 s here).
       AVATAR_POSE_GAIN: "1.5"              # head motion while speaking x1.5 (patch_pose_gain.py); idle and gestures unchanged
+      AVATAR_STREAM_LINGER_S: "4.0"        # one Ditto stream per reply: a late piece no longer restarts the head (patch_stream_linger.py)
       AVATAR_GESTURE_SCALE: "1.3"          # listening gestures 1.3x their default size (at 1.5 the smile parted the lips)
       AVATAR_LISTEN_GESTURE_MIN_S: "3"     # a random listening gesture every 3-7 s (upstream 6-15 s)
       AVATAR_LISTEN_GESTURE_MAX_S: "7"
