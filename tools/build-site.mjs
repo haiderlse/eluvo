@@ -15,7 +15,7 @@ const src = fs.readFileSync(path.join(root, "artifact/c-quest.html"), "utf8");
 const rulesBlock = /\/\/ RULES-BEGIN\n([\s\S]*?)\n\s*\/\/ RULES-END/.exec(src);
 if (!rulesBlock) throw new Error("Could not find the guide's instructions in artifact/c-quest.html");
 const rulesFor = new Function(rulesBlock[1] + "; return rulesFor;")();
-const PERSONAS = ["ali", "kiran"], MODES = ["quest", "free"];
+const PERSONAS = ["ali", "kim"], MODES = ["quest", "free"];
 for (const persona of PERSONAS) for (const mode of MODES) {
   fs.writeFileSync(path.join(root, `server/rules-${persona}-${mode}.txt`), rulesFor(persona, mode) + "\n");
 }

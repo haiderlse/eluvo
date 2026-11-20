@@ -53,7 +53,7 @@ function b64(value, { required }) {
 //         claimSession(id), releaseSession(id), avatarOf(id) (the persona a video session was made for), isLive(),
 //         speedMapFor?(persona) (that guide's speed per mood; none: the session's own default), authMs?, pingMs?,
 //         maxCallMs?, switchMs? }
-// start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'ali' (default) | 'kiran' }. A call keeps its persona;
+// start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'ali' (default) | 'kim' }. A call keeps its persona;
 // its mode can change with { type: 'mode', value, state, history, frame }.
 // One line of counts when a call ends: numbers and reason names only.
 function callLine(c) {

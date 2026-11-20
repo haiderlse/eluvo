@@ -29,8 +29,8 @@ test('makeThumbs makes one per guide with a portrait, keeps a fresh one, and ski
     fs.writeFileSync(path.join(from, 'ali.png'), 'png');
     const calls = [];
     const run = (cmd, args) => { calls.push([cmd, args]); fs.writeFileSync(args.at(-1), 'jpg'); return { status: 0 }; };
-    const avatars = { ali: { image: 'ali.png' }, kiran: { image: 'kiran.png' }, zed: { image: '' } };
-    assert.deepEqual(makeThumbs({ avatars, ids: ['ali', 'kiran', 'zed', 'bob'], from, to, run }), { ali: true });
+    const avatars = { ali: { image: 'ali.png' }, kim: { image: 'kim.png' }, zed: { image: '' } };
+    assert.deepEqual(makeThumbs({ avatars, ids: ['ali', 'kim', 'zed', 'bob'], from, to, run }), { ali: true });
     assert.equal(calls.length, 1);
     assert.equal(calls[0][0], 'ffmpeg');
     assert.equal(fs.readFileSync(path.join(to, 'ali.jpg'), 'utf8'), 'jpg');

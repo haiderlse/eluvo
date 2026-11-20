@@ -1013,36 +1013,36 @@ test('a bad mode message gets bad_request; before start and before the greeting 
   assert.deepEqual(await c.next(ofType('mode')), { type: 'mode', value: 'free', ok: true });
 });
 
-test("an avatar session for Kiran: the service is asked for kiran, and the brain gets Kiran's rules", async () => {
+test("an avatar session for Kim: the service is asked for kim, and the brain gets Kim's rules", async () => {
   const { server, avatar } = await liveStack({ env: RULES_ENV });
-  const { c, sid } = await openAs(server, 'kiran');
-  assert.deepEqual(avatar.calls.find((x) => x.method === 'POST' && x.path === '/v1/sessions').body, { avatar: 'kiran' });
-  c.send({ type: 'start', avatarSessionId: sid, avatar: 'kiran', mode: 'free' });
+  const { c, sid } = await openAs(server, 'kim');
+  assert.deepEqual(avatar.calls.find((x) => x.method === 'POST' && x.path === '/v1/sessions').body, { avatar: 'kim' });
+  c.send({ type: 'start', avatarSessionId: sid, avatar: 'kim', mode: 'free' });
   greet(c);
-  assert.equal(await rulesOf(c), 'rules-kiran-free.txt');
-  // Kiran's pace: the mood speeds scaled by her speed in live/avatars.json (1.05) over Ali's (1.08)
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
+  // Kim's pace: the mood speeds scaled by her speed in live/avatars.json (1.05) over Ali's (1.08)
   await until(() => avatar.calls.some((x) => x.path === `/v1/sessions/${sid}/say`));
   assert.deepEqual(avatar.calls.filter((x) => x.path === `/v1/sessions/${sid}/say`).map((x) => x.body.speed), [1.05]);
   await c.next(isListening);
   c.send({ type: 'mode', value: 'quest', state: {}, history: [] });
-  assert.equal(await rulesOf(c), 'rules-kiran-quest.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-quest.txt');
 });
 
 test('start refuses an unknown avatar, or one that is not the video session\'s, with bad_request', async () => {
   const { server } = await liveStack({ env: RULES_ENV });
-  const { c, sid } = await openAs(server, 'kiran');
+  const { c, sid } = await openAs(server, 'kim');
   for (const avatar of ['bob', 42, '__proto__', 'ali']) {
     c.send({ type: 'start', avatarSessionId: sid, avatar });
     assert.equal((await c.next(ofType('error'))).code, 'bad_request', String(avatar));
   }
-  c.send({ type: 'start', avatarSessionId: sid, avatar: 'kiran' });
+  c.send({ type: 'start', avatarSessionId: sid, avatar: 'kim' });
   greet(c);
-  assert.equal(await rulesOf(c), 'rules-kiran-quest.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-quest.txt');
 });
 
 test('the proxy refuses an avatar the service does not list, one with no rules, and a malformed one, without asking for a session', async () => {
   const { server, avatar } = await liveStack({ avatarOpts: { avatars: ['ali', 'zed'] } });
-  for (const bad of ['kiran', 'zed', 'Bob!', '', 7, '../x']) {
+  for (const bad of ['kim', 'zed', 'Bob!', '', 7, '../x']) {
     const r = await post(server, '/avatar/sessions', { avatar: bad });
     assert.equal(r.status, 400, String(bad));
     assert.equal(r.json.error, 'bad_request');
@@ -1053,10 +1053,10 @@ test('the proxy refuses an avatar the service does not list, one with no rules, 
 });
 
 test('health lists the avatars a call can have: on the service and with rules; with no thumbnail, no image', async () => {
-  const { server } = await liveStack({ avatarOpts: { avatars: ['ali', 'kiran', 'zed'] } });
+  const { server } = await liveStack({ avatarOpts: { avatars: ['ali', 'kim', 'zed'] } });
   const h = await (await fetch(server.http + '/api/health')).json();
   assert.equal(h.live, true);
-  assert.deepEqual(h.avatars, [{ id: 'ali', name: 'Ali', image: '' }, { id: 'kiran', name: 'Kiran', image: '' }]);
+  assert.deepEqual(h.avatars, [{ id: 'ali', name: 'Ali', image: '' }, { id: 'kim', name: 'Kim', image: '' }]);
 });
 
 test('the picker gets a small face thumbnail per guide, made at start-up from the portrait, and never the portrait', { skip: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0 && 'no ffmpeg' }, async () => {
@@ -1067,13 +1067,13 @@ test('the picker gets a small face thumbnail per guide, made at start-up from th
   assert.equal(spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=1280x720', '-frames:v', '1', path.join(portraits, 'ali.png')]).status, 0);
   const { server } = await liveStack({ env: { AVATAR_PORTRAITS_DIR: portraits, AVATAR_THUMBS_DIR: path.join(dir, 'thumbs') } });
   const h = await (await fetch(server.http + '/api/health')).json();
-  assert.deepEqual(h.avatars, [{ id: 'ali', name: 'Ali', image: 'live/thumbs/ali.jpg' }, { id: 'kiran', name: 'Kiran', image: '' }]);
+  assert.deepEqual(h.avatars, [{ id: 'ali', name: 'Ali', image: 'live/thumbs/ali.jpg' }, { id: 'kim', name: 'Kim', image: '' }]);
   const r = await fetch(server.http + '/live/thumbs/ali.jpg');
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'image/jpeg');
   const { jpegSize } = await import('../live/portraits.mjs');
   assert.deepEqual(jpegSize(Buffer.from(await r.arrayBuffer())), { width: 160, height: 160 });
-  for (const p of ['/live/thumbs/kiran.jpg', '/live/thumbs/ALI.jpg', '/live/thumbs/ali.png', '/live/models/avatars/ali.png']) {
+  for (const p of ['/live/thumbs/kim.jpg', '/live/thumbs/ALI.jpg', '/live/thumbs/ali.png', '/live/models/avatars/ali.png']) {
     const x = await fetch(server.http + p);
     assert.equal(x.status, 404, p);
     await x.arrayBuffer();

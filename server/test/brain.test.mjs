@@ -441,10 +441,10 @@ test("the Claude Code child does not inherit another Claude Code session's setti
 // ---------- a brain per persona and mode ----------
 const RULES_DIR = fileURLToPath(new URL('../', import.meta.url));
 test('rulesPath names each persona and mode file, and refuses anything else', () => {
-  assert.deepEqual(Object.keys(PERSONAS), ['ali', 'kiran']);
+  assert.deepEqual(Object.keys(PERSONAS), ['ali', 'kim']);
   assert.deepEqual(MODES, ['quest', 'free']);
-  assert.equal(PERSONAS.kiran.name, 'Kiran');
-  for (const p of ['ali', 'kiran']) for (const m of ['quest', 'free']) {
+  assert.equal(PERSONAS.kim.name, 'Kim');
+  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) {
     assert.equal(rulesPath(p, m), RULES_DIR + `rules-${p}-${m}.txt`);
     assert.ok(fs.existsSync(rulesPath(p, m)));
   }
@@ -456,9 +456,9 @@ test('the claude-code brain is started with the rules file for its persona and m
   const a = fakeBrain();
   await collect(a.brain.reply(turn()));
   assert.equal(sys(a.calls), rulesPath('ali', 'quest'));
-  const f = fakeBrain({}, { persona: 'kiran', mode: 'free' });
+  const f = fakeBrain({}, { persona: 'kim', mode: 'free' });
   await collect(f.brain.reply(turn()));
-  assert.equal(sys(f.calls), rulesPath('kiran', 'free'));
+  assert.equal(sys(f.calls), rulesPath('kim', 'free'));
 });
 
 test("the anthropic brain's system text is the rules file for its persona and mode", async () => {
@@ -474,9 +474,9 @@ test("the anthropic brain's system text is the rules file for its persona and mo
 
 test("a restarted process hears the earlier conversation with the guide's own name", async () => {
   assert.equal(historyText([{ role: 'assistant', content: 'Hi.' }, { role: 'user', content: 'Yo.' }]), 'EARLIER IN THIS CONVERSATION:\nAli: Hi.\nPerson: Yo.\n\n');
-  assert.equal(historyText([{ role: 'assistant', content: 'Hi.' }], 'Kiran'), 'EARLIER IN THIS CONVERSATION:\nKiran: Hi.\n\n');
-  const { brain } = fakeBrain({ FAKE_CLAUDE_MODE: 'echo' }, { persona: 'kiran', mode: 'quest' });
-  const echoed = await collect(brain.reply(turn({ history: [{ role: 'assistant', content: 'Hello, I am Kiran.' }], text: 'hi' })));
-  assert.match(echoed, /Kiran: Hello, I am Kiran\./);
+  assert.equal(historyText([{ role: 'assistant', content: 'Hi.' }], 'Kim'), 'EARLIER IN THIS CONVERSATION:\nKim: Hi.\n\n');
+  const { brain } = fakeBrain({ FAKE_CLAUDE_MODE: 'echo' }, { persona: 'kim', mode: 'quest' });
+  const echoed = await collect(brain.reply(turn({ history: [{ role: 'assistant', content: 'Hello, I am Kim.' }], text: 'hi' })));
+  assert.match(echoed, /Kim: Hello, I am Kim\./);
   assert.doesNotMatch(echoed, /Ali:/);
 });

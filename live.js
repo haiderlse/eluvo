@@ -16,7 +16,7 @@
   };
   // The guides a call can have come from the server (the avatars on the avatar service that have rules). self: for
   // the headphones notice. The choice is remembered in this browser.
-  var SELF = { ali: 'himself', kiran: 'herself' }, GUIDE_KEY = 'cquest-guide';
+  var SELF = { ali: 'himself', kim: 'herself' }, GUIDE_KEY = 'cquest-guide';
   var guides = [], guide = { id: '', name: 'Ali' };
   var MOOD = { listening: 'listening', thinking: 'thinking', speaking: 'talking', connecting: 'idle', muted: 'idle', paused: 'idle' };
   var health = null, call = null;
@@ -86,7 +86,7 @@
     if (call === c && c.st) show(c);   // not while the call state is still being made (it draws at once)
   }
 
-  // ---------- the guide: Ali or Kiran, chosen before a call ----------
+  // ---------- the guide: Ali or Kim, chosen before a call ----------
   function nameGuide(g) {   // the page, the live stage, the notices and the title use the chosen name
     guide = g;
     nameTag.firstChild.nodeValue = g.name + ' ';
@@ -120,7 +120,7 @@
     btn.parentNode.insertBefore(box, btn);
     var saved = null;
     try { saved = localStorage.getItem(GUIDE_KEY); } catch (e) {}
-    choose(saved);
+    choose(saved === 'kiran' ? 'kim' : saved);   // Kim replaced Kiran: a saved choice of the old guide picks Kim
   }
 
   function drawChips(c, list) {   // the reply buttons: live-state.js decides which, and when

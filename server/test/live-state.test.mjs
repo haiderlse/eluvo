@@ -1696,9 +1696,9 @@ test('a refused switch puts the mode back, with a note, and nothing was saved in
 });
 
 test('the call copy uses the guide\'s name', () => {
-  const r = modeRig({ name: 'Kiran' });
-  assert.equal(r.st.COPY.busy, 'Kiran is with someone right now. Try again in a few minutes.');
-  assert.equal(r.st.COPY.problem, "Kiran's live video had a problem.");
+  const r = modeRig({ name: 'Kim' });
+  assert.equal(r.st.COPY.busy, 'Kim is with someone right now. Try again in a few minutes.');
+  assert.equal(r.st.COPY.problem, "Kim's live video had a problem.");
   assert.equal(modeRig().st.COPY.busy, 'Ali is with someone right now. Try again in a few minutes.');
 });
 

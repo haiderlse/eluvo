@@ -47,7 +47,7 @@ test('the avatar models and full portraits under live/models are never served', 
     child.stdout.on('data', (d) => { out += d; const m = /localhost:(\d+)\//.exec(out); if (m) resolve(Number(m[1])); });
     child.once('exit', (c) => reject(new Error('server exited early: ' + c)));
   });
-  for (const p of ['live/models/avatars/ali.png', 'live/models/avatars/kiran.png', 'live/models/ditto/README.md', 'live/Models/avatars/ali.png']) {
+  for (const p of ['live/models/avatars/ali.png', 'live/models/avatars/kim.png', 'live/models/ditto/README.md', 'live/Models/avatars/ali.png']) {
     const r = await fetch(`http://127.0.0.1:${port}/${p}`);
     assert.equal(r.status, 404, p);
     await r.arrayBuffer();

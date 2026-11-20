@@ -2,7 +2,7 @@
 import http from 'node:http';
 
 // avatars: the ids it lists at GET /v1/avatars; a session asked for another (non-empty) id gets 404 unknown_avatar.
-export async function startFakeAvatar({ busy = false, sessionBusy = false, unauthorized = false, badBody = false, stallBody = false, sayDelayMs = 0, avatars = ['ali', 'kiran'] } = {}) {
+export async function startFakeAvatar({ busy = false, sessionBusy = false, unauthorized = false, badBody = false, stallBody = false, sayDelayMs = 0, avatars = ['ali', 'kim'] } = {}) {
   const calls = [];
   let ready = true;
   let n = 0;

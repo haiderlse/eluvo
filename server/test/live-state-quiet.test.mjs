@@ -49,7 +49,7 @@ function upWithGreeting(r, ms = 5000) {
   r.st.helloSent();
   r.st.listenReady();
   r.st.setNudgeMs(ms);
-  reply(r.st, 'Hi, I am Kiran. What is the best part of your week?');
+  reply(r.st, 'Hi, I am Kim. What is the best part of your week?');
 }
 
 // ---------- why the guide was stopped ----------

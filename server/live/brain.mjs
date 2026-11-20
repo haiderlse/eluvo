@@ -6,7 +6,7 @@
 //   brain.close();
 //
 // Rejections carry err.code: 'brain_failed', 'brain_timeout' or 'aborted'.
-// opts.persona ('ali' or 'kiran') and opts.mode ('quest' or 'free') pick the rules: server/rules-<persona>-<mode>.txt,
+// opts.persona ('ali' or 'kim') and opts.mode ('quest' or 'free') pick the rules: server/rules-<persona>-<mode>.txt,
 // built from the page by tools/build-site.mjs. The default is Ali in C-Quest.
 
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,7 @@ import { createAnthropicBrain } from './brain-anthropic.mjs';
 export { userContent } from './brain-content.mjs';
 
 // The guides a call can have, and the two kinds of call. A persona's avatar must also be on the avatar service.
-export const PERSONAS = Object.freeze({ ali: Object.freeze({ name: 'Ali' }), kiran: Object.freeze({ name: 'Kiran' }) });
+export const PERSONAS = Object.freeze({ ali: Object.freeze({ name: 'Ali' }), kim: Object.freeze({ name: 'Kim' }) });
 export const MODES = Object.freeze(['quest', 'free']);
 export const isPersona = (p) => typeof p === 'string' && Object.hasOwn(PERSONAS, p);
 export const isMode = (m) => MODES.includes(m);

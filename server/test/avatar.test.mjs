@@ -208,7 +208,7 @@ test('stats turnLine gives stage timings in ms from the end of speech, and no te
 });
 
 // ---------- each guide's pace: the mood speeds, scaled by the guide's own speed over Ali's ----------
-test("scaleSpeedMap keeps Ali's speeds exactly, and scales Kiran's by 1.05 / 1.08", () => {
+test("scaleSpeedMap keeps Ali's speeds exactly, and scales Kim's by 1.05 / 1.08", () => {
   const base = parseSpeedMap('');
   assert.deepEqual(scaleSpeedMap(base, 1.08), base);
   const k = scaleSpeedMap(base, 1.05);
@@ -220,7 +220,7 @@ test("scaleSpeedMap keeps Ali's speeds exactly, and scales Kiran's by 1.05 / 1.0
 test('readAvatarsFile reads each avatar\'s image and speed from live/avatars.json, and is empty when it cannot', () => {
   const real = readAvatarsFile(new URL('../../live/avatars.json', import.meta.url));
   assert.deepEqual(real.ali, { image: 'ali.png', speed: 1.08 });
-  assert.deepEqual(real.kiran, { image: 'kiran.png', speed: 1.05 });
+  assert.deepEqual(real.kim, { image: 'kim.png', speed: 1.05 });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'avatars-file-'));
   try {
     const f = path.join(dir, 'a.json');

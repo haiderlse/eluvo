@@ -39,7 +39,7 @@ export function parseSpeedMap(str) {
 }
 
 // Each guide's pace: the mood speeds above are tuned for Ali, whose own speed is 1.08. Another guide's are scaled by
-// their own speed over his (Kiran, 1.05: about 0.99 to 1.09). Ali's come back unchanged; a missing or impossible speed
+// their own speed over his (Kim, 1.05: about 0.99 to 1.09). Ali's come back unchanged; a missing or impossible speed
 // changes nothing. The session still keeps every speed inside what the avatar accepts.
 export const BASE_SPEED = 1.08;
 export function scaleSpeedMap(map, speed) {

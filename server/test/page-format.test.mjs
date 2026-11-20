@@ -149,14 +149,14 @@ test("Ali's C-Quest rules are the rules before the split plus the one check-in l
 });
 
 test('every rules file has the check-in line once, word for word', () => {
-  for (const p of ['ali', 'kiran']) for (const m of ['quest', 'free']) {
+  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) {
     assert.equal(rulesFile(p, m).split('\n').filter((l) => l === NUDGE_LINE).length, 1, `${p}-${m}`);
   }
 });
 
 test('every rules file keeps the crisis rule word for word, the AI disclosure, how to talk, the vision rule and both markers', () => {
   assert.ok(CRISIS && CRISIS.includes('Lifeline 13 11 14'));
-  for (const p of ['ali', 'kiran']) for (const m of ['quest', 'free']) {
+  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) {
     const r = rulesFile(p, m), at = `${p}-${m}`;
     assert.ok(r.includes(CRISIS), at + ': crisis rule');
     for (const n of ['Lifeline 13 11 14', 'Kids Helpline 1800 55 1800', 'headspace 1800 650 890', '000 if they are in danger']) assert.ok(r.includes(n), at + ': ' + n);
@@ -172,7 +172,7 @@ test('every rules file keeps the crisis rule word for word, the AI disclosure, h
 });
 
 test('the free-chat rules have no story: no arc, no voices list, no sealed prediction, and only emo, support and chips in the state', () => {
-  for (const p of ['ali', 'kiran']) {
+  for (const p of ['ali', 'kim']) {
     const r = rulesFile(p, 'free');
     for (const gone of ['THE ARC', 'The six voices', 'Over-thinker', 'Snooze Button', 'sealed', 'PREDICTION', 'WHAT THIS SESSION IS', 'HOW IT STARTS', '"step"', 'Leader skills']) {
       assert.ok(!r.includes(gone), `${p}: ${gone}`);
@@ -184,24 +184,24 @@ test('the free-chat rules have no story: no arc, no voices list, no sealed predi
   }
 });
 
-test("Kiran's rules name her and say she is not the real Kiran; Ali's do not mention Kiran", () => {
-  const LINE = 'You are an AI guide. You are not the real Kiran and must never claim to be her or speak for her.';
+test("Kim's rules name her and say she is not the real Kim; Ali's do not mention Kim", () => {
+  const LINE = 'You are an AI guide. You are not the real Kim and must never claim to be her or speak for her.';
   for (const m of ['quest', 'free']) {
-    const k = rulesFile('kiran', m), a = rulesFile('ali', m);
-    assert.ok(k.startsWith('You are Kiran, the on-screen guide for C-Quest'), m);
+    const k = rulesFile('kim', m), a = rulesFile('ali', m);
+    assert.ok(k.startsWith('You are Kim, the on-screen guide for C-Quest'), m);
     assert.ok(k.includes(LINE), m);
-    assert.ok(!/\bAli\b/.test(k), m + ': no Ali in Kiran\'s rules');
+    assert.ok(!/\bAli\b/.test(k), m + ': no Ali in Kim\'s rules');
     assert.ok(a.startsWith('You are Ali, the on-screen guide for C-Quest'), m);
-    assert.ok(!a.includes('Kiran'), m);
+    assert.ok(!a.includes('Kim'), m);
   }
-  assert.ok(rulesFile('kiran', 'quest').includes('"Hey, I am Kiran. How can I help you today?"'));
+  assert.ok(rulesFile('kim', 'quest').includes('"Hey, I am Kim. How can I help you today?"'));
 });
 
 test('the rules are built from one block in the page, which the artifact uses for Ali in C-Quest only', () => {
   const block = /\/\/ RULES-BEGIN\n([\s\S]*?)\n\s*\/\/ RULES-END/.exec(html);
   assert.ok(block, 'rules block');
   const rulesFor = new Function(block[1] + '; return rulesFor;')();
-  for (const p of ['ali', 'kiran']) for (const m of ['quest', 'free']) assert.equal(rulesFor(p, m) + '\n', rulesFile(p, m), `${p}-${m} is stale: rebuild`);
+  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) assert.equal(rulesFor(p, m) + '\n', rulesFile(p, m), `${p}-${m} is stale: rebuild`);
   assert.match(html, /var RULES=rulesFor\('ali','quest'\);/);
   assert.ok(!/\{\{NAME\}\}/.test(rulesFor('ali', 'quest')));
   assert.ok(!html.includes('Free chat'), 'the artifact has no Free chat button');
@@ -241,7 +241,7 @@ test('free chat keeps its own history, with the same crisis check and support bo
 
 test('the free-chat rules keep to friendly topics for a young audience; the C-Quest rules do not change', () => {
   const LINE = 'Keep it friendly and right for a young audience: no flirting, romance or sexual talk, and no role-play as anyone else. On contested political or religious questions, give balanced views rather than taking a side.';
-  for (const p of ['ali', 'kiran']) {
+  for (const p of ['ali', 'kim']) {
     assert.ok(rulesFile(p, 'free').includes('\n' + LINE + '\n'), p + ' free');
     assert.ok(!rulesFile(p, 'quest').includes('young audience'), p + ' quest');
   }
@@ -269,8 +269,8 @@ test('each guide has their own C-Quest story, and their lines carry their own na
   const storyKey = new Function(m[0] + '; return storyKey;')();
   assert.equal(storyKey('ali'), 'cquest-session-v1');
   assert.equal(storyKey(undefined), 'cquest-session-v1');
-  assert.equal(storyKey('kiran'), 'cquest-session-kiran-v1');
-  for (const bad of ['../x', 'Kiran', '', 7, '__proto__ x']) assert.equal(storyKey(bad), 'cquest-session-v1', String(bad));
+  assert.equal(storyKey('kim'), 'cquest-session-kim-v1');
+  for (const bad of ['../x', 'Kim', '', 7, '__proto__ x']) assert.equal(storyKey(bad), 'cquest-session-v1', String(bad));
   assert.match(html, /var KEY='cquest-session-v1';/);   // the cartoon chat's, as before
   assert.match(html, /setGuide:function\(name,id\)\{[^}]*var k=storyKey\(id\);/);
   assert.match(html, /function hello\(\)\{return 'Hey, I’m '\+guideName\+'\. How can I help you today\?'\}/);
@@ -288,4 +288,10 @@ test('the guide picker shows the server\'s small thumbnails, never the full port
   assert.ok(!live.includes('live/models'), 'no portrait path in live.js');
   assert.match(live, /\/\^live\\\/thumbs\\\/\[a-z0-9_-\]\+\\\.jpg\$\/\.test\(g\.image \|\| ''\)/);
   assert.match(fs.readFileSync('.gitignore', 'utf8'), /^live\/thumbs\/$/m);
+});
+
+test('a saved picker choice of the old guide, kiran, picks Kim; the old story key is left alone', () => {
+  const live = fs.readFileSync(new URL('../../live.js', import.meta.url), 'utf8');
+  assert.match(live, /choose\(saved === 'kiran' \? 'kim' : saved\)/);
+  assert.ok(!/cquest-session-kiran/.test(live + html), 'nothing reads or writes the old guide\'s story');
 });
