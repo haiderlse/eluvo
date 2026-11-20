@@ -207,7 +207,7 @@
       ws.onmessage = function (e) {
         if (c.ended) return;
         var m; try { m = JSON.parse(e.data); } catch (x) { return; }
-        if (m.type === 'ready') { c.onReady(); return; }
+        if (m.type === 'ready') { c.st.setNudgeMs(m.nudgeMs); c.onReady(); return; }
         if (m.type !== 'error') c.accepted = true;   // the server took the start: the video session is the call's now
         c.st.onServer(m);
         sync(c);
@@ -366,6 +366,7 @@
   muteBtn.addEventListener('click', function () {   // the microphone is off; Ali may keep talking
     var c = call; if (!c || c.ended || !c.stream) return;
     c.muted = !c.muted;
+    c.st.setMuted(c.muted);   // no check-in after a silence while muted
     applyMic(c);
     toggle(muteBtn, c.muted, 'Unmute', 'Mute');
     show(c);

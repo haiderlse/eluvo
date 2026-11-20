@@ -78,6 +78,7 @@
 
   function createCallState(o) {
     var q = o.q, send = o.send, ui = o.ui, now = o.now || Date.now, openers = o.openers || function () { return []; };
+    var setT = o.setTimeout || function (f, ms) { return setTimeout(f, ms); }, clearT = o.clearTimeout || function (id) { clearTimeout(id); };
     var COPY = copyFor(typeof o.name === 'string' && o.name ? o.name : 'Ali'), NOTE = notesFor(COPY);
     // srv: what the server last said Ali is doing. audible: his voice is playing right now (avatar events).
     // ignoring: we interrupted him, so replies still in flight belong to the cut turn until the next transcript.
@@ -88,7 +89,7 @@
       replay: null, paused: false, slow: false, busyAtStart: null, ready: false, canRepeat: false, aside: null,
       repeatAsked: false, stopSeen: false, ctl: '', thinkingCap: false, userLine: null, mergeable: false, merging: false,
       pending: false, olderEnd: false, stopSent: false, mode: MODES[o.mode] ? o.mode : 'quest', switching: null, uiMode: '',
-      barged: false };
+      barged: false, nudgeMs: 0, nudgeTimer: null, nudged: false, muted: false, support: false };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
@@ -124,6 +125,9 @@
     // state is kept there (a support story shows), and the rest (his late reply) is dropped. A mode message is always the
     // truth: the page takes the server's mode, switch or not.
     // barged: the current voice segment stopped his voice (a barge-in); its turn is marked so, for the server's counts.
+    // nudgeMs: how long a silence after he has finished waits for a check-in (the server's LIVE_NUDGE_MS; 0: never).
+    // nudgeTimer: that wait. nudged: a check-in was asked for since the person's last turn (one per silence).
+    // muted: the microphone is off. support: his last story asked for support (no check-in after it).
 
     function caption(text) { s.thinkingCap = false; q.setSubtitle(text, ''); }
     function thinking() { s.thinkingCap = true; q.setSubtitle('…', 'thinking'); }
@@ -201,6 +205,7 @@
       }
       send({ type: 'done_speaking' });
       offerChips(r.reply);   // he has said it all: the reply buttons can cover the lower part of the video now
+      armNudge(r);
     }
 
     function nextPieceText() {   // the avatar plays in order: the oldest piece not yet begun is the one starting now
@@ -297,6 +302,7 @@
         if (s.ignoring) s.stopSeen = true;   // the server has stopped the cut turn: nothing more of it is coming
         s.srv = m.state;
         if (m.state === 'thinking' && s.reply) s.reply.asked = true;
+        if (m.state === 'thinking' || m.state === 'speaking') unNudge();   // a reply is on its way
         if (m.state === 'speaking' && s.realTalking) { cut('barge'); show(); return; }
         if (m.state === 'listening') {
           // the end of the reply before the turn just sent, crossing it, is not this turn's. This turn's own finish
@@ -334,9 +340,10 @@
         openTurn().sentences.push(m.text);   // the subtitle waits for his voice (utterance_start)
       } else if (t === 'story') {
         if (s.ignoring) {   // the cut turn's story is dropped on purpose: he never finished saying it
-          if (m.state && m.state.support === true && q.showSupport) q.showSupport();   // but safety still shows
+          if (m.state && m.state.support === true) { s.support = true; if (q.showSupport) q.showSupport(); }   // but safety still shows
           return;
         }
+        s.support = !!(m.state && m.state.support === true);
         if (s.reply && s.reply.asked && !s.reply.offered) s.reply.chips = chipsOf(m.state && m.state.chips);
         commit(m.state || null);
       }
@@ -370,6 +377,7 @@
     function onSpeechStart() {   // the first flicker of voice: Ali listens, but is not cut off yet
       if (s.ended || s.paused) return;
       s.talking = true; s.aside = null;
+      unNudge();   // any voice at all: no check-in in this silence
       // a quick "yes" said while he was silent stays a turn, even if he starts again; so does a sentence that goes on
       // while he only thinks about the last one (it joins that turn: see live.js)
       s.busyAtStart = aliTalking();
@@ -414,6 +422,7 @@
       text = text.trim();
       if (!text || text.length > MAX_TEXT) return null;
       closeMerge();   // a tap is a turn of its own: the last line is recorded before its history is read
+      unNudge(); s.nudged = false;
       var had = s.chips;
       clearChips();
       if (moreToSay()) cut('tap');   // as when the person talks over him: he stops, and only what was heard is kept
@@ -432,6 +441,7 @@
       if (s.ended || !s.ready || s.paused || s.switching || !MODES[value] || value === s.mode) return false;
       closeMerge();
       var had = s.chips, cutNow = moreToSay();
+      unNudge();
       if (cutNow) cut('switch'); else commit(null);
       s.switching = { from: s.mode, chips: cutNow ? [] : had, canRepeat: cutNow ? false : s.canRepeat };
       s.ignoring = true; s.reply = null; s.newReply = false; s.awaitSpoke = false;
@@ -450,7 +460,7 @@
       if (q.setMode) q.setMode(value);
     }
     function switched() {   // the server has switched: the greeting in the new mode follows, as after hello
-      s.switching = null;
+      s.switching = null; s.nudged = false;
       s.ignoring = false; s.recs = []; s.replay = null; s.repeatAsked = false; s.stopSeen = false;
       s.turn = null; s.tail = false; s.olderEnd = false; s.mergeable = false;
       sent(true);
@@ -469,12 +479,14 @@
     function repeat() {
       if (s.ended || !s.ready || s.paused || s.switching || moreToSay()) return false;
       s.repeatAsked = true;
+      unNudge();
       send({ type: 'repeat' });
       return true;
     }
     function pause() {   // Ali stops if he has more to say, and listens for nothing until resume
       if (s.ended || !s.ready || s.paused || s.switching) return;
       closeMerge();
+      unNudge();
       if (moreToSay()) cut('pause');
       speechEnded();   // the detector stops mid-segment without a callback: a stale real start would cut him later
       s.paused = true; drawChips();
@@ -493,12 +505,39 @@
       send({ type: 'pace', value: s.slow ? 'slow' : 'normal' });
     }
 
+    // The check-in after a silence. Armed when he has said a whole reply (done_speaking), unless the person is paused,
+    // muted, switching modes, already had one in this silence, or his reply asked for support or said to take their time.
+    // Any voice, a turn, a tap, a repeat, a pause or the end cancels it. When it falls due it goes as a turn of its own:
+    // the server sends the brain the silence marker and records (quiet) as the person's line.
+    function unNudge() { if (s.nudgeTimer !== null) { clearT(s.nudgeTimer); s.nudgeTimer = null; } }
+    function quiet() {   // nothing is going on: no voice, no turn, no reply on its way
+      return !s.ended && s.ready && !s.paused && !s.muted && !s.switching && !s.talking && !moreToSay() && s.srv === 'listening';
+    }
+    function armNudge(r) {
+      unNudge();
+      if (!(s.nudgeMs > 0) || s.nudged || s.support || !quiet()) return;
+      var said = r.texts.map(function (t) { return t.join(' '); }).join(' ');
+      if (/\btake your time\b/i.test(said)) return;
+      s.nudgeTimer = setT(nudgeNow, s.nudgeMs);
+    }
+    function nudgeNow() {
+      s.nudgeTimer = null;
+      if (s.nudged || !quiet()) return;
+      s.nudged = true;
+      closeMerge();
+      sent(false, s.chips); s.srv = 'thinking';
+      send({ type: 'nudge', state: q.getState(), history: q.getHistory() });
+      show();
+    }
+
     controls();   // disabled until the call is up
     return {
       s: s, COPY: COPY, repeat: repeat, pause: pause, resume: resume, pace: pace,
       onServer: function (m) { onServer(m); controls(); }, onAvatar: function (m) { onAvatar(m); controls(); }, onSpeechStart: onSpeechStart,
       onSpeechRealStart: onSpeechRealStart, onMisfire: speechEnded, speechEnded: speechEnded, shouldSendClip: shouldSendClip,
       barged: function () { return s.barged; },   // ask before speechEnded(), as shouldSendClip
+      setNudgeMs: function (ms) { s.nudgeMs = typeof ms === 'number' && ms > 0 ? ms : 0; },
+      setMuted: function (on) { s.muted = !!on; if (s.muted) unNudge(); },
       chipTapped: chipTapped,
       switchMode: function (value, grab) { var r = switchMode(value, grab); controls(); return r; },
       // a spoken turn is about to be sent; false: it must not be (the call is paused or over). merged: its audio is the
@@ -512,6 +551,7 @@
         // A merge always gets a stop of its own, once: none if one was already sent for the turn it joins (a barge-in),
         // so the old turn's transcript that may cross it is told apart from the merged one.
         if (merged ? !s.stopSent : s.srv === 'thinking' && !aliTalking() && !s.ignoring) cut(merged ? 'merge' : 'turn');
+        unNudge(); s.nudged = false;   // the person has had a turn: the next silence may get its check-in
         s.olderEnd = s.pending;   // the reply before has not ended yet: its listening comes first
         sent(false, s.chips.length ? s.chips : s.aside); s.srv = 'thinking'; s.mergeable = true; show();
         return true;
@@ -527,6 +567,7 @@
       end: function () {   // the call is over; keep what Ali had really started to say
         if (s.ended) return;
         var t = s.turn;
+        unNudge();
         closeMerge();   // the person's last line is recorded, even if his reply never started
         s.ended = true; s.turn = null;
         if (t && t.spoken.length) guide(t.spoken.join(' '), null);

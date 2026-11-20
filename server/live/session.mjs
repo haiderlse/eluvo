@@ -11,6 +11,10 @@ export const HELLO_TEXTS = Object.freeze({
   quest: '(The person has just started a live video call. Greet them in one or two sentences.)',
   free: '(The person has just started a relaxed open chat with you on a live video call. Greet them in one short sentence and invite them to talk about whatever they like.)',
 });
+// The check-in after a silence: what the brain is told (the rules say how to answer it), and the person's line in the
+// history, which records honestly that they said nothing. One per silence: none again until the person has a turn.
+export const NUDGE_TEXT = '[The person has been quiet for a few seconds.]';
+export const QUIET_MARK = '(quiet)';
 // A real speech segment (MISSED_SPEECH_MS or more, as the page measured it) that came back with no words: the guide
 // asks again with one of these, through the avatar and not the brain, at most once every MISSED_GAP_MS. The person's
 // line in the history is MISSED_MARK, so it is honest about what was heard.
@@ -89,6 +93,7 @@ export function createLiveSession({
   let generation = 0; // bumped by a mode switch: a turn still waiting to start belongs to the mode that was left
   let lastMissed = -Infinity;
   let missedAt = Math.floor(Math.random() * MISSED_LINES.length); // the next missed line, so they vary
+  let nudged = false; // a check-in was asked for since the person's last turn
   // this call's counts, numbers only: the ws layer prints them when the call ends
   const calls = { turns: 0, bargeIns: 0, bargeEmpty: 0, nudges: 0, missed: 0, noReply: {} };
 
@@ -292,9 +297,10 @@ export function createLiveSession({
     return finish(t, { story: null, ok: true });
   }
 
-  // A turn is spoken (transcribeAudio), typed or tapped (typed: text from the page), or the greeting (hello). speechMs: how much real speech the page heard in a spoken turn. merged: it replaces
+  // A turn is spoken (transcribeAudio), typed or tapped (typed: text from the page), the greeting (hello), or the
+  // check-in after a silence (nudge). speechMs: how much real speech the page heard in a spoken turn. merged: it replaces
   // the turn before (the page joined their audio). barge: its speech stopped the guide's voice.
-  async function run({ turnId, text, transcribeAudio, typed = false, state, history, frame, hello = false, speechMs, merged = false, barge = false }) {
+  async function run({ turnId, text, transcribeAudio, typed = false, state, history, frame, hello = false, nudge = false, speechMs, merged = false, barge = false }) {
     const gen = generation;
     while (active || pendingStops.size || speaking) {
       if (active) await stopNow(merged ? 'merge' : undefined);
@@ -307,6 +313,7 @@ export function createLiveSession({
     t.user = Boolean(transcribeAudio || typed);
     if (t.user) {
       calls.turns += 1;
+      nudged = false; // the person has had a turn: the next silence may get its check-in
     }
     if (transcribeAudio) {
       t.stage = 'stt';
@@ -336,10 +343,15 @@ export function createLiveSession({
       emit({ type: 'transcript', text }); // the page shows the person's line from this, for both paths
       if (text.endsWith('?')) t.probe = gesture('probe'); // a head tilt while Ali thinks about the question
     }
+    if (nudge) {
+      calls.nudges += 1;
+      stats.nudge();
+      emit({ type: 'transcript', text: QUIET_MARK }); // the person's line: honestly, they said nothing
+    }
     // Only some turns carry the picture; the rest drop it here, unstored and unlogged.
     let send = false;
     if (hello) send = frameHello;
-    else {
+    else if (!nudge) {
       counted += 1;
       send = (frameEvery > 0 && counted % frameEvery === 0) || wantsLook(text);
     }
@@ -407,6 +419,16 @@ export function createLiveSession({
       return typeof text === 'string'
         ? run({ turnId, text, typed: true, state, history, frame })
         : run({ turnId, transcribeAudio: audio, state, history, frame, speechMs, merged: merged === true, barge: barge === true });
+    }),
+    // The check-in after a silence, asked for by the page. Refused while paused, during a turn, and when one was already
+    // asked for since the person's last turn (the page is handed back to listening, except during a turn, which ends
+    // in its own listening).
+    nudge: guard(({ state, history, turnId } = {}) => {
+      if (paused) return refusePaused();
+      if (active) return undefined;
+      if (nudged) return emit({ type: 'state', state: 'listening', canRepeat: !!lastReply });
+      nudged = true;
+      return run({ turnId, text: NUDGE_TEXT, nudge: true, state, history });
     }),
     // A clip the page did not send (too_short, ignored_noise, paused): counted, nothing else.
     dropped: guard((reason) => {

@@ -1,7 +1,8 @@
-// Turns that end with no reply (why, counted), the "sorry, I missed that" line, and barge-in counts.
+// Turns that end with no reply (why, counted), the "sorry, I missed that" line, barge-in counts, and the check-in
+// after a silence (nudge).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLiveSession, MISSED_LINES, MISSED_MARK } from '../live/session.mjs';
+import { createLiveSession, MISSED_LINES, NUDGE_TEXT, QUIET_MARK, MISSED_MARK } from '../live/session.mjs';
 import { createAvatar } from '../live/avatar.mjs';
 import { createStats } from '../live/stats.mjs';
 import { startFakeAvatar } from './fakes/fake-avatar.mjs';
@@ -148,10 +149,11 @@ test('counts() gives this call\'s turns, barge-ins and no-reply reasons, numbers
 
 // ---------- "sorry, I missed that" ----------
 
-test('there are four short missed lines, and the history marker is fixed', () => {
+test('there are four short missed lines, and the history markers are fixed', () => {
   assert.equal(MISSED_LINES.length, 4);
   for (const l of MISSED_LINES) assert.ok(l.length < 60 && /\?$/.test(l));
   assert.equal(MISSED_MARK, '(inaudible)');
+  assert.equal(QUIET_MARK, '(quiet)');
 });
 
 test('an empty transcript after 250 ms of speech gets a missed line through the avatar, not the brain, with an honest line for the person', async () => {
@@ -206,4 +208,46 @@ test('a missed line is stopped like a reply when the person speaks again', async
   await t.session.interrupt({ why: 'barge' });
   await a;
   assert.equal(t.sent.filter((m) => m.type === 'state').at(-1).state, 'listening');
+});
+
+// ---------- the check-in after a silence ----------
+
+test('a nudge sends the brain the silence marker, records (quiet) for the person, and does not count as their turn', async () => {
+  const t = await setup({ items: ['@@EMO warm\nNo rush, take your time.\n@@STATE {"step":2}'] });
+  await t.session.nudge({ state: { s: 2 }, history: [{ role: 'assistant', content: 'What is the best part?' }], frame: 'F', turnId: 'N' });
+  assert.equal(t.brain.calls.length, 1);
+  assert.equal(t.brain.calls[0].text, NUDGE_TEXT);
+  assert.equal(NUDGE_TEXT, '[The person has been quiet for a few seconds.]');
+  assert.equal(t.brain.calls[0].frame, undefined);   // no picture with a nudge
+  assert.deepEqual(t.brain.calls[0].state, { s: 2 });
+  assert.deepEqual(t.sent[0], { type: 'transcript', text: QUIET_MARK });
+  assert.deepEqual(t.sent.at(-1), { type: 'state', state: 'listening', canRepeat: true });
+  assert.equal(t.st.summary().nudges, 1);
+  assert.equal(t.session.counts().turns, 0);
+});
+
+test('one nudge per silence: a second is refused until the person has had a turn', async () => {
+  const t = await setup();
+  await t.session.nudge({ state: {}, history: [] });
+  await t.session.doneSpeaking();
+  await t.session.nudge({ state: {}, history: [] });
+  assert.equal(t.brain.calls.length, 1);
+  assert.deepEqual(t.sent.at(-1), { type: 'state', state: 'listening', canRepeat: true });   // the refusal hands the page back
+  await t.session.turn({ text: 'Sorry, I was thinking', state: {}, history: [] });
+  await t.session.doneSpeaking();
+  await t.session.nudge({ state: {}, history: [] });
+  assert.equal(t.brain.calls.length, 3);
+});
+
+test('a nudge is refused while paused, and during a turn', async () => {
+  const t = await setup({ items: [100, '@@EMO neutral\nHi there, you.\n@@STATE null'] });
+  await t.session.pauseCall();
+  await t.session.nudge({ state: {}, history: [] });
+  assert.equal(t.brain.calls.length, 0);
+  await t.session.resumeCall();
+  const a = t.session.turn(turnArg());
+  await sleep(10);
+  await t.session.nudge({ state: {}, history: [] });
+  await a;
+  assert.equal(t.brain.calls.length, 1);
 });

@@ -20,12 +20,20 @@ const MAX_TEXT = 300; // a tapped reply
 const PACES = new Set(['slow', 'normal']);
 const SWITCH_GAP_MS = 5000; // a mode switch at most once in this long, per call
 const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'turn_text', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking',
-  'repeat', 'pace', 'pause_call', 'resume_call', 'mode', 'dropped']);
+  'repeat', 'pace', 'pause_call', 'resume_call', 'mode', 'nudge', 'dropped']);
 // Why the page stopped the guide (interrupt): barge (the person's real speech over the guide's voice, counted), merge (a
 // sentence that goes on joins the last turn), and the rest. Why the page dropped a clip without sending it (dropped).
 const STOP_WHYS = new Set(['barge', 'speech', 'merge', 'turn', 'tap', 'pause', 'switch']);
 const DROP_REASONS = new Set(['too_short', 'ignored_noise', 'paused']);
 const MAX_DROP_LINES = 200; // per call: the counts go on, the console lines stop
+// LIVE_NUDGE_MS: how long the person can stay silent after the guide has finished before a check-in, 0 for never
+const NUDGE_MS = 5000;
+export function parseNudgeMs(v) {
+  const s = String(v ?? '').trim();
+  if (!/^\d{1,5}$/.test(s)) return NUDGE_MS;
+  const n = Number(s);
+  return n <= 60000 ? n : NUDGE_MS;
+}
 const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
 
 const logError = (err) => console.error('[live] handler error:', err?.name, err?.code || '');
@@ -254,6 +262,16 @@ export function attachLive(server, deps) {
       run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId, speechMs, merged: msg.merged === true, barge: msg.barge === true }));
     }
 
+    // The check-in after a silence, asked for by the page. It calls the brain, so it is counted like a turn.
+    function nudge(msg) {
+      const arrival = Date.now();
+      const p = parsed(() => payload(msg, { audio: false }));
+      if (!p) return;
+      const turnId = newTurn(arrival, { person: false });
+      if (!turnId) return;
+      run(session.nudge({ state: p.state, history: p.history, turnId }));
+    }
+
     // A clip the page did not send: counted, and one line, with the reason only
     let dropLines = 0;
     function dropped(msg) {
@@ -342,7 +360,7 @@ export function attachLive(server, deps) {
         if (!checkCode(msg.code)) return undefined;
         authed = true;
         clearTimeout(deadline);
-        return send({ type: 'ready' });
+        return send({ type: 'ready', nudgeMs: deps.nudgeMs ?? parseNudgeMs(process.env.LIVE_NUDGE_MS) });
       }
       if (msg.type === 'auth') throw bad('already authed');
       if (msg.type === 'start') return start(msg);
@@ -364,6 +382,7 @@ export function attachLive(server, deps) {
         case 'interrupt':
           if (msg.why !== undefined && !STOP_WHYS.has(msg.why)) throw bad('why');
           return run(session.interrupt({ why: msg.why }));
+        case 'nudge': return nudge(msg);
         case 'dropped': return dropped(msg);
         case 'speech_start': return run(session.speechStart());
         case 'pause': return run(session.pause());

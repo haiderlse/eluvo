@@ -189,6 +189,7 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 | `LIVE_MAX_CALL_MS` | `1800000` (30 minutes) | The longest a call can last. |
 | `LIVE_SWITCH_MS` | `5000` | The shortest time between two switches between C-Quest and Free chat in one call. |
 | `LIVE_FRAME_EVERY` | `10` | A camera picture goes to Claude with every Nth turn (spoken and tapped turns both count; repeats, refused turns and empty transcripts do not). A whole number from 0 to 100; `1` is every turn, `0` is never apart from the greeting and the next rule. Any other value means `10`. Ali is also shown a picture on a turn where you clearly ask him to look ("can you see", "what am I holding", "how do I look" and so on). The page captures a small picture (at most 512 px wide) with every turn, and the server drops it unless one of these applies. Fewer pictures means faster replies, because a reply with a picture starts a fresh Claude Code process. |
+| `LIVE_NUDGE_MS` | `5000` | How long you can stay silent after Ali has finished before he checks in once ("No rush, want me to say that again?"). Any sound from you cancels it, and there is no second one until you have spoken. Never while paused or muted, during a switch, after a support reply, or after he has said to take your time. The conversation records your line as `(quiet)`. A whole number from 0 to 60000; `0` is never. |
 | `LIVE_FRAME_HELLO` | `1` | `0` stops the greeting from carrying a picture (the greeting is when Ali makes his one first-look remark). |
 
 ### Privacy

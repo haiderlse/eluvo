@@ -1140,13 +1140,23 @@ test('a switch whose new brain cannot be made costs nothing: brain_failed, liste
   assert.equal(stack.counts.turns, 1, 'the failed switch was not counted');
 });
 
-// ---------- why a turn got no reply, barge-ins and the missed line ----------
+// ---------- why a turn got no reply, barge-ins, the missed line and the check-in after a silence ----------
 const liveLines = (server, prefix) => server.output().split('\n').filter((l) => l.startsWith(prefix));
 async function untilLine(server, prefix, n = 1) {
   const end = Date.now() + 3000;
   while (liveLines(server, prefix).length < n && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
   return liveLines(server, prefix);
 }
+
+test('ready says how long a silence waits for a check-in: LIVE_NUDGE_MS, 5000 by default, 0 for never', async () => {
+  for (const [value, want] of [[undefined, 5000], ['0', 0], ['7000', 7000], ['soon', 5000], ['-5', 5000], ['600000', 5000]]) {
+    const { server } = await liveStack({ env: value === undefined ? {} : { LIVE_NUDGE_MS: value } });
+    const c = connect(server.ws);
+    await c.opened;
+    c.send({ type: 'auth', code: CODE });
+    assert.deepEqual(await c.next(ofType('ready')), { type: 'ready', nudgeMs: want }, String(value));
+  }
+});
 
 test('an empty transcript after real speech gets the missed line, and its turn line says why there was no reply', async () => {
   const { server } = await liveStack({ whisper: await startStubWhisper('') });
@@ -1204,4 +1214,21 @@ test('interrupt and dropped take only known reasons', async () => {
     c.send(bad);
     assert.equal((await c.next(ofType('error'))).code, 'bad_request', JSON.stringify(bad));
   }
+});
+
+test('a nudge asks the brain for a check-in: the person\'s line is (quiet), and a second one waits for their turn', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'nudge', state: { step: 2 }, history: [] });
+  assert.deepEqual(await c.next(ofType('transcript')), { type: 'transcript', text: '(quiet)' });
+  await c.next(ofType('story'));
+  await c.next((m) => isListening(m) && m.canRepeat === true);
+  c.send({ type: 'done_speaking' });
+  c.send({ type: 'nudge', state: {}, history: [] });
+  assert.deepEqual(await c.next(isListening), { type: 'state', state: 'listening', canRepeat: true });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(c.drain().filter((m) => m.type === 'transcript').length, 0);
+  const s = await (await fetch(server.http + '/api/live/stats')).json();
+  assert.equal(s.nudges, 1);
 });

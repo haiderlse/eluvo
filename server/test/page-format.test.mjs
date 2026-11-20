@@ -133,9 +133,25 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const rulesFile = (p, m) => fs.readFileSync(`server/rules-${p}-${m}.txt`, 'utf8');
 const CRISIS = fs.readFileSync('server/rules.txt', 'utf8').split('\n').find((l) => l.startsWith('- If they mention self-harm'));
 
-test("Ali's C-Quest rules are byte for byte what they were before the split, in rules.txt and rules-ali-quest.txt", () => {
-  assert.equal(sha(fs.readFileSync('server/rules.txt')), RULES_SHA);
-  assert.equal(sha(fs.readFileSync('server/rules-ali-quest.txt')), RULES_SHA);
+// Round 3 (Task 3.1, asked for by the owner): one shared line on the check-in after a silence. Ali's C-Quest rules are
+// the rules before the split plus exactly that line, after the vision rule in HOW YOU TALK; the new pin is deliberate.
+const NUDGE_LINE = 'Sometimes the message is only "[The person has been quiet for a few seconds.]": they have said nothing since your last message. Answer with one short, warm check-in, never pressure: offer to say your question again or another way, or tell them to take their time. In the conversation so far, such a moment shows as (quiet).';
+const RULES_SHA_NUDGE = 'd4924f5c0eb43a989922e5cc3308b504194d28f9a135da815b796305bbfa6331';   // with the check-in line
+
+test("Ali's C-Quest rules are the rules before the split plus the one check-in line, in rules.txt and rules-ali-quest.txt", () => {
+  for (const f of ['server/rules.txt', 'server/rules-ali-quest.txt']) {
+    const r = fs.readFileSync(f, 'utf8');
+    assert.equal(r.split('\n').filter((l) => l === NUDGE_LINE).length, 1, f);
+    assert.ok(r.includes('Treat it as background awareness only.') && r.indexOf(NUDGE_LINE) > r.indexOf('If the picture is dark or unclear, say nothing about it.'), f + ': after the vision rule');
+    assert.equal(sha(r.replace(NUDGE_LINE + '\n', '')), RULES_SHA, f + ': nothing else changed');
+    assert.equal(sha(r), RULES_SHA_NUDGE, f);
+  }
+});
+
+test('every rules file has the check-in line once, word for word', () => {
+  for (const p of ['ali', 'kiran']) for (const m of ['quest', 'free']) {
+    assert.equal(rulesFile(p, m).split('\n').filter((l) => l === NUDGE_LINE).length, 1, `${p}-${m}`);
+  }
 });
 
 test('every rules file keeps the crisis rule word for word, the AI disclosure, how to talk, the vision rule and both markers', () => {
@@ -229,7 +245,7 @@ test('the free-chat rules keep to friendly topics for a young audience; the C-Qu
     assert.ok(rulesFile(p, 'free').includes('\n' + LINE + '\n'), p + ' free');
     assert.ok(!rulesFile(p, 'quest').includes('young audience'), p + ' quest');
   }
-  assert.equal(sha(fs.readFileSync('server/rules.txt')), RULES_SHA);
+  assert.equal(sha(fs.readFileSync('server/rules.txt')), RULES_SHA_NUDGE);   // only the round-3 check-in line was added (pinned above)
 });
 
 // Free chat can be cleared: in the call (free mode) and after it. The page has one way to clear it, which the reset
