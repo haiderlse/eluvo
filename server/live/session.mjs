@@ -17,7 +17,8 @@ export const NUDGE_TEXT = '[The person has been quiet for a few seconds.]';
 export const QUIET_MARK = '(quiet)';
 // A real speech segment (MISSED_SPEECH_MS or more, as the page measured it) that came back with no words: the guide
 // asks again with one of these, through the avatar and not the brain, at most once every MISSED_GAP_MS. The person's
-// line in the history is MISSED_MARK, so it is honest about what was heard.
+// line in the history is MISSED_MARK, so it is honest about what was heard. Not after a turn that stopped the guide's
+// voice without a barge-in: that was most likely a noise or her own voice heard back (see run).
 export const MISSED_LINES = Object.freeze([
   'Sorry, I missed that. Say it again?',
   'Sorry, I didn\'t catch that. Could you say it again?',
@@ -25,7 +26,7 @@ export const MISSED_LINES = Object.freeze([
   'Sorry, that didn\'t come through. Say it again?',
 ]);
 export const MISSED_MARK = '(inaudible)';
-const MISSED_SPEECH_MS = 250;
+const MISSED_SPEECH_MS = 400; // the page's barge-in threshold: a cough or an "mm" is shorter
 const MISSED_GAP_MS = 20000;
 const BACKCHANNEL_GAP_MS = 4000;
 const WRAP_UP_EMOS = new Set(['warm', 'happy']);
@@ -42,6 +43,16 @@ export const LOOK_REQUESTS = [
   'can you see', 'could you see', 'look at', 'take a look', 'have a look', 'what am i holding', 'what am i wearing',
   "what's this", 'what is this', 'do you like my', 'how do i look', 'behind me', 'show you', 'on camera',
 ];
+// barge_echo: a barge-in whose words are mostly (ECHO_SHARE of them or more) words of the reply it stopped, a sign of
+// the guide's own voice heard back. Words are compared in memory only, and never logged.
+const ECHO_SHARE = 0.6;
+const wordsOf = (text) => String(text ?? '').toLowerCase().match(/[a-z0-9']+/g) || [];
+function isEcho(text, replyWords) {
+  const words = wordsOf(text);
+  if (!words.length) return false;
+  return words.filter((w) => replyWords.has(w)).length / words.length >= ECHO_SHARE;
+}
+
 const LOOK_RE = new RegExp(`\\b(?:${LOOK_REQUESTS.map((p) => p.replace(/'/g, "['\u2019]").replace(/ /g, '\\s+')).join('|')})\\b`, 'i');
 export const wantsLook = (text) => typeof text === 'string' && LOOK_RE.test(text);
 
@@ -94,8 +105,13 @@ export function createLiveSession({
   let lastMissed = -Infinity;
   let missedAt = Math.floor(Math.random() * MISSED_LINES.length); // the next missed line, so they vary
   let nudged = false; // a check-in was asked for since the person's last turn
-  // this call's counts, numbers only: the ws layer prints them when the call ends
-  const calls = { turns: 0, bargeIns: 0, bargeEmpty: 0, nudges: 0, missed: 0, noReply: {} };
+  // the sentences posted to the avatar since the last turn (or replay) began, and the words of those a barge-in stopped,
+  // kept for the barge-in's own turn (barge_echo); in memory only
+  let posted = [];
+  let bargeWords = null;
+  // this call's counts, numbers only: the ws layer prints them when the call ends. turnOverVoice: spoken turns that
+  // stopped her voice without a barge-in (not merged), by whether their transcript was empty.
+  const calls = { turns: 0, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, noReply: {} };
 
   const emit = (msg) => { try { send(msg); } catch { /* socket gone */ } };
   const gesture = (state) => avatar.state(id, state).catch(() => {});
@@ -158,6 +174,7 @@ export function createLiveSession({
     if (why === 'barge') {
       calls.bargeIns += 1;
       stats.bargeIn();
+      bargeWords = active || speaking ? new Set(wordsOf(posted.join(' '))) : null;
     }
     await stopNow(why);
   }
@@ -166,6 +183,7 @@ export function createLiveSession({
   function begin(hello = false, replay = false) {
     const t = { hello, replay, probe: null, turnId: null, controller: new AbortController(), interrupted: false, failed: false, chain: Promise.resolve(), emo: 'neutral', sayCount: 0, pieces: [] };
     if (!replay) lastReply = null;
+    posted = [];
     active = t;
     epoch += 1;
     clearWaiting();
@@ -201,11 +219,12 @@ export function createLiveSession({
       const mood = t.replay ? emo : t.emo;
       if (!t.replay) stored.emo = mood;
       if (t.sayCount === 0) {
-        if (!t.replay) stats.mark(t.turnId, 'first_sentence'); // the first piece is posted
+        if (!t.replay && !t.nudge) stats.mark(t.turnId, 'first_sentence'); // the first piece is posted (a nudge is not timed)
         emit({ type: 'state', state: 'speaking' });
       }
       t.sayCount += 1;
       pieceSeq += 1;
+      posted.push(...sentences);
       for (const text of sentences) emit(t.replay ? { type: 'reply_delta', text, piece: pieceSeq, replay: true } : { type: 'reply_delta', text, piece: pieceSeq });
       t.inflight = avatar.say(id, sentences.join(' '), emoMap[mood], { speed: speedOf(mood) }).then(
         () => { if (!cancelled(t)) speaking = true; return true; },
@@ -232,7 +251,7 @@ export function createLiveSession({
     try {
       for await (const delta of brain.reply({ ...args, signal: t.controller.signal })) {
         if (cancelled(t)) break;
-        if (first) { first = false; stats.mark(t.turnId, 'first_token'); }
+        if (first) { first = false; if (!t.nudge) stats.mark(t.turnId, 'first_token'); }
         parser.push(delta);
       }
       if (!cancelled(t)) parser.end(); // also ends the chunker, if the marker never came
@@ -281,8 +300,10 @@ export function createLiveSession({
   }
 
   // A real speech segment came back with no words. One short canned line, asking again,
-  // through the avatar only; the person's line is MISSED_MARK. The turn is not a reply, so nothing is kept to repeat.
-  async function sayMissed(t) {
+  // through the avatar only; the person's line is MISSED_MARK. The line is not a reply, so the reply before it (before:
+  // what "say that again" had) is kept to repeat.
+  async function sayMissed(t, before) {
+    lastReply = before;
     lastMissed = now();
     calls.missed += 1;
     stats.missed();
@@ -300,16 +321,24 @@ export function createLiveSession({
   // A turn is spoken (transcribeAudio), typed or tapped (typed: text from the page), the greeting (hello), or the
   // check-in after a silence (nudge). speechMs: how much real speech the page heard in a spoken turn. merged: it replaces
   // the turn before (the page joined their audio). barge: its speech stopped the guide's voice.
+  // overVoice: a spoken turn that is about to stop her voice with no barge-in (the page's barge-in stops her first). Its
+  // transcript is counted (turn_over_voice); an empty one is most likely a noise or her own voice heard back, so it gets
+  // no missed line, only the honest (inaudible) for the person, since she has been stopped.
   async function run({ turnId, text, transcribeAudio, typed = false, state, history, frame, hello = false, nudge = false, speechMs, merged = false, barge = false }) {
     const gen = generation;
+    const overVoice = Boolean(transcribeAudio) && !barge && !merged && (speaking || Boolean(active?.sayCount));
+    const echoWords = barge ? bargeWords : null;
+    if (transcribeAudio) bargeWords = null;
     while (active || pendingStops.size || speaking) {
       if (active) await stopNow(merged ? 'merge' : undefined);
       else if (pendingStops.size) await Promise.all([...pendingStops]);
       else await stopQuietly();
     }
     if (closed || gen !== generation) return;
+    const before = lastReply;
     const t = begin(hello);
     t.turnId = turnId || randomUUID();
+    t.nudge = nudge;
     t.user = Boolean(transcribeAudio || typed);
     if (t.user) {
       calls.turns += 1;
@@ -331,13 +360,25 @@ export function createLiveSession({
     t.stage = 'brain';
     if (transcribeAudio || typed) {
       text = String(text ?? '').trim();
+      if (overVoice) {
+        calls.turnOverVoice[text ? 'words' : 'empty'] += 1;
+        stats.turnOverVoice(!text);
+      }
+      if (echoWords && text && isEcho(text, echoWords)) {
+        calls.bargeEcho += 1;
+        stats.bargeEcho();
+      }
       if (!text) {
         noReply(t, 'empty_transcript');
         if (barge) {
           calls.bargeEmpty += 1;
           stats.falseBarge();
         }
-        if (transcribeAudio && speechMs >= MISSED_SPEECH_MS && now() - lastMissed >= missedGapMs) return sayMissed(t);
+        if (overVoice) {
+          emit({ type: 'transcript', text: MISSED_MARK }); // she was stopped by something with no words: say so
+          return finish(t, { story: null, ok: false });
+        }
+        if (transcribeAudio && speechMs >= MISSED_SPEECH_MS && now() - lastMissed >= missedGapMs) return sayMissed(t, before);
         return finish(t, { story: null, ok: false });
       }
       emit({ type: 'transcript', text }); // the page shows the person's line from this, for both paths
@@ -397,6 +438,7 @@ export function createLiveSession({
   function switchTo({ mode: next, brain: nextBrain, state, history, frame, turnId } = {}) {
     generation += 1;
     lastReply = null; // nothing of the last mode is said again
+    nudged = false; // a new mode, a new silence
     if (active) stopNow(); // its listening goes out now, before the mode; the stop itself is awaited by run
     const old = brain;
     brain = nextBrain;
@@ -434,7 +476,9 @@ export function createLiveSession({
     dropped: guard((reason) => {
       if (['too_short', 'ignored_noise', 'paused'].includes(reason)) noReply(null, reason);
     }),
-    counts: () => ({ ...calls, noReply: { ...calls.noReply } }),
+    counts: () => ({ ...calls, turnOverVoice: { ...calls.turnOverVoice }, noReply: { ...calls.noReply } }),
+    // whether a nudge now would go to the brain (else nudge() refuses it): the ws layer counts only those
+    canNudge: () => !closed && !paused && !active && !nudged,
     isPaused: () => paused,
     interrupt,
     doneSpeaking: guard(doneSpeaking),

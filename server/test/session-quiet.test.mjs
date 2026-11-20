@@ -143,7 +143,7 @@ test('counts() gives this call\'s turns, barge-ins and no-reply reasons, numbers
   t.session.dropped('too_short');
   t.session.dropped('ignored_noise');
   t.session.dropped('bogus');
-  assert.deepEqual(t.session.counts(), { turns: 2, bargeIns: 0, bargeEmpty: 0, nudges: 0, missed: 0, noReply: { empty_transcript: 1, too_short: 1, ignored_noise: 1 } });
+  assert.deepEqual(t.session.counts(), { turns: 2, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, noReply: { empty_transcript: 1, too_short: 1, ignored_noise: 1 } });
   assert.deepEqual(t.st.summary().noReply, { empty_transcript: 1, too_short: 1, ignored_noise: 1 });
 });
 
@@ -156,9 +156,9 @@ test('there are four short missed lines, and the history markers are fixed', () 
   assert.equal(QUIET_MARK, '(quiet)');
 });
 
-test('an empty transcript after 250 ms of speech gets a missed line through the avatar, not the brain, with an honest line for the person', async () => {
+test('an empty transcript after 400 ms of speech gets a missed line through the avatar, not the brain, with an honest line for the person', async () => {
   const t = await setup({ transcribe: async () => '' });
-  await t.session.turn(turnArg({ speechMs: 300 }));
+  await t.session.turn(turnArg({ speechMs: 400 }));
   assert.equal(t.brain.calls.length, 0);
   assert.equal(t.says().length, 1);
   assert.ok(MISSED_LINES.includes(t.says()[0]));
@@ -170,9 +170,9 @@ test('an empty transcript after 250 ms of speech gets a missed line through the 
   assert.deepEqual(t.st.summary().noReply, { empty_transcript: 1 });
 });
 
-test('no missed line for under 250 ms of speech, or when the page did not say how long the speech was', async () => {
+test('no missed line for under 400 ms of speech (a cough), or when the page did not say how long the speech was', async () => {
   const t = await setup({ transcribe: async () => '' });
-  await t.session.turn(turnArg({ speechMs: 240 }));
+  await t.session.turn(turnArg({ speechMs: 399 }));
   await t.session.turn(turnArg());
   assert.equal(t.says().length, 0);
   assert.equal(t.st.summary().missed, 0);
@@ -250,4 +250,145 @@ test('a nudge is refused while paused, and during a turn', async () => {
   await t.session.nudge({ state: {}, history: [] });
   await a;
   assert.equal(t.brain.calls.length, 1);
+});
+
+// ---------- fix round 1 (R3-1): a turn that stopped her voice without a barge-in ----------
+
+// transcripts in order, one per spoken turn
+const inTurn = (...texts) => { let i = 0; return async () => texts[Math.min(i++, texts.length - 1)]; };
+
+test('an empty transcript after a turn stopped her speaking reply (no barge-in) gets no missed line, and is counted', async () => {
+  const t = await setup({ transcribe: inTurn('hi ali', '') });
+  await t.session.turn(turnArg({ turnId: 'A' }));   // answered: her voice is still playing (no done_speaking yet)
+  assert.equal(t.says().length, 1);
+  t.sent.length = 0;
+  await t.session.turn(turnArg({ turnId: 'B', speechMs: 900 }));
+  assert.equal(t.says().length, 1, 'no missed line');
+  assert.equal(t.brain.calls.length, 1);
+  // her finished reply's tail is stopped quietly; then the honest line for the person, and listening with nothing to
+  // say again
+  assert.deepEqual(t.sent, [
+    { type: 'transcript', text: MISSED_MARK },
+    { type: 'state', state: 'listening', canRepeat: false },
+  ]);
+  assert.deepEqual(t.session.counts().turnOverVoice, { empty: 1, words: 0 });
+  assert.equal(t.session.counts().missed, 0);
+  assert.deepEqual(t.st.summary().turnOverVoice, { empty: 1, words: 0 });
+  assert.deepEqual(t.st.summary().noReply, { empty_transcript: 1 });
+});
+
+test('a turn over her voice with words is answered as before, and counted as turn_over_voice with words', async () => {
+  const t = await setup({ transcribe: inTurn('hi ali', 'yes') });
+  await t.session.turn(turnArg());
+  await t.session.turn(turnArg());
+  assert.equal(t.brain.calls.length, 2);
+  assert.deepEqual(t.session.counts().turnOverVoice, { empty: 0, words: 1 });
+});
+
+test('turn_over_voice leaves out barge-ins, merged turns, typed turns and turns after she has finished', async () => {
+  const t = await setup({ transcribe: async () => 'yes' });
+  await t.session.turn(turnArg());
+  await t.session.interrupt({ why: 'barge' });
+  await t.session.turn(turnArg({ barge: true }));   // she was stopped by the page first
+  await t.session.turn(turnArg({ merged: true }));
+  await t.session.turn({ text: 'Not really', state: {}, history: [] });
+  await t.session.doneSpeaking();
+  await t.session.turn(turnArg());   // she had finished
+  assert.deepEqual(t.session.counts().turnOverVoice, { empty: 0, words: 0 });
+});
+
+test('an empty transcript over a reply still being made, with no barge-in, is stopped with listening and gets no missed line', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nThis is the first one here. ', 300, 'Second one.\n@@STATE null'], transcribe: inTurn('hi ali', '') });
+  const a = t.session.turn(turnArg());
+  await sleep(60);   // her first piece is out, the rest still coming
+  t.sent.length = 0;
+  await t.session.turn(turnArg({ speechMs: 900 }));
+  await a;
+  assert.deepEqual(t.sent, [
+    { type: 'state', state: 'listening' },
+    { type: 'transcript', text: MISSED_MARK },
+    { type: 'state', state: 'listening', canRepeat: false },
+  ]);
+  assert.equal(t.session.counts().missed, 0);
+  assert.deepEqual(t.session.counts().turnOverVoice, { empty: 1, words: 0 });
+});
+
+test('an empty barge-in transcript still gets the missed line (it was real speech that stopped her)', async () => {
+  const t = await setup({ transcribe: inTurn('hi ali', '') });
+  await t.session.turn(turnArg());
+  await t.session.interrupt({ why: 'barge' });
+  await t.session.turn(turnArg({ barge: true, speechMs: 600 }));
+  assert.equal(t.session.counts().missed, 1);
+});
+
+// ---------- fix round 1: barge_echo, her own voice heard back ----------
+
+test('barge_echo counts a barge-in whose words mostly (60% or more) were in the reply it stopped', async () => {
+  const t = await setup({
+    items: ['@@EMO neutral\nSo what is the best part of your week so far?\n@@STATE null'],
+    transcribe: inTurn('hi', 'the best part of your week', 'hi', 'what about lunch today', 'hi', 'the best of times'),
+  });
+  for (let i = 0; i < 3; i++) {
+    await t.session.turn(turnArg());   // her reply, still playing
+    await t.session.interrupt({ why: 'barge' });
+    await t.session.turn(turnArg({ barge: true }));
+  }
+  // 6/6 words in the reply, then 1/4, then 3/4
+  assert.equal(t.session.counts().bargeEcho, 2);
+  assert.equal(t.st.summary().bargeEcho, 2);
+});
+
+test('barge_echo is only asked of the turn after a barge-in', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nHello there, nice day.\n@@STATE null'], transcribe: async () => 'hello there nice day' });
+  await t.session.turn(turnArg());
+  await t.session.turn(turnArg());   // not a barge-in
+  assert.equal(t.session.counts().bargeEcho, 0);
+});
+
+// ---------- fix round 1: the missed line, the nudge after a switch, canNudge, and no latency marks for a nudge ----------
+
+test('after a missed line, "say that again" still says the reply before it', async () => {
+  const t = await setup({ transcribe: inTurn('hi ali', '') });
+  await t.session.turn(turnArg());
+  await t.session.doneSpeaking();
+  await t.session.turn(turnArg({ speechMs: 500 }));
+  assert.equal(t.session.counts().missed, 1);
+  assert.deepEqual(t.sent.at(-1), { type: 'state', state: 'listening', canRepeat: true });
+  await t.session.doneSpeaking();
+  assert.equal(t.session.repeatable(), 1);
+  await t.session.repeat();
+  assert.equal(t.says().at(-1), 'Hello there, nice day.');
+});
+
+test('a mode switch lets the next silence have its check-in', async () => {
+  const t = await setup();
+  await t.session.nudge({ state: {}, history: [] });
+  await t.session.doneSpeaking();
+  await t.session.switchTo({ mode: 'free', brain: t.brain, state: {}, history: [] });
+  await t.session.doneSpeaking();
+  assert.equal(t.session.canNudge(), true);
+  await t.session.nudge({ state: {}, history: [] });
+  assert.equal(t.brain.calls.length, 3);   // nudge, the greeting, nudge
+});
+
+test('canNudge says whether a nudge would go to the brain: not while paused, during a turn, or twice in a silence', async () => {
+  const t = await setup({ items: [60, '@@EMO neutral\nHi there, you.\n@@STATE null'] });
+  assert.equal(t.session.canNudge(), true);
+  await t.session.pauseCall();
+  assert.equal(t.session.canNudge(), false);
+  await t.session.resumeCall();
+  const a = t.session.turn(turnArg());
+  await sleep(10);
+  assert.equal(t.session.canNudge(), false);
+  await a;
+  assert.equal(t.session.canNudge(), true);
+  await t.session.nudge({ state: {}, history: [] });
+  assert.equal(t.session.canNudge(), false);
+});
+
+test('a nudge leaves no latency marks', async () => {
+  const t = await setup();
+  await t.session.nudge({ state: {}, history: [], turnId: 'N' });
+  assert.equal(t.st.summary().count, 0);
+  assert.equal(t.st.turnLine('N'), null);
 });

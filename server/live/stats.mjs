@@ -17,6 +17,8 @@ export function createStats() {
   const noReplies = {}; // reason -> count, since the server started
   let bargeIns = 0; // the person's real speech stopped the guide's voice
   let bargeEmpty = 0; // ... and the turn it became had no words (a sign of the guide's own voice or a noise)
+  let bargeEcho = 0; // ... whose words were mostly the guide's own, from the reply it stopped (her voice heard back)
+  const turnOverVoice = { empty: 0, words: 0 }; // spoken turns that stopped her voice with no barge-in, by transcript
   let nudges = 0; // check-ins after a silence
   let missed = 0; // "sorry, I missed that" lines
 
@@ -62,7 +64,7 @@ export function createStats() {
       p50[stage] = pct(sorted, 50);
       p95[stage] = pct(sorted, 95);
     }
-    return { count: turns.size, p50, p95, noReply: { ...noReplies }, bargeIns, bargeEmpty, nudges, missed };
+    return { count: turns.size, p50, p95, noReply: { ...noReplies }, bargeIns, bargeEmpty, bargeEcho, turnOverVoice: { ...turnOverVoice }, nudges, missed };
   }
 
   // One line per turn for the console: milliseconds from the end of speech, stage names only, never text.
@@ -80,6 +82,8 @@ export function createStats() {
     mark, summary, turnLine, noReply,
     bargeIn: () => { bargeIns += 1; },
     falseBarge: () => { bargeEmpty += 1; },
+    bargeEcho: () => { bargeEcho += 1; },
+    turnOverVoice: (empty) => { turnOverVoice[empty ? 'empty' : 'words'] += 1; },
     nudge: () => { nudges += 1; },
     missed: () => { missed += 1; },
   };

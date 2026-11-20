@@ -104,7 +104,8 @@
     // but open no turn, save nothing and send no done_speaking or spoke; when they have all ended the chips come back.
     // paused: the person paused the call. slow: "slower" is on.
     // busyAtStart: whether Ali was talking (or about to) when the person's current voice segment began (null between
-    // segments); thinking alone does not count.
+    // segments); thinking alone does not count. A segment that ends while he is talking is dropped either way, unless it
+    // was real speech (shouldSendClip).
     // mergeable: the last spoken turn's reply has not started his voice yet, so a sentence that goes on from it joins
     // it (live.js sends one turn with both clips' audio; the server drops the old turn). userLine: the person's line,
     // held until his reply starts (or the turn ends without it), so a merged turn replaces it and it is recorded once.
@@ -378,8 +379,8 @@
       if (s.ended || s.paused) return;
       s.talking = true; s.aside = null;
       unNudge();   // any voice at all: no check-in in this silence
-      // a quick "yes" said while he was silent stays a turn, even if he starts again; so does a sentence that goes on
-      // while he only thinks about the last one (it joins that turn: see live.js)
+      // a sentence that goes on while he only thinks about the last one stays a turn (it joins that turn: see live.js),
+      // unless it ends over his voice (shouldSendClip)
       s.busyAtStart = aliTalking();
       send({ type: 'speech_start' });
       show();
@@ -392,12 +393,16 @@
       if (moreToSay()) cut(aliTalking() ? 'barge' : 'speech');
       show();
     }
-    // a segment that began while Ali was talking, and ended before real speech while he still had more to say, is a
-    // backchannel or a cough: drop it. One he had finished by its end (a quick "yes" to his question) is a turn.
-    // Ask this BEFORE speechEnded() clears the flags.
+    // Real speech (realTalking) is always a turn: it has already stopped him. Anything shorter is a backchannel, a cough
+    // or his own voice heard back, and is dropped when it ENDS while his voice plays or pieces are owed, wherever it
+    // started: sent, it would stop him mid-sentence with no barge-in (a cough that began while he thought). So is one
+    // that began while he was talking and ended while he still had more to say. One he had finished by its end (a quick
+    // "yes" to his question) is a turn, and so is one that goes on while he only thinks (a merge). Ask this BEFORE
+    // speechEnded() clears the flags.
     function shouldSendClip() {
-      var busy = s.busyAtStart === null ? aliTalking() : s.busyAtStart;
-      return !busy || s.realTalking || !moreToSay();
+      if (s.realTalking) return true;
+      if (aliTalking()) return false;
+      return !s.busyAtStart || !moreToSay();
     }
     // the segment ended, or it was a misfire, or the detector was paused under it (mute, pause), which fires nothing
     function speechEnded() { s.talking = false; s.realTalking = false; s.busyAtStart = null; s.barged = false; }
@@ -513,11 +518,13 @@
     function quiet() {   // nothing is going on: no voice, no turn, no reply on its way
       return !s.ended && s.ready && !s.paused && !s.muted && !s.switching && !s.talking && !moreToSay() && s.srv === 'listening';
     }
+    // he told them to take their time, or (fail safe, even with no support flag) gave the helpline numbers
+    var NO_NUDGE = /\b(?:take\s+your\s+time|take\s+a\s+moment|no\s+rush|have\s+a\s+think)\b|\b13\s*11\s*14\b|\b1800\s*55\s*1800\b|\b1800\s*650\s*890\b|\b000\b/i;
     function armNudge(r) {
       unNudge();
       if (!(s.nudgeMs > 0) || s.nudged || s.support || !quiet()) return;
       var said = r.texts.map(function (t) { return t.join(' '); }).join(' ');
-      if (/\btake your time\b/i.test(said)) return;
+      if (NO_NUDGE.test(said)) return;
       s.nudgeTimer = setT(nudgeNow, s.nudgeMs);
     }
     function nudgeNow() {

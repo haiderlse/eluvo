@@ -957,13 +957,18 @@ test('a real start, then mute (which ends the segment as a misfire), then Ali sp
 });
 
 // ---------- C2: whether to send a short clip is decided when it starts ----------
-test('a segment that starts while Ali is silent is sent even if his reply starts before it ends', () => {
+// Round 3, fix round 1 (R3-1), a deliberate change: a short segment that ENDS over his voice is dropped wherever it
+// started (it was sent when it started in a silence, and then stopped him with no barge-in: a cough cut him off).
+test('a short segment that starts while Ali is silent but ends over his voice is dropped; real speech is sent', () => {
   const { st } = rig();
   st.onServer({ type: 'state', state: 'listening' });
-  st.onSpeechStart();   // a quick "yes"
+  st.onSpeechStart();   // a short sound
   st.onServer({ type: 'state', state: 'speaking' });   // his next reply starts before it ends
   piece(st, 1, 'So, about that.');
   start(st, 'So, about that.');
+  assert.equal(st.shouldSendClip(), false);
+  st.speechEnded();
+  st.onSpeechStart(); st.onSpeechRealStart();   // real speech over him barges in, and is sent
   assert.equal(st.shouldSendClip(), true);
   st.speechEnded();
 });

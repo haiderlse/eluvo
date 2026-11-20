@@ -133,24 +133,27 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const rulesFile = (p, m) => fs.readFileSync(`server/rules-${p}-${m}.txt`, 'utf8');
 const CRISIS = fs.readFileSync('server/rules.txt', 'utf8').split('\n').find((l) => l.startsWith('- If they mention self-harm'));
 
-// Round 3 (Task 3.1, asked for by the owner): one shared line on the check-in after a silence. Ali's C-Quest rules are
-// the rules before the split plus exactly that line, after the vision rule in HOW YOU TALK; the new pin is deliberate.
-const NUDGE_LINE = 'Sometimes the message is only "[The person has been quiet for a few seconds.]": they have said nothing since your last message. Answer with one short, warm check-in, never pressure: offer to say your question again or another way, or tell them to take their time. In the conversation so far, such a moment shows as (quiet).';
-const RULES_SHA_NUDGE = 'd4924f5c0eb43a989922e5cc3308b504194d28f9a135da815b796305bbfa6331';   // with the check-in line
+// Round 3 (Task 3.1, asked for by the owner): one shared line on the check-in after a silence, and (fix round 1) one on
+// what (inaudible) means. Ali's C-Quest rules are the rules before the split plus exactly those two lines, after the vision
+// rule in HOW YOU TALK; the new pin is deliberate (fix round 1 reworded the check-in and added the (inaudible) line).
+const NUDGE_LINE = 'Sometimes the message is only "[The person has been quiet for a few seconds.]": they have said nothing since your last message. Answer with one short, warm check-in, never pressure: if you asked something, offer to repeat or rephrase it; stay on the same step. In the conversation so far, such a moment shows as (quiet).';
+const INAUDIBLE_LINE = 'In the conversation so far, (inaudible) means their words didn\'t come through; don\'t guess what they said.';
+const RULES_SHA_NUDGE = 'c372305fb1fb71b37842b9b3dfa4caabc016f73b3cba51fd386bf96ec2bc07ed';   // with both lines
 
-test("Ali's C-Quest rules are the rules before the split plus the one check-in line, in rules.txt and rules-ali-quest.txt", () => {
+test("Ali's C-Quest rules are the rules before the split plus the check-in and (inaudible) lines, in rules.txt and rules-ali-quest.txt", () => {
   for (const f of ['server/rules.txt', 'server/rules-ali-quest.txt']) {
     const r = fs.readFileSync(f, 'utf8');
-    assert.equal(r.split('\n').filter((l) => l === NUDGE_LINE).length, 1, f);
+    for (const line of [NUDGE_LINE, INAUDIBLE_LINE]) assert.equal(r.split('\n').filter((l) => l === line).length, 1, f);
     assert.ok(r.includes('Treat it as background awareness only.') && r.indexOf(NUDGE_LINE) > r.indexOf('If the picture is dark or unclear, say nothing about it.'), f + ': after the vision rule');
-    assert.equal(sha(r.replace(NUDGE_LINE + '\n', '')), RULES_SHA, f + ': nothing else changed');
+    assert.ok(r.indexOf(INAUDIBLE_LINE) === r.indexOf(NUDGE_LINE) + NUDGE_LINE.length + 1, f + ': right after the check-in line');
+    assert.equal(sha(r.replace(NUDGE_LINE + '\n', '').replace(INAUDIBLE_LINE + '\n', '')), RULES_SHA, f + ': nothing else changed');
     assert.equal(sha(r), RULES_SHA_NUDGE, f);
   }
 });
 
-test('every rules file has the check-in line once, word for word', () => {
+test('every rules file has the check-in and (inaudible) lines once, word for word', () => {
   for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) {
-    assert.equal(rulesFile(p, m).split('\n').filter((l) => l === NUDGE_LINE).length, 1, `${p}-${m}`);
+    for (const line of [NUDGE_LINE, INAUDIBLE_LINE]) assert.equal(rulesFile(p, m).split('\n').filter((l) => l === line).length, 1, `${p}-${m}`);
   }
 });
 
@@ -245,7 +248,7 @@ test('the free-chat rules keep to friendly topics for a young audience; the C-Qu
     assert.ok(rulesFile(p, 'free').includes('\n' + LINE + '\n'), p + ' free');
     assert.ok(!rulesFile(p, 'quest').includes('young audience'), p + ' quest');
   }
-  assert.equal(sha(fs.readFileSync('server/rules.txt')), RULES_SHA_NUDGE);   // only the round-3 check-in line was added (pinned above)
+  assert.equal(sha(fs.readFileSync('server/rules.txt')), RULES_SHA_NUDGE);   // only the round-3 check-in and (inaudible) lines were added (pinned above)
 });
 
 // Free chat can be cleared: in the call (free mode) and after it. The page has one way to clear it, which the reset

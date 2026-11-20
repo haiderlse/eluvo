@@ -40,7 +40,7 @@ test('barge-ins, and barge-ins whose turn had no words, are counted', () => {
 });
 
 test('the summary of a fresh stats has zero counts', () => {
-  assert.deepEqual(createStats().summary(), { count: 0, p50: {}, p95: {}, noReply: {}, bargeIns: 0, bargeEmpty: 0, nudges: 0, missed: 0 });
+  assert.deepEqual(createStats().summary(), { count: 0, p50: {}, p95: {}, noReply: {}, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0 });
 });
 
 test('nudges and missed-line repeats are counted', () => {
@@ -50,4 +50,17 @@ test('nudges and missed-line repeats are counted', () => {
   s.missed();
   assert.equal(s.summary().nudges, 1);
   assert.equal(s.summary().missed, 2);
+});
+
+test("barge-ins that heard the guide's own words, and turns that stopped her voice without a barge-in, are counted", () => {
+  const s = createStats();
+  s.bargeEcho();
+  s.turnOverVoice(true);
+  s.turnOverVoice(false);
+  s.turnOverVoice(false);
+  assert.equal(s.summary().bargeEcho, 1);
+  assert.deepEqual(s.summary().turnOverVoice, { empty: 1, words: 2 });
+  const sum = s.summary();
+  sum.turnOverVoice.empty = 9;   // a copy: the counts cannot be changed from outside
+  assert.deepEqual(s.summary().turnOverVoice, { empty: 1, words: 2 });
 });

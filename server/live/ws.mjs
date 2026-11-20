@@ -58,7 +58,8 @@ function b64(value, { required }) {
 // One line of counts when a call ends: numbers and reason names only.
 function callLine(c) {
   const why = Object.keys(c.noReply).sort().map((k) => `${k}:${c.noReply[k]}`).join(',');
-  return `[live] call turns=${c.turns} barge_ins=${c.bargeIns} barge_empty=${c.bargeEmpty} nudges=${c.nudges} missed=${c.missed} no_reply=${why || 'none'}`;
+  const over = `empty:${c.turnOverVoice.empty},words:${c.turnOverVoice.words}`;
+  return `[live] call turns=${c.turns} barge_ins=${c.bargeIns} barge_empty=${c.bargeEmpty} barge_echo=${c.bargeEcho} turn_over_voice=${over} nudges=${c.nudges} missed=${c.missed} no_reply=${why || 'none'}`;
 }
 
 export function attachLive(server, deps) {
@@ -262,14 +263,20 @@ export function attachLive(server, deps) {
       run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId, speechMs, merged: msg.merged === true, barge: msg.barge === true }));
     }
 
-    // The check-in after a silence, asked for by the page. It calls the brain, so it is counted like a turn.
+    // The check-in after a silence, asked for by the page. One the session would refuse (paused, during a turn, or a
+    // second in the same silence) gets its refusal there, uncounted. One that calls the brain is counted like a turn,
+    // but is not timed: the last turn's line is printed first, so the nudge's voice is never timed as that turn's.
     function nudge(msg) {
-      const arrival = Date.now();
       const p = parsed(() => payload(msg, { audio: false }));
       if (!p) return;
-      const turnId = newTurn(arrival, { person: false });
-      if (!turnId) return;
-      run(session.nudge({ state: p.state, history: p.history, turnId }));
+      if (!session.canNudge()) return run(session.nudge({ state: p.state, history: p.history }));
+      try {
+        deps.countTurn();
+      } catch {
+        return refuse('rate_limited', 'The daily limit for this demo has been reached.');
+      }
+      logTurn();
+      run(session.nudge({ state: p.state, history: p.history, turnId: randomUUID() }));
     }
 
     // A clip the page did not send: counted, and one line, with the reason only

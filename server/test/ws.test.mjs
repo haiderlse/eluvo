@@ -343,7 +343,7 @@ test('stats route answers a plain local request and refuses one that carries pro
   const { server } = await liveStack();
   const plain = await fetch(server.http + '/api/live/stats');
   assert.equal(plain.status, 200);
-  assert.deepEqual(Object.keys(await plain.json()).sort(), ['bargeEmpty', 'bargeIns', 'count', 'missed', 'noReply', 'nudges', 'p50', 'p95']);
+  assert.deepEqual(Object.keys(await plain.json()).sort(), ['bargeEcho', 'bargeEmpty', 'bargeIns', 'count', 'missed', 'noReply', 'nudges', 'p50', 'p95', 'turnOverVoice']);
   for (const h of [{ 'x-forwarded-for': '8.8.8.8' }, { 'cf-connecting-ip': '8.8.8.8' }, { forwarded: 'for=8.8.8.8' }]) {
     const r = await fetch(server.http + '/api/live/stats', { headers: h });
     assert.equal(r.status, 404, JSON.stringify(h));
@@ -843,7 +843,8 @@ test('a turn or turn_text while paused gets error paused then listening, is not 
   c.send({ type: 'resume_call' });
   await until(() => gestures().length === 2);
   c.send(textMsg('I feel stuck')); // 3: none of the refused turns used the daily budget
-  assert.equal((await c.next(ofType('transcript'))).text, 'I feel stuck');  const s = await (await fetch(server.http + '/api/live/stats')).json();
+  assert.equal((await c.next(ofType('transcript'))).text, 'I feel stuck');
+  const s = await (await fetch(server.http + '/api/live/stats')).json();
   assert.deepEqual(s.noReply, { paused: 4 });   // each refused turn is counted as paused
 });
 
@@ -1109,15 +1110,16 @@ async function inProcess({ createBrain }) {
   const srv = http.createServer();
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const counts = { turns: 0 };
+  const lines = [];
   const quiet = async () => {};
   const live = attachLive(srv, {
-    origins: ['*'], limitWindow() {}, countTurn() { counts.turns += 1; }, checkCode: () => 'ok',
+    log: (l) => lines.push(l), origins: ['*'], limitWindow() {}, countTurn() { counts.turns += 1; }, checkCode: () => 'ok',
     cleanState: (v) => v ?? {}, cleanHistory: (v) => v ?? [], transcribe: async () => 'hi', createBrain,
     avatar: { say: async () => ({}), stop: quiet, state: quiet, close: quiet }, emoMap: parseEmoMap(''),
     claimSession: () => true, releaseSession() {}, avatarOf: () => undefined, isLive: () => true, switchMs: 1,
   });
   cleanups.push(() => { live.close(); srv.closeAllConnections?.(); return new Promise((r) => srv.close(r)); });
-  return { ws: `ws://127.0.0.1:${srv.address().port}/api/live`, counts };
+  return { ws: `ws://127.0.0.1:${srv.address().port}/api/live`, counts, lines };
 }
 const standInBrain = () => ({ async *reply() { yield '@@EMO neutral\nHi.\n@@STATE {}'; }, close() {} });
 
@@ -1202,7 +1204,7 @@ test('a barge-in is counted, and the call prints one line of counts when it ends
   assert.deepEqual(s.noReply, { empty_transcript: 1, too_short: 1, ignored_noise: 1 });
   c.ws.close();
   const [call] = await untilLine(server, '[live] call');
-  assert.equal(call, '[live] call turns=1 barge_ins=1 barge_empty=0 nudges=0 missed=0 no_reply=empty_transcript:1,ignored_noise:1,too_short:1');
+  assert.equal(call, '[live] call turns=1 barge_ins=1 barge_empty=0 barge_echo=0 turn_over_voice=empty:0,words:0 nudges=0 missed=0 no_reply=empty_transcript:1,ignored_noise:1,too_short:1');
   assert.deepEqual(liveLines(server, '[live] turn no_reply='), ['[live] turn no_reply=too_short', '[live] turn no_reply=ignored_noise']);
 });
 
@@ -1231,4 +1233,26 @@ test('a nudge asks the brain for a check-in: the person\'s line is (quiet), and 
   assert.equal(c.drain().filter((m) => m.type === 'transcript').length, 0);
   const s = await (await fetch(server.http + '/api/live/stats')).json();
   assert.equal(s.nudges, 1);
+});
+
+test('a nudge that the session would refuse is not counted against the daily limit, and a nudge leaves no latency marks', async () => {
+  const { stats } = await import('../live/stats.mjs');
+  const stack = await inProcess({ createBrain: standInBrain });
+  const c = connect(stack.ws);
+  await c.opened;
+  c.send({ type: 'auth', code: 'x' });
+  await c.next(ofType('ready'));
+  c.send({ type: 'start', avatarSessionId: 'v1' });
+  const marks = stats.summary().count;
+  c.send({ type: 'nudge', state: {}, history: [] });
+  assert.deepEqual(await c.next(ofType('transcript')), { type: 'transcript', text: '(quiet)' });
+  await c.next((m) => isListening(m) && m.canRepeat === true);
+  assert.equal(stack.counts.turns, 1);
+  c.send({ type: 'spoke' });
+  c.send({ type: 'done_speaking' });
+  c.send({ type: 'nudge', state: {}, history: [] });   // a second in the same silence: refused, so not counted
+  assert.deepEqual(await c.next(isListening), { type: 'state', state: 'listening', canRepeat: true });
+  assert.equal(stack.counts.turns, 1);
+  assert.equal(stats.summary().count, marks, 'no latency marks for a nudge');
+  assert.deepEqual(stack.lines, []);   // no turn line for it either
 });

@@ -72,10 +72,11 @@
     };
   }
   // How much real speech a segment holds (frames the detector scores 0.5 or more), sent with its turn: an empty
-  // transcript after this much speech gets the guide's "sorry, I missed that".
+  // transcript after this much speech gets the guide's "sorry, I missed that". The detector reports the frame that
+  // starts a segment (0.5 or more) before the start itself, so start() counts that frame.
   function createVoiced(o) {
     var frameMs = o.frameMs, ms = 0;
-    return { start: function () { ms = 0; }, frame: function (p) { if (p >= 0.5) ms += frameMs; }, ms: function () { return ms; } };
+    return { start: function () { ms = frameMs; }, frame: function (p) { if (p >= 0.5) ms += frameMs; }, ms: function () { return ms; } };
   }
   var FRAME_MAX = 512, FRAME_QUALITY = 0.6;   // the camera picture: at most this wide, at this JPEG quality
   function scaleSize(w, h, max) {

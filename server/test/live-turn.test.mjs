@@ -307,15 +307,17 @@ test('the clip keeps 500 ms before the first frame called speech, so a soft firs
   assert.equal(M.PRE_SPEECH_MS, 500);
 });
 
-test('createVoiced counts the speech frames of a segment (p 0.5 or more), from its start', () => {
+// The detector reports the frame that starts a segment before its start, so that frame is counted by start() itself.
+test('createVoiced counts the speech frames of a segment (p 0.5 or more), the starting frame included', () => {
   const v = M.createVoiced({ frameMs: 32 });
   v.start();
-  for (const p of [0.9, 0.6, 0.5, 0.49, 0.2, 0.95]) v.frame(p);
-  assert.equal(v.ms(), 128);
-  v.start();
-  assert.equal(v.ms(), 0);
-  v.frame(0.7);
   assert.equal(v.ms(), 32);
+  for (const p of [0.9, 0.6, 0.5, 0.49, 0.2, 0.95]) v.frame(p);
+  assert.equal(v.ms(), 160);
+  v.start();
+  assert.equal(v.ms(), 32);
+  v.frame(0.7);
+  assert.equal(v.ms(), 64);
 });
 
 test('?turn=off in the page address turns the check off, for A/B testing', () => {

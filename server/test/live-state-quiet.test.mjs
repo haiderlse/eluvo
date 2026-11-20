@@ -219,3 +219,94 @@ test('the end of the call clears a waiting check-in', () => {
   r.fire();
   assert.equal(r.of('nudge').length, 0);
 });
+
+// ---------- fix round 1 (R3-1): a sound only cuts the guide when it is real speech ----------
+
+// the person's turn is out and the guide is thinking about it (the window where a cough can start)
+function thinkingAboutTurn(r) {
+  upWithGreeting(r);
+  r.st.turnSent(false);
+  r.st.onServer({ type: 'transcript', text: 'The food' });
+  r.st.onServer({ type: 'state', state: 'thinking' });
+}
+function voiceStarts(st, text = 'Oh nice, what kind of food?') {
+  st.onServer({ type: 'state', state: 'speaking' });
+  st.onServer({ type: 'reply_delta', text, piece: 2 });
+  st.onAvatar({ type: 'utterance_start', text, audio_ms: 1500 });
+}
+
+test('a noise that starts while the guide thinks and ends over her voice is dropped, and she is not stopped', () => {
+  const r = rig();
+  thinkingAboutTurn(r);
+  const interrupts = r.of('interrupt').length;
+  r.st.onSpeechStart();   // a cough, an "mm"
+  assert.equal(r.st.s.busyAtStart, false);
+  voiceStarts(r.st);
+  assert.equal(r.st.shouldSendClip(), false);
+  assert.equal(r.st.barged(), false);
+  r.st.speechEnded();
+  assert.equal(r.of('interrupt').length, interrupts);
+  assert.equal(r.st.s.audible, true);   // she goes on
+  assert.equal(r.st.s.ignoring, false);
+});
+
+test('such a noise is dropped too when it ends between her pieces, with one still owed', () => {
+  const r = rig();
+  thinkingAboutTurn(r);
+  r.st.onSpeechStart();
+  voiceStarts(r.st, 'Oh nice.');
+  r.st.onServer({ type: 'reply_delta', text: 'What kind of food?', piece: 3 });
+  r.st.onAvatar({ type: 'utterance_end' });   // between pieces: not audible, one owed
+  assert.equal(r.st.s.audible, false);
+  assert.equal(r.st.shouldSendClip(), false);
+  r.st.speechEnded();
+});
+
+test('real speech in the same window barges in, and its clip is sent as a barge', () => {
+  const r = rig();
+  thinkingAboutTurn(r);
+  r.st.onSpeechStart();
+  voiceStarts(r.st);
+  r.st.onSpeechRealStart();   // 400 ms of speech
+  assert.deepEqual(r.of('interrupt').at(-1), { type: 'interrupt', why: 'barge' });
+  assert.equal(r.st.shouldSendClip(), true);
+  assert.equal(r.st.barged(), true);
+  r.st.speechEnded();
+  // real speech that was already real when her voice began stops her at its start
+  const r2 = rig();
+  thinkingAboutTurn(r2);
+  r2.st.onSpeechStart(); r2.st.onSpeechRealStart();
+  assert.deepEqual(r2.of('interrupt').at(-1), { type: 'interrupt', why: 'speech' });
+  assert.equal(r2.st.shouldSendClip(), true);
+});
+
+test('a sentence that goes on while she only thinks, before any voice, still merges', () => {
+  const r = rig();
+  thinkingAboutTurn(r);
+  r.st.onSpeechStart();   // "at Google", half a second later
+  assert.equal(r.st.shouldSendClip(), true);
+  r.st.speechEnded();
+  assert.equal(r.st.canMerge(), true);
+  assert.equal(r.st.turnSent(true), true);
+  assert.deepEqual(r.of('interrupt').at(-1), { type: 'interrupt', why: 'merge' });
+});
+
+// ---------- fix round 1: when the check-in is skipped ----------
+
+test('no check-in after "take a moment", "no rush", "have a think" or "take your time"', () => {
+  for (const said of ['Take a moment if you need it.', 'No rush, mate.', 'Have a think about it.', 'Take your time.', 'take   your time']) {
+    const r = rig();
+    r.st.helloSent(); r.st.listenReady(); r.st.setNudgeMs(5000);
+    reply(r.st, 'That is a big one. ' + said);
+    assert.deepEqual(r.pending(), [], said);
+  }
+});
+
+test('no check-in after a reply that gave the helpline numbers, even without the support flag', () => {
+  for (const said of ['You can call Lifeline on 13 11 14.', 'Kids Helpline is 1800 55 1800.', 'headspace is on 1800 650 890.', 'Call 000 if you are in danger.']) {
+    const r = rig();
+    r.st.helloSent(); r.st.listenReady(); r.st.setNudgeMs(5000);
+    reply(r.st, said, { step: 2 });
+    assert.deepEqual(r.pending(), [], said);
+  }
+});
