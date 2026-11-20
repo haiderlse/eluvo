@@ -25,6 +25,23 @@ const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'turn_text', 'interrupt
 // sentence that goes on joins the last turn), and the rest. Why the page dropped a clip without sending it (dropped).
 const STOP_WHYS = new Set(['barge', 'speech', 'merge', 'turn', 'tap', 'pause', 'switch']);
 const DROP_REASONS = new Set(['too_short', 'ignored_noise', 'paused']);
+// A dropped clip's numbers from the page (never audio or text): which rule dropped it, the segment's length, its frames
+// the detector scored 0.5 or more and 0.35 or more, its peak, and whether the guide was audible, owed or quiet. Only
+// known words and in-range numbers reach the log line; anything else is left out.
+const DROP_PATHS = new Set(['misfire', 'short_clip', 'not_wanted']);
+const DROP_GUIDE = new Set(['audible', 'owed', 'quiet']);
+function dropDiag(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return '';
+  const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+  const parts = [];
+  if (DROP_PATHS.has(d.path)) parts.push(`path=${d.path}`);
+  if (int(d.lenMs, 600000)) parts.push(`len_ms=${d.lenMs}`);
+  if (int(d.n50, 20000)) parts.push(`n50=${d.n50}`);
+  if (int(d.n35, 20000)) parts.push(`n35=${d.n35}`);
+  if (typeof d.peak === 'number' && d.peak >= 0 && d.peak <= 1) parts.push(`peak=${Math.round(d.peak * 100) / 100}`);
+  if (DROP_GUIDE.has(d.guide)) parts.push(`guide=${d.guide}`);
+  return parts.length ? ' ' + parts.join(' ') : '';
+}
 const MAX_DROP_LINES = 200; // per call: the counts go on, the console lines stop
 // LIVE_NUDGE_MS: how long the person can stay silent after the guide has finished before a check-in, 0 for never
 const NUDGE_MS = 5000;
@@ -279,14 +296,14 @@ export function attachLive(server, deps) {
       run(session.nudge({ state: p.state, history: p.history, turnId: randomUUID() }));
     }
 
-    // A clip the page did not send: counted, and one line, with the reason only
+    // A clip the page did not send: counted, and one line with the reason and the page's numbers for it (dropDiag)
     let dropLines = 0;
     function dropped(msg) {
       if (!DROP_REASONS.has(msg.reason)) throw bad('reason');
       session.dropped(msg.reason);
       if (dropLines < MAX_DROP_LINES) {
         dropLines += 1;
-        (deps.log || console.log)(`[live] turn no_reply=${msg.reason}`);
+        (deps.log || console.log)(`[live] turn no_reply=${msg.reason}${dropDiag(msg.diag)}`);
       }
     }
 

@@ -230,6 +230,13 @@
     forget(c);
     var h = c.held = { samples: samples, timer: setTimeout(function () { if (c.held === h) c.held = null; }, HOLD_MS) };
   }
+  // why a segment was not sent, as numbers only (never audio or text): which rule dropped it, its length, its frames
+  // the detector scored 0.5 or more and 0.35 or more, its peak, and whether the guide's voice played or was owed
+  function diag(path, stats, guide) {
+    var d = { path: path, guide: guide };
+    if (stats) { d.lenMs = stats.lenMs; d.n50 = stats.n50; d.n35 = stats.n35; d.peak = stats.peak; }
+    return d;
+  }
   function sync(c) { if (c.held && !c.st.canMerge()) forget(c); }   // after anything that can close the merge
   function startListening(c) {
     return M.startVad({
@@ -238,15 +245,22 @@
       onSpeechStart: function () { c.st.onSpeechStart(); },
       onSpeechRealStart: function () { c.st.onSpeechRealStart(); },
       // the detector's own misfire (under its minimum of speech): counted on the server as too_short, with no audio
-      onMisfire: function () { c.st.onMisfire(); if (!c.muted) send(c, { type: 'dropped', reason: 'too_short' }); },
+      onMisfire: function (stats) {
+        var guide = c.st.guide();
+        c.st.onMisfire();
+        if (!c.muted) send(c, { type: 'dropped', reason: 'too_short', diag: diag('misfire', stats, guide) });
+      },
       onPause: function () { if (!c.muted) send(c, { type: 'pause' }); },
       onSpeechEnd: function (samples, info) {
         var t0 = performance.now();
-        var wanted = c.st.shouldSendClip(), barged = c.st.barged();   // before speechEnded clears the flags
+        var wanted = c.st.shouldSendClip(), barged = c.st.barged(), guide = c.st.guide();   // before speechEnded clears the flags
         c.st.speechEnded();
         if (c.muted || c.ended) return;
         // a backchannel or a noise over Ali, or under 0.2 s, is not a turn: the server only counts why
-        if (!wanted || samples.length < 3200) { send(c, { type: 'dropped', reason: wanted ? 'too_short' : 'ignored_noise' }); return; }
+        if (!wanted || samples.length < 3200) {
+          send(c, { type: 'dropped', reason: wanted ? 'too_short' : 'ignored_noise', diag: diag(wanted ? 'short_clip' : 'not_wanted', info && info.stats, guide) });
+          return;
+        }
         var speechMs = info && typeof info.speechMs === 'number' ? info.speechMs : undefined;
         var cap = H.MAX_CLIP_S * 16000;
         if (samples.length > cap) samples = samples.subarray(samples.length - cap);

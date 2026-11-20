@@ -310,3 +310,19 @@ test('no check-in after a reply that gave the helpline numbers, even without the
     assert.deepEqual(r.pending(), [], said);
   }
 });
+
+// ---------- diagnostics: was the guide audible, or owed, when a segment was dropped ----------
+test('guide() says whether her voice plays now, is still owed, or all is quiet', () => {
+  const r = rig();
+  r.st.helloSent(); r.st.listenReady();
+  r.st.onServer({ type: 'state', state: 'listening' });
+  assert.equal(r.st.guide(), 'quiet');
+  r.st.onServer({ type: 'state', state: 'speaking' });
+  r.st.onServer({ type: 'reply_delta', text: 'Alpha.', piece: 1 });
+  assert.equal(r.st.guide(), 'owed');
+  r.st.onAvatar({ type: 'utterance_start', text: 'Alpha.' });
+  assert.equal(r.st.guide(), 'audible');
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  r.st.onAvatar({ type: 'utterance_end' });
+  assert.equal(r.st.guide(), 'quiet');
+});

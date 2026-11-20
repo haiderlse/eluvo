@@ -1208,6 +1208,26 @@ test('a barge-in is counted, and the call prints one line of counts when it ends
   assert.deepEqual(liveLines(server, '[live] turn no_reply='), ['[live] turn no_reply=too_short', '[live] turn no_reply=ignored_noise']);
 });
 
+test('a dropped clip logs its numbers with its reason (path, length, frame counts, peak, the guide), never audio or text', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'dropped', reason: 'too_short', diag: { path: 'misfire', lenMs: 1696, n50: 5, n35: 31, peak: 0.71, guide: 'quiet' } });
+  c.send({ type: 'dropped', reason: 'ignored_noise', diag: { path: 'not_wanted', lenMs: 320, n50: 9, n35: 10, peak: 0.93, guide: 'audible' } });
+  // anything else in it is left out of the line: unknown words, text, numbers out of range
+  c.send({ type: 'dropped', reason: 'too_short', diag: { path: 'hello there', lenMs: -5, n50: 1.5, n35: 'x', peak: 7, guide: 'owed', text: 'secret' } });
+  c.send({ type: 'dropped', reason: 'too_short', diag: 'nope' });
+  await untilLine(server, '[live] turn no_reply=', 4);
+  assert.deepEqual(liveLines(server, '[live] turn no_reply='), [
+    '[live] turn no_reply=too_short path=misfire len_ms=1696 n50=5 n35=31 peak=0.71 guide=quiet',
+    '[live] turn no_reply=ignored_noise path=not_wanted len_ms=320 n50=9 n35=10 peak=0.93 guide=audible',
+    '[live] turn no_reply=too_short guide=owed',
+    '[live] turn no_reply=too_short',
+  ]);
+  const s = await (await fetch(server.http + '/api/live/stats')).json();
+  assert.deepEqual(s.noReply, { too_short: 3, ignored_noise: 1 });
+});
+
 test('interrupt and dropped take only known reasons', async () => {
   const { server } = await liveStack();
   const { c, sid } = await openCall(server);

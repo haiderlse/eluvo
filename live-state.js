@@ -542,7 +542,9 @@
       s: s, COPY: COPY, repeat: repeat, pause: pause, resume: resume, pace: pace,
       onServer: function (m) { onServer(m); controls(); }, onAvatar: function (m) { onAvatar(m); controls(); }, onSpeechStart: onSpeechStart,
       onSpeechRealStart: onSpeechRealStart, onMisfire: speechEnded, speechEnded: speechEnded, shouldSendClip: shouldSendClip,
-      barged: function () { return s.barged; },   // ask before speechEnded(), as shouldSendClip
+      barged: function () { return s.barged; },
+      // for the reason line of a dropped segment: her voice plays now, or more is owed, or all is quiet
+      guide: function () { return s.audible ? 'audible' : aliTalking() ? 'owed' : 'quiet'; },   // ask before speechEnded(), as shouldSendClip
       setNudgeMs: function (ms) { s.nudgeMs = typeof ms === 'number' && ms > 0 ? ms : 0; },
       setMuted: function (on) { s.muted = !!on; if (s.muted) unNudge(); },
       chipTapped: chipTapped,

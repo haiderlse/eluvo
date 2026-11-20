@@ -418,3 +418,15 @@ test('a reset (mute, pause, end) forgets the audio heard before it', async () =>
 test('the check\'s timeout setting is 800 ms', () => {
   assert.equal(M.TURN_TIMEOUT_MS, 800);
 });
+
+// ---------- diagnostics for a segment the page did not send (numbers only, never audio) ----------
+test('createSegStats counts a segment: its length, frames at 0.5 or more and at 0.35 or more, and its peak', () => {
+  const g = M.createSegStats({ frameMs: 32 });
+  g.start(0.8);   // the frame that started it
+  for (const p of [0.9, 0.4, 0.36, 0.2, 0.97]) g.frame(p);
+  assert.deepEqual(g.info(), { lenMs: 192, n50: 3, n35: 5, peak: 0.97 });
+  g.start(0.61);
+  assert.deepEqual(g.info(), { lenMs: 32, n50: 1, n35: 1, peak: 0.61 });
+  g.start(undefined);   // no probability known: the detector only starts a segment on a frame of 0.5 or more
+  assert.deepEqual(g.info(), { lenMs: 32, n50: 1, n35: 1, peak: 0.5 });
+});

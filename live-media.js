@@ -78,6 +78,17 @@
     var frameMs = o.frameMs, ms = 0;
     return { start: function () { ms = frameMs; }, frame: function (p) { if (p >= 0.5) ms += frameMs; }, ms: function () { return ms; } };
   }
+  // A segment's numbers, for the reason line of one the page did not send (never audio): its length, its frames the
+  // detector scores 0.5 or more and 0.35 or more, and its peak. start(p): the frame that started it (0.5 or more).
+  function createSegStats(o) {
+    var frameMs = o.frameMs, n = 0, n50 = 0, n35 = 0, peak = 0;
+    function add(p) { n++; if (p >= 0.5) n50++; if (p >= 0.35) n35++; if (p > peak) peak = p; }
+    return {
+      start: function (p) { n = 0; n50 = 0; n35 = 0; peak = 0; add(typeof p === 'number' && p >= 0.5 ? p : 0.5); },
+      frame: add,
+      info: function () { return { lenMs: n * frameMs, n50: n50, n35: n35, peak: Math.round(peak * 100) / 100 }; }
+    };
+  }
   var FRAME_MAX = 512, FRAME_QUALITY = 0.6;   // the camera picture: at most this wide, at this JPEG quality
   function scaleSize(w, h, max) {
     max = max || FRAME_MAX;
@@ -136,7 +147,7 @@
     return out;
   }
   var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers,
-    joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS, createBarge: createBarge, createVoiced: createVoiced, PRE_SPEECH_MS: PRE_SPEECH_MS,
+    joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS, createBarge: createBarge, createVoiced: createVoiced, createSegStats: createSegStats, PRE_SPEECH_MS: PRE_SPEECH_MS,
     TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, TURN_TIMEOUT_MS: TURN_TIMEOUT_MS, MIN_SPEECH_MS: MIN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;
@@ -217,7 +228,8 @@
     };
   }
 
-  // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array, {speechMs}), onMisfire?, onPause.
+  // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array, {speechMs, stats}), onMisfire?(stats),
+  // onPause. stats: the segment's numbers (createSegStats), for the reason line of a segment that is not sent.
   // The detector it gives back has resetSpeech(): call it when pausing the detector (mute, pause), which fires no
   // callback, so a half-counted segment cannot later fire a false real start.
   // The end-of-turn check only decides WHEN a segment ends: it makes the detector end it early, and the clip then goes
@@ -235,7 +247,7 @@
       if (cb.ended()) return Promise.reject(ended);
       var speaking = false, silent = 0, paused = false, b = base(), det = null, turn = null;
       var barge = createBarge({ frameMs: FRAME_MS, bargeMs: BARGE_MS, resetMs: PLAIN_REDEMPTION_MS });
-      var voiced = createVoiced({ frameMs: FRAME_MS });
+      var voiced = createVoiced({ frameMs: FRAME_MS }), stats = createSegStats({ frameMs: FRAME_MS }), lastP = 0;
       function plain(why) {   // back to the plain pause, for the rest of this call
         if (turn) turn.off();
         try { if (det) det.setOptions({ redemptionMs: PLAIN_REDEMPTION_MS }); } catch (e) {}
@@ -271,17 +283,18 @@
         getStream: function () { return Promise.resolve(new MediaStream(cb.stream.getAudioTracks())); },
         pauseStream: function () { return Promise.resolve(); },        // End stops the tracks, not the detector
         resumeStream: function (st) { return Promise.resolve(st); },
-        onSpeechStart: function () { speaking = true; silent = 0; paused = false; barge.start(); voiced.start(); if (turn) turn.speechStart(); cb.onSpeechStart(); },
-        onVADMisfire: function () { speaking = false; if (turn) turn.misfire(); if (cb.onMisfire) cb.onMisfire(); },
+        onSpeechStart: function () { speaking = true; silent = 0; paused = false; barge.start(); voiced.start(); stats.start(lastP); if (turn) turn.speechStart(); cb.onSpeechStart(); },
+        onVADMisfire: function () { speaking = false; if (turn) turn.misfire(); if (cb.onMisfire) cb.onMisfire(stats.info()); },
         onSpeechEnd: function (audio) {
           speaking = false;
           if (turn && !turn.speechEnd()) return;   // the end-of-turn check already ended this segment
-          cb.onSpeechEnd(audio, { speechMs: voiced.ms() });
+          cb.onSpeechEnd(audio, { speechMs: voiced.ms(), stats: stats.info() });
         },
         onFrameProcessed: function (p, frame) {   // a short silence inside a segment tells the server the person may be done
           if (turn && frame) turn.frame(p.isSpeech, frame);
+          lastP = p.isSpeech;
           if (!speaking) return;
-          voiced.frame(p.isSpeech);
+          voiced.frame(p.isSpeech); stats.frame(p.isSpeech);
           if (barge.frame(p.isSpeech) && cb.onSpeechRealStart) cb.onSpeechRealStart();
           if (p.isSpeech >= 0.5) { silent = 0; paused = false; }
           else if (p.isSpeech < 0.35) { silent += FRAME_MS; if (silent >= PAUSE_MS && !paused) { paused = true; cb.onPause(); } }
