@@ -1,4 +1,5 @@
 // Client for the local avatar-service HTTP API. Request bodies and text are never logged.
+import fs from 'node:fs';
 
 export class AvatarError extends Error {
   constructor(code, message, status = 0) {
@@ -35,6 +36,35 @@ export function parseSpeedMap(str) {
     if (EMOTIONS.includes(k) && n >= 0.8 && n <= 1.3) map[k] = n;
   }
   return map;
+}
+
+// Each guide's pace: the mood speeds above are tuned for Ali, whose own speed is 1.08. Another guide's are scaled by
+// their own speed over his (Kiran, 1.05: about 0.99 to 1.09). Ali's come back unchanged; a missing or impossible speed
+// changes nothing. The session still keeps every speed inside what the avatar accepts.
+export const BASE_SPEED = 1.08;
+export function scaleSpeedMap(map, speed) {
+  if (typeof speed !== 'number' || !(speed >= 0.5 && speed <= 2)) return { ...map };
+  return Object.fromEntries(Object.entries(map).map(([k, v]) => [k, Math.round((v * speed / BASE_SPEED) * 1000) / 1000]));
+}
+
+// live/avatars.json, the avatar service's own list (it is mounted into its container): each avatar's portrait file
+// and default speed, as { id: { image, speed } }. Anything unreadable is left out; a missing file gives {}.
+const AVATAR_KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const IMAGE = /^[\w-]+\.(png|jpe?g)$/i;
+export function readAvatarsFile(file) {
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return {};
+  }
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [id, a] of Object.entries(raw)) {
+    if (!AVATAR_KEY.test(id) || !a || typeof a !== 'object') continue;
+    out[id] = { image: typeof a.image === 'string' && IMAGE.test(a.image) ? a.image : '', speed: typeof a.speed === 'number' && Number.isFinite(a.speed) ? a.speed : undefined };
+  }
+  return out;
 }
 
 export function createAvatar({ baseUrl, token, name, timeouts = {} }) {

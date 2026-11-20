@@ -110,7 +110,9 @@
     list.forEach(function (g) {
       var b = el('button', 'who');
       b.type = 'button'; b.dataset.id = g.id; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', 'Talk to ' + g.name);
-      if (g.image) { var img = el('img'); img.src = Q.url('live/models/avatars/' + encodeURIComponent(g.image)); img.alt = ''; img.loading = 'lazy'; img.width = 30; img.height = 30; b.appendChild(img); }
+      if (/^live\/thumbs\/[a-z0-9_-]+\.jpg$/.test(g.image || '')) {   // the server's small face thumbnail, never the portrait
+        var img = el('img'); img.src = Q.url(g.image); img.alt = ''; img.width = 30; img.height = 30; b.appendChild(img);
+      }
       b.appendChild(el('span', '', g.name));
       b.addEventListener('click', function () { if (!call) choose(g.id); });
       box.appendChild(b);
@@ -300,8 +302,8 @@
     btn.disabled = freeBtn.disabled = false;
     resetControls();
     modeBtn.disabled = true;
-    Q.setMode('quest');   // the page itself (the typed chat and the story panel) is C-Quest with Ali
-    Q.setGuide('Ali');
+    Q.setMode('quest');   // the page itself (the typed chat and the story panel) is C-Quest with Ali, and his story
+    Q.setGuide('Ali', 'ali');
     Q.setLiveActive(false);
     drawClear();
     note(message || '');
@@ -313,8 +315,8 @@
     if (health && health.locked && !Q.code()) { Q.needCode(); return; }
     if (!navigator.mediaDevices || !window.RTCPeerConnection) { note(TXT.noMedia); return; }
     var c = call = { ended: false, muted: false, mode: mode, guide: guide };
+    Q.setGuide(guide.name, guide.id);   // the guide's own C-Quest story, first
     Q.setMode(mode);   // before anything reads the conversation: the greeting gets this mode's state and history
-    Q.setGuide(guide.name);
     c.st = H.createCallState({
       q: Q, send: function (m) { send(c, m); }, mode: mode, name: guide.name,
       openers: function () { return Q.openers ? Q.openers() : []; },

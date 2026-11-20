@@ -1533,12 +1533,13 @@ test('the tail of the last reply starting after the turn was sent does not close
 // ---------- free chat: switching mode during a call ----------
 // A CQuest-shaped fake that keeps a history per mode, as the page does, and records which mode each line went to.
 function modeRig({ mode = 'quest', name } = {}) {
-  const log = { lines: [], subs: [], caps: [], sent: [], notes: [], ended: [], chips: [], modes: [], ui: [], support: 0 };
+  const log = { lines: [], subs: [], caps: [], sent: [], notes: [], ended: [], chips: [], modes: [], ui: [], kept: [], support: 0 };
   let cur = mode;
   const q = {
     showSupport: () => { log.support++; },
     setMode: (m) => { cur = m; log.modes.push(m); },
-    addUser: (t) => log.lines.push([cur, 'user', t]),
+    addUser: (t, m) => log.lines.push([m || cur, 'user', t]),
+    keepState: (st, m) => log.kept.push([m, st]),
     addGuide: (t, st) => log.lines.push([cur, 'guide', t, st]),
     setSubtitle: (t, kind = '') => { log.caps.push([t, kind]); if (kind !== 'thinking') log.subs.push(t); },
     getState: () => ({ mode: cur }),
@@ -1648,8 +1649,9 @@ test('nothing is committed across modes: the held line and what Ali had said go 
   // the old turn's tail crossing the switch: dropped, its story too
   say(r.st, 'When is it?');
   start(r.st, 'When is it?');
-  r.st.onServer({ type: 'story', state: { step: 2, chips: ['Friday'] } });
+  r.st.onServer({ type: 'story', state: { step: 2, chips: ['Friday'] } });   // its state is the story's: kept there
   r.st.onServer({ type: 'state', state: 'listening' });
+  assert.deepEqual(r.log.kept, [['quest', { step: 2, chips: ['Friday'] }]]);
   r.st.onServer({ type: 'mode', value: 'free' });
   say(r.st, 'Hey, free chat now.'); start(r.st, 'Hey, free chat now.');
   r.st.onServer({ type: 'story', state: { emo: 'warm', support: false, chips: [] } });
@@ -1763,4 +1765,31 @@ test('a call-ending error during a switch still ends the call', async () => {
   await r.st.switchMode('free');
   r.st.onServer({ type: 'error', code: 'call_ended', message: 'That is the end of this call.' });
   assert.deepEqual(r.log.ended, [['That is the end of this call.', false]]);
+});
+
+// ---------- what the mode that was left still sends during a switch is kept there, never dropped ----------
+test('a transcript from the old mode during a switch is recorded in the old mode; the greeting after goes to the new one', async () => {
+  const r = modeRig();
+  await upAndGreeted(r);
+  assert.equal(r.st.turnSent(false), true);   // a spoken turn is on its way
+  await r.st.switchMode('free');
+  r.st.onServer({ type: 'transcript', text: 'I have an interview on Friday' });   // it crossed the switch
+  r.st.onServer({ type: 'state', state: 'listening' });
+  r.st.onServer({ type: 'mode', value: 'free', ok: true });
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  say(r.st, 'Hi, free chat.'); start(r.st, 'Hi, free chat.');
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  assert.deepEqual(r.log.lines.slice(-2).map((l) => l.slice(0, 3)), [['quest', 'user', 'I have an interview on Friday'], ['free', 'guide', 'Hi, free chat.']]);
+});
+
+test('a story from the old mode during a switch keeps its state in the old mode, and a support story still shows', async () => {
+  const r = modeRig({ mode: 'free' });
+  await upAndGreeted(r);
+  await r.st.switchMode('quest');
+  r.st.onServer({ type: 'story', state: { emo: 'concerned', support: true, chips: [] } });
+  assert.deepEqual(r.log.kept, [['free', { emo: 'concerned', support: true, chips: [] }]]);
+  assert.equal(r.log.support, 1);
+  r.st.onServer({ type: 'mode', value: 'free', ok: false });   // refused: nothing more is kept
+  assert.equal(r.log.kept.length, 1);
+  assert.ok(!r.log.lines.some((l) => l[0] === 'quest'));
 });

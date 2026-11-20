@@ -1,5 +1,6 @@
 // Live Ali, the message and turn logic of one call, with no browser in it: server messages and avatar events
-// go in, and calls on a CQuest-shaped object (q), a send function and a small ui object come out.
+// go in, and calls on a CQuest-shaped object (q), a send function and a small ui object come out. q.addUser(text, mode?)
+// and q.keepState(state, mode) take the mode a line or a state belongs to, when it is not the mode the page is in now.
 // ui: note(text), end(message, needCode), show(), chips(list of {label, text}: the reply buttons to draw now),
 // controls({pause, pace, repeat}: which call controls are enabled now), mode({mode, switching, can}: the call's mode,
 // 'quest' or 'free', whether a switch is on its way, and whether the switch button works now).
@@ -118,8 +119,9 @@
     // mode: C-Quest ('quest') or free chat ('free'). switching: a switch to mode was sent and the server has not answered
     // it yet. The server answers every switch with {type: 'mode', value: its mode now, ok}: ok false is a refusal (its
     // reason comes as an error first), and puts back what switching holds. Until the answer everything else from the
-    // server belongs to the mode that was left: an error is only its note, and the rest is dropped (a support story still
-    // shows). A mode message is always the truth: the page takes the server's mode, switch or not.
+    // server belongs to the mode that was left: an error is only its note, a transcript is recorded in that mode, a story's
+    // state is kept there (a support story shows), and the rest (his late reply) is dropped. A mode message is always the
+    // truth: the page takes the server's mode, switch or not.
 
     function caption(text) { s.thinkingCap = false; q.setSubtitle(text, ''); }
     function thinking() { s.thinkingCap = true; q.setSubtitle('…', 'thinking'); }
@@ -252,8 +254,13 @@
         return;
       }
       if (s.switching) {   // only the server's answer to the switch (above) ends it
+        var from = s.switching.from;   // what the mode that was left still sends is kept there, never dropped
         if (t === 'error') { if (NOTE[m.code]) ui.note(m.message || NOTE[m.code]); else onError(m); }   // a turn's error is only its note
-        else if (t === 'story' && m.state && m.state.support === true && q.showSupport) q.showSupport();   // safety still shows
+        else if (t === 'transcript' && typeof m.text === 'string' && m.text) q.addUser(m.text, from);   // a turn that crossed the switch
+        else if (t === 'story' && m.state && typeof m.state === 'object') {
+          if (q.keepState) q.keepState(m.state, from);   // its state, with no line: what Ali said of it was saved at the switch
+          if (m.state.support === true && q.showSupport) q.showSupport();   // safety still shows
+        }
         show();
         return;
       }

@@ -11,8 +11,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { attachLive } from "./live/ws.mjs";
 import { isLocalRequest, clientKey, hostIsLocal, createCodeGate } from "./live/access.mjs";
 import { createBrain, isPersona, PERSONAS } from "./live/brain.mjs";
-import { createAvatar, parseEmoMap } from "./live/avatar.mjs";
+import { createAvatar, parseEmoMap, parseSpeedMap, scaleSpeedMap, readAvatarsFile } from "./live/avatar.mjs";
 import { createProxy } from "./live/proxy.mjs";
+import { makeThumbs } from "./live/portraits.mjs";
 import { stats } from "./live/stats.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -310,6 +311,21 @@ const avatar = LIVE
   : null;
 const proxy = LIVE ? createProxy({ avatar, iceServersEnv: env.AVATAR_ICE_SERVERS, HttpError, requireAccess, limit, readJson }) : null;
 const EMO_MAP = parseEmoMap(env.AVATAR_EMO_MAP);
+// The avatar service's own list (live/avatars.json): each guide's portrait and default speed.
+const AVATARS_FILE = readAvatarsFile(path.join(siteRoot, "live", "avatars.json"));
+const speedMapFor = (persona) => scaleSpeedMap(parseSpeedMap(env.AVATAR_SPEED_MAP), AVATARS_FILE[persona]?.speed);
+// The picker's face thumbnails (live/portraits.mjs), made once at start-up; the full portraits are never served.
+const THUMBS_DIR = env.AVATAR_THUMBS_DIR || path.join(siteRoot, "live", "thumbs");
+const THUMBS = LIVE
+  ? makeThumbs({ avatars: AVATARS_FILE, ids: Object.keys(PERSONAS), from: env.AVATAR_PORTRAITS_DIR || path.join(siteRoot, "live", "models", "avatars"), to: THUMBS_DIR })
+  : {};
+function serveThumb(req, res, pathname) {
+  const id = /^\/live\/thumbs\/([a-z0-9_-]+)\.jpg$/.exec(pathname)?.[1];
+  if (!id || !Object.hasOwn(THUMBS, id)) return send(res, 404, { error: "not_found" });
+  res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-cache" });
+  if (req.method === "HEAD") return res.end();
+  fs.createReadStream(path.join(THUMBS_DIR, `${id}.jpg`)).on("error", () => res.destroy()).pipe(res);
+}
 
 // ---------- the site's own files ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".wasm": "application/wasm", ".onnx": "application/octet-stream", ".mjs": "text/javascript; charset=utf-8" };
@@ -325,6 +341,8 @@ function serveFile(req, res, pathname) {
   const parts = rel.split("/").filter(Boolean);
   // never serve dotfiles (such as .env), the server folder, or anything outside the site
   if (!parts.length || parts.some((p) => p.startsWith(".") || p === "..") || PRIVATE.has(parts[0])) return send(res, 404, { error: "not_found" });
+  // nor the avatar's models and full portraits (live/models): the picker has its own thumbnails
+  if (parts[0].toLowerCase() === "live" && parts[1]?.toLowerCase() === "models") return send(res, 404, { error: "not_found" });
   const file = path.join(siteRoot, ...parts);
   const type = TYPES[path.extname(file).toLowerCase()];
   if (!type || !file.startsWith(siteRoot + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: "not_found" });
@@ -370,6 +388,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (!pathname.startsWith("/api/")) {
       if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "method_not_allowed" });
+      if (pathname.startsWith("/live/thumbs/")) return serveThumb(req, res, pathname);
       return serveFile(req, res, pathname);
     }
     if (req.method === "OPTIONS") {
@@ -379,7 +398,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/health" && req.method === "GET") {
       const live = LIVE && liveAllowed(req) && (await proxy.healthy());
       // the guides a live call can have: on the avatar service, and with rules here
-      const avatars = live ? (await proxy.avatars()).filter((a) => isPersona(a.id)).map((a) => ({ id: a.id, name: PERSONAS[a.id].name, image: /^[\w.-]+\.(png|jpe?g)$/i.test(a.image) ? a.image : "" })) : undefined;
+      const avatars = live ? (await proxy.avatars()).filter((a) => isPersona(a.id)).map((a) => ({ id: a.id, name: PERSONAS[a.id].name, image: THUMBS[a.id] ? `live/thumbs/${a.id}.jpg` : "" })) : undefined;
       return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, avatars });
     }
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
@@ -429,6 +448,7 @@ if (LIVE) {
     claimSession: proxy.claimSession,
     releaseSession: proxy.releaseSession,
     avatarOf: proxy.avatarOf,
+    speedMapFor,
     switchMs: numEnv("LIVE_SWITCH_MS"),
     isLive: () => LIVE,
     allowed: liveAllowed,

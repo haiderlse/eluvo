@@ -2,6 +2,7 @@
 // Only video sessions this process created can be offered to or claimed by a socket. Each remembers its avatar, so the
 // socket that claims it can be held to the same persona.
 import { AvatarError } from './avatar.mjs';
+import { isPersona } from './brain.mjs';
 
 const SESSION_TTL_MS = 60 * 1000; // a video session must be claimed by a socket within this long
 const HEALTH_TTL_MS = 10_000;
@@ -97,8 +98,8 @@ export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, l
     if (pathname === '/avatar/sessions') {
       const body = await readJson(req, 2000);
       const want = body && typeof body === 'object' && !Array.isArray(body) ? body.avatar : undefined;
-      if (want !== undefined) {   // a chosen avatar must be one the service has
-        if (typeof want !== 'string' || !AVATAR_ID.test(want)) throw new HttpError(400, 'bad_request', 'That avatar is not known.');
+      if (want !== undefined) {   // a chosen avatar must be a guide with rules here, and one the service has
+        if (typeof want !== 'string' || !AVATAR_ID.test(want) || !isPersona(want)) throw new HttpError(400, 'bad_request', 'That avatar is not known.');
         let list;
         try { list = await listed(); } catch (err) { failure(err); }
         if (!list.some((a) => a.id === want)) throw new HttpError(400, 'bad_request', 'That avatar is not known.');

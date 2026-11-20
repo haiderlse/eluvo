@@ -207,13 +207,19 @@ test('free chat keeps its own history, with the same crisis check and support bo
   const user = body('recordFreeUser'), guide = body('recordFreeGuide'), quest = body('recordUser');
   assert.match(quest, /if\(crisis\(text\)\)\$\('supportBox'\)\.hidden=false;/);
   assert.match(user, /if\(crisis\(text\)\)\$\('supportBox'\)\.hidden=false;/);   // the same check, the same box
-  assert.match(guide, /F\.state\.support=st\.support===true/);
+  assert.match(body('keepFree'), /F\.state\.support=st\.support===true/);
+  assert.match(guide, /keepFree\(st\);/);
   assert.match(guide, /if\(F\.state\.support\)\$\('supportBox'\)\.hidden=false;/);
   assert.match(guide, /shown\(full\)/);   // Ali's text is cleaned as in the story
   assert.ok(!user.includes('S.turns') && !guide.includes('S.turns') && !guide.includes('applyState'));   // nothing reaches the story
   assert.match(html, /var FREE_KEY='cquest-free-v1'/);
   assert.match(html, /var KEY='cquest-session-v1';/);
-  for (const hook of ['getState', 'getHistory', 'addUser', 'addGuide']) assert.match(html, new RegExp(hook + ":function\\([^)]*\\)\\{[^\\n]*MODE==='free'"), hook);
+  for (const hook of ['getState', 'getHistory', 'addGuide']) assert.match(html, new RegExp(hook + ":function\\([^)]*\\)\\{[^\\n]*MODE==='free'"), hook);
+  // a line or a state from the mode a call has just left goes to that mode (a turn that crossed a switch)
+  assert.match(html, /addUser:function\(text,mode\)\{var m=modeOf\(mode\),away=m!==MODE;if\(m==='free'\)recordFreeUser\(text,away\);else recordUser\(text,away\)\}/);
+  assert.match(html, /keepState:function\(st,mode\)\{/);
+  assert.match(html, /function modeOf\(m\)\{return m==='quest'\|\|m==='free'\?m:MODE\}/);
+  assert.match(body('recordUser'), /if\(crisis\(text\)\)\$\('supportBox'\)\.hidden=false;/);   // away or not
   assert.match(html, /setMode:function\(m\)\{/);
 });
 
@@ -238,4 +244,32 @@ test('free chat can be cleared: one clearFree() for the reset button and the Liv
   assert.match(live, /Q\.clearFree\(\)/);
   assert.match(live, /Q\.hasFree\(\)/);
   assert.ok(!html.includes('liveClearFree') && !html.includes('freeClearLink'), 'the artifact has none of them');
+});
+
+// One C-Quest story per guide: Ali keeps cquest-session-v1 (the cartoon chat uses it too); another guide has their own.
+test('each guide has their own C-Quest story, and their lines carry their own name', () => {
+  const m = html.match(/function storyKey\(id\)\{[^\n]*?\}(?=\s)/);
+  assert.ok(m, 'storyKey() not found');
+  const storyKey = new Function(m[0] + '; return storyKey;')();
+  assert.equal(storyKey('ali'), 'cquest-session-v1');
+  assert.equal(storyKey(undefined), 'cquest-session-v1');
+  assert.equal(storyKey('kiran'), 'cquest-session-kiran-v1');
+  for (const bad of ['../x', 'Kiran', '', 7, '__proto__ x']) assert.equal(storyKey(bad), 'cquest-session-v1', String(bad));
+  assert.match(html, /var KEY='cquest-session-v1';/);   // the cartoon chat's, as before
+  assert.match(html, /setGuide:function\(name,id\)\{[^}]*var k=storyKey\(id\);/);
+  assert.match(html, /function hello\(\)\{return 'Hey, I’m '\+guideName\+'\. How can I help you today\?'\}/);
+  assert.ok(!/\bHELLO\b/.test(html), 'no fixed greeting with Ali\'s name is left');
+  assert.match(html, /F\.turns\.push\(\{role:'assistant',content:say,name:guideName\}\)/);   // free chat lines keep who said them
+  const live = fs.readFileSync('live.js', 'utf8');
+  const at = live.indexOf('function begin(');
+  const g = live.indexOf('Q.setGuide(guide.name, guide.id);', at), md = live.indexOf('Q.setMode(mode);', at);
+  assert.ok(g > at && md > g, 'the guide (and so the story) is set before the mode reads it');
+  assert.match(live, /Q\.setGuide\('Ali', 'ali'\);/);   // after a call: Ali's story again
+});
+
+test('the guide picker shows the server\'s small thumbnails, never the full portraits', () => {
+  const live = fs.readFileSync('live.js', 'utf8');
+  assert.ok(!live.includes('live/models'), 'no portrait path in live.js');
+  assert.match(live, /\/\^live\\\/thumbs\\\/\[a-z0-9_-\]\+\\\.jpg\$\/\.test\(g\.image \|\| ''\)/);
+  assert.match(fs.readFileSync('.gitignore', 'utf8'), /^live\/thumbs\/$/m);
 });

@@ -198,8 +198,8 @@
 <script src="config.js"></script>
 <script src="live-turn.js?v=7aaeb83d" defer></script>
 <script src="live-media.js?v=48d086c5" defer></script>
-<script src="live-state.js?v=af3c7ff6" defer></script>
-<script src="live.js?v=9b1ee156" defer></script>
+<script src="live-state.js?v=7d947d54" defer></script>
+<script src="live.js?v=8b3e604b" defer></script>
 </head>
 <body>
 <header class="bar"><div class="in gut">
@@ -443,6 +443,9 @@
 
   // ---------- state ----------
   var KEY='cquest-session-v1';
+  // one C-Quest story per guide: Ali's is the one above (the typed chat with the cartoon Ali uses it too); on a live call
+  // another guide (the website only) has their own, so a story begun with one is never told on by the other
+  function storyKey(id){return typeof id==='string'&&id!=='ali'&&/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)?'cquest-session-'+id+'-v1':'cquest-session-v1'}
   function blank(){return {step:0,setting:null,voice:null,fits:null,reply:null,skill:null,action:null,prediction:null,sealed:false,support:false,emo:'neutral'}}
   var S={started:false,turns:[],state:blank(),chips:[]};
   function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.turns)&&v.state)return v}catch(e){}return null}
@@ -462,7 +465,6 @@
   var voiceMode=null,voiceOn=false,voiceName=null,listening=false,primed=false;
   var seq={lines:[],text:'',i:0,token:0,active:false,driver:null,timer:0,loading:false};
   var site={base:null,code:''},player=null,actx=null,analyser=null,lipRaf=0;
-  var HELLO='Hey, I’m Ali. How can I help you today?';
   var OPENERS=[['I feel stuck','I feel stuck'],['Interview coming up','I’ve got an interview coming up'],['Rejected again','I keep getting rejected'],['Not sure what I want','I don’t know what I want to do']];
 
   // ---------- helpers ----------
@@ -488,7 +490,8 @@
   function clip(t,n){t=t.replace(/\s+/g,' ');return t.length>n?t.slice(0,n-1)+'…':t}
   function note(t){var n=$('notice');n.textContent=t;n.hidden=!t}
   var guideName='Ali';   // who is talking: Ali, or on a live call the guide the person chose
-  function logAdd(role,text){var e=$('logEmpty');if(e)e.remove();if(role==='me')log.appendChild(node('div','me',text));else{log.appendChild(node('div','who',guideName));log.appendChild(node('div','guide',text))}}
+  function hello(){return 'Hey, I’m '+guideName+'. How can I help you today?'}   // the page's greeting, in the guide's name
+  function logAdd(role,text,name){var e=$('logEmpty');if(e)e.remove();if(role==='me')log.appendChild(node('div','me',text));else{log.appendChild(node('div','who',typeof name==='string'&&name?name:guideName));log.appendChild(node('div','guide',text))}}
   function lastGuide(){for(var i=S.turns.length-1;i>=0;i--)if(S.turns[i].role==='assistant')return shown(S.turns[i].content);return ''}
   function sealedOpen(){return S.state.sealed&&S.state.step<11}
 
@@ -659,31 +662,33 @@
     var head=RULES+'\n\nSTATE SO FAR, kept by the page: '+JSON.stringify(S.state);
     return [{role:'user',content:head}].concat(S.turns.slice(-24));
   }
-  // what the person said, and what Ali said back, however it was carried: typed, or on a live call
-  function recordUser(text){
-    if(!S.started){S.started=true;$('aiNote').hidden=true;logAdd('guide',HELLO)}
-    logAdd('me',text);
+  // what the person said, and what Ali said back, however it was carried: typed, or on a live call. away: the line belongs
+  // to the mode a live call has just left, so it is saved there but not drawn in the transcript, which shows the new one.
+  function recordUser(text,away){
+    if(!S.started){S.started=true;$('aiNote').hidden=true;if(!away)logAdd('guide',hello())}
+    if(!away)logAdd('me',text);
     if(crisis(text))$('supportBox').hidden=false;
     S.turns.push({role:'user',content:text});save();
   }
   // the same, in a free chat: the same crisis check and support box, its own history, and only emo and support kept
-  function recordFreeUser(text){
-    logAdd('me',text);
+  function recordFreeUser(text,away){
+    if(!away)logAdd('me',text);
     if(crisis(text))$('supportBox').hidden=false;
     F.turns.push({role:'user',content:text});F.turns=F.turns.slice(-60);saveFree();
   }
+  function keepFree(st){if(st&&typeof st==='object'){var em=str(st.emo,20);if(em&&EMOS.indexOf(em)>=0)F.state.emo=em;F.state.support=st.support===true}}
   function recordFreeGuide(full,st){
     var say=shown(full)||'…';
-    F.turns.push({role:'assistant',content:say});F.turns=F.turns.slice(-60);
-    if(st&&typeof st==='object'){var em=str(st.emo,20);if(em&&EMOS.indexOf(em)>=0)F.state.emo=em;F.state.support=st.support===true}
+    F.turns.push({role:'assistant',content:say,name:guideName});F.turns=F.turns.slice(-60);   // which guide said it, for the transcript
+    keepFree(st);
     saveFree();logAdd('guide',say);
     if(F.state.support)$('supportBox').hidden=false;
   }
   function emptyLog(){log.textContent='';log.appendChild(node('p','muted','Nothing said yet.')).id='logEmpty'}
   function redrawLog(){   // the transcript shows the conversation of the mode the call is in
     emptyLog();
-    if(MODE==='free'){F.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.content)});return}
-    if(S.started){logAdd('guide',HELLO);S.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.role==='user'?t.content:shown(t.content))})}
+    if(MODE==='free'){F.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.content,t.name)});return}
+    if(S.started){logAdd('guide',hello());S.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.role==='user'?t.content:shown(t.content))})}
   }
   function recordGuide(full,st){
     var say=shown(full)||'…';
@@ -720,14 +725,14 @@
     })
     .then(function(){
       ctl=null;setBusy(false);renderStory();
-      if(next)perform(next);else{var g=lastGuide();setSub(g?splitLines(g).pop():HELLO);renderChips()}
+      if(next)perform(next);else{var g=lastGuide();setSub(g?splitLines(g).pop():hello());renderChips()}
       if(!window.matchMedia('(pointer:coarse)').matches)msgIn.focus();
     });
   }
 
   // ---------- start, resume, reset ----------
   function showSaved(){   // draw the saved conversation and the story panel (also in Live-only mode, with no composer)
-    $('aiNote').hidden=true;if(!log.querySelector('.guide'))logAdd('guide',HELLO);
+    $('aiNote').hidden=true;if(!log.querySelector('.guide'))logAdd('guide',hello());
     S.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.role==='user'?t.content:shown(t.content))});
     var g=lastGuide();if(g){seq.text=g;seq.lines=splitLines(g);showLine(seq.lines.length-1)}
     note(sealedOpen()?'Welcome back. Have you done your small action?':'Welcome back. Carry on where you left off.');
@@ -740,7 +745,7 @@
     if(MODE==='free'){clearFree();resetArmed=false;this.textContent='Start over';return}   // only the free chat
     if(ctl)ctl.abort();hush();wipe();S={started:false,turns:[],state:blank(),chips:[]};seq.text='';seq.lines=[];
     emptyLog();
-    composer.hidden=!sample;$('aiNote').hidden=false;$('supportBox').hidden=true;note('');setSub(HELLO);
+    composer.hidden=!sample;$('aiNote').hidden=false;$('supportBox').hidden=true;note('');setSub(hello());
     resetArmed=false;this.textContent='Start over';renderStory();renderChips();mood();closeSide();
   });
   $('sendForm').addEventListener('submit',function(e){e.preventDefault();send(msgIn.value)});
@@ -851,11 +856,17 @@
   var liveOn=false,liveAvail=false;
   function liveStarts(){var hide=!liveAvail||liveOn;Array.prototype.forEach.call(document.querySelectorAll('[data-livestart]'),function(b){b.hidden=hide})}   // the start buttons and the guide picker (the Live script adds the others)
   // getState, getHistory, addUser and addGuide go to the conversation of the mode the call is in: the story (C-Quest),
-  // or the free chat, which never mix
+  // or the free chat, which never mix. addUser and keepState can name the mode instead: a turn that crossed a switch.
+  function modeOf(m){return m==='quest'||m==='free'?m:MODE}
   window.CQuest={
     getState:function(){return JSON.parse(JSON.stringify(MODE==='free'?F.state:S.state))},
     getHistory:function(){return (MODE==='free'?F.turns:S.turns).slice(-24).map(function(t){return {role:t.role,content:t.role==='assistant'?shown(t.content):t.content}})},
-    addUser:function(text){if(MODE==='free')recordFreeUser(text);else recordUser(text)},
+    addUser:function(text,mode){var m=modeOf(mode),away=m!==MODE;if(m==='free')recordFreeUser(text,away);else recordUser(text,away)},
+    keepState:function(st,mode){   // a reply's state with no line (what was said of it is saved already)
+      if(!st||typeof st!=='object')return;
+      if(modeOf(mode)==='free'){keepFree(st);saveFree();if(F.state.support)$('supportBox').hidden=false;return}
+      applyState(st);save();renderStory();if(S.state.support)$('supportBox').hidden=false;
+    },
     addGuide:function(text,st){if(MODE==='free'){recordFreeGuide(text,st||null);return}recordGuide(text,st||null);renderStory();renderChips()},
     setMode:function(m){   // 'quest' or 'free': free chat has no story panel
       if((m!=='quest'&&m!=='free')||m===MODE)return;
@@ -863,12 +874,17 @@
       if(free)closeSide();
       $('side').hidden=free;$('liveStoryBtn').hidden=free;document.querySelector('.shell').classList.toggle('nostory',free);
       redrawLog();
-      if(!free){var g=lastGuide();setSub(g?splitLines(g).pop():HELLO)}   // the cartoon's caption is the story's again, not the free chat's
+      if(!free){var g=lastGuide();setSub(g?splitLines(g).pop():hello())}   // the cartoon's caption is the story's again, not the free chat's
     },
     mode:function(){return MODE},
     clearFree:function(){clearFree()},   // the Live script's Clear free chat buttons
     hasFree:function(){try{return localStorage.getItem(FREE_KEY)!==null}catch(e){return false}},
-    setGuide:function(name){guideName=typeof name==='string'&&name?name:'Ali'},
+    setGuide:function(name,id){   // the guide's name, and their own C-Quest story (Ali's when no other is named)
+      guideName=typeof name==='string'&&name?name:'Ali';var k=storyKey(id);if(k===KEY)return;
+      KEY=k;var v=load();S=v&&v.started?v:{started:false,turns:[],state:blank(),chips:[]};if(!S.chips)S.chips=[];
+      $('aiNote').hidden=S.started;redrawLog();renderStory();renderChips();
+      if(MODE!=='free'){var g=lastGuide();setSub(g?splitLines(g).pop():hello())}
+    },
     setSubtitle:function(text,kind){setSub(text,kind);var l=$('liveSub');l.textContent=text;l.className=kind||''},
     setLiveAvailable:function(on){liveAvail=!!on;liveStarts()},
     setLiveActive:function(on){

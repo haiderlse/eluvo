@@ -38,7 +38,8 @@ function b64(value, { required }) {
 //         checkCode(req, code) -> 'ok' | 'none' | 'wrong' | 'limited' (the server's one access-code check),
 //         cleanState, cleanHistory, transcribe(buf,'audio/wav'), createBrain({ persona, mode }), avatar, emoMap,
 //         claimSession(id), releaseSession(id), avatarOf(id) (the persona a video session was made for), isLive(),
-//         authMs?, pingMs?, maxCallMs?, switchMs? }
+//         speedMapFor?(persona) (that guide's speed per mood; none: the session's own default), authMs?, pingMs?,
+//         maxCallMs?, switchMs? }
 // start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'ali' (default) | 'kiran' }. A call keeps its persona;
 // its mode can change with { type: 'mode', value, state, history, frame }.
 export function attachLive(server, deps) {
@@ -178,8 +179,9 @@ export function attachLive(server, deps) {
       active = holding = true;
       mode = want;
       persona = who;
+      const speedMap = deps.speedMapFor?.(who);
       session = createLiveSession({
-        brain, mode, avatar: deps.avatar, avatarSessionId: sessionId, emoMap: deps.emoMap,
+        brain, mode, avatar: deps.avatar, avatarSessionId: sessionId, emoMap: deps.emoMap, ...(speedMap ? { speedMap } : {}),
         transcribe: (wav) => deps.transcribe(wav, 'audio/wav'), send,
       });
     }
@@ -255,12 +257,14 @@ export function attachLive(server, deps) {
     // the brain, so it is counted; at most once every SWITCH_GAP_MS. Every switch is answered with { type: 'mode', value:
     // the call's mode now, ok }: the session sends ok true once it has switched; a refusal sends its reason (an error, then
     // listening), then ok false, and the call stays in its mode. The same mode again is answered ok false, with no error.
+    // Before the greeting it is refused, so two greetings can never cross. The new brain is made before the switch is
+    // counted, so one that cannot be made costs nothing.
     function switchMode(msg) {
       const no = (code, message) => {
         if (code) refuse(code, message);
         send({ type: 'mode', value: mode, ok: false });
       };
-      if (!isMode(msg.value)) return no('bad_request', 'That message was not understood.');
+      if (!isMode(msg.value) || !greeted) return no('bad_request', 'That message was not understood.');
       if (msg.value === mode) return no();
       let p;
       try {
@@ -272,17 +276,18 @@ export function attachLive(server, deps) {
       if (session.isPaused()) return no('paused', 'The call is paused.');
       const at = Date.now();
       if (at - lastSwitch < (deps.switchMs ?? SWITCH_GAP_MS)) return no('rate_limited', 'Wait a moment before switching again.');
-      try {
-        deps.countTurn();
-      } catch {
-        return no('rate_limited', 'The daily limit for this demo has been reached.');
-      }
       let next;
       try {
         next = deps.createBrain({ persona, mode: msg.value });
       } catch (err) {
         logError(err);
         return no('brain_failed', 'The switch did not work just then. Try again.');
+      }
+      try {
+        deps.countTurn();
+      } catch {
+        Promise.resolve().then(() => next.close()).catch(() => {}); // never used
+        return no('rate_limited', 'The daily limit for this demo has been reached.');
       }
       lastSwitch = at;
       mode = msg.value;

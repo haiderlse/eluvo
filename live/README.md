@@ -234,20 +234,22 @@ The Node client sends it as `avatar.say(id, text, emo, { speed })`.
 
 **Ali's voice** is Kokoro's `am_michael` at speed 1.08 (`avatars.json`), chosen by the owner from A/B clips (it was
 `bm_daniel` at 1.0). The Node server also sends a speed with every `/say`, by mood: concerned 1.02, neutral and warm
-1.08, happy and surprised 1.12 (`AVATAR_SPEED_MAP` in `server/.env` overrides it; see `server/README.md`). So in a
-live call the pace always comes from `AVATAR_SPEED_MAP` (or its defaults): these speeds are absolute, and the `speed`
-in `avatars.json` applies only to a `/say` that sends no speed.
+1.08, happy and surprised 1.12 (`AVATAR_SPEED_MAP` in `server/.env` overrides it; see `server/README.md`). These are
+tuned for Ali, whose own speed is 1.08: for each guide the server scales them by that guide's `speed` in `avatars.json`
+over 1.08, so Ali's are unchanged and Kiran's (1.05) run from about 0.99 to 1.09.
 
 **Kiran**, the second guide (added 2026-11-20 at the owner's request), is a real person who has consented to her
 likeness being animated. Her portrait is `live/models/avatars/kiran.png` (1280x720; like Ali's, it is on the model
 volume and never committed), and her `avatars.json` entry uses Kokoro's `af_heart` with a default speed of 1.05 and
-emotion class 4. As for Ali, a live call sends the mood speeds above with every `/say`, so 1.05 applies only to a
-`/say` with no speed. The avatar service renders and caches every listed avatar's idle loop and gestures at start-up
+emotion class 4. A live call with her sends the mood speeds above scaled by 1.05 / 1.08. The avatar service renders and caches every listed avatar's idle loop and gestures at start-up
 (`live/data/idle/<id>-<hash>.pkl`), so adding a portrait means recreating the avatar container once (no image rebuild):
 `docker-compose -f live/docker-compose.live.yml up -d --no-deps --force-recreate avatar`, with the same
 `AVATAR_API_TOKEN`. `GET /v1/avatars` then lists both, and the Node server offers a guide only when the service lists it
-and the server has rules for it (`server/rules-<id>-<mode>.txt`). Her rules say she is an AI guide and not the real
-Kiran. The emotion map is the same for both guides.
+and the server has rules for it (`server/rules-<id>-<mode>.txt`); the proxy also refuses a video session for an avatar
+with no rules. Her rules say she is an AI guide and not the real Kiran. The emotion map is the same for both guides.
+The full portraits are never served to the browser: at start-up the Node server makes a 160 px square JPEG of each
+guide's face with ffmpeg (`server/live/portraits.mjs`) into `live/thumbs/` (gitignored), and the picker shows those.
+Without ffmpeg the picker shows the names only.
 A reply is spoken in few pieces: the first sentence alone (a first sentence under 4 words waits up to 0.6 s to be
 joined with the next one), then the rest as one `/say`, split at a sentence once it passes 220 characters and never
 longer than 300 characters (`AVATAR_MAX_TEXT_CHARS` is 1000, and 30 s of audio).

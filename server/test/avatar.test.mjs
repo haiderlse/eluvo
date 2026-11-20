@@ -1,7 +1,10 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { createAvatar, parseEmoMap, AvatarError } from '../live/avatar.mjs';
+import { createAvatar, parseEmoMap, AvatarError, parseSpeedMap, scaleSpeedMap, readAvatarsFile } from '../live/avatar.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createStats, stats } from '../live/stats.mjs';
 import { startFakeAvatar } from './fakes/fake-avatar.mjs';
 
@@ -202,4 +205,31 @@ test('stats turnLine gives stage timings in ms from the end of speech, and no te
   s.mark('b', 'stt_done', 800);
   assert.equal(s.turnLine('b'), '[live] turn stt=300');
   assert.equal(s.turnLine('nope'), null);
+});
+
+// ---------- each guide's pace: the mood speeds, scaled by the guide's own speed over Ali's ----------
+test("scaleSpeedMap keeps Ali's speeds exactly, and scales Kiran's by 1.05 / 1.08", () => {
+  const base = parseSpeedMap('');
+  assert.deepEqual(scaleSpeedMap(base, 1.08), base);
+  const k = scaleSpeedMap(base, 1.05);
+  assert.deepEqual(k, { neutral: 1.05, warm: 1.05, happy: 1.089, concerned: 0.992, surprised: 1.089 });
+  for (const bad of [undefined, null, 'x', 0, -1, NaN, 5]) assert.deepEqual(scaleSpeedMap(base, bad), base, String(bad));
+  assert.deepEqual(base, parseSpeedMap(''), 'the map passed in is not changed');
+});
+
+test('readAvatarsFile reads each avatar\'s image and speed from live/avatars.json, and is empty when it cannot', () => {
+  const real = readAvatarsFile(new URL('../../live/avatars.json', import.meta.url));
+  assert.deepEqual(real.ali, { image: 'ali.png', speed: 1.08 });
+  assert.deepEqual(real.kiran, { image: 'kiran.png', speed: 1.05 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'avatars-file-'));
+  try {
+    const f = path.join(dir, 'a.json');
+    fs.writeFileSync(f, JSON.stringify({ ok: { image: 'ok.png', speed: 1.1 }, odd: { image: '../x.png', speed: 'fast' }, 'Bad Id': { image: 'b.png' }, n: 3 }));
+    assert.deepEqual(readAvatarsFile(f), { ok: { image: 'ok.png', speed: 1.1 }, odd: { image: '', speed: undefined } });
+    fs.writeFileSync(f, 'not json');
+    assert.deepEqual(readAvatarsFile(f), {});
+    assert.deepEqual(readAvatarsFile(path.join(dir, 'none.json')), {});
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
