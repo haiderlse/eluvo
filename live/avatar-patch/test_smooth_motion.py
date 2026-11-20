@@ -141,7 +141,7 @@ def _service(renderer, **settings):
     from avatar_service.service import AvatarService
     svc = AvatarService.__new__(AvatarService)
     svc.s = Settings(**settings)
-    svc.loop, svc.renderer = _Loop(), renderer
+    svc.loop, svc.renderer, svc.sessions = _Loop(), renderer, {}
     return svc
 
 
@@ -281,7 +281,7 @@ def test_stream_eases_the_head_back_over_the_pause_and_out_again_for_the_next_se
     ci = sdk.ctrl_info
     assert not any(g in ci for g in range(first_n))                 # speech untouched
     out = [ci[g]["fade_alpha"] for g in range(first_n, first_n + L)]
-    assert 0.95 < out[0] < 1 and out[TAIL_FRAMES - 1] == 0 and all(a == 0 for a in out[TAIL_FRAMES:])
+    assert out[0] == pytest.approx(0.5 + 0.5 * math.cos(math.pi / TAIL_FRAMES)) and out[TAIL_FRAMES - 1] == 0 and all(a == 0 for a in out[TAIL_FRAMES:])
     assert all(x >= y for x, y in zip(out, out[1:]))                # eases out monotonically
     assert all(ci[g]["mouth_alpha"] == ci[g]["fade_alpha"] for g in range(first_n, first_n + L))   # lips close too
     assert all(tuple(ci[g]["fade_out_keys"]) == FADE_POSE_KEYS for g in range(first_n, first_n + L))
@@ -451,13 +451,195 @@ def test_the_blink_plan_does_not_advance_over_the_hidden_part_of_a_flush():
     s = S()
     n = flush_len(65)
     _ease_out(s, 65, n)
-    assert not any(s.ctrl_info[65 + i].get("hold_eye") for i in range(TAIL_FRAMES))
     assert all(s.ctrl_info[65 + i]["hold_eye"] for i in range(TAIL_FRAMES, n))
+    ms.idx = 5
     x = {"exp": np.zeros((1, 63), np.float32)}
     used = [ms({}, x, **s.ctrl_info[65 + i])[0] for i in range(n)]
-    assert used[:TAIL_FRAMES] == list(range(TAIL_FRAMES))
-    assert used[TAIL_FRAMES:] == [TAIL_FRAMES] * (n - TAIL_FRAMES) and ms.idx == TAIL_FRAMES
+    assert used == [5] * n and ms.idx == 5                     # no blink plan: the eyes simply hold
     assert "hold_eye" not in ms({}, x, hold_eye=True)[1]       # consumed, never passed on to Ditto
+
+
+# ---------------------------------------------------------------- round 2
+def test_piece_pause_frames_is_configurable(monkeypatch):
+    from avatar_service import ditto_engine
+    monkeypatch.delenv("AVATAR_PIECE_PAUSE_FRAMES", raising=False)
+    default = ditto_engine._piece_pause_frames()
+    assert default == ditto_engine.PIECE_PAUSE_DEFAULT and 4 <= default <= 8   # short: the reply's latency matters
+    monkeypatch.setenv("AVATAR_PIECE_PAUSE_FRAMES", "8")
+    assert ditto_engine._piece_pause_frames() == 8
+    monkeypatch.setenv("AVATAR_PIECE_PAUSE_FRAMES", "500")
+    assert ditto_engine._piece_pause_frames() == 24                       # clamped
+    monkeypatch.setenv("AVATAR_PIECE_PAUSE_FRAMES", "0")
+    assert ditto_engine._piece_pause_frames() == 2                        # the ease needs a frame or two
+    monkeypatch.setenv("AVATAR_PIECE_PAUSE_FRAMES", "soon")
+    assert ditto_engine._piece_pause_frames() == default
+
+
+def test_a_piece_after_a_closing_pause_keeps_only_a_short_lead():
+    """Its lead silence is trimmed to PAUSE_LEAD_FRAMES (the lips' ease-in), audio and video alike: before, the pause
+    and the full ~300 ms lead added up to ~0.8 s between sentences."""
+    from avatar_service.session import KEEP_LEAD_FRAMES, PAUSE_LEAD_FRAMES
+    from avatar_service.ditto_engine import MOUTH_IN_FRAMES
+    assert PAUSE_LEAD_FRAMES == max(KEEP_LEAD_FRAMES, MOUTH_IN_FRAMES)
+    tl = Timeline(preroll=8)
+    a, b = utt(5), utt(12)
+    b.lead_silence_ms = 300                          # 7 frames
+    tl.add(a)
+    tl.add(b)
+    feed(tl, a, 5)
+    tl.finish(a, 5)
+    tail(tl, a, 3)
+    feed(tl, b, PAUSE_LEAD_FRAMES)                   # the kept lead counts toward the pre-roll
+    assert b.trim_frames == 7 - PAUSE_LEAD_FRAMES
+    assert b.start_tick + b.trim_frames == a.end_tick + a.tail          # right after the pause
+    queued = sum(len(x) for x in tl.audio_q)
+    assert queued == (b.start_tick + b.trim_frames) * SAMPLES_PER_FRAME + len(b.audio48) - b.trim_frames * SAMPLES_PER_FRAME
+    shown = play(tl, b.start_tick + b.trim_frames + 1)
+    assert int(shown[-1][0, 0, 0]) == int(frame(b.trim_frames)[0, 0, 0])   # the first kept frame, in sync
+
+
+def test_a_piece_with_no_pause_before_it_keeps_its_whole_lead():
+    tl = Timeline(preroll=1)
+    a, b = utt(5), utt(12)
+    b.lead_silence_ms = 300
+    tl.add(a)
+    tl.add(b)
+    feed(tl, a, 5)
+    tl.finish(a, 5)
+    feed(tl, b, 1)                                   # no flush between them (back to back): upstream behaviour
+    assert b.trim_frames == 0 and b.start_tick == a.end_tick
+
+
+def test_after_a_pause_the_ease_in_starts_where_the_kept_lead_starts():
+    """The trimmed lead frames are never shown: they hold the eased-back pose (no blink), and the head and lips ease
+    out from the first frame that is shown."""
+    from avatar_service.ditto_engine import FADE_IN_FRAMES, MOUTH_IN_FRAMES, TurnFeed, flush_len
+    from avatar_service.session import PAUSE_LEAD_FRAMES
+    sdk = _SDK()
+    feed_ = TurnFeed()
+    segs = []
+    feed_.put(("a", np.zeros(65 * 640, np.float32)))
+    voice = np.zeros(30 * 640, np.float32)
+    voice[300 * 16:] = 0.3 * np.sin(np.arange(len(voice) - 300 * 16) / 5.0)   # 300 ms of silence, then a voice
+
+    def later():
+        time.sleep(0.4)
+        feed_.put(("b", voice))
+
+    threading.Thread(target=later).start()
+    _renderer(sdk).stream(_Avatar(), feed_, lambda k, f, n: segs.append((k, f, n)), lambda g, img: None, linger_s=0.6)
+    s = segs[1][1]
+    skip = 300 // 40 - PAUSE_LEAD_FRAMES
+    ci = sdk.ctrl_info
+    for g in range(s, s + skip):
+        assert ci[g]["fade_alpha"] == 0 and ci[g]["mouth_alpha"] == 0 and ci[g]["hold_eye"]
+    inn = [ci[g]["fade_alpha"] for g in range(s + skip, s + skip + FADE_IN_FRAMES)]
+    assert 0 < inn[0] < 0.05 and inn[-1] > 0.95 and all(x < y for x, y in zip(inn, inn[1:]))
+    assert ci[s + skip + MOUTH_IN_FRAMES]["mouth_alpha"] == 1.0
+    assert s + skip + FADE_IN_FRAMES not in ci
+    assert segs[1][1] == 65 + flush_len(65)
+
+
+def test_no_blink_starts_in_a_shown_pause_and_one_in_progress_is_cut_short():
+    """A blink in the closing pause showed as ghosted eyes in the dissolve into the idle loop."""
+    from avatar_service.ditto_engine import TAIL_FRAMES, _ease_out, flush_len, patch_motion_stitch
+
+    class MS:
+        overall_ctrl_info, d0, recorder, idx = {}, None, None, 0
+        drive_eye, delta_eye_arr = True, np.zeros((5, 1))
+        delta_eye_idx_list = [0, 0, 0, 1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4] + [0] * 40
+
+        def __call__(self, x_s_info, x_d_info, **kw):
+            used = self.delta_eye_idx_list[self.idx % len(self.delta_eye_idx_list)]
+            self.idx += 1
+            return used, kw
+
+    s = type("S", (), {"ctrl_info": {}})()
+    n = flush_len(65)
+    _ease_out(s, 65, n)
+    assert all(s.ctrl_info[65 + i]["eye_open"] for i in range(TAIL_FRAMES))
+    x = {"exp": np.zeros((1, 63), np.float32)}
+    for start, want_idx in ((0, 0), (4, 7), (20, 20)):   # open; mid-blink (skips to its end); about to blink
+        ms = MS()
+        patch_motion_stitch(ms)
+        ms.idx = start
+        used = [ms({}, x, **s.ctrl_info[65 + i])[0] for i in range(n)]
+        assert used == [0] * n, start                 # eyes open over the whole pause and the hidden flush
+        assert ms.idx == want_idx, start              # the plan resumes from there for the next sentence
+        assert "eye_open" not in ms({}, x, eye_open=True)[1]
+
+
+def test_a_new_turn_during_the_closing_pause_starts_a_fresh_stream():
+    """The pause alone is not 'busy': a new turn that came during it joined the old stream and started late
+    (1.26 s against 0.74 s)."""
+    from avatar_service.ditto_engine import TurnFeed
+    svc = _speaking_service()
+    sess = _Sess(Timeline())
+    prev = utt(5)
+    sess.timeline.add(prev)
+    prev.ended = True                                # its audio is over; only its closing pause still shows
+    old = sess.feed = TurnFeed()
+    svc.speak(sess, np.zeros(24000, np.float32), 24000, "x", 1, None)
+    assert old.cancelled and sess.feed is not old and len(svc.pool.jobs) == 1
+
+
+def test_a_new_stream_ends_other_sessions_lingering_streams_but_not_a_playing_one():
+    """One render thread: another session's lingering stream would hold it for up to the linger time."""
+    from avatar_service.ditto_engine import TurnFeed
+    svc = _speaking_service()
+    idle, paused, playing, me = (_Sess(Timeline()) for _ in range(4))
+    for x in (idle, paused, playing):
+        x.feed = TurnFeed()
+    u = utt(5)
+    paused.timeline.add(u)
+    u.ended = True
+    playing.timeline.add(utt(5))
+    svc.sessions = {"i": idle, "p": paused, "y": playing, "m": me}
+    fi, fp, fy = idle.feed, paused.feed, playing.feed
+    svc.speak(me, np.zeros(24000, np.float32), 24000, "x", 1, None)
+    assert fi.cancelled and idle.feed is None
+    assert fp.cancelled and paused.feed is None
+    assert not fy.cancelled and playing.feed is fy
+
+
+def test_abort_waits_for_a_slow_worker_after_its_give_up_time():
+    """A worker still alive after the timeout must never read the next stream's queues: wait for it."""
+    import queue
+    from avatar_service.ditto_engine import _abort
+
+    class SDK:
+        pass
+
+    sdk = SDK()
+    sdk.stop_event = threading.Event()
+    sdk.audio2motion_queue = queue.Queue()
+
+    def worker():   # ignores the stop event for a while (a long TensorRT call, say)
+        time.sleep(0.5)
+    sdk.thread_list = [threading.Thread(target=worker, daemon=True)]
+    sdk.thread_list[0].start()
+    _abort(sdk, timeout=0.05)
+    assert not sdk.thread_list[0].is_alive()
+
+
+def test_the_first_voiced_frame_of_a_turn_is_not_blended_with_the_idle_loop():
+    """The cross-fade into speech lasts exactly the lead silence that is kept (KEEP_LEAD_FRAMES)."""
+    import inspect
+    from avatar_service.service import AvatarService
+    from avatar_service.session import KEEP_LEAD_FRAMES
+    assert "xfade_in=KEEP_LEAD_FRAMES" in inspect.getsource(AvatarService.create_session)
+    tl = Timeline(preroll=1, xfade_in=KEEP_LEAD_FRAMES)
+    idle = lambda t: np.full((2, 2, 3), 200, np.uint8)   # noqa: E731
+    a = utt(20)
+    a.lead_silence_ms = 280                          # 7 frames: 4 trimmed, 3 kept
+    tl.add(a)
+    for i in range(20):
+        a.frames.append((i, np.full((2, 2, 3), 100, np.uint8)))
+        a.rendered += 1
+        tl.frame_ready(a)
+    shown = [int(f[0, 0, 0]) for f in play(tl, a.start_tick + 10, idle)]
+    first_voiced = a.start_tick + 7
+    assert shown[first_voiced] == 100 and shown[first_voiced - 1] != 100
 
 
 class _EmittingSDK(_SDK):
@@ -504,3 +686,45 @@ def test_a_stream_still_closes_normally_if_the_pause_never_came_out(monkeypatch)
     feed.put(("a", np.zeros(65 * 640, np.float32)))
     _renderer(sdk).stream(_Avatar(), feed, lambda k, f, n: None, lambda g, img: None, linger_s=0.05)
     assert sdk.closed and not sdk.stop_event.is_set()
+
+
+def test_a_sentence_keeps_only_a_short_trailing_silence():
+    """Kokoro ends each sentence with ~0.4 s of silence; the closing pause follows it, so between two sentences the
+    voice stopped for trailing silence + pause + lead (0.94 s measured). Keep KEEP_TRAIL_FRAMES of it (audio and
+    video alike: the renderer gets the same, shorter audio)."""
+    from avatar_service.session import KEEP_TRAIL_FRAMES
+    svc = _speaking_service()
+    sess = _Sess(Timeline())
+    sr = 24000
+    voice = 0.3 * np.sin(np.arange(sr) / 3.0).astype(np.float32)           # 1 s of voice
+    audio = np.concatenate([voice, np.zeros(sr // 2, np.float32)])           # + 0.5 s of silence
+    u = svc.speak(sess, audio, sr, "x", 1, None)
+    kept_ms = len(u.audio48) / 48 - 1000
+    assert abs(kept_ms - KEEP_TRAIL_FRAMES * 40) <= 15, kept_ms
+    (_, fed), = sess.feed.items
+    assert abs(len(fed) / 16 - len(u.audio48) / 48) < 1                       # the renderer gets the same audio
+    svc2 = _service(None, trim_lead_silence=False)                            # the silence-trimming switch, off
+    svc2.pool = _Pool()
+    u2 = svc2.speak(_Sess(Timeline()), audio, sr, "x", 1, None)
+    assert len(u2.audio48) == 1500 * 48
+
+
+def test_the_ease_back_starts_where_the_voice_stops_not_where_the_audio_does():
+    """The sentence's own trailing silence (KEEP_TRAIL_FRAMES after trimming) is eased over too: a longer, gentler
+    ease at no cost in latency. Those frames are still inside Ditto's pipeline when the flush is decided."""
+    from avatar_service.ditto_engine import MAX_EASE_TRAIL, TAIL_FRAMES, TurnFeed, flush_len
+    sdk = _SDK()
+    feed_ = TurnFeed()
+    a = np.zeros(65 * 640, np.float32)
+    a[: 62 * 640] = 0.3 * np.sin(np.arange(62 * 640) / 5.0)   # voice, then 3 frames of silence
+    feed_.put(("a", a))
+    _renderer(sdk).stream(_Avatar(), feed_, lambda k, f, n: None, lambda g, img: None, linger_s=0.05)
+    ci = sdk.ctrl_info
+    assert MAX_EASE_TRAIL >= 3
+    trail = [g for g in range(55, 65) if g in ci]
+    assert trail == [62, 63, 64]                                     # the voice itself is untouched
+    out = [ci[g]["fade_alpha"] for g in range(62, 65 + flush_len(65))]
+    assert out[0] < 1 and out[3 + TAIL_FRAMES - 1] == 0 and all(x >= y for x, y in zip(out, out[1:]))
+    assert 0 < out[3 + TAIL_FRAMES - 2]                              # one ease over trail + pause, not two
+    assert all(ci[g].get("eye_open") for g in range(62, 65 + TAIL_FRAMES))
+    assert all(ci[g].get("hold_eye") for g in range(65 + TAIL_FRAMES, 65 + flush_len(65)))

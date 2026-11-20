@@ -11,22 +11,26 @@ In Ditto's motion (`DittoRenderer.stream`):
   and works in chunks of 5; the motion model emits a block of 10 only once the next block is in. A 12-frame flush
   left the sentence's last frames inside the pipeline until the next sentence or the end of the stream, which with
   a long linger froze the video at the end of a sentence.)
-- Over the first TAIL_FRAMES of the flush the head eases (cosine) back to the stream's first pose, Ditto's own
-  `fade_type="d0"` with `fade_out_keys` pitch, yaw, roll and t, and the lips close to the portrait's mouth
-  (`mouth_alpha`, as in the idle loop). The rest of the flush is held there and never shown, and Ditto's scripted
-  blinks do not advance over it (`hold_eye`; otherwise the next sentence could open mid-blink, seen live). When the
+- Over the sentence's own trailing silence (at most MAX_EASE_TRAIL frames: still inside Ditto's pipeline when the
+  flush is decided) and the first TAIL_FRAMES of the flush, the head eases (cosine) back to the stream's first pose,
+  Ditto's own `fade_type="d0"` with `fade_out_keys` pitch, yaw, roll and t, and the lips close to the portrait's mouth
+  (`mouth_alpha`, as in the idle loop). Starting where the voice stops makes the ease longer and gentler at no cost
+  in latency (a 6-frame pause alone peaked at 6 px at the end of a reply, measured). No blink starts over the shown
+  pause and one in progress is cut short (`eye_open`): a blink there ghosted in the dissolve into the idle loop. The
+  rest of the flush is held at that pose and never shown, and Ditto's scripted blinks do not advance over it
+  (`hold_eye`; otherwise the next sentence could open mid-blink, seen live). When the
   stream ends, it waits for the pause to be out and then stops (patch_stream_linger.py `_abort`) instead of rendering
   those hidden frames: they kept the renderer busy ~0.5 s, delaying a new turn that came just then.
 - A sentence that follows a flush eases out of that pose again over FADE_IN_FRAMES (its lips over MOUTH_IN_FRAMES),
-  which overlaps the sentence's own leading silence. The first sentence of a stream needs none: Ditto starts at
-  exactly that pose.
+  from its first shown frame: the lead frames `Timeline._plan` trims (all but PAUSE_LEAD_FRAMES) hold the pose. The
+  first sentence of a stream gets no ease-in.
 In the video (`Timeline.next_video`, set up by `service.create_session`):
-- Switching between the idle loop and speech cross-fades: 4 frames into speech (over the 120 ms of lead silence that
-  is kept, so the first word is not delayed), 6 frames back into the idle loop.
+- Switching between the idle loop and speech cross-fades: KEEP_LEAD_FRAMES (3) frames into speech (the lead silence
+  that is kept, so the first word is not delayed and not blended), 6 frames back into the idle loop.
 - When the next sentence is queued but not yet placed, the pause's last frame is held for up to 10 frames (400 ms)
   instead of flashing the idle loop.
 Upstream behaviour is unchanged by default (`Timeline(xfade_in=0, xfade_out=0, hold=0)`).
-Every edit fails the build if its upstream text is not found exactly once. Safe to run twice.
+Every edit fails the build if its upstream text is not found exactly once. Safe to run twice (see `apply`).
 """
 import os
 import sys
@@ -35,12 +39,14 @@ SRC = sys.argv[1]
 
 EDITS = [
     ("avatar_service/ditto_engine.py",
-     "TAIL_FRAMES = 12   # patched (Eluvo): flush frames shown after a sentence as its closing pause (480 ms)\n",
-     "TAIL_FRAMES = 12   # patched (Eluvo): flush frames shown after a sentence as its closing pause (480 ms)\n"
+     "TAIL_FRAMES = _piece_pause_frames()   # patched (Eluvo): flush frames shown after a sentence as its closing pause\n",
+     "TAIL_FRAMES = _piece_pause_frames()   # patched (Eluvo): flush frames shown after a sentence as its closing pause\n"
      "FADE_POSE_KEYS = (\"pitch\", \"yaw\", \"roll\", \"t\")   # patched (Eluvo): eased to the stream's first pose in a pause\n"
      "FADE_IN_FRAMES = 12   # patched (Eluvo): the head eases out of that pose again when the next sentence starts\n"
      "MOUTH_IN_FRAMES = 4   # patched (Eluvo): ... and the lips, faster\n"
      "CLOSE_WAIT_S = 30.0   # patched (Eluvo): at a stream's end, wait this long for its closing pause, then sdk.close()\n"
+     "MAX_EASE_TRAIL = 6   # patched (Eluvo): at most this many frames of a sentence's trailing silence join the ease back\n"
+     "from .session import PAUSE_LEAD_FRAMES   # noqa: E402  patched (Eluvo): see _ease_in\n"
      "\n"
      "\n"
      "def flush_len(end: int, tail: int = TAIL_FRAMES) -> int:\n"
@@ -56,9 +62,12 @@ EDITS = [
      "    \"\"\"Patched (Eluvo): over a flush, ease the head (Ditto fade_type d0) and lips back to the stream's first frame.\"\"\"\n"
      "    for i in range(n):\n"
      "        a = 0.0 if i + 1 >= tail else 0.5 + 0.5 * math.cos(math.pi * (i + 1) / tail)\n"
-     "        # frames past the pause are never shown: hold the blink plan, or the next sentence may open mid-blink\n"
-     "        sdk.ctrl_info[first + i] = {\"fade_alpha\": a, \"fade_out_keys\": FADE_POSE_KEYS, \"mouth_alpha\": a,\n"
-     "                                    **({\"hold_eye\": True} if i >= tail else {})}\n"
+     "        # eyes: open over the shown pause (a blink there ghosts in the dissolve into the idle loop); frames past\n"
+     "        # the pause are never shown: the blink plan holds, or the next sentence may open mid-blink\n"
+     "        p = sdk.ctrl_info.get(first + i, {})   # a short sentence still easing in: carry on from where it is\n"
+     "        sdk.ctrl_info[first + i] = {\"fade_alpha\": a * p.get(\"fade_alpha\", 1.0), \"fade_out_keys\": FADE_POSE_KEYS,\n"
+     "                                    \"mouth_alpha\": a * p.get(\"mouth_alpha\", 1.0),\n"
+     "                                    **({\"hold_eye\": True} if i >= tail else {\"eye_open\": True})}\n"
      "\n"
      "\n"
      "def _wait_emitted(sdk, g: list, n: int) -> bool:\n"
@@ -72,16 +81,45 @@ EDITS = [
      "    return True\n"
      "\n"
      "\n"
-     "def _ease_in(sdk, first: int) -> None:\n"
-     "    \"\"\"Patched (Eluvo): a sentence after a flush eases out of the first pose into the model's own motion.\"\"\"\n"
+     "def _lead_frames(a16: np.ndarray) -> int:\n"
+     "    \"\"\"Patched (Eluvo): whole frames of leading silence, as `service.speak` measures it on the 48 kHz audio.\"\"\"\n"
+     "    from .audio import OUT_SR, lead_silence_ms\n"
+     "    return lead_silence_ms(a16, DITTO_SR, window=512 * DITTO_SR // OUT_SR) // 40\n"
+     "\n"
+     "\n"
+     "def _trail_frames(a16: np.ndarray) -> int:\n"
+     "    \"\"\"Patched (Eluvo): frames of trailing silence (at most MAX_EASE_TRAIL) the pause's ease may start over. They\n"
+     "    are still inside Ditto's pipeline when a flush is decided (it holds back at least ~13 frames until more audio\n"
+     "    comes), so their controls can still be set.\"\"\"\n"
+     "    from .audio import OUT_SR, lead_silence_ms\n"
+     "    ms = lead_silence_ms(a16[::-1], DITTO_SR, window=512 * DITTO_SR // OUT_SR)\n"
+     "    return min(MAX_EASE_TRAIL, int(round(ms / 40)))\n"
+     "\n"
+     "\n"
+     "def _ease_in(sdk, first: int, skip: int = 0) -> None:\n"
+     "    \"\"\"Patched (Eluvo): a sentence after a flush eases out of the first pose into the model's own motion, from its\n"
+     "    first shown frame: the `skip` frames before it are its trimmed lead (Timeline._plan keeps PAUSE_LEAD_FRAMES),\n"
+     "    never shown, held at that pose with the blink plan held.\"\"\"\n"
+     "    for i in range(skip):\n"
+     "        sdk.ctrl_info[first + i] = {\"fade_alpha\": 0.0, \"fade_out_keys\": FADE_POSE_KEYS, \"mouth_alpha\": 0.0,\n"
+     "                                    \"hold_eye\": True}\n"
      "    for i in range(FADE_IN_FRAMES):\n"
      "        a = 0.5 - 0.5 * math.cos(math.pi * (i + 1) / (FADE_IN_FRAMES + 1))\n"
      "        m = 0.5 - 0.5 * math.cos(math.pi * (i + 1) / (MOUTH_IN_FRAMES + 1)) if i < MOUTH_IN_FRAMES else 1.0\n"
-     "        sdk.ctrl_info[first + i] = {\"fade_alpha\": a, \"fade_out_keys\": FADE_POSE_KEYS, \"mouth_alpha\": m}\n"),
+     "        sdk.ctrl_info[first + skip + i] = {\"fade_alpha\": a, \"fade_out_keys\": FADE_POSE_KEYS, \"mouth_alpha\": m}\n"),
     ("avatar_service/ditto_engine.py",
      "            alpha = kw.pop(\"mouth_alpha\", self.mouth_alpha)\n",
      "            alpha = kw.pop(\"mouth_alpha\", self.mouth_alpha)\n"
-     "            hold_eye, idx0 = kw.pop(\"hold_eye\", False), self.idx   # patched (Eluvo): see _ease_out\n"),
+     "            hold_eye = kw.pop(\"hold_eye\", False)   # patched (Eluvo): see _ease_out\n"
+     "            if kw.pop(\"eye_open\", False):          # patched (Eluvo): a shown pause: no blink starts, and one in\n"
+     "                hold_eye = True                      # progress is cut short (its plan skipped to the open eye)\n"
+     "                plan = getattr(self, \"delta_eye_idx_list\", None)\n"
+     "                if getattr(self, \"drive_eye\", False) and getattr(self, \"delta_eye_arr\", None) is not None and plan:\n"
+     "                    for _ in range(len(plan)):\n"
+     "                        if plan[self.idx % len(plan)] == 0:\n"
+     "                            break\n"
+     "                        self.idx += 1\n"
+     "            idx0 = self.idx\n"),
     ("avatar_service/ditto_engine.py",
      "            return super().__call__(x_s_info, x_d_info, **kw)\n",
      "            out = super().__call__(x_s_info, x_d_info, **kw)\n"
@@ -105,21 +143,23 @@ EDITS = [
      "                            frames_in += FLUSH_FRAMES\n",
      "                            n_flush = flush_len(frames_in)   # patched (Eluvo): emits the whole pause now\n"
      "                            shown_end = frames_in + TAIL_FRAMES\n"
-     "                            _ease_out(sdk, frames_in, n_flush)\n"
+     "                            # the ease starts where the voice stopped: over the sentence's own trailing silence\n"
+     "                            _ease_out(sdk, frames_in - trail, n_flush + trail, TAIL_FRAMES + trail)\n"
      "                            buf = np.concatenate([buf, np.zeros(n_flush * SAMPLES_PER_VIDEO_FRAME, np.float32)])\n"
      "                            frames_in += n_flush\n"),
     ("avatar_service/ditto_engine.py",
      "                    on_segment(key, frames_in, n)\n"
      "                    buf = np.concatenate([buf, a16])\n",
      "                    if flushed and frames_in > 0:   # patched (Eluvo): after a pause, ease out of the first pose\n"
-     "                        _ease_in(sdk, frames_in)\n"
-     "                    shown_end = None\n"
+     "                        _ease_in(sdk, frames_in, max(0, _lead_frames(a16) - PAUSE_LEAD_FRAMES))\n"
+     "                    shown_end, trail = None, min(n, _trail_frames(a16))\n"
      "                    on_segment(key, frames_in, n)\n"
      "                    buf = np.concatenate([buf, a16])\n"),
     ("avatar_service/ditto_engine.py",
      "            pos, frames_in, flushed = 0, 0, True\n",
      "            pos, frames_in, flushed = 0, 0, True\n"
-     "            shown_end = None   # patched (Eluvo): frames to emit before the rest of the flush may be skipped\n"),
+     "            shown_end = None   # patched (Eluvo): frames to emit before the rest of the flush may be skipped\n"
+     "            trail = 0          # patched (Eluvo): trailing-silence frames of the last sentence (see _trail_frames)\n"),
     ("avatar_service/ditto_engine.py",
      "                    _abort(sdk)\n"
      "                else:\n"
@@ -181,21 +221,28 @@ EDITS = [
     ("avatar_service/service.py",
      "                       Timeline(preroll=self.s.preroll_frames, trim_lead=self.s.trim_lead_silence))\n",
      "                       Timeline(preroll=self.s.preroll_frames, trim_lead=self.s.trim_lead_silence,\n"
-     "                                xfade_in=4, xfade_out=6, hold=10))   # patched (Eluvo): no hard cuts\n"),
+     "                                xfade_in=KEEP_LEAD_FRAMES, xfade_out=6, hold=10))   # patched (Eluvo): no hard cuts\n"),
+    ("avatar_service/service.py",
+     "from .session import Timeline, Utterance\n",
+     "from .session import KEEP_LEAD_FRAMES, Timeline, Utterance   # patched (Eluvo)\n"),
 ]
 
 
-def apply(src_root: str, edits) -> None:
-    for rel, old, new in edits:
+def apply(src_root: str, edits, tag: str) -> None:
+    """Each edit leaves a marker line at the end of its file, so a second run (of this script or of the whole chain,
+    whose later scripts rewrite text this one inserted) is a no-op."""
+    for i, (rel, old, new) in enumerate(edits):
         path = os.path.join(src_root, rel)
         src = open(path).read()
-        if new in src:
+        mark = f"# eluvo-patch: {tag} edit {i}\n"
+        if mark in src:
             print("already patched", rel)
             continue
         if src.count(old) != 1:
             sys.exit(f"{path}: target text not found once; avatar-service changed upstream, review the patch:\n{old}")
-        open(path, "w").write(src.replace(old, new))
+        src = src.replace(old, new)
+        open(path, "w").write(src + ("" if src.endswith("\n") else "\n") + mark)
         print("patched", rel)
 
 
-apply(SRC, EDITS)
+apply(SRC, EDITS, os.path.basename(__file__))

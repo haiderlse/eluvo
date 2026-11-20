@@ -10,12 +10,14 @@
 #    patch_pose_gain.py (AVATAR_POSE_GAIN: more head motion while speaking), patch_tts_speed.py (speech speed), and
 #    patch_flush_pause.py, patch_stream_linger.py, patch_boundary_fade.py (no head jumps between sentences or into and
 #    out of speaking), with their tests (test_*.py, copied into the clone's tests/).
-# 3. Fills the wheelhouse (every Python wheel, the TensorRT wheels and the nvcc .debs the build needs), hash-verified,
-#    with live/avatar-patch/fetch-wheels.sh (aria2c, 16 IPv4 connections per file; a no-op when complete).
+#    The patch chain then runs a second time and must change nothing (each patch is idempotent), or the build stops.
+# 3. Checks the wheelhouse (every Python wheel, the TensorRT wheels and the nvcc .debs the build needs, hash-verified).
+#    An incomplete one stops the build, unless ELUVO_FETCH_WHEELS=1: then live/avatar-patch/fetch-wheels.sh fills it
+#    (aria2c, 16 IPv4 connections per file, about 3.4 GB; first-time setup, see live/README.md).
 # 4. Builds with the wheelhouse as the `wheels` build context, so the build itself downloads no Python package.
 #
 # Env: ELUVO_CACHE (default ~/.cache/eluvo), ELUVO_WHEELHOUSE (default $ELUVO_CACHE/wheelhouse; about 3.4 GB),
-#      WHEELHOUSE_PROGRESS (progress log, default stderr).
+#      ELUVO_FETCH_WHEELS=1 (download what the wheelhouse lacks), WHEELHOUSE_PROGRESS (progress log, default stderr).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CACHE="${ELUVO_CACHE:-$HOME/.cache/eluvo}"
@@ -36,17 +38,45 @@ cp "$PATCH/engines.py"           "$SRC/avatar_service/engines.py"
 cp "$PATCH/entrypoint.sh"        "$SRC/scripts/entrypoint.sh"
 cp "$PATCH/download_models.sh"   "$SRC/scripts/download_models.sh"
 cp "$PATCH/patch_ditto_trt10.py" "$SRC/scripts/patch_ditto_trt10.py"
-python3 "$PATCH/patch_ice_servers.py" "$SRC"
-python3 "$PATCH/patch_pose_gain.py" "$SRC"
-python3 "$PATCH/patch_tts_speed.py" "$SRC"
-python3 "$PATCH/patch_flush_pause.py" "$SRC"     # these three in this order: each builds on the one before
-python3 "$PATCH/patch_stream_linger.py" "$SRC"
-python3 "$PATCH/patch_boundary_fade.py" "$SRC"
+patch_chain() {
+  python3 "$PATCH/patch_ice_servers.py" "$SRC"
+  python3 "$PATCH/patch_pose_gain.py" "$SRC"
+  python3 "$PATCH/patch_tts_speed.py" "$SRC"
+  python3 "$PATCH/patch_flush_pause.py" "$SRC"     # these three in this order: each builds on the one before
+  python3 "$PATCH/patch_stream_linger.py" "$SRC"
+  python3 "$PATCH/patch_boundary_fade.py" "$SRC"
+}
+patch_chain
+once="$(git -C "$SRC" diff | sha256sum)"
+patch_chain >/dev/null                            # idempotent: a second run must be a no-op
+[ "$(git -C "$SRC" diff | sha256sum)" = "$once" ] || { echo "ERROR: the patch chain is not idempotent (a second run changed $SRC)" >&2; exit 1; }
+echo "==> patch chain applied; a second run changed nothing"
 cp "$PATCH"/test_*.py "$SRC/tests/"
 
-echo "==> wheelhouse $WHEELHOUSE"
-bash "$PATCH/fetch-wheels.sh" "$WHEELHOUSE" "${WHEELHOUSE_PROGRESS:-/dev/stderr}" \
-  "$PATCH/wheels-trt.txt" "$PATCH/wheels-deps.txt" "$PATCH/debs-cuda.txt"
+LISTS=("$PATCH/wheels-trt.txt" "$PATCH/wheels-deps.txt" "$PATCH/debs-cuda.txt")
+# files of the lists that are not in the wheelhouse, complete and hash-verified (same test as fetch-wheels.sh)
+wheelhouse_missing() {
+  cat "${LISTS[@]}" | grep -v '^[[:space:]]*#' | awk 'NF>=2 {n=$1; sub(/.*\//,"",n); print n, $2}' |
+  while read -r name sha; do
+    f="$WHEELHOUSE/$name" c="$WHEELHOUSE/.verified/$name"
+    if [ -f "$f" ] && [ ! -e "$f.aria2" ]; then
+      [ -f "$c" ] && [ "$(cat "$c")" = "$sha $(stat -c '%s %Y' "$f")" ] && continue
+      echo "$sha  $f" | sha256sum -c --status 2>/dev/null && continue
+    fi
+    echo "$name"
+  done
+}
+echo "==> wheelhouse $(readlink -f "$WHEELHOUSE" 2>/dev/null || echo "$WHEELHOUSE")"
+missing="$(wheelhouse_missing)"
+if [ -n "$missing" ]; then
+  if [ "${ELUVO_FETCH_WHEELS:-0}" != 1 ]; then
+    echo "ERROR: the wheelhouse is incomplete: $(echo "$missing" | wc -l) file(s) missing or unverified, e.g. $(echo "$missing" | head -1)." >&2
+    echo "       Point ELUVO_WHEELHOUSE at a complete one, or set ELUVO_FETCH_WHEELS=1 to download them (about 3.4 GB;" >&2
+    echo "       first-time setup, live/README.md)." >&2
+    exit 1
+  fi
+  bash "$PATCH/fetch-wheels.sh" "$WHEELHOUSE" "${WHEELHOUSE_PROGRESS:-/dev/stderr}" "${LISTS[@]}"
+fi
 
 echo "==> building eluvo-avatar:blackwell from avatar-service ${AVATAR_SERVICE_SHA:0:7} (Kokoro cu128 base, TensorRT 10.13)"
 DOCKER_BUILDKIT=1 docker build --progress=plain --build-context wheels="$WHEELHOUSE" \

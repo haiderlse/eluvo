@@ -20,7 +20,8 @@ is 0 for all three).
 ## Build (once)
 
 ```bash
-bash live/build-avatar.sh            # ~4 min once the wheelhouse is complete
+ELUVO_FETCH_WHEELS=1 bash live/build-avatar.sh   # first time: fills the wheelhouse (~3.4 GB), then builds
+bash live/build-avatar.sh            # later: ~4 min; stops if the wheelhouse is incomplete
 bash ~/.cache/eluvo/avatar-service/scripts/download_models.sh live/models   # Ditto models, ~2.2 GB, once
 ```
 
@@ -29,7 +30,10 @@ because the NVMe drive that holds Docker's data is nearly full).
 
 `build-avatar.sh` clones `stone-shi-org/avatar-service` at the pinned commit `bb7276f`, overlays `live/avatar-patch/`,
 fills a wheelhouse and builds `eluvo-avatar:blackwell` (14.8 GB, shares its base layers with the Kokoro image).
-Set `ELUVO_WHEELHOUSE` to reuse a wheelhouse (on this host: `/mnt/games/eluvo-live-wheelhouse`, 3.3 GB).
+Set `ELUVO_WHEELHOUSE` to reuse a wheelhouse (on this host: `/mnt/games/eluvo-live-wheelhouse`, 3.3 GB). The script
+prints the wheelhouse it resolved, and stops if any file is missing or fails its hash, unless `ELUVO_FETCH_WHEELS=1`
+(then it downloads them; the first-time setup above). It also applies the patch chain twice and stops if the second run
+changes anything (every patch must be idempotent).
 
 ### Why the image differs from upstream
 
@@ -193,20 +197,23 @@ the WebRTC client still receives 25.0 fps idle, during gestures and while speaki
 **Smooth boundaries.** Upstream cut the video hard between the idle loop and speech, and between a reply's pieces
 (diagnosis: `.superpowers/sdd/round1/jerk-diagnosis.md`). Three patches fix it:
 
-- `patch_flush_pause.py`: when no sentence is waiting, the stream renders silence (the flush). Its first 12 frames
-  (480 ms) are now shown as the sentence's closing pause, with silence on the audio track, instead of being skipped
-  (that skip was a 13-14 px jump at almost every piece boundary). `utterance_end` still fires when the audio ends.
+- `patch_flush_pause.py`: when no sentence is waiting, the stream renders silence (the flush). Its first
+  `AVATAR_PIECE_PAUSE_FRAMES` frames (default 6, 240 ms) are now shown as the sentence's closing pause, with silence
+  on the audio track, instead of being skipped (that skip was a 13-14 px jump at almost every piece boundary).
+  `utterance_end` still fires when the audio ends. A sentence keeps only 120 ms of Kokoro's ~0.4 s trailing silence,
+  and one after a pause only 160 ms of its lead, so the voice stops for 0.38 s between sentences (0.94 s with
+  round 1's 480 ms pause; 8 frames measured 0.46 s).
 - `patch_stream_linger.py`: `AVATAR_STREAM_LINGER_S` (here 4.0; upstream 1.0) keeps one Ditto stream for a reply, so a
   piece that comes 1.4 s or more after the first no longer restarts the stream (an 18 px snap to the portrait's pose).
-  A lingering stream renders nothing (0.6 % GPU measured). A piece joins the running stream only while something is
+  A lingering stream renders nothing (0 % GPU, sampled every 100 ms). A piece joins the running stream only while something is
   still playing; otherwise (a new turn) the old stream ends at once and a fresh one starts, which is quicker. `/stop`
   now aborts the stream instead of first rendering everything queued: a new turn 0.2 s after `/stop` spoke after
   0.72 s instead of 6.5 s.
 - `patch_boundary_fade.py`: each flush is just long enough that Ditto emits the whole pause at once (`flush_len`),
-  and over the pause the head eases back to the stream's first pose (Ditto's `fade_type="d0"` on pitch, yaw, roll and
-  position) while the lips close (`mouth_alpha`). The next piece eases out again over 12 frames. The video
-  cross-fades 4 frames from the idle loop into speech (over the 120 ms of lead silence, so the first word is not
-  later) and 6 frames back. A queued piece that is not ready yet holds the pause's last frame for up to 400 ms
+  and over the sentence's trailing silence plus the pause the head eases back to the stream's first pose (Ditto's
+  `fade_type="d0"` on pitch, yaw, roll and position) while the lips close (`mouth_alpha`); no blink starts in the
+  pause. The next piece eases out again over 12 frames. The video cross-fades 3 frames from the idle loop into speech
+  (the kept lead silence, so the first word is not later) and 6 frames back. A queued piece that is not ready yet holds the pause's last frame for up to 400 ms
   instead of flashing the idle loop.
 
 Measured with the diagnosis probe on the live service, cases (a)-(e) (largest eye step in px around each boundary;
@@ -215,6 +222,10 @@ before, 3.1-4.8 after; turn end 18.0-25.3 before, 2.9-4.6 after in (a)-(c), with
 tracker jumps between the two images of a dissolve (per-frame image change there is 3-4, below normal speech; in (e)
 a blink is dissolving). A piece that comes after the first has finished playing enters from the idle loop with a
 dissolve (5.7-6.0, before 9.1-12.1). Full table: `.superpowers/sdd/round1/task-jerk-fix-report.md`.
+Round 2 (6-frame pause, same probe): turn start 3.2-4.4, piece boundary 2.6-3.3, turn end 4.1-4.9 in (a)-(c) and a
+single dissolve frame of 7.3/9.9 in (d)/(e) (image change 3.1-3.3, the tracker again); a new turn during the pause
+speaks after 0.70 s (0.97 s before). `AVATAR_STREAM_LINGER_S=1.0` was measured and not taken: a late piece then
+starts a fresh stream, a 6.5 px boundary. A new stream instead ends every other session's idle lingering stream.
 
 **Speech speed.** `POST /v1/sessions/{id}/say` takes an optional `speed` (a number 0.8..1.3; otherwise 400
 `invalid_speed`), and an `avatars.json` entry takes an optional `speed` as that avatar's default. It reaches Kokoro as

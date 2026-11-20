@@ -7,7 +7,7 @@ Ditto drives the head relative to a stream's first frame: pose = portrait + (mod
 argument live/avatar-patch/measure_motion.py measures (gain 1.5: head pose sd and range x1.48). The lips (`exp`) keep
 gain 1. The idle loop and the gesture clips are untouched (their own setup has no use_d_keys, and the idle cache key
 is unchanged). The value is clamped to 0.5..2.0; a value that is not a number falls back to 1.0 with one log line.
-Every edit fails the build if its upstream text is not found exactly once. Safe to run twice.
+Every edit fails the build if its upstream text is not found exactly once. Safe to run twice (see `apply`).
 """
 import os
 import sys
@@ -68,17 +68,21 @@ EDITS = [
 ]
 
 
-def apply(src_root: str, edits) -> None:
-    for rel, old, new in edits:
+def apply(src_root: str, edits, tag: str) -> None:
+    """Each edit leaves a marker line at the end of its file, so a second run (of this script or of the whole chain,
+    whose later scripts rewrite text this one inserted) is a no-op."""
+    for i, (rel, old, new) in enumerate(edits):
         path = os.path.join(src_root, rel)
         src = open(path).read()
-        if new in src:
+        mark = f"# eluvo-patch: {tag} edit {i}\n"
+        if mark in src:
             print("already patched", rel)
             continue
         if src.count(old) != 1:
             sys.exit(f"{path}: target text not found once; avatar-service changed upstream, review the patch:\n{old}")
-        open(path, "w").write(src.replace(old, new))
+        src = src.replace(old, new)
+        open(path, "w").write(src + ("" if src.endswith("\n") else "\n") + mark)
         print("patched", rel)
 
 
-apply(SRC, EDITS)
+apply(SRC, EDITS, os.path.basename(__file__))
