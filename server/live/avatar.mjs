@@ -90,7 +90,13 @@ export function createAvatar({ baseUrl, token, name, timeouts = {} }) {
   const ignore = { readBody: false };
 
   return {
-    createSession: () => call('POST', '/v1/sessions', { avatar: name }),
+    // avatarId: which portrait (an id from listAvatars); none: the server's own default (AVATAR_NAME, or the service's first)
+    createSession: (avatarId) => call('POST', '/v1/sessions', { avatar: avatarId ?? name }),
+    // the avatars the service has: [{ id, name, image, voice, emo, speed }]
+    async listAvatars() {
+      const data = await call('GET', '/v1/avatars');
+      return Array.isArray(data.avatars) ? data.avatars.filter((a) => a && typeof a.id === 'string') : [];
+    },
     offer: (id, sdp) => call('POST', `/v1/sessions/${sid(id)}/offer`, { type: 'offer', sdp }, { timeoutMs: offerMs }),
     // opts.speed: speech speed (the service accepts 0.8 to 1.3); sent only when given.
     say: (id, text, emo, opts = {}) => call('POST', `/v1/sessions/${sid(id)}/say`,

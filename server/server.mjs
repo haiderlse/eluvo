@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { attachLive } from "./live/ws.mjs";
 import { isLocalRequest, clientKey, hostIsLocal, createCodeGate } from "./live/access.mjs";
-import { createBrain } from "./live/brain.mjs";
+import { createBrain, isPersona, PERSONAS } from "./live/brain.mjs";
 import { createAvatar, parseEmoMap } from "./live/avatar.mjs";
 import { createProxy } from "./live/proxy.mjs";
 import { stats } from "./live/stats.mjs";
@@ -377,7 +377,10 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (pathname === "/api/health" && req.method === "GET") {
-      return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live: LIVE && liveAllowed(req) && (await proxy.healthy()) });
+      const live = LIVE && liveAllowed(req) && (await proxy.healthy());
+      // the guides a live call can have: on the avatar service, and with rules here
+      const avatars = live ? (await proxy.avatars()).filter((a) => isPersona(a.id)).map((a) => ({ id: a.id, name: PERSONAS[a.id].name, image: /^[\w.-]+\.(png|jpe?g)$/i.test(a.image) ? a.image : "" })) : undefined;
+      return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, avatars });
     }
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
     if (pathname === "/api/unlock") {
@@ -420,11 +423,13 @@ if (LIVE) {
     cleanState,
     cleanHistory,
     transcribe,
-    createBrain: () => createBrain(env),
+    createBrain: ({ persona, mode } = {}) => createBrain(env, { persona, mode }),
     avatar,
     emoMap: EMO_MAP,
     claimSession: proxy.claimSession,
     releaseSession: proxy.releaseSession,
+    avatarOf: proxy.avatarOf,
+    switchMs: numEnv("LIVE_SWITCH_MS"),
     isLive: () => LIVE,
     allowed: liveAllowed,
   });

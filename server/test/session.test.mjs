@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLiveSession, wantsLook, parseFrameEvery } from '../live/session.mjs';
+import { createLiveSession, wantsLook, parseFrameEvery, HELLO_TEXTS } from '../live/session.mjs';
 import { createAvatar, parseSpeedMap } from '../live/avatar.mjs';
 import { createStats } from '../live/stats.mjs';
 import { startFakeAvatar } from './fakes/fake-avatar.mjs';
@@ -48,7 +48,7 @@ function fakeBrain(items) {
   return brain;
 }
 
-async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, speedMap = SPEED_MAP, now, doneSpeakingMs, holdMs, frameEvery, frameHello } = {}) {
+async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, speedMap = SPEED_MAP, now, doneSpeakingMs, holdMs, frameEvery, frameHello, mode } = {}) {
   const fake = await startFakeAvatar(avatarOpts);
   servers.push(fake);
   const avatar = createAvatar({ baseUrl: fake.url, token: 't', name: 'ali' });
@@ -56,7 +56,7 @@ async function setup({ items, avatarOpts, transcribe, emoMap = EMO_MAP, speedMap
   const sent = [];
   const st = createStats();
   const session = createLiveSession({
-    brain, avatar, avatarSessionId: 's1', emoMap, speedMap, stats: st, now, doneSpeakingMs, holdMs, frameEvery, frameHello,
+    brain, avatar, avatarSessionId: 's1', emoMap, speedMap, stats: st, now, doneSpeakingMs, holdMs, frameEvery, frameHello, mode,
     transcribe: transcribe ?? (async () => 'hi ali'),
     send: (m) => sent.push(m),
   });
@@ -851,4 +851,73 @@ test('the look-request matcher takes whole phrases only', () => {
     assert.equal(wantsLook(s), true, s);
   for (const s of ['I see what you mean', 'I see', 'overlook it', 'what is thistle', 'show your work', 'I am holding on', '', undefined])
     assert.equal(wantsLook(s), false, String(s));
+});
+
+// ---------- free chat: the greeting per mode, and a switch during the call ----------
+test('the greeting text fits the mode: the C-Quest one by default, the free-chat one in free mode', async () => {
+  assert.equal(HELLO_TEXTS.quest, '(The person has just started a live video call. Greet them in one or two sentences.)');
+  assert.match(HELLO_TEXTS.free, /relaxed open chat/);
+  assert.match(HELLO_TEXTS.free, /whatever they like/);
+  const q = await setup();
+  await q.session.hello({ state: {}, history: [] });
+  assert.equal(q.brain.calls[0].text, HELLO_TEXTS.quest);
+  const f = await setup({ mode: 'free' });
+  await f.session.hello({ state: {}, history: [] });
+  assert.equal(f.brain.calls[0].text, HELLO_TEXTS.free);
+});
+
+test('a switch closes the old brain, says mode, then greets in the new mode with the new brain, its state, history and frame', async () => {
+  const t = await setup();
+  await t.session.hello({ state: {}, history: [] });
+  const next = fakeBrain(['@@EMO happy\nHey, what is on your mind?\n@@STATE {"emo":"happy","support":false,"chips":[]}']);
+  t.sent.length = 0;
+  const history = [{ role: 'user', content: 'earlier free line' }];
+  await t.session.switchTo({ mode: 'free', brain: next, state: { emo: 'warm', support: false }, history, frame: 'F2' });
+  assert.equal(t.brain.closed, 1);
+  assert.equal(next.calls.length, 1);
+  assert.equal(next.calls[0].text, HELLO_TEXTS.free);
+  assert.deepEqual(next.calls[0].history, history);
+  assert.deepEqual(next.calls[0].state, { emo: 'warm', support: false });
+  assert.equal(next.calls[0].frame, 'F2');   // a greeting carries the picture, as hello does
+  const types = t.sent.map((m) => m.type + (m.state ? ':' + m.state : '') + (m.value ? ':' + m.value : ''));
+  assert.ok(types.indexOf('mode:free') >= 0 && types.indexOf('mode:free') < types.indexOf('state:thinking'), types.join(' '));
+  assert.ok(!t.sent.some((m) => m.type === 'transcript'));
+  assert.equal(t.session.mode(), 'free');
+  await t.session.close();
+  assert.equal(next.closed, 1);   // the brain in use is the one closed at the end
+  assert.equal(t.brain.closed, 1);
+});
+
+test('a switch while Ali is answering stops him first: listening, then mode; nothing more of the old reply is said', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nOne two three four. ', 300, 'Five six seven eight.\n@@STATE {}'] });
+  const turn = t.session.turn(turnArg());
+  await waitFor(() => t.says().length === 1);
+  const next = fakeBrain(['@@EMO warm\nHi again, what shall we talk about?\n@@STATE {}']);
+  t.sent.length = 0;
+  const sw = t.session.switchTo({ mode: 'free', brain: next, state: {}, history: [] });
+  assert.deepEqual(t.sent.slice(0, 2), [{ type: 'state', state: 'listening' }, { type: 'mode', value: 'free' }]);
+  await Promise.all([turn, sw]);
+  assert.ok(!t.says().some((c) => /Five six/.test(c.body.text)));
+  assert.ok(t.says().some((c) => /Hi again/.test(c.body.text)));
+});
+
+test('the camera policy count carries across a switch', async () => {
+  const t = await setup({ frameEvery: 2 });
+  await t.session.turn(turnArg());   // 1st counted turn: no picture
+  await t.session.switchTo({ mode: 'free', brain: t.brain, state: {}, history: [], frame: 'F' });
+  await t.session.turn(turnArg());   // 2nd counted turn, after the switch: the picture goes
+  const turns = t.brain.calls.filter((c) => c.text === 'hi ali');
+  assert.deepEqual(turns.map((c) => c.frame), [undefined, 'FRAME']);
+});
+
+test('a turn queued behind a switch is dropped: it belongs to the mode that was left', async () => {
+  const t = await setup({ items: ['@@EMO neutral\nOne two three four. ', 200, 'Five.\n@@STATE {}'] });
+  const first = t.session.turn(turnArg());
+  await waitFor(() => t.says().length === 1);
+  const queued = t.session.turn(turnArg());   // waits for the first to stop
+  const next = fakeBrain(['@@EMO warm\nHello in free chat.\n@@STATE {}']);
+  await Promise.all([first, queued, t.session.switchTo({ mode: 'free', brain: next, state: {}, history: [] })]);
+  assert.equal(next.calls.length, 1);
+  assert.equal(next.calls[0].text, HELLO_TEXTS.free);
+  assert.equal(t.brain.calls.length, 1);
 });

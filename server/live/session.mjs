@@ -6,7 +6,11 @@ import { createSpeechChunker } from './speech-chunks.mjs';
 import { parseSpeedMap } from './avatar.mjs';
 import { stats as sharedStats } from './stats.mjs';
 
-const HELLO_TEXT = '(The person has just started a live video call. Greet them in one or two sentences.)';
+// What the brain is told when a call starts, or when it switches to the other mode (a greeting, not a turn).
+export const HELLO_TEXTS = Object.freeze({
+  quest: '(The person has just started a live video call. Greet them in one or two sentences.)',
+  free: '(The person has just started a relaxed open chat with you on a live video call. Greet them in one short sentence and invite them to talk about whatever they like.)',
+});
 const BACKCHANNEL_GAP_MS = 4000;
 const WRAP_UP_EMOS = new Set(['warm', 'happy']);
 const DONE_SPEAKING_MS = 20000; // with no done_speaking from the page, a reply counts as spoken after this
@@ -45,9 +49,10 @@ const MSG = {
 
 // frameEvery / frameHello: which turns pass the camera picture to the brain (LIVE_FRAME_EVERY, LIVE_FRAME_HELLO).
 // speedMap: Ali's speech speed per mood (avatar.mjs SPEEDS, or AVATAR_SPEED_MAP). holdMs: how long a short first
-// sentence waits to be joined with the next one.
+// sentence waits to be joined with the next one. mode: 'quest' (C-Quest) or 'free' (free chat), which sets the greeting;
+// switchTo() changes it, and the brain with it, during the call.
 export function createLiveSession({
-  brain, avatar, avatarSessionId: id, emoMap, speedMap = parseSpeedMap(process.env.AVATAR_SPEED_MAP), transcribe, send,
+  brain, mode = 'quest', avatar, avatarSessionId: id, emoMap, speedMap = parseSpeedMap(process.env.AVATAR_SPEED_MAP), transcribe, send,
   stats = sharedStats, now = Date.now, doneSpeakingMs = DONE_SPEAKING_MS, holdMs = HOLD_MS,
   frameEvery = parseFrameEvery(process.env.LIVE_FRAME_EVERY), frameHello = parseFrameHello(process.env.LIVE_FRAME_HELLO),
 }) {
@@ -68,6 +73,7 @@ export function createLiveSession({
   let slow = false; // "slower", for this call only
   let counted = 0; // user turns that reached the brain this call (not repeats, refusals or empty transcripts)
   let paused = false; // the person paused the call: no listening gestures until they resume
+  let generation = 0; // bumped by a mode switch: a turn still waiting to start belongs to the mode that was left
 
   const emit = (msg) => { try { send(msg); } catch { /* socket gone */ } };
   const gesture = (state) => avatar.state(id, state).catch(() => {});
@@ -235,12 +241,13 @@ export function createLiveSession({
 
   // A turn is spoken (transcribeAudio), typed or tapped (typed: text from the page), or the greeting (neither).
   async function run({ turnId, text, transcribeAudio, typed = false, state, history, frame, hello = false }) {
+    const gen = generation;
     while (active || pendingStops.size || speaking) {
       if (active) await stopNow();
       else if (pendingStops.size) await Promise.all([...pendingStops]);
       else await stopQuietly();
     }
-    if (closed) return;
+    if (closed || gen !== generation) return;
     const t = begin(hello);
     t.turnId = turnId || randomUUID();
     if (transcribeAudio) {
@@ -304,8 +311,24 @@ export function createLiveSession({
     emit({ type: 'state', state: 'listening' });
   }
 
+  // A switch to the other mode: Ali stops (listening), the page hears the new mode, the old brain is closed, and the new
+  // one greets the person as hello does, with that mode's state and history. The camera count carries on.
+  function switchTo({ mode: next, brain: nextBrain, state, history, frame, turnId } = {}) {
+    generation += 1;
+    lastReply = null; // nothing of the last mode is said again
+    if (active) stopNow(); // its listening goes out now, before the mode; the stop itself is awaited by run
+    const old = brain;
+    brain = nextBrain;
+    mode = next;
+    emit({ type: 'mode', value: next });
+    if (old !== nextBrain) Promise.resolve().then(() => old.close()).catch(() => {});
+    return run({ turnId, text: HELLO_TEXTS[next], state, history, frame, hello: true });
+  }
+
   return {
-    hello: guard(({ state, history, frame, turnId } = {}) => run({ turnId, text: HELLO_TEXT, state, history, frame, hello: true })),
+    hello: guard(({ state, history, frame, turnId } = {}) => run({ turnId, text: HELLO_TEXTS[mode], state, history, frame, hello: true })),
+    switchTo: guard(switchTo),
+    mode: () => mode,
     // {audio} is transcribed first; {text} (a tapped reply) skips that and is otherwise the same turn
     turn: guard(({ audio, text, frame, state, history, turnId } = {}) => {
       if (paused) return refusePaused();

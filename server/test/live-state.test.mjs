@@ -1529,3 +1529,180 @@ test('the tail of the last reply starting after the turn was sent does not close
   start(st, 'Beta.');   // the old reply's queued piece, before the server stops it
   assert.equal(st.canMerge(), true);
 });
+
+// ---------- free chat: switching mode during a call ----------
+// A CQuest-shaped fake that keeps a history per mode, as the page does, and records which mode each line went to.
+function modeRig({ mode = 'quest', name } = {}) {
+  const log = { lines: [], subs: [], caps: [], sent: [], notes: [], ended: [], chips: [], modes: [], ui: [], support: 0 };
+  let cur = mode;
+  const q = {
+    showSupport: () => { log.support++; },
+    setMode: (m) => { cur = m; log.modes.push(m); },
+    addUser: (t) => log.lines.push([cur, 'user', t]),
+    addGuide: (t, st) => log.lines.push([cur, 'guide', t, st]),
+    setSubtitle: (t, kind = '') => { log.caps.push([t, kind]); if (kind !== 'thinking') log.subs.push(t); },
+    getState: () => ({ mode: cur }),
+    getHistory: () => [{ role: 'assistant', content: 'history of ' + cur }],
+  };
+  const ui = {
+    note: (t) => log.notes.push(t), end: (m, nc) => log.ended.push([m, !!nc]), show: () => {},
+    chips: (list) => log.chips.push(list.map((c) => c.label)), controls: () => {}, mode: (m) => log.ui.push({ ...m }),
+  };
+  const openers = () => (cur === 'quest' ? OPENERS : []);
+  const st = createCallState({ q, send: (m) => log.sent.push(m), ui, openers, mode, name });
+  return { st, log, q, chips: () => log.chips.at(-1) || [], ui: () => log.ui.at(-1), types: () => log.sent.map((m) => m.type) };
+}
+const tick = () => new Promise((r) => setImmediate(r));
+async function upAndGreeted(r) {   // the call is up and the greeting has been said
+  r.st.listenReady();
+  r.st.helloSent();
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  r.st.onServer({ type: 'state', state: 'speaking' });
+  say(r.st, 'Hey there.');
+  start(r.st, 'Hey there.');
+  r.st.onServer({ type: 'story', state: { chips: ['Tell me more'] } });
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  r.st.onAvatar({ type: 'utterance_end' });
+}
+
+test('the switch button is offered only once the call is up, and not while paused, switching or ended', async () => {
+  const r = modeRig();
+  assert.deepEqual(r.ui(), { mode: 'quest', switching: false, can: false });
+  r.st.listenReady();
+  assert.deepEqual(r.ui(), { mode: 'quest', switching: false, can: true });
+  r.st.pause();
+  assert.equal(r.ui().can, false);
+  assert.equal(r.st.switchMode('free'), false);   // refused while paused: nothing sent
+  r.st.resume();
+  assert.equal(r.ui().can, true);
+  assert.notEqual(r.st.switchMode('free'), false);
+  assert.deepEqual(r.ui(), { mode: 'free', switching: true, can: false });
+  r.st.end();
+  assert.equal(r.ui().can, false);
+});
+
+test('a switch clears the reply buttons and the subtitle, sends mode with the new mode\'s state and history, and a frame', async () => {
+  const r = modeRig();
+  await upAndGreeted(r);
+  assert.deepEqual(r.chips(), ['Tell me more']);
+  await r.st.switchMode('free', () => 'FRAME');
+  assert.deepEqual(r.chips(), []);
+  assert.deepEqual(r.log.caps.at(-1), ['', '']);
+  assert.deepEqual(r.log.modes, ['free']);
+  assert.deepEqual(r.log.sent.at(-1), { type: 'mode', value: 'free', state: { mode: 'free' }, history: [{ role: 'assistant', content: 'history of free' }], frame: 'FRAME' });
+  assert.equal(r.st.switchMode('quest'), false);   // one switch at a time
+  assert.equal(r.st.switchMode('free'), false);
+});
+
+test('the switch greeting is treated like the hello: thinking, its own caption, saved in the new mode, then its chips', async () => {
+  const r = modeRig();
+  await upAndGreeted(r);
+  await r.st.switchMode('free', () => null);
+  r.st.onServer({ type: 'state', state: 'listening' });   // the server stopped nothing, or stopped him
+  r.st.onServer({ type: 'mode', value: 'free' });
+  assert.deepEqual(r.log.caps.at(-1), ['…', 'thinking']);
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  r.st.onServer({ type: 'state', state: 'speaking' });
+  say(r.st, 'Hi, what is on your mind?');
+  start(r.st, 'Hi, what is on your mind?');
+  r.st.onServer({ type: 'story', state: { emo: 'happy', support: false, chips: ['My weekend'] } });
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  r.st.onAvatar({ type: 'utterance_end' });
+  assert.deepEqual(r.log.lines.at(-1), ['free', 'guide', 'Hi, what is on your mind?', { emo: 'happy', support: false, chips: ['My weekend'] }]);
+  assert.deepEqual(r.chips(), ['My weekend']);
+  assert.deepEqual(r.ui(), { mode: 'free', switching: false, can: true });
+  assert.equal(r.types().filter((t) => t === 'done_speaking').length, 2);
+});
+
+test('a greeting into free chat with no chips offers no openers; back in C-Quest it offers them, as hello does', async () => {
+  const r = modeRig();
+  r.st.listenReady();
+  await r.st.switchMode('free');
+  r.st.onServer({ type: 'mode', value: 'free' });
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  say(r.st, 'Hi.'); start(r.st, 'Hi.');
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  r.st.onAvatar({ type: 'utterance_end' });
+  assert.deepEqual(r.chips(), []);
+  await r.st.switchMode('quest');
+  r.st.onServer({ type: 'mode', value: 'quest' });
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  say(r.st, 'Welcome back.'); start(r.st, 'Welcome back.');
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  r.st.onAvatar({ type: 'utterance_end' });
+  assert.deepEqual(r.chips(), ['I feel stuck', 'Interview coming up']);
+});
+
+test('nothing is committed across modes: the held line and what Ali had said go to the old mode; his late reply is dropped', async () => {
+  const r = modeRig();
+  await upAndGreeted(r);
+  assert.equal(r.st.turnSent(false), true);
+  r.st.onServer({ type: 'transcript', text: 'I have an interview' });   // held: a sentence could still join it
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  r.st.onServer({ type: 'state', state: 'speaking' });
+  say(r.st, 'Oh nice.', 'When is it?');
+  start(r.st, 'Oh nice.');
+  const switching = r.st.switchMode('free');
+  assert.deepEqual(r.types().slice(-1), ['interrupt']);   // he is stopped, as for a barge-in
+  await switching;
+  // the old turn's tail crossing the switch: dropped, its story too
+  say(r.st, 'When is it?');
+  start(r.st, 'When is it?');
+  r.st.onServer({ type: 'story', state: { step: 2, chips: ['Friday'] } });
+  r.st.onServer({ type: 'state', state: 'listening' });
+  r.st.onServer({ type: 'mode', value: 'free' });
+  say(r.st, 'Hey, free chat now.'); start(r.st, 'Hey, free chat now.');
+  r.st.onServer({ type: 'story', state: { emo: 'warm', support: false, chips: [] } });
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  assert.deepEqual(r.log.lines.slice(-3).map((l) => l.slice(0, 3)), [
+    ['quest', 'user', 'I have an interview'],
+    ['quest', 'guide', 'Oh nice.'],
+    ['free', 'guide', 'Hey, free chat now.'],
+  ]);
+});
+
+test('a turn or a tap while the switch is on its way is not sent; a support story crossing it still shows', async () => {
+  const r = modeRig();
+  await upAndGreeted(r);
+  const p = r.st.switchMode('free');
+  assert.equal(r.st.turnSent(false), false);
+  assert.equal(r.st.chipTapped('Tell me more'), null);
+  assert.equal(r.st.repeat(), false);
+  await p;
+  r.st.onServer({ type: 'story', state: { support: true } });
+  assert.equal(r.log.support, 1);
+  assert.equal(r.log.sent.filter((m) => m.type === 'turn_text').length, 0);
+});
+
+test('a refused switch puts the mode back, with a note, and nothing was saved in the other mode', async () => {
+  for (const code of ['rate_limited', 'paused', 'bad_request']) {
+    const r = modeRig();
+    await upAndGreeted(r);
+    const before = r.log.lines.length;
+    await r.st.switchMode('free');
+    r.st.onServer({ type: 'error', code, message: 'No.' });
+    r.st.onServer({ type: 'state', state: 'listening' });
+    assert.deepEqual(r.log.modes, ['free', 'quest'], code);
+    assert.deepEqual(r.ui(), { mode: 'quest', switching: false, can: true }, code);
+    assert.equal(r.log.notes.at(-1), 'No.', code);
+    assert.equal(r.log.lines.length, before, code);
+    assert.deepEqual(r.log.ended, [], code);
+    assert.equal(r.st.turnSent(false), true, code);   // the call goes on in C-Quest
+  }
+});
+
+test('the call copy uses the guide\'s name', () => {
+  const r = modeRig({ name: 'Kiran' });
+  assert.equal(r.st.COPY.busy, 'Kiran is with someone right now. Try again in a few minutes.');
+  assert.equal(r.st.COPY.problem, "Kiran's live video had a problem.");
+  assert.equal(modeRig().st.COPY.busy, 'Ali is with someone right now. Try again in a few minutes.');
+});
+
+test('a call that starts in free chat knows its mode, and a switch to it is refused', () => {
+  const r = modeRig({ mode: 'free' });
+  r.st.listenReady();
+  assert.deepEqual(r.ui(), { mode: 'free', switching: false, can: true });
+  assert.equal(r.st.switchMode('free'), false);
+  assert.equal(r.st.switchMode('chat'), false);
+  assert.deepEqual(r.log.sent, []);
+});

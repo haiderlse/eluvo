@@ -6,6 +6,7 @@ import { createLiveSession } from './session.mjs';
 import { stats } from './stats.mjs';
 import { inspectWav } from './wav.mjs';
 import { isLocal, isLocalRequest } from './access.mjs';
+import { isMode, isPersona } from './brain.mjs';
 
 export { isLocal, isLocalRequest };
 
@@ -17,8 +18,9 @@ const MAX_VAD_MS = 5000;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const MAX_TEXT = 300; // a tapped reply
 const PACES = new Set(['slow', 'normal']);
+const SWITCH_GAP_MS = 5000; // a mode switch at most once in this long, per call
 const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'turn_text', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking',
-  'repeat', 'pace', 'pause_call', 'resume_call']);
+  'repeat', 'pace', 'pause_call', 'resume_call', 'mode']);
 const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
 
 const logError = (err) => console.error('[live] handler error:', err?.name, err?.code || '');
@@ -34,8 +36,11 @@ function b64(value, { required }) {
 
 // deps: { origins, limitWindow(req, kind) (per-visitor window only, no daily count), countTurn() (daily count),
 //         checkCode(req, code) -> 'ok' | 'none' | 'wrong' | 'limited' (the server's one access-code check),
-//         cleanState, cleanHistory, transcribe(buf,'audio/wav'), createBrain(), avatar, emoMap,
-//         claimSession(id), releaseSession(id), isLive(), authMs?, pingMs?, maxCallMs? }
+//         cleanState, cleanHistory, transcribe(buf,'audio/wav'), createBrain({ persona, mode }), avatar, emoMap,
+//         claimSession(id), releaseSession(id), avatarOf(id) (the persona a video session was made for), isLive(),
+//         authMs?, pingMs?, maxCallMs?, switchMs? }
+// start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'ali' (default) | 'kiran' }. A call keeps its persona;
+// its mode can change with { type: 'mode', value, state, history, frame }.
 export function attachLive(server, deps) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   let active = false; // only one live session per server process
@@ -85,6 +90,9 @@ export function attachLive(server, deps) {
     let lastTurnId = null;
     let unlogged = null; // the turn whose timing line is not printed yet
     let greeted = false;
+    let mode = 'quest'; // C-Quest or free chat: which rules the brain has, and which greeting
+    let persona = 'ali';
+    let lastSwitch = -Infinity;
     // one timing line per turn: when Ali starts speaking, or when the turn ends without that
     const logTurn = () => {
       if (!unlogged) return;
@@ -139,6 +147,12 @@ export function attachLive(server, deps) {
 
     function start(msg) {
       if (session) throw bad('already started');
+      const want = msg.mode === undefined ? 'quest' : msg.mode;
+      const who = msg.avatar === undefined ? 'ali' : msg.avatar;
+      if (!isMode(want) || !isPersona(who)) throw bad('mode or avatar');
+      // the persona must be the face the video session was made with (the proxy checked that one against the service)
+      const made = deps.avatarOf?.(msg.avatarSessionId);
+      if (made !== undefined && made !== who) throw bad('avatar');
       if (active) {
         fail('busy', BUSY_MESSAGE);
         ws.close(1000, 'busy');
@@ -151,7 +165,7 @@ export function attachLive(server, deps) {
       sessionId = msg.avatarSessionId;
       let brain;
       try {
-        brain = deps.createBrain();
+        brain = deps.createBrain({ persona: who, mode: want });
       } catch (err) {
         logError(err);
         deps.avatar.close(sessionId).catch(() => {}); // do not leak the video session
@@ -162,8 +176,10 @@ export function attachLive(server, deps) {
         return;
       }
       active = holding = true;
+      mode = want;
+      persona = who;
       session = createLiveSession({
-        brain, avatar: deps.avatar, avatarSessionId: sessionId, emoMap: deps.emoMap,
+        brain, mode, avatar: deps.avatar, avatarSessionId: sessionId, emoMap: deps.emoMap,
         transcribe: (wav) => deps.transcribe(wav, 'audio/wav'), send,
       });
     }
@@ -235,6 +251,34 @@ export function attachLive(server, deps) {
       run(session.turn({ text, frame: p.frame, state: p.state, history: p.history, turnId }));
     }
 
+    // A switch between C-Quest and free chat: a new brain with the other rules, and a greeting in the new mode. It calls
+    // the brain, so it is counted; at most once every SWITCH_GAP_MS. Refused, the call stays in its mode; the page set
+    // nothing to thinking, but listening tells it the switch is over. The same mode again does nothing.
+    function switchMode(msg) {
+      if (!isMode(msg.value)) throw bad('mode');
+      if (msg.value === mode) return;
+      const p = payload(msg, { audio: false });
+      if (session.isPaused()) return refuse('paused', 'The call is paused.');
+      const at = Date.now();
+      if (at - lastSwitch < (deps.switchMs ?? SWITCH_GAP_MS)) return refuse('rate_limited', 'Wait a moment before switching again.');
+      try {
+        deps.countTurn();
+      } catch {
+        return refuse('rate_limited', 'The daily limit for this demo has been reached.');
+      }
+      let next;
+      try {
+        next = deps.createBrain({ persona, mode: msg.value });
+      } catch (err) {
+        logError(err);
+        return refuse('server_error', 'Something went wrong on the server.');
+      }
+      lastSwitch = at;
+      mode = msg.value;
+      logTurn();
+      return run(session.switchTo({ mode, brain: next, state: p.state, history: p.history, frame: p.frame, turnId: randomUUID() }));
+    }
+
     function run(promise) {
       Promise.resolve(promise).catch((err) => { logError(err); fail('server_error', 'Something went wrong on the server.'); });
     }
@@ -285,6 +329,7 @@ export function attachLive(server, deps) {
           if (!PACES.has(msg.value)) throw bad('pace');
           return run(session.pace(msg.value));
         case 'pause_call': return run(session.pauseCall());
+        case 'mode': return switchMode(msg);
         case 'resume_call': return run(session.resumeCall());
         case 'spoke':
           if (lastTurnId && unlogged === lastTurnId) {

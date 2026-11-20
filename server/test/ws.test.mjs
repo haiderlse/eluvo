@@ -855,3 +855,198 @@ test('an audio turn with a malformed frame, audio or vadMs gets bad_request then
   c.send(turnMsg());
   assert.equal((await c.next(ofType('transcript'))).text, 'hello there');
 });
+
+// ---------- free chat and a second avatar: the mode and the persona pick the brain's rules ----------
+const RULES_ENV = { FAKE_CLAUDE_MODE: 'rules' };
+const rulesOf = async (c) => /Rules (\S+) here/.exec((await c.next((m) => m.type === 'reply_delta' && /Rules /.test(m.text))).text)[1];
+const greet = (c) => c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
+async function openAs(server, avatar) {
+  const made = await post(server, '/avatar/sessions', avatar === undefined ? {} : { avatar });
+  assert.equal(made.status, 200, made.text);
+  const sid = made.json.session_id;
+  await post(server, `/avatar/sessions/${sid}/offer`, { type: 'offer', sdp: 'v=0 offer' });
+  const c = connect(server.ws);
+  await c.opened;
+  c.send({ type: 'auth', code: CODE });
+  await c.next(ofType('ready'));
+  return { c, sid };
+}
+
+test('start picks the rules: C-Quest with Ali by default, free chat with mode free', async () => {
+  const { server } = await liveStack({ env: RULES_ENV });
+  const a = await openCall(server);
+  a.c.send({ type: 'start', avatarSessionId: a.sid });
+  greet(a.c);
+  assert.equal(await rulesOf(a.c), 'rules-ali-quest.txt');
+  a.c.ws.close();
+  await a.c.closed;
+  const b = await openCall(server);
+  b.c.send({ type: 'start', avatarSessionId: b.sid, mode: 'free' });
+  greet(b.c);
+  assert.equal(await rulesOf(b.c), 'rules-ali-free.txt');
+});
+
+test('a bad mode on start gets bad_request and does not use up the video session', async () => {
+  const { server } = await liveStack({ env: RULES_ENV });
+  const { c, sid } = await openCall(server);
+  for (const mode of ['chat', 42, null, 'Quest']) {
+    c.send({ type: 'start', avatarSessionId: sid, mode });
+    assert.equal((await c.next(ofType('error'))).code, 'bad_request', String(mode));
+  }
+  c.send({ type: 'start', avatarSessionId: sid, mode: 'free' });
+  greet(c);
+  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+});
+
+test('a mode switch says mode, then greets with the other rules; the turns after it use them too', async () => {
+  const { server } = await liveStack({ env: RULES_ENV });
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  greet(c);
+  assert.equal(await rulesOf(c), 'rules-ali-quest.txt');
+  await c.next(isListening);
+  c.drain();
+  c.send({ type: 'mode', value: 'free', state: { emo: 'warm', support: false }, history: [{ role: 'user', content: 'hi' }], frame: FRAME });
+  assert.deepEqual(await c.next(), { type: 'mode', value: 'free' });
+  assert.deepEqual(await c.next(), { type: 'state', state: 'thinking' });   // a greeting: no transcript
+  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  await c.next(isListening);
+  c.send(textMsg('tell me about space'));
+  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+});
+
+test('a switch to the mode already on does nothing and is not counted', async () => {
+  const { server } = await liveStack({ env: { ...RULES_ENV, DAILY_LIMIT: '4' } });
+  const { c, sid } = await openCall(server);   // create + offer = 2
+  c.send({ type: 'start', avatarSessionId: sid, mode: 'free' });
+  c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  await sleepMs(200);
+  assert.deepEqual(c.drain(), []);
+  c.send(textMsg('one'));   // 3
+  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  await c.next(isListening);
+  c.send(textMsg('two'));   // 4
+  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+});
+
+test('a second switch within 5 s is refused with rate_limited then listening, and the mode stays', async () => {
+  const { server } = await liveStack({ env: RULES_ENV });
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  await c.next(ofType('mode'));
+  await c.next(isListening);   // the switch greeting is over
+  c.drain();
+  c.send({ type: 'mode', value: 'quest', state: {}, history: [] });
+  assert.equal((await c.next()).code, 'rate_limited');
+  assert.deepEqual(await c.next(), LISTENING);
+  c.send(textMsg('still free?'));
+  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+});
+
+test('a switch counts against the daily limit; refused, it changes nothing', async () => {
+  const { server } = await liveStack({ env: { ...RULES_ENV, DAILY_LIMIT: '3' } });
+  const { c, sid } = await openCall(server);   // create + offer = 2
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'mode', value: 'free', state: {}, history: [] });   // 3
+  await c.next(ofType('mode'));
+  await c.next(isListening);
+  c.drain();
+  c.send(textMsg('one more'));
+  assert.equal((await c.next()).code, 'rate_limited');
+  assert.deepEqual(await c.next(), LISTENING);
+  const { server: s2 } = await liveStack({ env: { ...RULES_ENV, DAILY_LIMIT: '2' } });
+  const two = await openCall(s2);   // 2: the budget is spent
+  two.c.send({ type: 'start', avatarSessionId: two.sid });
+  two.c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  assert.equal((await two.c.next()).code, 'rate_limited');
+  assert.deepEqual(await two.c.next(), LISTENING);
+  assert.deepEqual(two.c.drain(), []);   // no mode message: the call is still in C-Quest
+});
+
+test('a bad mode message gets bad_request; before start too; and a switch while paused is refused', async () => {
+  const { server } = await liveStack({ env: RULES_ENV });
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  assert.equal((await c.next(ofType('error'))).code, 'bad_request');   // before start
+  c.send({ type: 'start', avatarSessionId: sid });
+  for (const value of ['chat', undefined, 7]) {
+    c.send({ type: 'mode', value, state: {}, history: [] });
+    assert.equal((await c.next(ofType('error'))).code, 'bad_request', String(value));
+  }
+  c.send({ type: 'mode', value: 'free', state: {}, history: [], frame: '!!!' });
+  assert.equal((await c.next(ofType('error'))).code, 'bad_request');
+  c.send({ type: 'pause_call' });
+  c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  assert.equal((await c.next(ofType('error'))).code, 'paused');
+  assert.deepEqual(await c.next(), LISTENING);
+  c.drain();
+  c.send({ type: 'resume_call' });
+  c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  assert.deepEqual(await c.next(ofType('mode')), { type: 'mode', value: 'free' });
+});
+
+test("an avatar session for Kiran: the service is asked for kiran, and the brain gets Kiran's rules", async () => {
+  const { server, avatar } = await liveStack({ env: RULES_ENV });
+  const { c, sid } = await openAs(server, 'kiran');
+  assert.deepEqual(avatar.calls.find((x) => x.method === 'POST' && x.path === '/v1/sessions').body, { avatar: 'kiran' });
+  c.send({ type: 'start', avatarSessionId: sid, avatar: 'kiran', mode: 'free' });
+  greet(c);
+  assert.equal(await rulesOf(c), 'rules-kiran-free.txt');
+  await c.next(isListening);
+  c.send({ type: 'mode', value: 'quest', state: {}, history: [] });
+  assert.equal(await rulesOf(c), 'rules-kiran-quest.txt');
+});
+
+test('start refuses an unknown avatar, or one that is not the video session\'s, with bad_request', async () => {
+  const { server } = await liveStack({ env: RULES_ENV });
+  const { c, sid } = await openAs(server, 'kiran');
+  for (const avatar of ['bob', 42, '__proto__', 'ali']) {
+    c.send({ type: 'start', avatarSessionId: sid, avatar });
+    assert.equal((await c.next(ofType('error'))).code, 'bad_request', String(avatar));
+  }
+  c.send({ type: 'start', avatarSessionId: sid, avatar: 'kiran' });
+  greet(c);
+  assert.equal(await rulesOf(c), 'rules-kiran-quest.txt');
+});
+
+test('the proxy refuses an avatar the service does not list, and a malformed one, without asking for a session', async () => {
+  const { server, avatar } = await liveStack({ avatarOpts: { avatars: ['ali'] } });
+  for (const bad of ['kiran', 'Bob!', '', 7, '../x']) {
+    const r = await post(server, '/avatar/sessions', { avatar: bad });
+    assert.equal(r.status, 400, String(bad));
+    assert.equal(r.json.error, 'bad_request');
+  }
+  assert.ok(!avatar.calls.some((x) => x.method === 'POST' && x.path === '/v1/sessions'));
+  assert.equal((await post(server, '/avatar/sessions', { avatar: 'ali' })).status, 200);
+  assert.equal((await post(server, '/avatar/sessions')).status, 200);   // none: the default, as before
+});
+
+test('health lists the avatars a call can have: on the service and with rules', async () => {
+  const { server } = await liveStack({ avatarOpts: { avatars: ['ali', 'kiran', 'zed'] } });
+  const h = await (await fetch(server.http + '/api/health')).json();
+  assert.equal(h.live, true);
+  assert.deepEqual(h.avatars, [{ id: 'ali', name: 'Ali', image: 'ali.png' }, { id: 'kiran', name: 'Kiran', image: 'kiran.png' }]);
+});
+
+// /api/chat (the typed chat with the cartoon Ali) keeps Ali's C-Quest rules, whatever a live call does.
+test('/api/chat still sends the C-Quest rules as the system text', async () => {
+  let system = null;
+  const api = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (d) => chunks.push(d));
+    req.on('end', () => {
+      system = JSON.parse(Buffer.concat(chunks).toString('utf8')).system;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', model: 'm', stop_reason: 'end_turn', stop_sequence: null,
+        content: [{ type: 'text', text: '@@EMO warm\nHi.\n@@STATE {"step":1}' }], usage: { input_tokens: 1, output_tokens: 1 } }));
+    });
+  });
+  await new Promise((r) => api.listen(0, '127.0.0.1', r));
+  cleanups.push(() => { api.closeAllConnections?.(); return new Promise((r) => api.close(r)); });
+  const { server } = await liveStack({ env: { ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: `http://127.0.0.1:${api.address().port}` } });
+  const r = await post(server, '/api/chat', { turns: [{ role: 'user', content: 'hi' }], state: {} });
+  assert.equal(r.status, 200, r.text);
+  const quest = fs.readFileSync(new URL('../rules.txt', import.meta.url), 'utf8').trim();
+  assert.ok(system.startsWith(quest + '\n\nSTATE SO FAR'), 'quest rules');
+});

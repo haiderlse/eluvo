@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { spawn as realSpawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createBrain, userContent } from '../live/brain.mjs';
+import { createBrain, userContent, rulesPath, PERSONAS, MODES } from '../live/brain.mjs';
+import { historyText } from '../live/brain-content.mjs';
 import { buildArgs } from '../live/brain-claude-code.mjs';
 
 const FAKE = fileURLToPath(new URL('./fakes/fake-claude.mjs', import.meta.url));
@@ -13,7 +14,7 @@ const brains = [];
 after(() => brains.forEach((b) => b.close()));
 
 // A brain wired to the fake CLI. `calls` records every spawn.
-function fakeBrain(extra = {}) {
+function fakeBrain(extra = {}, opts = {}) {
   const env = { ...process.env, LLM_BACKEND: 'claude-code', CLAUDE_BIN: process.execPath, CLAUDE_ARGS_PREFIX: FAKE, ...extra };
   const calls = [];
   const spawn = (cmd, args, opts) => {
@@ -27,7 +28,7 @@ function fakeBrain(extra = {}) {
     calls.push({ cmd, args, cwd: opts.cwd, env: opts.env, child, writes });
     return child;
   };
-  const brain = createBrain(env, { spawn });
+  const brain = createBrain(env, { spawn, ...opts });
   brains.push(brain);
   return { brain, env, calls };
 }
@@ -435,4 +436,47 @@ test("the Claude Code child does not inherit another Claude Code session's setti
   for (const k of Object.keys(inherited)) assert.ok(!keys.includes(k), k);
   assert.ok(keys.includes('CLAUDE_CONFIG_DIR'));
   assert.ok(keys.includes('HOME'));
+});
+
+// ---------- a brain per persona and mode ----------
+const RULES_DIR = fileURLToPath(new URL('../', import.meta.url));
+test('rulesPath names each persona and mode file, and refuses anything else', () => {
+  assert.deepEqual(Object.keys(PERSONAS), ['ali', 'kiran']);
+  assert.deepEqual(MODES, ['quest', 'free']);
+  assert.equal(PERSONAS.kiran.name, 'Kiran');
+  for (const p of ['ali', 'kiran']) for (const m of ['quest', 'free']) {
+    assert.equal(rulesPath(p, m), RULES_DIR + `rules-${p}-${m}.txt`);
+    assert.ok(fs.existsSync(rulesPath(p, m)));
+  }
+  for (const [p, m] of [['bob', 'quest'], ['ali', 'chat'], ['__proto__', 'quest'], ['toString', 'free']]) assert.throws(() => rulesPath(p, m));
+});
+
+test('the claude-code brain is started with the rules file for its persona and mode; quest with Ali by default', async () => {
+  const sys = (calls) => calls[0].args[calls[0].args.indexOf('--system-prompt-file') + 1];
+  const a = fakeBrain();
+  await collect(a.brain.reply(turn()));
+  assert.equal(sys(a.calls), rulesPath('ali', 'quest'));
+  const f = fakeBrain({}, { persona: 'kiran', mode: 'free' });
+  await collect(f.brain.reply(turn()));
+  assert.equal(sys(f.calls), rulesPath('kiran', 'free'));
+});
+
+test("the anthropic brain's system text is the rules file for its persona and mode", async () => {
+  let seen;
+  const client = { messages: { stream(params) { seen = params; return (async function* () { yield { type: 'message_stop' }; })(); } } };
+  const brain = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client, persona: 'ali', mode: 'free' });
+  await collect(brain.reply(turn()));
+  assert.equal(seen.system, fs.readFileSync(rulesPath('ali', 'free'), 'utf8'));
+  const quest = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client });
+  await collect(quest.reply(turn()));
+  assert.equal(seen.system, fs.readFileSync(rulesPath('ali', 'quest'), 'utf8'));
+});
+
+test("a restarted process hears the earlier conversation with the guide's own name", async () => {
+  assert.equal(historyText([{ role: 'assistant', content: 'Hi.' }, { role: 'user', content: 'Yo.' }]), 'EARLIER IN THIS CONVERSATION:\nAli: Hi.\nPerson: Yo.\n\n');
+  assert.equal(historyText([{ role: 'assistant', content: 'Hi.' }], 'Kiran'), 'EARLIER IN THIS CONVERSATION:\nKiran: Hi.\n\n');
+  const { brain } = fakeBrain({ FAKE_CLAUDE_MODE: 'echo' }, { persona: 'kiran', mode: 'quest' });
+  const echoed = await collect(brain.reply(turn({ history: [{ role: 'assistant', content: 'Hello, I am Kiran.' }], text: 'hi' })));
+  assert.match(echoed, /Kiran: Hello, I am Kiran\./);
+  assert.doesNotMatch(echoed, /Ali:/);
 });

@@ -101,7 +101,7 @@ const liveStage = () => {
 test('the live stage has a place for reply buttons above the caption, and stays hidden in the artifact', () => {
   const stage = liveStage();
   assert.match(stage, /^<section class="stage livestage" id="liveStage"[^>]* hidden>/);   // nothing live shows without live.js
-  assert.match(html, /<button class="tool" type="button" id="liveBtn" hidden>Start live<\/button>/);
+  assert.match(html, /<button class="tool" type="button" id="liveBtn" data-livestart hidden>Start C-Quest<\/button>/);
   const chips = /<div class="chips livechips" id="liveChips" role="group" aria-label="([^"]+)" hidden><\/div>/.exec(stage);
   assert.ok(chips, 'reply buttons container');
   assert.ok(stage.indexOf('id="liveChips"') < stage.indexOf('id="liveSub"'));   // above the subtitle
@@ -190,4 +190,29 @@ test('the rules are built from one block in the page, which the artifact uses fo
   assert.ok(!/\{\{NAME\}\}/.test(rulesFor('ali', 'quest')));
   assert.ok(!html.includes('Free chat'), 'the artifact has no Free chat button');
   assert.ok(!html.includes('rules-free'));
+});
+
+// The page side of free chat runs in a browser (checked there); this pins the parts that keep it safe and separate.
+test('free chat keeps its own history, with the same crisis check and support box as the story', () => {
+  const body = (name) => {
+    const at = html.indexOf(`function ${name}(`);
+    assert.ok(at >= 0, `${name}() not found`);
+    let depth = 0;
+    for (let i = html.indexOf('{', at); i < html.length; i++) {
+      if (html[i] === '{') depth++;
+      else if (html[i] === '}' && --depth === 0) return html.slice(at, i + 1);
+    }
+    throw new Error(`${name}() is not closed`);
+  };
+  const user = body('recordFreeUser'), guide = body('recordFreeGuide'), quest = body('recordUser');
+  assert.match(quest, /if\(crisis\(text\)\)\$\('supportBox'\)\.hidden=false;/);
+  assert.match(user, /if\(crisis\(text\)\)\$\('supportBox'\)\.hidden=false;/);   // the same check, the same box
+  assert.match(guide, /F\.state\.support=st\.support===true/);
+  assert.match(guide, /if\(F\.state\.support\)\$\('supportBox'\)\.hidden=false;/);
+  assert.match(guide, /shown\(full\)/);   // Ali's text is cleaned as in the story
+  assert.ok(!user.includes('S.turns') && !guide.includes('S.turns') && !guide.includes('applyState'));   // nothing reaches the story
+  assert.match(html, /var FREE_KEY='cquest-free-v1'/);
+  assert.match(html, /var KEY='cquest-session-v1';/);
+  for (const hook of ['getState', 'getHistory', 'addUser', 'addGuide']) assert.match(html, new RegExp(hook + ":function\\([^)]*\\)\\{[^\\n]*MODE==='free'"), hook);
+  assert.match(html, /setMode:function\(m\)\{/);
 });

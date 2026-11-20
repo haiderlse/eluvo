@@ -6,15 +6,30 @@
 //   brain.close();
 //
 // Rejections carry err.code: 'brain_failed', 'brain_timeout' or 'aborted'.
+// opts.persona ('ali' or 'kiran') and opts.mode ('quest' or 'free') pick the rules: server/rules-<persona>-<mode>.txt,
+// built from the page by tools/build-site.mjs. The default is Ali in C-Quest.
 
+import { fileURLToPath } from 'node:url';
 import { createClaudeCodeBrain } from './brain-claude-code.mjs';
 import { createAnthropicBrain } from './brain-anthropic.mjs';
 
 export { userContent } from './brain-content.mjs';
 
-export function createBrain(env, opts = {}) {
+// The guides a call can have, and the two kinds of call. A persona's avatar must also be on the avatar service.
+export const PERSONAS = Object.freeze({ ali: Object.freeze({ name: 'Ali' }), kiran: Object.freeze({ name: 'Kiran' }) });
+export const MODES = Object.freeze(['quest', 'free']);
+export const isPersona = (p) => typeof p === 'string' && Object.hasOwn(PERSONAS, p);
+export const isMode = (m) => MODES.includes(m);
+
+export function rulesPath(persona, mode) {
+  if (!isPersona(persona) || !isMode(mode)) throw new Error(`No rules for persona "${persona}" in mode "${mode}"`);
+  return fileURLToPath(new URL(`../rules-${persona}-${mode}.txt`, import.meta.url));
+}
+
+export function createBrain(env, { persona = 'ali', mode = 'quest', ...opts } = {}) {
   const backend = env.LLM_BACKEND || 'claude-code';
-  if (backend === 'claude-code') return createClaudeCodeBrain(env, opts);
-  if (backend === 'anthropic') return createAnthropicBrain(env, opts);
+  const own = { ...opts, rulesPath: rulesPath(persona, mode), name: PERSONAS[persona].name };
+  if (backend === 'claude-code') return createClaudeCodeBrain(env, own);
+  if (backend === 'anthropic') return createAnthropicBrain(env, own);
   throw new Error(`Unknown LLM_BACKEND "${backend}" (use claude-code or anthropic)`);
 }

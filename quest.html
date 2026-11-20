@@ -61,7 +61,7 @@
   .muted{color:var(--muted)} .small{font-size:.875rem} .sp{flex:1}
 
   .bar{background:var(--band);color:var(--on-band);flex:none}
-  .bar .in{max-width:1120px;margin:0 auto;display:flex;align-items:center;gap:10px;min-height:54px}
+  .bar .in{max-width:1120px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:10px;row-gap:6px;padding-block:4px;min-height:54px;box-sizing:border-box}
   .bar .in :focus-visible{outline-color:var(--gold)}
   .logo{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:800;font-size:1.2rem}
   .logo svg{width:24px;height:24px;flex:none} .logo span{font-weight:600;opacity:.85;font-size:.95rem}
@@ -70,6 +70,13 @@
   .tool .sm{display:none}
 
   .shell{flex:1;min-height:0;width:100%;max-width:1120px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;padding-block:14px 12px}
+  .shell.nostory{grid-template-columns:minmax(0,1fr)} .side[hidden]{display:none}
+  /* the guide picker and the mode tag: drawn by the website's Live script only */
+  .livepick{display:flex;gap:4px} .livepick[hidden]{display:none}
+  .who{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:999px;padding:2px 10px 2px 2px;font-weight:600;font-size:.82rem;cursor:pointer;min-height:36px}
+  .who img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:50% 30%;background:rgba(255,255,255,.2)}
+  .who[aria-pressed="true"]{background:#fff;color:#3B2E6B;border-color:#fff}
+  .modetag{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-weight:600;font-size:.76rem;color:var(--muted)}
   .talk{min-width:0;min-height:0;display:flex;flex-direction:column;gap:10px}
 
   /* the stage */
@@ -182,6 +189,7 @@
     #sideClose{display:inline-flex}
   }
   @media (min-width:861px){ #storyBtn{display:none} .scrim{display:none} }
+  @media (max-width:520px){ .who span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap} .who{padding:2px} }
   @media (max-width:400px){ .tool{padding:6px 10px;font-size:.78rem} .tool .lg{display:none} .tool .sm{display:inline} .btn{padding:12px 14px} .nametag span{display:none} }
   @media (prefers-reduced-motion:reduce){ .char,.stage[data-mood] .char,.stage[data-mood] .mouth,.stage[data-mood] .bars i{animation:none} .stage[data-mood="talking"] .mouth{transform:translate(-50%,-50%) scaleY(.7)} .side{transition:none} }
 </style>
@@ -189,15 +197,15 @@
 <script src="config.js"></script>
 <script src="live-turn.js?v=7aaeb83d" defer></script>
 <script src="live-media.js?v=48d086c5" defer></script>
-<script src="live-state.js?v=bcf1d005" defer></script>
-<script src="live.js?v=f777d8ab" defer></script>
+<script src="live-state.js?v=63c7202f" defer></script>
+<script src="live.js?v=cb4a459b" defer></script>
 </head>
 <body>
 <header class="bar"><div class="in gut">
   <a class="logo" href="index.html" aria-label="Eluvo home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#B9AEE6"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#FFFFFF"/></svg>eluvo <span>C-Quest</span></a>
   <span class="sp"></span>
   <button class="tool" type="button" id="voiceBtn" aria-pressed="false" hidden>Voice off</button>
-  <button class="tool" type="button" id="liveBtn" hidden>Start live</button>
+  <button class="tool" type="button" id="liveBtn" data-livestart hidden>Start C-Quest</button>
   <button class="tool" type="button" id="helpBtn" aria-label="Need a hand? Open support"><span class="lg">Need a hand?</span><span class="sm">Help</span></button>
 </div></header>
 
@@ -438,6 +446,13 @@
   function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.turns)&&v.state)return v}catch(e){}return null}
   function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
   function wipe(){try{localStorage.removeItem(KEY)}catch(e){}}
+  // A free chat on a live call (the website only) is kept apart from the story: its own text turns and a small state.
+  var FREE_KEY='cquest-free-v1',MODE='quest';
+  function blankFree(){return {turns:[],state:{emo:'neutral',support:false}}}
+  function loadFree(){try{var v=JSON.parse(localStorage.getItem(FREE_KEY)||'null');if(v&&Array.isArray(v.turns)&&v.state&&typeof v.state==='object')return {turns:v.turns.filter(function(t){return t&&(t.role==='user'||t.role==='assistant')&&typeof t.content==='string'}),state:{emo:EMOS.indexOf(v.state.emo)>=0?v.state.emo:'neutral',support:v.state.support===true}}}catch(e){}return null}
+  function saveFree(){try{localStorage.setItem(FREE_KEY,JSON.stringify(F))}catch(e){}}
+  function wipeFree(){try{localStorage.removeItem(FREE_KEY)}catch(e){}}
+  var F=loadFree()||blankFree();
   var $=function(id){return document.getElementById(id)};
   var log=$('log'),composer=$('composer'),chipsEl=$('chips'),msgIn=$('msgIn'),sendBtn=$('sendBtn'),stopBtn=$('stopBtn'),hear=$('hear'),subTxt=$('subTxt');
   var sample=null,tts=null,dict=null,busy=false,ctl=null;
@@ -469,7 +484,8 @@
   function crisis(t){return /suicid|kill myself|end it all|self[- ]harm|hurt myself|don.?t want to be here|want to die/i.test(t||'')}
   function clip(t,n){t=t.replace(/\s+/g,' ');return t.length>n?t.slice(0,n-1)+'…':t}
   function note(t){var n=$('notice');n.textContent=t;n.hidden=!t}
-  function logAdd(role,text){var e=$('logEmpty');if(e)e.remove();if(role==='me')log.appendChild(node('div','me',text));else{log.appendChild(node('div','who','Ali'));log.appendChild(node('div','guide',text))}}
+  var guideName='Ali';   // who is talking: Ali, or on a live call the guide the person chose
+  function logAdd(role,text){var e=$('logEmpty');if(e)e.remove();if(role==='me')log.appendChild(node('div','me',text));else{log.appendChild(node('div','who',guideName));log.appendChild(node('div','guide',text))}}
   function lastGuide(){for(var i=S.turns.length-1;i>=0;i--)if(S.turns[i].role==='assistant')return shown(S.turns[i].content);return ''}
   function sealedOpen(){return S.state.sealed&&S.state.step<11}
 
@@ -647,6 +663,25 @@
     if(crisis(text))$('supportBox').hidden=false;
     S.turns.push({role:'user',content:text});save();
   }
+  // the same, in a free chat: the same crisis check and support box, its own history, and only emo and support kept
+  function recordFreeUser(text){
+    logAdd('me',text);
+    if(crisis(text))$('supportBox').hidden=false;
+    F.turns.push({role:'user',content:text});F.turns=F.turns.slice(-60);saveFree();
+  }
+  function recordFreeGuide(full,st){
+    var say=shown(full)||'…';
+    F.turns.push({role:'assistant',content:say});F.turns=F.turns.slice(-60);
+    if(st&&typeof st==='object'){var em=str(st.emo,20);if(em&&EMOS.indexOf(em)>=0)F.state.emo=em;F.state.support=st.support===true}
+    saveFree();logAdd('guide',say);
+    if(F.state.support)$('supportBox').hidden=false;
+  }
+  function emptyLog(){log.textContent='';log.appendChild(node('p','muted','Nothing said yet.')).id='logEmpty'}
+  function redrawLog(){   // the transcript shows the conversation of the mode the call is in
+    emptyLog();
+    if(MODE==='free'){F.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.content)});return}
+    if(S.started){logAdd('guide',HELLO);S.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.role==='user'?t.content:shown(t.content))})}
+  }
   function recordGuide(full,st){
     var say=shown(full)||'…';
     if(!S.started){S.started=true;$('aiNote').hidden=true}
@@ -699,8 +734,9 @@
   var resetArmed=false;
   $('resetBtn').addEventListener('click',function(){
     if(!resetArmed){resetArmed=true;this.textContent='Tap again to clear this story';return}
+    if(MODE==='free'){wipeFree();F=blankFree();emptyLog();$('supportBox').hidden=true;resetArmed=false;this.textContent='Start over';return}   // only the free chat
     if(ctl)ctl.abort();hush();wipe();S={started:false,turns:[],state:blank(),chips:[]};seq.text='';seq.lines=[];
-    log.textContent='';log.appendChild(node('p','muted','Nothing said yet.')).id='logEmpty';
+    emptyLog();
     composer.hidden=!sample;$('aiNote').hidden=false;$('supportBox').hidden=true;note('');setSub(HELLO);
     resetArmed=false;this.textContent='Start over';renderStory();renderChips();mood();closeSide();
   });
@@ -810,23 +846,37 @@
 
   // ---------- the hook for Live Ali (the website adds the Live scripts; harmless when they are absent) ----------
   var liveOn=false,liveAvail=false;
+  function liveStarts(){var hide=!liveAvail||liveOn;Array.prototype.forEach.call(document.querySelectorAll('[data-livestart]'),function(b){b.hidden=hide})}   // the start buttons and the guide picker (the Live script adds the others)
+  // getState, getHistory, addUser and addGuide go to the conversation of the mode the call is in: the story (C-Quest),
+  // or the free chat, which never mix
   window.CQuest={
-    getState:function(){return JSON.parse(JSON.stringify(S.state))},
-    getHistory:function(){return S.turns.slice(-24).map(function(t){return {role:t.role,content:t.role==='assistant'?shown(t.content):t.content}})},
-    addUser:function(text){recordUser(text)},
-    addGuide:function(text,st){recordGuide(text,st||null);renderStory();renderChips()},
+    getState:function(){return JSON.parse(JSON.stringify(MODE==='free'?F.state:S.state))},
+    getHistory:function(){return (MODE==='free'?F.turns:S.turns).slice(-24).map(function(t){return {role:t.role,content:t.role==='assistant'?shown(t.content):t.content}})},
+    addUser:function(text){if(MODE==='free')recordFreeUser(text);else recordUser(text)},
+    addGuide:function(text,st){if(MODE==='free'){recordFreeGuide(text,st||null);return}recordGuide(text,st||null);renderStory();renderChips()},
+    setMode:function(m){   // 'quest' or 'free': free chat has no story panel
+      if((m!=='quest'&&m!=='free')||m===MODE)return;
+      MODE=m;var free=m==='free';
+      if(free)closeSide();
+      $('side').hidden=free;$('liveStoryBtn').hidden=free;document.querySelector('.shell').classList.toggle('nostory',free);
+      redrawLog();
+      if(!free){var g=lastGuide();setSub(g?splitLines(g).pop():HELLO)}   // the cartoon's caption is the story's again, not the free chat's
+    },
+    mode:function(){return MODE},
+    setGuide:function(name){guideName=typeof name==='string'&&name?name:'Ali'},
     setSubtitle:function(text,kind){setSub(text,kind);var l=$('liveSub');l.textContent=text;l.className=kind||''},
-    setLiveAvailable:function(on){liveAvail=!!on;$('liveBtn').hidden=!liveAvail||liveOn},
+    setLiveAvailable:function(on){liveAvail=!!on;liveStarts()},
     setLiveActive:function(on){
       liveOn=!!on;document.querySelector('.talk').classList.toggle('live',liveOn);$('liveStage').hidden=!liveOn;
-      $('liveBtn').hidden=!liveAvail||liveOn;if(liveOn)hush();
+      liveStarts();if(liveOn)hush();
     },
+    url:function(path){return (site.base||'')+'/'+path},
     fetch:function(path,opts){return site.base==null?Promise.reject(new Error('no site')):siteFetch(path,opts)},
     wsUrl:function(){var b=site.base||'';if(!b)return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/live';return b.replace(/^http/,'ws')+'/api/live'},
     code:function(){return site.code||''},
     needCode:function(){askCode(false)},
     showSupport:function(){$('supportBox').hidden=false},
-    openers:function(){return S.started?[]:OPENERS.map(function(o){return [o[0],o[1]]})},   // [label, text sent]; only before the story starts
+    openers:function(){return MODE==='free'||S.started?[]:OPENERS.map(function(o){return [o[0],o[1]]})},   // [label, text sent]; only before the story starts
     stopDictation:function(){if(dict&&dict.active())dict.stop().catch(function(){})}
   };
 

@@ -1,24 +1,31 @@
 // Live Ali, the message and turn logic of one call, with no browser in it: server messages and avatar events
 // go in, and calls on a CQuest-shaped object (q), a send function and a small ui object come out.
 // ui: note(text), end(message, needCode), show(), chips(list of {label, text}: the reply buttons to draw now),
-// controls({pause, pace, repeat}: which call controls are enabled now).
+// controls({pause, pace, repeat}: which call controls are enabled now), mode({mode, switching, can}: the call's mode,
+// 'quest' or 'free', whether a switch is on its way, and whether the switch button works now).
+// o.mode: the mode the call starts in. o.name: the guide's name, for the messages.
 // Also loadable in Node, for tests. Nothing is stored here.
 (function (root) {
   'use strict';
-  var COPY = {
-    busy: 'Ali is with someone right now. Try again in a few minutes.',
-    problem: "Ali's live video had a problem.",
-    rate: 'Ali needs a short break. Try again in a little while.',
-    badAudio: 'I could not hear that clearly. Say it again?',
-    tooLong: 'That was a long one. Try a shorter piece.',
-    retry: 'Ali could not answer just then. Say it again?',
-    paused: 'The call is paused.'
-  };
+  function copyFor(name) {
+    return {
+      busy: name + ' is with someone right now. Try again in a few minutes.',
+      problem: name + "'s live video had a problem.",
+      rate: name + ' needs a short break. Try again in a little while.',
+      badAudio: 'I could not hear that clearly. Say it again?',
+      tooLong: 'That was a long one. Try a shorter piece.',
+      retry: name + ' could not answer just then. Say it again?',
+      paused: 'The call is paused.'
+    };
+  }
   // errors that cost one turn, not the call: a short note, and the call goes on
-  var NOTE = {
-    stt_failed: COPY.badAudio, brain_failed: COPY.retry, brain_timeout: COPY.retry, refused: COPY.retry,
-    bad_request: COPY.retry, rate_limited: COPY.rate, bad_audio: COPY.badAudio, too_long: COPY.tooLong, paused: COPY.paused
-  };
+  function notesFor(COPY) {
+    return {
+      stt_failed: COPY.badAudio, brain_failed: COPY.retry, brain_timeout: COPY.retry, refused: COPY.retry,
+      bad_request: COPY.retry, rate_limited: COPY.rate, bad_audio: COPY.badAudio, too_long: COPY.tooLong, paused: COPY.paused
+    };
+  }
+  var MODES = { quest: 1, free: 1 };
 
   var MAX_TEXT = 300, MAX_CHIPS = 3, CHIP_CHARS = 60;   // a tapped reply: the server takes up to 300 characters
 
@@ -70,6 +77,7 @@
 
   function createCallState(o) {
     var q = o.q, send = o.send, ui = o.ui, now = o.now || Date.now, openers = o.openers || function () { return []; };
+    var COPY = copyFor(typeof o.name === 'string' && o.name ? o.name : 'Ali'), NOTE = notesFor(COPY);
     // srv: what the server last said Ali is doing. audible: his voice is playing right now (avatar events).
     // ignoring: we interrupted him, so replies still in flight belong to the cut turn until the next transcript.
     // talking: voice detection heard something (the first flicker). realTalking: it has lasted long enough to be speech;
@@ -78,7 +86,7 @@
       talking: false, realTalking: false, newReply: false, recs: [], cur: null, reply: null, chips: [], lastChips: [],
       replay: null, paused: false, slow: false, busyAtStart: null, ready: false, canRepeat: false, aside: null,
       repeatAsked: false, stopSeen: false, ctl: '', thinkingCap: false, userLine: null, mergeable: false, merging: false,
-      pending: false, olderEnd: false, stopSent: false };
+      pending: false, olderEnd: false, stopSent: false, mode: MODES[o.mode] ? o.mode : 'quest', switching: null, uiMode: '' };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
@@ -107,6 +115,9 @@
     // repeatAsked, stopSeen: "say that again" was asked after a cut, and the server's stop for that cut has arrived; only
     // then can a speaking state or a replay caption be the replay's, and end the ignore window.
     // thinkingCap: the subtitle is the neutral "…" shown while Ali thinks about a turn, until his voice starts.
+    // mode: C-Quest ('quest') or free chat ('free'). switching: a switch to mode was sent and the server has not said it is
+    // done ({type: 'mode'}): until then everything else from the server belongs to the mode that was left, and is
+    // dropped (a support story still shows). It holds what to put back if the server refuses the switch.
 
     function caption(text) { s.thinkingCap = false; q.setSubtitle(text, ''); }
     function thinking() { s.thinkingCap = true; q.setSubtitle('…', 'thinking'); }
@@ -114,11 +125,18 @@
 
     function controls() {   // the controls are drawn from the state: nothing reaches the server before the call is up
       var up = s.ready && !s.ended;
-      var c = { pause: up, pace: up, repeat: up && !s.paused && s.canRepeat && !moreToSay() };
+      var c = { pause: up && !s.switching, pace: up, repeat: up && !s.paused && !s.switching && s.canRepeat && !moreToSay() };
       var key = JSON.stringify(c);
-      if (key === s.ctl) return;
-      s.ctl = key;
-      if (ui.controls) ui.controls(c);
+      if (key !== s.ctl) {
+        s.ctl = key;
+        if (ui.controls) ui.controls(c);
+      }
+      var m = { mode: s.mode, switching: !!s.switching, can: up && !s.paused && !s.switching };
+      key = JSON.stringify(m);
+      if (key !== s.uiMode) {
+        s.uiMode = key;
+        if (ui.mode) ui.mode(m);
+      }
     }
     function show() { ui.show(); controls(); }
 
@@ -224,6 +242,13 @@
     function onServer(m) {
       if (s.ended || !m) return;
       var t = m.type;
+      if (s.switching) {   // only the server's answer to the switch counts now
+        if (t === 'mode' && m.value === s.mode) switched();
+        else if (t === 'error') { unswitch(); onError(m); }
+        else if (t === 'story' && m.state && m.state.support === true && q.showSupport) q.showSupport();   // safety still shows
+        show();
+        return;
+      }
       if (t === 'error') { onError(m); return; }
       if (t === 'transcript') {
         // the old turn's transcript, crossing the merged turn that replaces it: the server stops that turn (its
@@ -365,7 +390,7 @@
     // A tapped reply: sent as the person's turn, with a camera picture (grab() gives one, or null). The person's line
     // is added when the server's transcript comes back, as for a spoken turn, so it is recorded once.
     function chipTapped(text, grab) {
-      if (s.ended || s.paused || typeof text !== 'string') return null;
+      if (s.ended || s.paused || s.switching || typeof text !== 'string') return null;
       text = text.trim();
       if (!text || text.length > MAX_TEXT) return null;
       closeMerge();   // a tap is a turn of its own: the last line is recorded before its history is read
@@ -373,24 +398,59 @@
       clearChips();
       if (moreToSay()) cut();   // as when the person talks over him: he stops, and only what was heard is kept
       return Promise.resolve(grab ? grab() : null).catch(function () { return null; }).then(function (frame) {
-        if (s.ended || s.paused) return;
+        if (s.ended || s.paused || s.switching) return;
         sent(false, had); s.srv = 'thinking';
         send({ type: 'turn_text', text: text, frame: frame || undefined, state: q.getState(), history: q.getHistory() });
         show();
       });
     }
 
+    // A switch to the other mode. What belongs to the mode being left is saved there first: the person's held line, and
+    // what Ali had really started to say (he is stopped, as for a barge-in). Then the page's mode changes, and the switch
+    // goes with the new mode's state and history. false: no switch (not up, paused, ended, one on its way, same mode).
+    function switchMode(value, grab) {
+      if (s.ended || !s.ready || s.paused || s.switching || !MODES[value] || value === s.mode) return false;
+      closeMerge();
+      var had = s.chips, cutNow = moreToSay();
+      if (cutNow) cut(); else commit(null);
+      s.switching = { from: s.mode, chips: cutNow ? [] : had, canRepeat: cutNow ? false : s.canRepeat };
+      s.ignoring = true; s.reply = null; s.newReply = false; s.awaitSpoke = false;
+      s.lastChips = []; s.aside = null; s.canRepeat = false;
+      clearChips(); caption('');
+      s.mode = value;
+      if (q.setMode) q.setMode(value);
+      show();
+      return Promise.resolve(grab ? grab() : null).catch(function () { return null; }).then(function (frame) {
+        if (s.ended || !s.switching || s.mode !== value) return;
+        send({ type: 'mode', value: value, state: q.getState(), history: q.getHistory(), frame: frame || undefined });
+      });
+    }
+    function switched() {   // the server has switched: the greeting in the new mode follows, as after hello
+      s.switching = null;
+      s.ignoring = false; s.recs = []; s.replay = null; s.repeatAsked = false; s.stopSeen = false;
+      s.turn = null; s.tail = false; s.olderEnd = false; s.mergeable = false;
+      sent(true);
+    }
+    function unswitch() {   // refused: the call stays in the mode it was in, as it was
+      var w = s.switching;
+      s.switching = null; s.ignoring = false;
+      s.mode = w.from;
+      if (q.setMode) q.setMode(w.from);
+      s.canRepeat = w.canRepeat;
+      if (w.chips.length) { s.lastChips = w.chips; setChips(w.chips); }
+    }
+
     // The call controls, none of which acts before the call is up (a message sent earlier would be lost).
     // "Say that again" is asked for only when Ali has nothing more to say; the server ignores it during a turn and
     // within 3 s of the last one. It keeps the ignore window: the replay itself ends it (see onServer).
     function repeat() {
-      if (s.ended || !s.ready || s.paused || moreToSay()) return false;
+      if (s.ended || !s.ready || s.paused || s.switching || moreToSay()) return false;
       s.repeatAsked = true;
       send({ type: 'repeat' });
       return true;
     }
     function pause() {   // Ali stops if he has more to say, and listens for nothing until resume
-      if (s.ended || !s.ready || s.paused) return;
+      if (s.ended || !s.ready || s.paused || s.switching) return;
       closeMerge();
       if (moreToSay()) cut();
       speechEnded();   // the detector stops mid-segment without a callback: a stale real start would cut him later
@@ -416,10 +476,11 @@
       onServer: function (m) { onServer(m); controls(); }, onAvatar: function (m) { onAvatar(m); controls(); }, onSpeechStart: onSpeechStart,
       onSpeechRealStart: onSpeechRealStart, onMisfire: speechEnded, speechEnded: speechEnded, shouldSendClip: shouldSendClip,
       chipTapped: chipTapped,
+      switchMode: function (value, grab) { var r = switchMode(value, grab); controls(); return r; },
       // a spoken turn is about to be sent; false: it must not be (the call is paused or over). merged: its audio is the
       // last turn's and this one's (only while canMerge()), so it replaces that turn, line and all.
       turnSent: function (merged) {
-        if (s.ended || s.paused) return false;
+        if (s.ended || s.paused || s.switching) return false;
         merged = !!merged && s.mergeable;
         if (merged) s.merging = true;
         else flushUser();   // the line before is its own, and is recorded before this turn's history is read

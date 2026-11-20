@@ -1,7 +1,8 @@
 // Fake avatar-service: records every call as {method, path, body, auth}.
 import http from 'node:http';
 
-export async function startFakeAvatar({ busy = false, sessionBusy = false, unauthorized = false, badBody = false, stallBody = false, sayDelayMs = 0 } = {}) {
+// avatars: the ids it lists at GET /v1/avatars; a session asked for another (non-empty) id gets 404 unknown_avatar.
+export async function startFakeAvatar({ busy = false, sessionBusy = false, unauthorized = false, badBody = false, stallBody = false, sayDelayMs = 0, avatars = ['ali', 'kiran'] } = {}) {
   const calls = [];
   let ready = true;
   let n = 0;
@@ -36,8 +37,12 @@ export async function startFakeAvatar({ busy = false, sessionBusy = false, unaut
         res.writeHead(path === '/v1/sessions' ? 201 : 200, { 'content-type': 'application/json' });
         return res.end('not json');
       }
+      if (req.method === 'GET' && path === '/v1/avatars') {
+        return send(res, 200, { avatars: avatars.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), image: `${id}.png`, voice: 'v1', emo: 4, speed: null })) });
+      }
       if (req.method === 'POST' && path === '/v1/sessions') {
         if (sessionBusy) return send(res, 429, { error: { code: 'too_many_sessions' } });
+        if (body?.avatar && !avatars.includes(body.avatar)) return send(res, 404, { error: { code: 'unknown_avatar' } });
         n += 1;
         return send(res, 201, {
           session_id: `s${n}`, avatar: body?.avatar ?? 'default', voice: 'v1',

@@ -4,9 +4,11 @@
 //        then {"type":"result","subtype":"success","is_error":false}
 // FAKE_CLAUDE_MODE: crash (exit 1 after the first delta), hang (never answers),
 // echo (replies with the text of the received message), flood (200 deltas at once, never finishes),
-// stubborn (like hang, but ignores SIGTERM), env (replies with its environment's variable names), unset (fixed reply).
+// stubborn (like hang, but ignores SIGTERM), env (replies with its environment's variable names), unset (fixed reply),
+// rules (the fixed reply, naming the file it was given as --system-prompt-file, so a test can tell which rules it got).
 
 import readline from 'node:readline';
+import path from 'node:path';
 
 const mode = process.env.FAKE_CLAUDE_MODE || '';
 if (mode === 'stubborn') process.on('SIGTERM', () => {});
@@ -28,7 +30,9 @@ rl.on('line', (line) => {
     return;
   }
   const first = msg.message.content.find((b) => b.type === 'text');
-  const reply = mode === 'echo' ? first.text : mode === 'env' ? JSON.stringify(Object.keys(process.env)) : FIXED;
+  const rules = path.basename(process.argv[process.argv.indexOf('--system-prompt-file') + 1] || 'none');
+  const reply = mode === 'echo' ? first.text : mode === 'env' ? JSON.stringify(Object.keys(process.env))
+    : mode === 'rules' ? `@@EMO warm\nRules ${rules} here.\n@@STATE {"step":1}` : FIXED;
   const chunks = reply.match(/[\s\S]{1,12}/g);
   delta(chunks[0]);
   if (mode === 'crash') process.exit(1);

@@ -1,16 +1,21 @@
 // The browser reaches the avatar service only through these handlers, so its token stays on the server.
-// Only video sessions this process created can be offered to or claimed by a socket.
+// Only video sessions this process created can be offered to or claimed by a socket. Each remembers its avatar, so the
+// socket that claims it can be held to the same persona.
 import { AvatarError } from './avatar.mjs';
 
 const SESSION_TTL_MS = 60 * 1000; // a video session must be claimed by a socket within this long
 const HEALTH_TTL_MS = 10_000;
+const LIST_TTL_MS = 10_000; // how long the avatar service's list of avatars is trusted
+const AVATAR_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/; // the avatar service's own id rule
 const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
 const AUTH_MESSAGE = "Ali's video service refused the server's key.";
 const AUTH_LOG = '[live] the avatar service rejected AVATAR_API_TOKEN. If the containers were started by an earlier --live run, restart them or set AVATAR_API_TOKEN in server/.env.';
 
-export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, limit, readJson, sessionTtlMs = SESSION_TTL_MS, log = console.error }) {
-  const sessions = new Map(); // id -> { claimed, timer }
+// defaultAvatar: the persona of a session asked for with no avatar, when the service does not say which it used.
+export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, limit, readJson, sessionTtlMs = SESSION_TTL_MS, log = console.error, defaultAvatar = 'ali' }) {
+  const sessions = new Map(); // id -> { claimed, timer, avatar }
   let health = { at: 0, value: false };
+  let listing = { at: 0, value: null };
 
   function iceServers(upstream) {
     try {
@@ -20,7 +25,7 @@ export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, l
     return Array.isArray(upstream) ? upstream : [];
   }
 
-  function remember(id) {
+  function remember(id, avatarId) {
     const timer = setTimeout(() => {
       const entry = sessions.get(id);
       if (entry && !entry.claimed) {
@@ -29,7 +34,18 @@ export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, l
       }
     }, sessionTtlMs);
     timer.unref();
-    sessions.set(id, { claimed: false, timer });
+    sessions.set(id, { claimed: false, timer, avatar: avatarId });
+  }
+
+  // The avatar a video session was made for (undefined for one this process did not make).
+  function avatarOf(id) {
+    return sessions.get(id)?.avatar;
+  }
+
+  // The avatar service's avatars, cached for a few seconds; an error is the caller's to handle.
+  async function listed() {
+    if (!listing.value || Date.now() - listing.at > LIST_TTL_MS) listing = { at: Date.now(), value: await avatar.listAvatars() };
+    return listing.value;
   }
 
   function claimSession(id) {
@@ -79,10 +95,18 @@ export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, l
       return forget(sessionId(raw));
     }
     if (pathname === '/avatar/sessions') {
+      const body = await readJson(req, 2000);
+      const want = body && typeof body === 'object' && !Array.isArray(body) ? body.avatar : undefined;
+      if (want !== undefined) {   // a chosen avatar must be one the service has
+        if (typeof want !== 'string' || !AVATAR_ID.test(want)) throw new HttpError(400, 'bad_request', 'That avatar is not known.');
+        let list;
+        try { list = await listed(); } catch (err) { failure(err); }
+        if (!list.some((a) => a.id === want)) throw new HttpError(400, 'bad_request', 'That avatar is not known.');
+      }
       let made;
-      try { made = await avatar.createSession(); } catch (err) { failure(err, { creating: true }); }
+      try { made = await avatar.createSession(want); } catch (err) { failure(err, { creating: true }); }
       if (typeof made.session_id !== 'string' || !made.session_id) throw new HttpError(502, 'bad_response', 'The video service sent an unreadable response.');
-      remember(made.session_id);
+      remember(made.session_id, want ?? (typeof made.avatar === 'string' && AVATAR_ID.test(made.avatar) ? made.avatar : defaultAvatar));
       return { session_id: made.session_id, ice_servers: iceServers(made.ice_servers) };
     }
     const raw = /^\/avatar\/sessions\/([^/]+)\/offer$/.exec(pathname)?.[1];
@@ -101,5 +125,14 @@ export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, l
     return health.value;
   }
 
-  return { route, claimSession, releaseSession, healthy };
+  // For the page: the avatars the service has (none when it cannot be asked), as { id, name, image }.
+  async function avatars() {
+    try {
+      return (await listed()).map((a) => ({ id: a.id, name: typeof a.name === 'string' ? a.name : a.id, image: typeof a.image === 'string' ? a.image : '' }));
+    } catch {
+      return [];
+    }
+  }
+
+  return { route, claimSession, releaseSession, healthy, avatarOf, avatars };
 }

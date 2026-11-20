@@ -95,7 +95,7 @@ and lost the whole step. So:
 ```bash
 export AVATAR_API_TOKEN=$(openssl rand -hex 24)    # keep it; the server needs the same value. Never commit it.
 docker-compose -f live/docker-compose.live.yml up -d kokoro whisper
-docker-compose -f live/docker-compose.live.yml up -d avatar      # needs live/models/avatars/ali.png
+docker-compose -f live/docker-compose.live.yml up -d avatar      # needs live/models/avatars/ali.png (and kiran.png)
 curl -s 127.0.0.1:4040/health                                     # wait for "status": "ready"
 ```
 
@@ -237,6 +237,17 @@ The Node client sends it as `avatar.say(id, text, emo, { speed })`.
 1.08, happy and surprised 1.12 (`AVATAR_SPEED_MAP` in `server/.env` overrides it; see `server/README.md`). So in a
 live call the pace always comes from `AVATAR_SPEED_MAP` (or its defaults): these speeds are absolute, and the `speed`
 in `avatars.json` applies only to a `/say` that sends no speed.
+
+**Kiran**, the second guide (added 2026-11-20 at the owner's request), is a real person who has consented to her
+likeness being animated. Her portrait is `live/models/avatars/kiran.png` (1280x720; like Ali's, it is on the model
+volume and never committed), and her `avatars.json` entry uses Kokoro's `af_heart` with a default speed of 1.05 and
+emotion class 4. As for Ali, a live call sends the mood speeds above with every `/say`, so 1.05 applies only to a
+`/say` with no speed. The avatar service renders and caches every listed avatar's idle loop and gestures at start-up
+(`live/data/idle/<id>-<hash>.pkl`), so adding a portrait means recreating the avatar container once (no image rebuild):
+`docker-compose -f live/docker-compose.live.yml up -d --no-deps --force-recreate avatar`, with the same
+`AVATAR_API_TOKEN`. `GET /v1/avatars` then lists both, and the Node server offers a guide only when the service lists it
+and the server has rules for it (`server/rules-<id>-<mode>.txt`). Her rules say she is an AI guide and not the real
+Kiran. The emotion map is the same for both guides.
 A reply is spoken in few pieces: the first sentence alone (a first sentence under 4 words waits up to 0.6 s to be
 joined with the next one), then the rest as one `/say`, split at a sentence once it passes 220 characters and never
 longer than 300 characters (`AVATAR_MAX_TEXT_CHARS` is 1000, and 30 s of audio).

@@ -17,9 +17,9 @@ export function brainError(code, message) {
   return err;
 }
 
-// Plain-text replay of earlier turns, used when a process has to be restarted.
-export function historyText(history) {
+// Plain-text replay of earlier turns, used when a process has to be restarted. name: the guide's name.
+export function historyText(history, name = 'Ali') {
   if (!history || !history.length) return '';
-  const lines = history.map((t) => (t.role === 'assistant' ? 'Ali: ' : 'Person: ') + t.content);
+  const lines = history.map((t) => (t.role === 'assistant' ? `${name}: ` : 'Person: ') + t.content);
   return 'EARLIER IN THIS CONVERSATION:\n' + lines.join('\n') + '\n\n';
 }

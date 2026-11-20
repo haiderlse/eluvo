@@ -30,7 +30,8 @@ export function buildMessages(history, { state, text, frame }) {
   return [...earlier, { role: 'user', content: userContent({ state, text: ownText, frame }) }];
 }
 
-export function createAnthropicBrain(env, { anthropicClient } = {}) {
+// rulesPath: the system text for this brain's persona and mode.
+export function createAnthropicBrain(env, { anthropicClient, rulesPath = RULES_PATH } = {}) {
   const model = env.ANTHROPIC_MODEL || 'claude-opus-5-5';
   const effort = env.ANTHROPIC_EFFORT || 'low';
   let rules = null;
@@ -59,7 +60,7 @@ export function createAnthropicBrain(env, { anthropicClient } = {}) {
     let it = null;
     let completed = false;
     try {
-      rules ??= fs.readFileSync(RULES_PATH, 'utf8');
+      rules ??= fs.readFileSync(rulesPath, 'utf8');
       client ??= await makeClient(env);
       const messages = buildMessages(history, { state, text, frame });
       arm();
