@@ -61,6 +61,7 @@
   .who{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:999px;padding:2px 10px 2px 2px;font-weight:600;font-size:.82rem;cursor:pointer;min-height:36px}
   .who img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:50% 30%;background:rgba(255,255,255,.2)}
   .who[aria-pressed="true"]{background:#fff;color:#3B2E6B;border-color:#fff}
+  .freeclear{background:none;border:0;padding:4px 2px;color:var(--on-band);font-size:.78rem;font-weight:600;text-decoration:underline;cursor:pointer;white-space:nowrap} .freeclear[hidden]{display:none}
   .modetag{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-weight:600;font-size:.76rem;color:var(--muted)}
   .talk{min-width:0;min-height:0;display:flex;flex-direction:column;gap:10px}
 
@@ -375,6 +376,7 @@
 'THIS CHAT',
 'This is a free chat, not the C-Quest story. You and the person are having a relaxed, open conversation, and they can talk about anything they like: their day, their interests, ideas, work, study, the news, or a question. Be curious, warm and honest. Follow their lead, give real answers and your own opinions when they ask, and say so when you do not know.',
 'There is no story, no steps and no exercises here, so where the rules below mention the story, a scene, a step or the task, there is none: the person leads. Do not steer back to careers unless they want to. Still never ask about childhood, family history, trauma or past events that shaped them; if they bring them up, acknowledge it kindly and suggest talking with someone they trust. Every other line below still applies, the safety lines included.',
+'Keep it friendly and right for a young audience: no flirting, romance or sexual talk, and no role-play as anyone else. On contested political or religious questions, give balanced views rather than taking a side.',
 'If they ask for something harmful, decline briefly and kindly and move on.',
 'If they want to do C-Quest, say they can switch with the C-Quest button.'
     ],
@@ -431,6 +433,7 @@
   function saveFree(){try{localStorage.setItem(FREE_KEY,JSON.stringify(F))}catch(e){}}
   function wipeFree(){try{localStorage.removeItem(FREE_KEY)}catch(e){}}
   var F=loadFree()||blankFree();
+  function clearFree(){wipeFree();F=blankFree();if(MODE==='free'){emptyLog();$('supportBox').hidden=true}}   // the free chat only; the story is untouched
   var $=function(id){return document.getElementById(id)};
   var log=$('log'),composer=$('composer'),chipsEl=$('chips'),msgIn=$('msgIn'),sendBtn=$('sendBtn'),stopBtn=$('stopBtn'),hear=$('hear'),subTxt=$('subTxt');
   var sample=null,tts=null,dict=null,busy=false,ctl=null;
@@ -712,7 +715,7 @@
   var resetArmed=false;
   $('resetBtn').addEventListener('click',function(){
     if(!resetArmed){resetArmed=true;this.textContent='Tap again to clear this story';return}
-    if(MODE==='free'){wipeFree();F=blankFree();emptyLog();$('supportBox').hidden=true;resetArmed=false;this.textContent='Start over';return}   // only the free chat
+    if(MODE==='free'){clearFree();resetArmed=false;this.textContent='Start over';return}   // only the free chat
     if(ctl)ctl.abort();hush();wipe();S={started:false,turns:[],state:blank(),chips:[]};seq.text='';seq.lines=[];
     emptyLog();
     composer.hidden=!sample;$('aiNote').hidden=false;$('supportBox').hidden=true;note('');setSub(HELLO);
@@ -841,6 +844,8 @@
       if(!free){var g=lastGuide();setSub(g?splitLines(g).pop():HELLO)}   // the cartoon's caption is the story's again, not the free chat's
     },
     mode:function(){return MODE},
+    clearFree:function(){clearFree()},   // the Live script's Clear free chat buttons
+    hasFree:function(){try{return localStorage.getItem(FREE_KEY)!==null}catch(e){return false}},
     setGuide:function(name){guideName=typeof name==='string'&&name?name:'Ali'},
     setSubtitle:function(text,kind){setSub(text,kind);var l=$('liveSub');l.textContent=text;l.className=kind||''},
     setLiveAvailable:function(on){liveAvail=!!on;liveStarts()},

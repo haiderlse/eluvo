@@ -252,26 +252,37 @@ export function attachLive(server, deps) {
     }
 
     // A switch between C-Quest and free chat: a new brain with the other rules, and a greeting in the new mode. It calls
-    // the brain, so it is counted; at most once every SWITCH_GAP_MS. Refused, the call stays in its mode; the page set
-    // nothing to thinking, but listening tells it the switch is over. The same mode again does nothing.
+    // the brain, so it is counted; at most once every SWITCH_GAP_MS. Every switch is answered with { type: 'mode', value:
+    // the call's mode now, ok }: the session sends ok true once it has switched; a refusal sends its reason (an error, then
+    // listening), then ok false, and the call stays in its mode. The same mode again is answered ok false, with no error.
     function switchMode(msg) {
-      if (!isMode(msg.value)) throw bad('mode');
-      if (msg.value === mode) return;
-      const p = payload(msg, { audio: false });
-      if (session.isPaused()) return refuse('paused', 'The call is paused.');
+      const no = (code, message) => {
+        if (code) refuse(code, message);
+        send({ type: 'mode', value: mode, ok: false });
+      };
+      if (!isMode(msg.value)) return no('bad_request', 'That message was not understood.');
+      if (msg.value === mode) return no();
+      let p;
+      try {
+        p = payload(msg, { audio: false });
+      } catch (err) {
+        if (!(err instanceof BadRequest || err?.status === 400)) throw err;
+        return no('bad_request', 'That message was not understood.');
+      }
+      if (session.isPaused()) return no('paused', 'The call is paused.');
       const at = Date.now();
-      if (at - lastSwitch < (deps.switchMs ?? SWITCH_GAP_MS)) return refuse('rate_limited', 'Wait a moment before switching again.');
+      if (at - lastSwitch < (deps.switchMs ?? SWITCH_GAP_MS)) return no('rate_limited', 'Wait a moment before switching again.');
       try {
         deps.countTurn();
       } catch {
-        return refuse('rate_limited', 'The daily limit for this demo has been reached.');
+        return no('rate_limited', 'The daily limit for this demo has been reached.');
       }
       let next;
       try {
         next = deps.createBrain({ persona, mode: msg.value });
       } catch (err) {
         logError(err);
-        return refuse('server_error', 'Something went wrong on the server.');
+        return no('brain_failed', 'The switch did not work just then. Try again.');
       }
       lastSwitch = at;
       mode = msg.value;

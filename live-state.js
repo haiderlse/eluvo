@@ -115,9 +115,11 @@
     // repeatAsked, stopSeen: "say that again" was asked after a cut, and the server's stop for that cut has arrived; only
     // then can a speaking state or a replay caption be the replay's, and end the ignore window.
     // thinkingCap: the subtitle is the neutral "…" shown while Ali thinks about a turn, until his voice starts.
-    // mode: C-Quest ('quest') or free chat ('free'). switching: a switch to mode was sent and the server has not said it is
-    // done ({type: 'mode'}): until then everything else from the server belongs to the mode that was left, and is
-    // dropped (a support story still shows). It holds what to put back if the server refuses the switch.
+    // mode: C-Quest ('quest') or free chat ('free'). switching: a switch to mode was sent and the server has not answered
+    // it yet. The server answers every switch with {type: 'mode', value: its mode now, ok}: ok false is a refusal (its
+    // reason comes as an error first), and puts back what switching holds. Until the answer everything else from the
+    // server belongs to the mode that was left: an error is only its note, and the rest is dropped (a support story still
+    // shows). A mode message is always the truth: the page takes the server's mode, switch or not.
 
     function caption(text) { s.thinkingCap = false; q.setSubtitle(text, ''); }
     function thinking() { s.thinkingCap = true; q.setSubtitle('…', 'thinking'); }
@@ -242,9 +244,15 @@
     function onServer(m) {
       if (s.ended || !m) return;
       var t = m.type;
-      if (s.switching) {   // only the server's answer to the switch counts now
-        if (t === 'mode' && m.value === s.mode) switched();
-        else if (t === 'error') { unswitch(); onError(m); }
+      if (t === 'mode') {   // the server's mode is the truth, whether or not a switch is on its way
+        if (!MODES[m.value]) return;
+        if (m.ok === false) { if (s.switching) unswitch(m.value); else setMode(m.value); }
+        else if (s.switching || m.value !== s.mode) { setMode(m.value); switched(); }
+        show();
+        return;
+      }
+      if (s.switching) {   // only the server's answer to the switch (above) ends it
+        if (t === 'error') { if (NOTE[m.code]) ui.note(m.message || NOTE[m.code]); else onError(m); }   // a turn's error is only its note
         else if (t === 'story' && m.state && m.state.support === true && q.showSupport) q.showSupport();   // safety still shows
         show();
         return;
@@ -417,13 +425,17 @@
       s.ignoring = true; s.reply = null; s.newReply = false; s.awaitSpoke = false;
       s.lastChips = []; s.aside = null; s.canRepeat = false;
       clearChips(); caption('');
-      s.mode = value;
-      if (q.setMode) q.setMode(value);
+      setMode(value);
       show();
       return Promise.resolve(grab ? grab() : null).catch(function () { return null; }).then(function (frame) {
         if (s.ended || !s.switching || s.mode !== value) return;
         send({ type: 'mode', value: value, state: q.getState(), history: q.getHistory(), frame: frame || undefined });
       });
+    }
+    function setMode(value) {   // the call's mode, and the page's with it
+      if (value === s.mode) return;
+      s.mode = value;
+      if (q.setMode) q.setMode(value);
     }
     function switched() {   // the server has switched: the greeting in the new mode follows, as after hello
       s.switching = null;
@@ -431,11 +443,10 @@
       s.turn = null; s.tail = false; s.olderEnd = false; s.mergeable = false;
       sent(true);
     }
-    function unswitch() {   // refused: the call stays in the mode it was in, as it was
+    function unswitch(value) {   // refused: the call stays in the mode the server is in (the one it was in), as it was
       var w = s.switching;
       s.switching = null; s.ignoring = false;
-      s.mode = w.from;
-      if (q.setMode) q.setMode(w.from);
+      setMode(MODES[value] ? value : w.from);
       s.canRepeat = w.canRepeat;
       if (w.chips.length) { s.lastChips = w.chips; setChips(w.chips); }
     }

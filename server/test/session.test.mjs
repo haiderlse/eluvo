@@ -895,7 +895,7 @@ test('a switch while Ali is answering stops him first: listening, then mode; not
   const next = fakeBrain(['@@EMO warm\nHi again, what shall we talk about?\n@@STATE {}']);
   t.sent.length = 0;
   const sw = t.session.switchTo({ mode: 'free', brain: next, state: {}, history: [] });
-  assert.deepEqual(t.sent.slice(0, 2), [{ type: 'state', state: 'listening' }, { type: 'mode', value: 'free' }]);
+  assert.deepEqual(t.sent.slice(0, 2), [{ type: 'state', state: 'listening' }, { type: 'mode', value: 'free', ok: true }]);
   await Promise.all([turn, sw]);
   assert.ok(!t.says().some((c) => /Five six/.test(c.body.text)));
   assert.ok(t.says().some((c) => /Hi again/.test(c.body.text)));

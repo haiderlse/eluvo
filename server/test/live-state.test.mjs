@@ -1675,13 +1675,15 @@ test('a turn or a tap while the switch is on its way is not sent; a support stor
 });
 
 test('a refused switch puts the mode back, with a note, and nothing was saved in the other mode', async () => {
-  for (const code of ['rate_limited', 'paused', 'bad_request']) {
+  for (const code of ['rate_limited', 'paused', 'bad_request', 'brain_failed']) {
     const r = modeRig();
     await upAndGreeted(r);
     const before = r.log.lines.length;
     await r.st.switchMode('free');
     r.st.onServer({ type: 'error', code, message: 'No.' });
     r.st.onServer({ type: 'state', state: 'listening' });
+    assert.deepEqual(r.ui(), { mode: 'free', switching: true, can: false }, code + ': an error alone is not the answer');
+    r.st.onServer({ type: 'mode', value: 'quest', ok: false });
     assert.deepEqual(r.log.modes, ['free', 'quest'], code);
     assert.deepEqual(r.ui(), { mode: 'quest', switching: false, can: true }, code);
     assert.equal(r.log.notes.at(-1), 'No.', code);
@@ -1705,4 +1707,60 @@ test('a call that starts in free chat knows its mode, and a switch to it is refu
   assert.equal(r.st.switchMode('free'), false);
   assert.equal(r.st.switchMode('chat'), false);
   assert.deepEqual(r.log.sent, []);
+});
+
+// ---------- the page and the server always agree on the mode ----------
+test('an error from the earlier turn crossing a switch is only a note: the server\'s mode ok:true decides, and the greeting goes to free chat', async () => {
+  const r = modeRig();
+  await upAndGreeted(r);
+  await r.st.switchMode('free');
+  r.st.onServer({ type: 'error', code: 'stt_failed', message: 'I could not hear that. Try again.' });   // the turn before the switch
+  assert.equal(r.log.notes.at(-1), 'I could not hear that. Try again.');
+  assert.deepEqual(r.log.modes, ['free'], 'the page did not go back');
+  assert.deepEqual(r.ui(), { mode: 'free', switching: true, can: false });
+  r.st.onServer({ type: 'state', state: 'listening' });
+  r.st.onServer({ type: 'mode', value: 'free', ok: true });
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  r.st.onServer({ type: 'state', state: 'speaking' });
+  say(r.st, 'Hey, free chat now.'); start(r.st, 'Hey, free chat now.');
+  r.st.onServer({ type: 'story', state: { emo: 'warm', support: false, chips: [] } });
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  assert.deepEqual(r.log.lines.at(-1).slice(0, 3), ['free', 'guide', 'Hey, free chat now.']);
+  assert.ok(!r.log.lines.some((l) => l[0] === 'quest' && /free chat now/.test(l[2])));
+  assert.deepEqual(r.ui(), { mode: 'free', switching: false, can: true });
+  assert.deepEqual(r.log.ended, []);
+});
+
+test('a refusal puts the page in the mode the server names, which is the truth', async () => {
+  const r = modeRig();
+  await upAndGreeted(r);
+  await r.st.switchMode('free');
+  r.st.onServer({ type: 'mode', value: 'free', ok: false });   // the server was already in free chat
+  assert.equal(r.st.s.mode, 'free');
+  assert.deepEqual(r.log.modes, ['free']);
+  assert.deepEqual(r.ui(), { mode: 'free', switching: false, can: true });
+});
+
+test('a mode message with no switch on its way still sets the page\'s mode; one that changes nothing does nothing', async () => {
+  const r = modeRig();
+  await upAndGreeted(r);
+  r.st.onServer({ type: 'mode', value: 'quest', ok: false });
+  assert.deepEqual(r.log.modes, []);
+  r.st.onServer({ type: 'mode', value: 'free', ok: true });
+  assert.deepEqual(r.log.modes, ['free']);
+  assert.equal(r.st.s.mode, 'free');
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  say(r.st, 'Hi there.'); start(r.st, 'Hi there.');
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  assert.deepEqual(r.log.lines.at(-1).slice(0, 3), ['free', 'guide', 'Hi there.']);
+  r.st.onServer({ type: 'mode', value: 'chat', ok: true });   // not a mode: ignored
+  assert.equal(r.st.s.mode, 'free');
+});
+
+test('a call-ending error during a switch still ends the call', async () => {
+  const r = modeRig();
+  await upAndGreeted(r);
+  await r.st.switchMode('free');
+  r.st.onServer({ type: 'error', code: 'call_ended', message: 'That is the end of this call.' });
+  assert.deepEqual(r.log.ended, [['That is the end of this call.', false]]);
 });

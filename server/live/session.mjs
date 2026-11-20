@@ -320,7 +320,7 @@ export function createLiveSession({
     const old = brain;
     brain = nextBrain;
     mode = next;
-    emit({ type: 'mode', value: next });
+    emit({ type: 'mode', value: next, ok: true }); // the switch is done: the page takes this mode
     if (old !== nextBrain) Promise.resolve().then(() => old.close()).catch(() => {});
     return run({ turnId, text: HELLO_TEXTS[next], state, history, frame, hello: true });
   }

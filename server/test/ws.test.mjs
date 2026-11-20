@@ -907,7 +907,7 @@ test('a mode switch says mode, then greets with the other rules; the turns after
   await c.next(isListening);
   c.drain();
   c.send({ type: 'mode', value: 'free', state: { emo: 'warm', support: false }, history: [{ role: 'user', content: 'hi' }], frame: FRAME });
-  assert.deepEqual(await c.next(), { type: 'mode', value: 'free' });
+  assert.deepEqual(await c.next(), { type: 'mode', value: 'free', ok: true });
   assert.deepEqual(await c.next(), { type: 'state', state: 'thinking' });   // a greeting: no transcript
   assert.equal(await rulesOf(c), 'rules-ali-free.txt');
   await c.next(isListening);
@@ -915,11 +915,12 @@ test('a mode switch says mode, then greets with the other rules; the turns after
   assert.equal(await rulesOf(c), 'rules-ali-free.txt');
 });
 
-test('a switch to the mode already on does nothing and is not counted', async () => {
+test('a switch to the mode already on is answered with the mode, not ok, and is not counted', async () => {
   const { server } = await liveStack({ env: { ...RULES_ENV, DAILY_LIMIT: '4' } });
   const { c, sid } = await openCall(server);   // create + offer = 2
   c.send({ type: 'start', avatarSessionId: sid, mode: 'free' });
   c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  assert.deepEqual(await c.next(), { type: 'mode', value: 'free', ok: false });
   await sleepMs(200);
   assert.deepEqual(c.drain(), []);
   c.send(textMsg('one'));   // 3
@@ -940,6 +941,7 @@ test('a second switch within 5 s is refused with rate_limited then listening, an
   c.send({ type: 'mode', value: 'quest', state: {}, history: [] });
   assert.equal((await c.next()).code, 'rate_limited');
   assert.deepEqual(await c.next(), LISTENING);
+  assert.deepEqual(await c.next(), { type: 'mode', value: 'free', ok: false });
   c.send(textMsg('still free?'));
   assert.equal(await rulesOf(c), 'rules-ali-free.txt');
 });
@@ -961,7 +963,9 @@ test('a switch counts against the daily limit; refused, it changes nothing', asy
   two.c.send({ type: 'mode', value: 'free', state: {}, history: [] });
   assert.equal((await two.c.next()).code, 'rate_limited');
   assert.deepEqual(await two.c.next(), LISTENING);
-  assert.deepEqual(two.c.drain(), []);   // no mode message: the call is still in C-Quest
+  assert.deepEqual(await two.c.next(), { type: 'mode', value: 'quest', ok: false });   // the call is still in C-Quest
+  await sleepMs(100);
+  assert.deepEqual(two.c.drain(), []);
 });
 
 test('a bad mode message gets bad_request; before start too; and a switch while paused is refused', async () => {
@@ -970,20 +974,24 @@ test('a bad mode message gets bad_request; before start too; and a switch while 
   c.send({ type: 'mode', value: 'free', state: {}, history: [] });
   assert.equal((await c.next(ofType('error'))).code, 'bad_request');   // before start
   c.send({ type: 'start', avatarSessionId: sid });
+  // every switch is answered with the mode the call is in: refused, ok is false
+  const refused = async (why) => {
+    assert.equal((await c.next(ofType('error'))).code, why);
+    assert.deepEqual(await c.next(ofType('mode')), { type: 'mode', value: 'quest', ok: false }, why);
+  };
   for (const value of ['chat', undefined, 7]) {
     c.send({ type: 'mode', value, state: {}, history: [] });
-    assert.equal((await c.next(ofType('error'))).code, 'bad_request', String(value));
+    await refused('bad_request');
   }
   c.send({ type: 'mode', value: 'free', state: {}, history: [], frame: '!!!' });
-  assert.equal((await c.next(ofType('error'))).code, 'bad_request');
+  await refused('bad_request');
   c.send({ type: 'pause_call' });
   c.send({ type: 'mode', value: 'free', state: {}, history: [] });
-  assert.equal((await c.next(ofType('error'))).code, 'paused');
-  assert.deepEqual(await c.next(), LISTENING);
+  await refused('paused');
   c.drain();
   c.send({ type: 'resume_call' });
   c.send({ type: 'mode', value: 'free', state: {}, history: [] });
-  assert.deepEqual(await c.next(ofType('mode')), { type: 'mode', value: 'free' });
+  assert.deepEqual(await c.next(ofType('mode')), { type: 'mode', value: 'free', ok: true });
 });
 
 test("an avatar session for Kiran: the service is asked for kiran, and the brain gets Kiran's rules", async () => {

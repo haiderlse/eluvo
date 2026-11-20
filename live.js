@@ -35,6 +35,38 @@
   var nameTag = stage.querySelector('.nametag'), modeTag = el('span', 'modetag', TXT.mode.quest);
   modeTag.id = 'liveModeTag';
   nameTag.parentNode.insertBefore(modeTag, nameTag.nextSibling);
+  // Clear free chat: on the live stage and in the transcript while a call is in free chat, and after a call a small link
+  // beside the start buttons while a free chat is saved in this browser. Each asks for a second tap.
+  var clearBtns = [mkClear('liveClearFree', 'pill', 'Clear free chat', $('liveLogBtn')),
+    mkClear('logClearFree', 'pill', 'Clear free chat', $('logClose')),   // in the dialog's header, beside Close
+    mkClear('freeClearLink', 'freeclear', 'Clear free chat history', $('helpBtn'))];
+  clearBtns[1].style.marginLeft = 'auto';
+  function mkClear(id, cls, text, before) {
+    var b = el('button', cls, text);
+    b.type = 'button'; b.id = id; b.hidden = true; b.dataset.label = text;
+    before.parentNode.insertBefore(b, before);
+    b.addEventListener('click', function () { clearTap(b); });
+    b.addEventListener('blur', function () { disarm(b); });
+    return b;
+  }
+  function disarm(b) { clearTimeout(b._t); b.textContent = b.dataset.label; b.removeAttribute('data-armed'); }
+  function clearTap(b) {
+    if (!b.hasAttribute('data-armed')) {   // the first tap asks
+      b.setAttribute('data-armed', ''); b.textContent = 'Tap again to clear';
+      b._t = setTimeout(function () { disarm(b); }, 5000);
+      return;
+    }
+    disarm(b);
+    Q.clearFree();
+    note('Free chat history cleared.');
+    drawClear();
+  }
+  function drawClear() {   // which of the Clear free chat buttons show now
+    var free = !!call && !call.ended && Q.mode() === 'free';
+    clearBtns[0].hidden = clearBtns[1].hidden = !free;
+    clearBtns[2].hidden = !!call || !(health && health.live === true) || !Q.hasFree();
+    clearBtns.forEach(function (b) { if (b.hidden) disarm(b); });
+  }
 
   function note(t) { var n = $('liveNote'); n.textContent = t || ''; n.hidden = !t; }
   function send(c, msg) { if (!c.ended && c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)); }
@@ -50,6 +82,7 @@
     modeBtn.textContent = m.mode === 'quest' ? TXT.mode.free : TXT.mode.quest;
     modeBtn.setAttribute('aria-label', 'Switch to ' + (m.mode === 'quest' ? 'Free chat' : 'C-Quest'));
     modeBtn.disabled = !m.can;
+    if (call === c) drawClear();
     if (call === c && c.st) show(c);   // not while the call state is still being made (it draws at once)
   }
 
@@ -270,6 +303,7 @@
     Q.setMode('quest');   // the page itself (the typed chat and the story panel) is C-Quest with Ali
     Q.setGuide('Ali');
     Q.setLiveActive(false);
+    drawClear();
     note(message || '');
     if (needCode) Q.needCode();
   }
@@ -288,6 +322,7 @@
         controls: drawControls, mode: function (m) { drawMode(c, m); } }
     });
     btn.disabled = freeBtn.disabled = true;
+    drawClear();
     if (Q.stopDictation) Q.stopDictation();   // the dictation microphone must not run beside the call
     M.loadVad().then(function () {   // the voice-detection files first, so a missing setup never asks for the camera
       check(c);
@@ -352,6 +387,7 @@
     if (h && h.live === true) {
       drawPicker(Array.isArray(h.avatars) ? h.avatars.filter(function (a) { return a && typeof a.id === 'string' && typeof a.name === 'string'; }) : []);
       Q.setLiveAvailable(true);
+      drawClear();
     }
   }).catch(function () {});
 })();

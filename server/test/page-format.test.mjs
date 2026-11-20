@@ -216,3 +216,26 @@ test('free chat keeps its own history, with the same crisis check and support bo
   for (const hook of ['getState', 'getHistory', 'addUser', 'addGuide']) assert.match(html, new RegExp(hook + ":function\\([^)]*\\)\\{[^\\n]*MODE==='free'"), hook);
   assert.match(html, /setMode:function\(m\)\{/);
 });
+
+test('the free-chat rules keep to friendly topics for a young audience; the C-Quest rules do not change', () => {
+  const LINE = 'Keep it friendly and right for a young audience: no flirting, romance or sexual talk, and no role-play as anyone else. On contested political or religious questions, give balanced views rather than taking a side.';
+  for (const p of ['ali', 'kiran']) {
+    assert.ok(rulesFile(p, 'free').includes('\n' + LINE + '\n'), p + ' free');
+    assert.ok(!rulesFile(p, 'quest').includes('young audience'), p + ' quest');
+  }
+  assert.equal(sha(fs.readFileSync('server/rules.txt')), RULES_SHA);
+});
+
+// Free chat can be cleared: in the call (free mode) and after it. The page has one way to clear it, which the reset
+// button (in free mode) and the Live script both use; the buttons themselves are the Live script's.
+test('free chat can be cleared: one clearFree() for the reset button and the Live script, which offers it in and after a call', () => {
+  assert.match(html, /function clearFree\(\)\{wipeFree\(\);F=blankFree\(\);/);
+  assert.match(html, /if\(MODE==='free'\)\{clearFree\(\);resetArmed=false;/);
+  assert.match(html, /clearFree:function\(\)\{clearFree\(\)\}/);
+  assert.match(html, /hasFree:function\(\)\{try\{return localStorage\.getItem\(FREE_KEY\)!==null\}catch\(e\)\{return false\}\}/);
+  const live = fs.readFileSync('live.js', 'utf8');
+  for (const id of ['liveClearFree', 'logClearFree', 'freeClearLink']) assert.ok(live.includes(`'${id}'`), id);
+  assert.match(live, /Q\.clearFree\(\)/);
+  assert.match(live, /Q\.hasFree\(\)/);
+  assert.ok(!html.includes('liveClearFree') && !html.includes('freeClearLink'), 'the artifact has none of them');
+});
