@@ -111,7 +111,7 @@ export function createLiveSession({
   let bargeWords = null;
   // this call's counts, numbers only: the ws layer prints them when the call ends. turnOverVoice: spoken turns that
   // stopped her voice without a barge-in (not merged), by whether their transcript was empty.
-  const calls = { turns: 0, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, noReply: {} };
+  const calls = { turns: 0, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, rescued: 0, noReply: {} };
 
   const emit = (msg) => { try { send(msg); } catch { /* socket gone */ } };
   const gesture = (state) => avatar.state(id, state).catch(() => {});
@@ -320,11 +320,12 @@ export function createLiveSession({
 
   // A turn is spoken (transcribeAudio), typed or tapped (typed: text from the page), the greeting (hello), or the
   // check-in after a silence (nudge). speechMs: how much real speech the page heard in a spoken turn. merged: it replaces
-  // the turn before (the page joined their audio). barge: its speech stopped the guide's voice.
+  // the turn before (the page joined their audio). barge: its speech stopped the guide's voice. rescued: the page sent a
+  // segment its detector called a misfire (faint speech); it is counted, and an empty transcript gets no missed line.
   // overVoice: a spoken turn that is about to stop her voice with no barge-in (the page's barge-in stops her first). Its
   // transcript is counted (turn_over_voice); an empty one is most likely a noise or her own voice heard back, so it gets
   // no missed line, only the honest (inaudible) for the person, since she has been stopped.
-  async function run({ turnId, text, transcribeAudio, typed = false, state, history, frame, hello = false, nudge = false, speechMs, merged = false, barge = false }) {
+  async function run({ turnId, text, transcribeAudio, typed = false, state, history, frame, hello = false, nudge = false, speechMs, merged = false, barge = false, rescued = false }) {
     const gen = generation;
     const overVoice = Boolean(transcribeAudio) && !barge && !merged && (speaking || Boolean(active?.sayCount));
     const echoWords = barge ? bargeWords : null;
@@ -342,6 +343,10 @@ export function createLiveSession({
     t.user = Boolean(transcribeAudio || typed);
     if (t.user) {
       calls.turns += 1;
+      if (transcribeAudio && rescued) {
+        calls.rescued += 1;
+        stats.rescued();
+      }
       nudged = false; // the person has had a turn: the next silence may get its check-in
     }
     if (transcribeAudio) {
@@ -378,7 +383,7 @@ export function createLiveSession({
           emit({ type: 'transcript', text: MISSED_MARK }); // she was stopped by something with no words: say so
           return finish(t, { story: null, ok: false });
         }
-        if (transcribeAudio && speechMs >= MISSED_SPEECH_MS && now() - lastMissed >= missedGapMs) return sayMissed(t, before);
+        if (transcribeAudio && !rescued && speechMs >= MISSED_SPEECH_MS && now() - lastMissed >= missedGapMs) return sayMissed(t, before);
         return finish(t, { story: null, ok: false });
       }
       emit({ type: 'transcript', text }); // the page shows the person's line from this, for both paths
@@ -453,14 +458,14 @@ export function createLiveSession({
     switchTo: guard(switchTo),
     mode: () => mode,
     // {audio} is transcribed first; {text} (a tapped reply) skips that and is otherwise the same turn
-    turn: guard(({ audio, text, frame, state, history, turnId, speechMs, merged, barge } = {}) => {
+    turn: guard(({ audio, text, frame, state, history, turnId, speechMs, merged, barge, rescued } = {}) => {
       if (paused) {
         noReply({ turnId }, 'paused');
         return refusePaused();
       }
       return typeof text === 'string'
         ? run({ turnId, text, typed: true, state, history, frame })
-        : run({ turnId, transcribeAudio: audio, state, history, frame, speechMs, merged: merged === true, barge: barge === true });
+        : run({ turnId, transcribeAudio: audio, state, history, frame, speechMs, merged: merged === true, barge: barge === true, rescued: rescued === true });
     }),
     // The check-in after a silence, asked for by the page. Refused while paused, during a turn, and when one was already
     // asked for since the person's last turn (the page is handed back to listening, except during a turn, which ends

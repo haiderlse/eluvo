@@ -76,7 +76,7 @@ function b64(value, { required }) {
 function callLine(c) {
   const why = Object.keys(c.noReply).sort().map((k) => `${k}:${c.noReply[k]}`).join(',');
   const over = `empty:${c.turnOverVoice.empty},words:${c.turnOverVoice.words}`;
-  return `[live] call turns=${c.turns} barge_ins=${c.bargeIns} barge_empty=${c.bargeEmpty} barge_echo=${c.bargeEcho} turn_over_voice=${over} nudges=${c.nudges} missed=${c.missed} no_reply=${why || 'none'}`;
+  return `[live] call turns=${c.turns} barge_ins=${c.bargeIns} barge_empty=${c.bargeEmpty} barge_echo=${c.bargeEcho} turn_over_voice=${over} nudges=${c.nudges} missed=${c.missed} rescued=${c.rescued} no_reply=${why || 'none'}`;
 }
 
 export function attachLive(server, deps) {
@@ -177,7 +177,8 @@ export function attachLive(server, deps) {
       };
       if (audio) {
         if (msg.speechMs !== undefined && (typeof msg.speechMs !== 'number' || !Number.isFinite(msg.speechMs))) throw bad('speechMs');
-        if ((msg.merged !== undefined && typeof msg.merged !== 'boolean') || (msg.barge !== undefined && typeof msg.barge !== 'boolean')) throw bad('flags');
+        if ((msg.merged !== undefined && typeof msg.merged !== 'boolean') || (msg.barge !== undefined && typeof msg.barge !== 'boolean')
+          || (msg.rescued !== undefined && typeof msg.rescued !== 'boolean')) throw bad('flags');
         const wav = Buffer.from(b64(msg.audio, { required: true }), 'base64');
         out.check = inspectWav(wav);
         out.audio = wav;
@@ -277,7 +278,7 @@ export function attachLive(server, deps) {
       if (!turnId) return;
       if (typeof msg.vadMs === 'number') stats.mark(turnId, 'vad_end', arrival - Math.min(MAX_VAD_MS, Math.max(0, msg.vadMs)));
       const speechMs = typeof msg.speechMs === 'number' ? Math.min(60000, Math.max(0, msg.speechMs)) : undefined;
-      run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId, speechMs, merged: msg.merged === true, barge: msg.barge === true }));
+      run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId, speechMs, merged: msg.merged === true, barge: msg.barge === true, rescued: msg.rescued === true }));
     }
 
     // The check-in after a silence, asked for by the page. One the session would refuse (paused, during a turn, or a

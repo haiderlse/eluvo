@@ -143,7 +143,7 @@ test('counts() gives this call\'s turns, barge-ins and no-reply reasons, numbers
   t.session.dropped('too_short');
   t.session.dropped('ignored_noise');
   t.session.dropped('bogus');
-  assert.deepEqual(t.session.counts(), { turns: 2, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, noReply: { empty_transcript: 1, too_short: 1, ignored_noise: 1 } });
+  assert.deepEqual(t.session.counts(), { turns: 2, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, rescued: 0, noReply: { empty_transcript: 1, too_short: 1, ignored_noise: 1 } });
   assert.deepEqual(t.st.summary().noReply, { empty_transcript: 1, too_short: 1, ignored_noise: 1 });
 });
 
@@ -391,4 +391,26 @@ test('a nudge leaves no latency marks', async () => {
   await t.session.nudge({ state: {}, history: [], turnId: 'N' });
   assert.equal(t.st.summary().count, 0);
   assert.equal(t.st.turnLine('N'), null);
+});
+
+// ---------- a clip the page rescued from a detector misfire (R3-2) ----------
+test('a rescued clip is transcribed like any turn, and counted as rescued', async () => {
+  const t = await setup();
+  await t.session.turn(turnArg({ speechMs: 160, rescued: true }));
+  assert.equal(t.brain.calls.length, 1);
+  assert.deepEqual(t.sent[0], { type: 'transcript', text: 'hi ali' });
+  assert.equal(t.session.counts().rescued, 1);
+  assert.equal(t.st.summary().rescued, 1);
+});
+
+test('a rescued clip with an empty transcript gets no missed line: only empty_transcript is counted', async () => {
+  const t = await setup({ transcribe: async () => '' });
+  await t.session.turn(turnArg({ speechMs: 2000, rescued: true }));
+  assert.equal(t.says().length, 0, 'no missed line');
+  assert.equal(t.brain.calls.length, 0);
+  assert.ok(!t.sent.some((m) => m.type === 'transcript'));
+  assert.equal(t.sent.at(-1).state, 'listening');
+  assert.equal(t.st.summary().missed, 0);
+  assert.deepEqual(t.st.summary().noReply, { empty_transcript: 1 });
+  assert.equal(t.session.counts().rescued, 1);
 });

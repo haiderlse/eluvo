@@ -131,6 +131,7 @@
     // seg: this segment's number (any change voids a check in flight); heard: speech frames so far (the same);
     // spoke: this segment's speech frames, the one that started it included; asked: this pause has had its check
     var inSeg = false, seg = 0, heard = 0, start = 0, silent = 0, spoke = 0, asked = false, busy = false;
+    var marked = false;   // a segment has started since the last reset: clip() can give its audio
     var ending = false, late = false;   // ending: we asked the detector to end it; late: it did, so refuse a second end
 
     function push(samples) {
@@ -171,7 +172,7 @@
         if (v >= doneP) { ending = true; opts.endSegment(); }
       }, function (e) { if (!run.over) fail(e); });
     }
-    function forget() { ring.fill(0); total = 0; lastLen = 0; }   // nothing heard before now reaches the model
+    function forget() { ring.fill(0); total = 0; lastLen = 0; marked = false; }   // nothing heard before now reaches the model
     function close() { inSeg = false; ending = false; seg++; }
 
     return {
@@ -187,7 +188,7 @@
       },
       speechStart: function () {   // after the frame that started it (a speech frame) was given to frame()
         seg++; inSeg = true; ending = false; late = false; silent = 0; spoke = 1; asked = false;
-        start = Math.max(total - (preFrames + 1) * lastLen, total - N_SAMPLES, 0);
+        start = Math.max(total - (preFrames + 1) * lastLen, total - N_SAMPLES, 0); marked = true;
       },
       speechEnd: function () {   // true: send this clip; false: Smart Turn already ended this segment
         if (late) return false;
@@ -199,7 +200,10 @@
       // the detector was paused (mute, pause, end), maybe under a segment: the audio heard before it is forgotten too
       reset: function () { close(); late = false; forget(); },
       setModel: function (fn) { if (!dead) predict = fn || null; },
-      off: function () { dead = true; predict = null; stopTimer(); close(); ring = new Float32Array(0); total = 0; }
+      // the last segment's audio, pad included (at most 8 s), for a misfire the page rescues; null if none or off
+      clip: function () { return dead || !marked || total <= start ? null : segmentAudio(); },
+      alive: function () { return !dead; },
+      off: function () { dead = true; predict = null; stopTimer(); close(); ring = new Float32Array(0); total = 0; marked = false; }
     };
   }
 

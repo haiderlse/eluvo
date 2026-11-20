@@ -343,7 +343,7 @@ test('stats route answers a plain local request and refuses one that carries pro
   const { server } = await liveStack();
   const plain = await fetch(server.http + '/api/live/stats');
   assert.equal(plain.status, 200);
-  assert.deepEqual(Object.keys(await plain.json()).sort(), ['bargeEcho', 'bargeEmpty', 'bargeIns', 'count', 'missed', 'noReply', 'nudges', 'p50', 'p95', 'turnOverVoice']);
+  assert.deepEqual(Object.keys(await plain.json()).sort(), ['bargeEcho', 'bargeEmpty', 'bargeIns', 'count', 'missed', 'noReply', 'nudges', 'p50', 'p95', 'rescued', 'turnOverVoice']);
   for (const h of [{ 'x-forwarded-for': '8.8.8.8' }, { 'cf-connecting-ip': '8.8.8.8' }, { forwarded: 'for=8.8.8.8' }]) {
     const r = await fetch(server.http + '/api/live/stats', { headers: h });
     assert.equal(r.status, 404, JSON.stringify(h));
@@ -1177,11 +1177,26 @@ test('an empty transcript after real speech gets the missed line, and its turn l
   assert.equal(s.bargeEmpty, 1);
 });
 
+test('a rescued clip is counted, gets no missed line on an empty transcript, and the call line says how many', async () => {
+  const { server } = await liveStack({ whisper: await startStubWhisper('') });
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send(turnMsg({ speechMs: 2000, rescued: true }));
+  await c.next((m) => isListening(m) && m.canRepeat === false);
+  const s = await (await fetch(server.http + '/api/live/stats')).json();
+  assert.equal(s.rescued, 1);
+  assert.equal(s.missed, 0);
+  assert.deepEqual(s.noReply, { empty_transcript: 1 });
+  c.ws.close();
+  const [call] = await untilLine(server, '[live] call');
+  assert.match(call, / missed=0 rescued=1 no_reply=empty_transcript:1$/);
+});
+
 test('speechMs, merged and barge must be the right types', async () => {
   const { server } = await liveStack();
   const { c, sid } = await openCall(server);
   c.send({ type: 'start', avatarSessionId: sid });
-  for (const bad of [{ speechMs: 'lots' }, { speechMs: NaN }, { merged: 'yes' }, { barge: 1 }]) {
+  for (const bad of [{ speechMs: 'lots' }, { speechMs: NaN }, { merged: 'yes' }, { barge: 1 }, { rescued: 'yes' }]) {
     c.send(turnMsg(bad));
     assert.equal((await c.next(ofType('error'))).code, 'bad_request', JSON.stringify(bad));
   }
@@ -1204,7 +1219,7 @@ test('a barge-in is counted, and the call prints one line of counts when it ends
   assert.deepEqual(s.noReply, { empty_transcript: 1, too_short: 1, ignored_noise: 1 });
   c.ws.close();
   const [call] = await untilLine(server, '[live] call');
-  assert.equal(call, '[live] call turns=1 barge_ins=1 barge_empty=0 barge_echo=0 turn_over_voice=empty:0,words:0 nudges=0 missed=0 no_reply=empty_transcript:1,ignored_noise:1,too_short:1');
+  assert.equal(call, '[live] call turns=1 barge_ins=1 barge_empty=0 barge_echo=0 turn_over_voice=empty:0,words:0 nudges=0 missed=0 rescued=0 no_reply=empty_transcript:1,ignored_noise:1,too_short:1');
   assert.deepEqual(liveLines(server, '[live] turn no_reply='), ['[live] turn no_reply=too_short', '[live] turn no_reply=ignored_noise']);
 });
 

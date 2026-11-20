@@ -244,42 +244,49 @@
       ended: function () { return c.ended; },
       onSpeechStart: function () { c.st.onSpeechStart(); },
       onSpeechRealStart: function () { c.st.onSpeechRealStart(); },
-      // the detector's own misfire (under its minimum of speech): counted on the server as too_short, with no audio
-      onMisfire: function (stats) {
+      // the detector's own misfire (under its minimum of speech): counted on the server as too_short, with no audio.
+      // One that looks like speech while the guide is quiet (rescuable, R3-2) is sent as a turn instead, marked
+      // rescued, with its audio from our own ring: the detector heard a real answer only faintly.
+      onMisfire: function (stats, clip, info) {
         var guide = c.st.guide();
+        var samples = !c.muted && !c.ended && H.rescuable(stats, guide) && clip ? clip() : null;
+        if (samples && samples.length) { segmentEnded(samples, { speechMs: info && info.speechMs, stats: stats }, true); return; }
         c.st.onMisfire();
         if (!c.muted) send(c, { type: 'dropped', reason: 'too_short', diag: diag('misfire', stats, guide) });
       },
       onPause: function () { if (!c.muted) send(c, { type: 'pause' }); },
-      onSpeechEnd: function (samples, info) {
-        var t0 = performance.now();
-        var wanted = c.st.shouldSendClip(), barged = c.st.barged(), guide = c.st.guide();   // before speechEnded clears the flags
-        c.st.speechEnded();
-        if (c.muted || c.ended) return;
-        // a backchannel or a noise over Ali, or under 0.2 s, is not a turn: the server only counts why
-        if (!wanted || samples.length < 3200) {
-          send(c, { type: 'dropped', reason: wanted ? 'too_short' : 'ignored_noise', diag: diag(wanted ? 'short_clip' : 'not_wanted', info && info.stats, guide) });
-          return;
-        }
-        var speechMs = info && typeof info.speechMs === 'number' ? info.speechMs : undefined;
-        var cap = H.MAX_CLIP_S * 16000;
-        if (samples.length > cap) samples = samples.subarray(samples.length - cap);
-        M.grabFrame(selfView).then(function (frame) {
-          if (c.ended || c.muted) return;
-          // Ali is still thinking about the last turn: this one goes on from it, so both go as one turn (the server drops
-          // the old one), unless together they would pass the cap
-          var joined = c.held && c.st.canMerge() ? H.joinClips(c.held.samples, samples, 16000) : null;
-          if (!c.st.turnSent(!!joined)) { send(c, { type: 'dropped', reason: 'paused' }); return; }   // paused while the picture was taken
-          var clip = joined || samples;
-          hold(c, clip);
-          send(c, { type: 'turn', audio: H.toBase64(H.floatTo16kWav(clip, 16000)), frame: frame || undefined, state: Q.getState(), history: Q.getHistory(),
-            vadMs: Math.round(performance.now() - t0), speechMs: speechMs, merged: !!joined, barge: barged });
-        });
-      }
+      onSpeechEnd: function (samples, info) { segmentEnded(samples, info, false); }
     }).then(function (v) {
       if (c.ended) { M.destroyVad(v); return; }
       c.vad = v;
     });
+    // a segment that ended: sent as a turn through the same rules (shouldSendClip, merge), or dropped with its reason.
+    // rescued: a misfire sent anyway (above); the server counts it, and gives no "missed" line if Whisper hears nothing.
+    function segmentEnded(samples, info, rescued) {
+      var t0 = performance.now();
+      var wanted = c.st.shouldSendClip(), barged = c.st.barged(), guide = c.st.guide();   // before speechEnded clears the flags
+      c.st.speechEnded();
+      if (c.muted || c.ended) return;
+      // a backchannel or a noise over Ali, or under 0.2 s, is not a turn: the server only counts why
+      if (!wanted || samples.length < 3200) {
+        send(c, { type: 'dropped', reason: wanted ? 'too_short' : 'ignored_noise', diag: diag(wanted ? 'short_clip' : 'not_wanted', info && info.stats, guide) });
+        return;
+      }
+      var speechMs = info && typeof info.speechMs === 'number' ? info.speechMs : undefined;
+      var cap = H.MAX_CLIP_S * 16000;
+      if (samples.length > cap) samples = samples.subarray(samples.length - cap);
+      M.grabFrame(selfView).then(function (frame) {
+        if (c.ended || c.muted) return;
+        // Ali is still thinking about the last turn: this one goes on from it, so both go as one turn (the server drops
+        // the old one), unless together they would pass the cap
+        var joined = c.held && c.st.canMerge() ? H.joinClips(c.held.samples, samples, 16000) : null;
+        if (!c.st.turnSent(!!joined)) { send(c, { type: 'dropped', reason: 'paused' }); return; }   // paused while the picture was taken
+        var clip = joined || samples;
+        hold(c, clip);
+        send(c, { type: 'turn', audio: H.toBase64(H.floatTo16kWav(clip, 16000)), frame: frame || undefined, state: Q.getState(), history: Q.getHistory(),
+          vadMs: Math.round(performance.now() - t0), speechMs: speechMs, merged: !!joined, barge: barged, rescued: rescued || undefined });
+      });
+    }
   }
 
   // ---------- the microphone switch: off while muted or paused ----------

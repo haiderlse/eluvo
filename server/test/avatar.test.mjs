@@ -147,7 +147,7 @@ test('stats falls back to earliest mark, keeps 50 turns, stores no text', () => 
   for (let i = 0; i < 60; i++) s.mark(`x${i}`, 'vad_end', i);
   assert.equal(s.summary().count, 50);
   assert.equal(typeof stats.mark, 'function');
-  assert.deepEqual(createStats().summary(), { count: 0, p50: {}, p95: {}, noReply: {}, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0 });
+  assert.deepEqual(createStats().summary(), { count: 0, p50: {}, p95: {}, noReply: {}, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, rescued: 0 });
 });
 
 test('2xx with an unparseable body is bad_response for createSession, offer and say', async () => {

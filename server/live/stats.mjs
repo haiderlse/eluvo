@@ -21,6 +21,7 @@ export function createStats() {
   const turnOverVoice = { empty: 0, words: 0 }; // spoken turns that stopped her voice with no barge-in, by transcript
   let nudges = 0; // check-ins after a silence
   let missed = 0; // "sorry, I missed that" lines
+  let rescued = 0; // spoken turns the page rescued from a detector misfire (it heard a real answer only faintly)
 
   function mark(turnId, stage, at = Date.now()) {
     let t = turns.get(turnId);
@@ -64,7 +65,7 @@ export function createStats() {
       p50[stage] = pct(sorted, 50);
       p95[stage] = pct(sorted, 95);
     }
-    return { count: turns.size, p50, p95, noReply: { ...noReplies }, bargeIns, bargeEmpty, bargeEcho, turnOverVoice: { ...turnOverVoice }, nudges, missed };
+    return { count: turns.size, p50, p95, noReply: { ...noReplies }, bargeIns, bargeEmpty, bargeEcho, turnOverVoice: { ...turnOverVoice }, nudges, missed, rescued };
   }
 
   // One line per turn for the console: milliseconds from the end of speech, stage names only, never text.
@@ -86,6 +87,7 @@ export function createStats() {
     turnOverVoice: (empty) => { turnOverVoice[empty ? 'empty' : 'words'] += 1; },
     nudge: () => { nudges += 1; },
     missed: () => { missed += 1; },
+    rescued: () => { rescued += 1; },
   };
 }
 

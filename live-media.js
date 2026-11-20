@@ -17,6 +17,11 @@
   // failed, or ?turn=off in the page address) it is the plain PLAIN_REDEMPTION_MS pause, as before. The model comes
   // from this site only: vendor/turn/, filled by `node tools/live/fetch-turn.mjs`, which checks its SHA-384 hash.
   var MIN_SPEECH_MS = 250;
+  // The detector's own thresholds (R3-2): a frame of POSITIVE_P or more is speech to it, under NEGATIVE_P is silence.
+  // Lowered a little from 0.5 / 0.35, because the owner's real microphone path (echo cancelling, noise suppression,
+  // room) gives clearly spoken answers low scores. Barge-in over her voice keeps its own, stricter count (BARGE_P), and
+  // the rest of the page's counts (speech heard, pauses, Smart Turn) stay at 0.5 / 0.35.
+  var POSITIVE_P = 0.45, NEGATIVE_P = 0.3, BARGE_P = 0.5, SILENT_P = 0.35;
   var TURN_CHECK_MS = 200, TURN_DONE_P = 0.6, REDEMPTION_MS = 1600, PLAIN_REDEMPTION_MS = 700;
   var TURN_TIMEOUT_MS = 800;   // a check that takes longer is a failure: the plain pause for the rest of the call
   var TURN_MODEL = 'vendor/turn/smart-turn-v3.2-cpu.onnx';
@@ -60,10 +65,10 @@
       start: function () { voiced = 0; silent = 0; real = false; },
       frame: function (p) {
         if (real) return false;
-        if (p >= 0.5) {
+        if (p >= BARGE_P) {
           silent = 0; voiced += frameMs;
           if (voiced >= bargeMs) { real = true; return true; }
-        } else if (p < 0.35) {
+        } else if (p < SILENT_P) {
           silent += frameMs;
           if (silent >= resetMs) voiced = 0;
         }
@@ -73,20 +78,56 @@
   }
   // How much real speech a segment holds (frames the detector scores 0.5 or more), sent with its turn: an empty
   // transcript after this much speech gets the guide's "sorry, I missed that". The detector reports the frame that
-  // starts a segment (0.5 or more) before the start itself, so start() counts that frame.
+  // starts a segment before the start itself, so start(p) counts that frame when it is 0.5 or more (or not known).
   function createVoiced(o) {
     var frameMs = o.frameMs, ms = 0;
-    return { start: function () { ms = frameMs; }, frame: function (p) { if (p >= 0.5) ms += frameMs; }, ms: function () { return ms; } };
+    return { start: function (p) { ms = typeof p === 'number' && p < 0.5 ? 0 : frameMs; }, frame: function (p) { if (p >= 0.5) ms += frameMs; }, ms: function () { return ms; } };
   }
   // A segment's numbers, for the reason line of one the page did not send (never audio): its length, its frames the
-  // detector scores 0.5 or more and 0.35 or more, and its peak. start(p): the frame that started it (0.5 or more).
+  // detector scores 0.5 or more and 0.35 or more, and its peak. start(p): the frame that started it (POSITIVE_P or more;
+  // 0.5 when not known).
   function createSegStats(o) {
     var frameMs = o.frameMs, n = 0, n50 = 0, n35 = 0, peak = 0;
     function add(p) { n++; if (p >= 0.5) n50++; if (p >= 0.35) n35++; if (p > peak) peak = p; }
     return {
-      start: function (p) { n = 0; n50 = 0; n35 = 0; peak = 0; add(typeof p === 'number' && p >= 0.5 ? p : 0.5); },
+      start: function (p) { n = 0; n50 = 0; n35 = 0; peak = 0; add(typeof p === 'number' && p >= POSITIVE_P ? p : 0.5); },
       frame: add,
       info: function () { return { lenMs: n * frameMs, n50: n50, n35: n35, peak: Math.round(peak * 100) / 100 }; }
+    };
+  }
+  // R3-2: a segment the detector calls a misfire (under its minimum of speech frames) is still sent as a turn when it
+  // looks like speech: the guide is quiet (not audible, nothing owed: over her voice the rules stay as they are), it lasts
+  // RESCUE.lenMs or more, it has RESCUE.n35 frames of 0.35 or more or RESCUE.n50 of 0.5 or more, and its peak is
+  // RESCUE.peak or more. Whisper is then the judge: an empty transcript is only counted, with no "missed" line.
+  var RESCUE = { lenMs: 450, n35: 6, n50: 3, peak: 0.6 };
+  function rescuable(st, guide) {
+    return guide === 'quiet' && !!st && st.lenMs >= RESCUE.lenMs && (st.n35 >= RESCUE.n35 || st.n50 >= RESCUE.n50) && st.peak >= RESCUE.peak;
+  }
+  // The audio of the last segment, for a rescued misfire (the detector gives none): the last `seconds` of 16 kHz
+  // microphone audio, in memory only, overwritten as the call goes on. start(): a segment starts on the frame just
+  // pushed, with preFrames of pad before it (as the detector's own pad). clip(): from there to now, or null.
+  // The Smart Turn check keeps the same ring (live-turn.js clip()); this one is used only when that check is off.
+  function createClipRing(o) {
+    var size = Math.round((o.seconds || 8) * 16000), preFrames = o.preFrames || 0;
+    var ring = new Float32Array(size), total = 0, lastLen = 0, start = -1;
+    return {
+      push: function (samples) {
+        var n = samples.length, at = total % size;
+        if (n >= size) { ring.set(samples.subarray(n - size)); total += n; lastLen = n; return; }
+        var first = Math.min(n, size - at);
+        ring.set(samples.subarray(0, first), at);
+        if (first < n) ring.set(samples.subarray(first), 0);
+        total += n; lastLen = n;
+      },
+      start: function () { start = Math.max(total - (preFrames + 1) * lastLen, 0); },
+      clip: function () {
+        if (start < 0 || total <= start) return null;
+        var n = Math.min(total - start, size), out = new Float32Array(n), from = (total - n) % size, first = Math.min(n, size - from);
+        out.set(ring.subarray(from, from + first));
+        if (first < n) out.set(ring.subarray(0, n - first), first);
+        return out;
+      },
+      reset: function () { ring.fill(0); total = 0; lastLen = 0; start = -1; }
     };
   }
   var FRAME_MAX = 512, FRAME_QUALITY = 0.6;   // the camera picture: at most this wide, at this JPEG quality
@@ -148,6 +189,7 @@
   }
   var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers,
     joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS, createBarge: createBarge, createVoiced: createVoiced, createSegStats: createSegStats, PRE_SPEECH_MS: PRE_SPEECH_MS,
+    POSITIVE_P: POSITIVE_P, NEGATIVE_P: NEGATIVE_P, BARGE_P: BARGE_P, RESCUE: RESCUE, rescuable: rescuable, createClipRing: createClipRing,
     TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, TURN_TIMEOUT_MS: TURN_TIMEOUT_MS, MIN_SPEECH_MS: MIN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;
@@ -228,8 +270,10 @@
     };
   }
 
-  // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array, {speechMs, stats}), onMisfire?(stats),
-  // onPause. stats: the segment's numbers (createSegStats), for the reason line of a segment that is not sent.
+  // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array, {speechMs, stats}),
+  // onMisfire?(stats, clip, {speechMs}), onPause. stats: the segment's numbers (createSegStats), for the reason line of a
+  // segment that is not sent, and to decide a rescue (rescuable). clip(): the misfire's audio from our own ring (pad
+  // included), or null; it is read only when a rescue is decided, and is never kept beyond that turn.
   // The detector it gives back has resetSpeech(): call it when pausing the detector (mute, pause), which fires no
   // callback, so a half-counted segment cannot later fire a false real start.
   // The end-of-turn check only decides WHEN a segment ends: it makes the detector end it early, and the clip then goes
@@ -248,6 +292,9 @@
       var speaking = false, silent = 0, paused = false, b = base(), det = null, turn = null;
       var barge = createBarge({ frameMs: FRAME_MS, bargeMs: BARGE_MS, resetMs: PLAIN_REDEMPTION_MS });
       var voiced = createVoiced({ frameMs: FRAME_MS }), stats = createSegStats({ frameMs: FRAME_MS }), lastP = 0;
+      var preFrames = Math.floor(PRE_SPEECH_MS / FRAME_MS), spare = null;   // spare: the clip ring while Smart Turn is off
+      function ownRing() { return !turn || !turn.alive(); }
+      function misfireClip() { return turn && turn.alive() ? turn.clip() : spare ? spare.clip() : null; }
       function plain(why) {   // back to the plain pause, for the rest of this call
         if (turn) turn.off();
         try { if (det) det.setOptions({ redemptionMs: PLAIN_REDEMPTION_MS }); } catch (e) {}
@@ -256,7 +303,7 @@
       if (root.LiveTurn) {
         turn = root.LiveTurn.createTurn({
           frameMs: FRAME_MS, checkMs: TURN_CHECK_MS, doneP: TURN_DONE_P, minSpeechMs: MIN_SPEECH_MS, timeoutMs: TURN_TIMEOUT_MS,
-          preFrames: Math.floor(PRE_SPEECH_MS / FRAME_MS),
+          preFrames: preFrames,
           // the detector reports its speech end at once, with the audio it holds for the segment
           endSegment: function () {
             try { det.frameProcessor.endSegment(det.handleFrameProcessorEvent); } catch (e) { plain('the detector could not end the segment'); }
@@ -264,7 +311,7 @@
           onError: function (e) { plain((e && e.message) || 'the model failed'); }
         });
       }
-      function resetSpeech() { speaking = false; silent = 0; paused = false; barge.start(); if (turn) turn.reset(); }
+      function resetSpeech() { speaking = false; silent = 0; paused = false; barge.start(); if (turn) turn.reset(); if (spare) spare.reset(); }
       function useTurn(v) {   // the model is loaded while the call starts; until then (and without it) the plain pause
         if (!turn) return;
         if (!v.frameProcessor || typeof v.frameProcessor.endSegment !== 'function' || typeof v.handleFrameProcessorEvent !== 'function') {
@@ -278,13 +325,22 @@
       }
       return root.vad.MicVAD.new({
         model: 'v5', startOnLoad: false, baseAssetPath: b, onnxWASMBasePath: b,
-        positiveSpeechThreshold: 0.5, negativeSpeechThreshold: 0.35,
+        positiveSpeechThreshold: POSITIVE_P, negativeSpeechThreshold: NEGATIVE_P,
         redemptionMs: PLAIN_REDEMPTION_MS, preSpeechPadMs: PRE_SPEECH_MS, minSpeechMs: MIN_SPEECH_MS,
         getStream: function () { return Promise.resolve(new MediaStream(cb.stream.getAudioTracks())); },
         pauseStream: function () { return Promise.resolve(); },        // End stops the tracks, not the detector
         resumeStream: function (st) { return Promise.resolve(st); },
-        onSpeechStart: function () { speaking = true; silent = 0; paused = false; barge.start(); voiced.start(); stats.start(lastP); if (turn) turn.speechStart(); cb.onSpeechStart(); },
-        onVADMisfire: function () { speaking = false; if (turn) turn.misfire(); if (cb.onMisfire) cb.onMisfire(stats.info()); },
+        onSpeechStart: function () {
+          speaking = true; silent = 0; paused = false; barge.start(); voiced.start(lastP); stats.start(lastP);
+          if (turn) turn.speechStart();
+          if (spare) spare.start();
+          cb.onSpeechStart();
+        },
+        onVADMisfire: function () {   // rescued clips skip Smart Turn: the segment has already ended
+          speaking = false;
+          if (turn) turn.misfire();
+          if (cb.onMisfire) cb.onMisfire(stats.info(), misfireClip, { speechMs: voiced.ms() });
+        },
         onSpeechEnd: function (audio) {
           speaking = false;
           if (turn && !turn.speechEnd()) return;   // the end-of-turn check already ended this segment
@@ -292,6 +348,7 @@
         },
         onFrameProcessed: function (p, frame) {   // a short silence inside a segment tells the server the person may be done
           if (turn && frame) turn.frame(p.isSpeech, frame);
+          if (frame && ownRing()) { spare = spare || createClipRing({ seconds: 8, preFrames: preFrames }); spare.push(frame); }
           lastP = p.isSpeech;
           if (!speaking) return;
           voiced.frame(p.isSpeech); stats.frame(p.isSpeech);

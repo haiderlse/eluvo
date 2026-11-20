@@ -233,6 +233,7 @@ It also counts, since the server started, numbers only:
 - `noReply`: why turns ended with no reply. `empty_transcript` (Whisper heard no words), `stt_failed`, `interrupted_before_stt` and `interrupted_in_brain` (a newer turn or a stop came first), `merged` (a sentence that went on joined it), `paused`, and, for sounds the page never sent, `too_short` (under the detector's or the page's minimum) and `ignored_noise` (a sound over Ali that was not real speech).
 - `bargeIns`: how often your real speech stopped Ali's voice, and `bargeEmpty`: how many of those turns had no words, which points to Ali's own voice or a noise reaching the microphone.
 - `missed`: how often Ali said "Sorry, I missed that" (below).
+- `rescued`: how many spoken turns the page sent although its detector called them a misfire (too little speech for it). That happens when the guide is quiet and the sound still looks like speech: at least 0.45 s long, with 6 frames scored 0.35 or more (or 3 scored 0.5 or more) and a peak of 0.6 or more. A microphone with echo cancelling and noise suppression can make a clear answer score that low. Whisper decides: a rescued turn with no words is only counted (`empty_transcript`), and gets no "missed" line.
 
 The console shows the same: each turn's timing line ends in `no_reply=<reason>` when it got no reply, a page-dropped sound prints `[live] turn no_reply=<reason>`, and each call ends with one `[live] call …` line of its counts. No words or audio are ever printed.
 

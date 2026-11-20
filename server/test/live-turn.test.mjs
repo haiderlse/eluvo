@@ -430,3 +430,86 @@ test('createSegStats counts a segment: its length, frames at 0.5 or more and at 
   g.start(undefined);   // no probability known: the detector only starts a segment on a frame of 0.5 or more
   assert.deepEqual(g.info(), { lenMs: 32, n50: 1, n35: 1, peak: 0.5 });
 });
+
+// ---------- R3-2: a misfire that looks like speech is rescued (the detector heard it faintly) ----------
+test('the detector is a little more sensitive (0.45 / 0.3), but barge-in still needs frames of 0.5 or more (BARGE_P)', () => {
+  assert.equal(M.POSITIVE_P, 0.45);
+  assert.equal(M.NEGATIVE_P, 0.3);
+  assert.equal(M.BARGE_P, 0.5);
+  const b = M.createBarge({ frameMs: FRAME_MS, bargeMs: M.BARGE_MS, resetMs: M.PLAIN_REDEMPTION_MS });
+  let real = 0;
+  b.start();
+  for (let i = 0; i < 60; i++) if (b.frame(0.48)) real++;   // speech to the detector now, never a barge-in
+  assert.equal(real, 0);
+  for (let i = 0; i < 12; i++) if (b.frame(0.5)) real++;    // 384 ms at BARGE_P: not yet
+  assert.equal(real, 0);
+  if (b.frame(0.5)) real++;                                  // 416 ms: now
+  assert.equal(real, 1);
+});
+
+test('rescuable: a faint misfire while the guide is quiet is rescued (the owner\'s numbers)', () => {
+  assert.equal(M.rescuable({ lenMs: 2080, n50: 5, n35: 11, peak: 0.75 }, 'quiet'), true);
+  assert.equal(M.rescuable({ lenMs: 450, n50: 0, n35: 6, peak: 0.6 }, 'quiet'), true);   // n35 >= 6
+  assert.equal(M.rescuable({ lenMs: 450, n50: 3, n35: 3, peak: 0.6 }, 'quiet'), true);   // or n50 >= 3
+});
+
+test('rescuable: the same misfire while the guide is audible or owed is not rescued (her voice, R3-1)', () => {
+  for (const g of ['audible', 'owed', undefined]) assert.equal(M.rescuable({ lenMs: 2080, n50: 5, n35: 11, peak: 0.75 }, g), false, String(g));
+});
+
+test('rescuable: a click, a breath or a weak noise is not rescued', () => {
+  assert.equal(M.rescuable({ lenMs: 200, n50: 1, n35: 2, peak: 0.55 }, 'quiet'), false);    // a short click
+  assert.equal(M.rescuable({ lenMs: 449, n50: 5, n35: 11, peak: 0.75 }, 'quiet'), false);   // too short
+  assert.equal(M.rescuable({ lenMs: 2080, n50: 2, n35: 5, peak: 0.75 }, 'quiet'), false);   // too few frames
+  assert.equal(M.rescuable({ lenMs: 2080, n50: 5, n35: 11, peak: 0.59 }, 'quiet'), false);  // too faint at its best
+  assert.equal(M.rescuable(null, 'quiet'), false);
+});
+
+test('createSegStats and createVoiced count a starting frame under 0.5 (the detector now starts at 0.45) as it was', () => {
+  const g = M.createSegStats({ frameMs: 32 });
+  g.start(0.47);
+  assert.deepEqual(g.info(), { lenMs: 32, n50: 0, n35: 1, peak: 0.47 });
+  const v = M.createVoiced({ frameMs: 32 });
+  v.start(0.47);
+  assert.equal(v.ms(), 0);
+  v.start(0.8);
+  assert.equal(v.ms(), 32);
+});
+
+// The rescued clip's audio: kept in memory, from the segment's start (with the pre-speech pad) to its end
+test('createClipRing gives the segment from its start, pad included, and nothing before a start or after a reset', () => {
+  const r = M.createClipRing({ seconds: 1, preFrames: 2 });
+  const f = (v) => r.push(new Float32Array(512).fill(v));
+  assert.equal(r.clip(), null);   // no segment yet
+  for (let i = 0; i < 5; i++) f(0.1);
+  f(0.2); f(0.3); f(0.9); r.start();   // the speech frame, then the start
+  f(0.8); f(0.05);
+  const c = r.clip();
+  assert.equal(c.length, 5 * 512);   // 2 pad frames, the starting frame, and 2 more
+  assert.deepEqual([c[0], c[512], c[1024], c[1536], c[2048]].map((x) => Math.round(x * 100) / 100), [0.2, 0.3, 0.9, 0.8, 0.05]);
+  for (let i = 0; i < 40; i++) f(0.5);   // longer than the ring: the last second only
+  assert.equal(r.clip().length, 16000);
+  r.reset();
+  assert.equal(r.clip(), null);
+  f(0.9); r.start();   // a start right after a reset reaches back only to it
+  assert.equal(r.clip().length, 512);
+});
+
+test('the Smart Turn ring gives the same clip (clip()), and none once it is off', () => {
+  const t = T.createTurn({ frameMs: 32, preFrames: 2, endSegment() {} });
+  const f = (p, v) => t.frame(p, new Float32Array(512).fill(v));
+  assert.equal(t.alive(), true);
+  assert.equal(t.clip(), null);
+  for (let i = 0; i < 5; i++) f(0.05, 0.1);
+  f(0.05, 0.2); f(0.05, 0.3); f(0.9, 0.9); t.speechStart();
+  f(0.9, 0.8); f(0.05, 0.05);
+  t.misfire();   // the clip is read for the segment that has just ended
+  const c = t.clip();
+  assert.equal(c.length, 5 * 512);
+  assert.equal(Math.round(c[0] * 100) / 100, 0.2);
+  t.reset();
+  assert.equal(t.clip(), null);
+  t.off();
+  assert.equal(t.alive(), false);
+  assert.equal(t.clip(), null);
+});
