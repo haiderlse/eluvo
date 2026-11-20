@@ -9,7 +9,8 @@
 #    an entrypoint and model download script to match, patch_ice_servers.py (no 5 s STUN wait per call),
 #    patch_pose_gain.py (AVATAR_POSE_GAIN: more head motion while speaking), patch_tts_speed.py (speech speed), and
 #    patch_flush_pause.py, patch_stream_linger.py, patch_boundary_fade.py (no head jumps between sentences or into and
-#    out of speaking), with their tests (test_*.py, copied into the clone's tests/).
+#    out of speaking), patch_handover.py (the head moves continuously between speaking, idle and gestures; a
+#    thinking look; word endings never trimmed), with their tests (test_*.py, copied into the clone's tests/).
 #    The patch chain then runs a second time and must change nothing (each patch is idempotent), or the build stops.
 # 3. Checks the wheelhouse (every Python wheel, the TensorRT wheels and the nvcc .debs the build needs, hash-verified).
 #    An incomplete one stops the build, unless ELUVO_FETCH_WHEELS=1: then live/avatar-patch/fetch-wheels.sh fills it
@@ -45,6 +46,7 @@ patch_chain() {
   python3 "$PATCH/patch_flush_pause.py" "$SRC"     # these three in this order: each builds on the one before
   python3 "$PATCH/patch_stream_linger.py" "$SRC"
   python3 "$PATCH/patch_boundary_fade.py" "$SRC"
+  python3 "$PATCH/patch_handover.py" "$SRC"       # after patch_boundary_fade.py: builds on its easing
 }
 patch_chain
 once="$(git -C "$SRC" diff | sha256sum)"
