@@ -62,8 +62,8 @@ changes anything (every patch must be idempotent).
   `avatar-patch/patch_tts_speed.py` (same rules: run by `build-avatar.sh`, safe twice, stop the build if upstream
   changed). See "Head movement, gestures and speed" below.
 - **No head jumps between sentences, or into and out of speaking.** `avatar-patch/patch_flush_pause.py`,
-  `patch_stream_linger.py` and `patch_boundary_fade.py` (same rules, applied in that order; their tests are
-  `avatar-patch/test_smooth_motion.py`). See "Smooth boundaries" below.
+  `patch_stream_linger.py`, `patch_boundary_fade.py` and `patch_handover.py` (same rules, applied in that order;
+  their tests are `avatar-patch/test_smooth_motion.py` and `test_handover.py`). See "Smooth boundaries" below.
   Measured with `live/avatar-probe.py timing` (client without STUN, so the server part is separate):
   `POST /v1/sessions/{id}/offer` **5.01 s before, 0.14 s after**; whole setup 5.08 s → 0.22 s; video 25.0 fps both
   times. The smoke test's own client still spends 5 s gathering on its side (it calls `RTCPeerConnection()` with
@@ -183,7 +183,7 @@ Settings in `docker-compose.live.yml` (avatar service), chosen from "Measuring m
 | `AVATAR_LISTEN_GESTURE_MIN_S` / `MAX_S` | 3 / 7 | 6 / 15 | A random listening gesture every 3-7 s while Ali listens. |
 | `AVATAR_IDLE_LOOP_SECONDS` | 20 | 8 | A longer idle loop (510 frames, played back and forth) repeats less visibly. |
 | `AVATAR_GESTURE_ANCHORS` | 4 | 2 | Idle frames each gesture is rendered from: a gesture starts sooner and splices in more smoothly. |
-| `AVATAR_GESTURE_CLIPS` | `nod,tilt,smile` | `nod,glance_down,tilt,smile` | Which gesture clips are rendered. `glance_down` reads as a wince on Ali's portrait (the eyes shut and the brow furrows), so it is left out. Listening then plays only nods; `silent_thinking`, whose only clip is `glance_down`, shows the plain idle loop (the service skips clips it does not have, without an error). |
+| `AVATAR_GESTURE_CLIPS` | `nod,tilt,smile,think` | `nod,glance_down,tilt,smile` | Which gesture clips are rendered. `glance_down` reads as a wince on Ali's portrait (the eyes shut and the brow furrows), so it is left out. Listening then plays only nods. `think` (patch_handover.py) is the thinking look that `silent_thinking` (or `thinking`) shows; without it those states show the plain idle loop (the service skips clips it does not have, without an error). The running image must have every clip named here: an older image fails to start with `KeyError: 'think'`. |
 
 Changing the gesture scale, the idle length or the anchors re-renders the idle loop and the 4 x 4 gesture clips at
 the next start, cached in `live/data/idle/`: ready 40-50 s after the container starts here (about 6 s with the
@@ -200,7 +200,7 @@ the WebRTC client still receives 25.0 fps idle, during gestures and while speaki
 - `patch_flush_pause.py`: when no sentence is waiting, the stream renders silence (the flush). Its first
   `AVATAR_PIECE_PAUSE_FRAMES` frames (default 6, 240 ms) are now shown as the sentence's closing pause, with silence
   on the audio track, instead of being skipped (that skip was a 13-14 px jump at almost every piece boundary).
-  `utterance_end` still fires when the audio ends. A sentence keeps only 120 ms of Kokoro's ~0.4 s trailing silence,
+  `utterance_end` still fires when the audio ends. A sentence keeps only 120 ms (160 ms or more since patch_handover.py) of Kokoro's ~0.4 s trailing silence,
   and one after a pause only 160 ms of its lead, so the voice stops for 0.38 s between sentences (0.94 s with
   round 1's 480 ms pause; 8 frames measured 0.46 s).
 - `patch_stream_linger.py`: `AVATAR_STREAM_LINGER_S` (here 4.0; upstream 1.0) keeps one Ditto stream for a reply, so a
@@ -226,6 +226,39 @@ Round 2 (6-frame pause, same probe): turn start 3.2-4.4, piece boundary 2.6-3.3,
 single dissolve frame of 7.3/9.9 in (d)/(e) (image change 3.1-3.3, the tracker again); a new turn during the pause
 speaks after 0.70 s (0.97 s before). `AVATAR_STREAM_LINGER_S=1.0` was measured and not taken: a late piece then
 starts a fresh stream, a 6.5 px boundary. A new stream instead ends every other session's idle lingering stream.
+
+**Continuous hand-overs and the thinking look** (`patch_handover.py`, 2026-11-20). Round 2 still eased speech back to
+the stream's own first pose, then dissolved into an idle frame up to 13-29 px away.
+- The idle cache now keeps the head pose of every idle and gesture frame as rendered (`IdleLoops.VERSION` 3: the
+  first start after the upgrade re-renders it, about a minute per guide).
+- When a reply's speech stream starts, the director parks on the frame the video is about to reach (the idle
+  loop's, past a blink, or the plateau of the thinking look, a tilt or a smile) and plays only a few nearby frames
+  (all within 0.6 degrees) until speech shows. The stream starts from that pose and expression and eases into its
+  own motion over 12 frames; in every pause and at its end it eases to the pose of the idle frame under the parked
+  one, and the idle loop resumes from exactly that frame.
+- A pending gesture turns the idle loop round when that reaches its splice frame sooner.
+- The thinking look: `silent_thinking`, which the Node server already sends when a turn goes to the brain, plays the
+  `think` clip (eyes up and to one side, brows up a little, the head turned 3.5 and tilted 2.5 degrees) after
+  320 ms (a quicker reply shows nothing), held on its plateau. The first `/say` hands it over to speech (the parked
+  frame); `/stop`, another state or 12 s ease it out.
+- Trailing silence: only audio below -60 dBFS is cut, never less than 160 ms after the last voice (above -45 dBFS),
+  with a 10 ms fade (round 2 cut at -34 dBFS and lost up to 73 ms of soft endings, Task 3.1).
+Measured with a script of says and states on Ali and Kim (largest eye step in px, 2 frames before to 13 after each
+hand-over; normal speech p95 3.2-3.6):
+
+  | hand-over | before (median / max, n) | after (median / max, n) |
+  |---|---|---|
+  | idle → speech | 7.1 / 18.3 (24) | 3.8 / 6.0 (15) |
+  | speech → idle | 5.8 / 21.2 (24) | 1.3 / 13.5 (24) |
+  | idle → gesture | 4.2 / 4.4 (12) | 4.2 / 4.5 (12) |
+  | gesture → idle | 2.6 / 4.2 (12) | 5.1 / 10.4 (12) |
+  | idle → thinking look | — | 1.7 / 2.7 (12) |
+  | thinking look → speech | — | 5.6 / 5.8 (8) |
+  | thinking look → idle | — | 3.5 / 5.3 (5) |
+
+  Every after-reading above 5 px was looked at frame by frame: it is either a blink in the idle loop a few frames
+  after the hand-over (the eye tracker loses the closed eyes: 5.5 px on Ali, 10-13.5 on Kim, whose glasses make it
+  noisier) or the speech's own motion 9-11 frames in; the step series rise smoothly from 0. No position jump remains.
 
 **Speech speed.** `POST /v1/sessions/{id}/say` takes an optional `speed` (a number 0.8..1.3; otherwise 400
 `invalid_speed`), and an `avatars.json` entry takes an optional `speed` as that avatar's default. It reaches Kokoro as

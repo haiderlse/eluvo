@@ -42,7 +42,7 @@ services:
       AVATAR_LISTEN_GESTURE_MAX_S: "7"
       AVATAR_IDLE_LOOP_SECONDS: "20"       # a longer idle loop repeats less visibly (upstream 8 s)
       AVATAR_GESTURE_ANCHORS: "4"          # more splice points: a gesture starts sooner and joins more smoothly
-      AVATAR_GESTURE_CLIPS: "nod,tilt,smile"  # glance_down reads as a wince on Ali's portrait, so it is left out
+      AVATAR_GESTURE_CLIPS: "nod,tilt,smile,think"  # glance_down reads as a wince on Ali's portrait, so it is left out; think: the thinking look (patch_handover.py)
     volumes:
       - ./models:/models
       - ./data:/data
