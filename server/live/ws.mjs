@@ -85,7 +85,8 @@ function b64(value, { required }) {
 //         maxCallMs?, switchMs? }
 // Optional, for accounts (absent: exactly as above):
 //   originOk?(req) -> boolean   replaces the origin rule below at the upgrade (a missing Origin can be refused);
-//   userOf?(req) -> user | null the signed-in person, asked after the origin check; null is refused with 401;
+//   userOf?(req) -> user | null the signed-in person, asked after the origin check; with null the socket is opened,
+//     sent { type: 'error', code: 'need_signin' } and closed, with no work done for it (turnAway);
 //   canTalk?(user) -> null | { code, message }   asked in start: a refusal ends the call, and closes and releases the
 //     video session that was made for it; asked again at a mode switch, where a refusal also ends the call;
 //   createBrain({ persona, mode, user })   also gets the person;
@@ -145,15 +146,26 @@ export function attachLive(server, deps) {
         logError(err);
         return reject(socket, 500, 'Internal Server Error');
       }
-      if (!user) return reject(socket, 401, 'Unauthorized'); // accounts are on and nobody is signed in
     }
     try {
       deps.limitWindow(req, 'live'); // before auth only the per-IP window applies, so strangers cannot drain the daily budget
     } catch {
       return reject(socket, 429, 'Too Many Requests');
     }
+    // accounts are on and nobody is signed in: the socket is opened only to say so
+    if (deps.userOf && !user) return wss.handleUpgrade(req, socket, head, (ws) => turnAway(ws));
     wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, req, user));
   });
+
+  // A signed-out socket. A browser tells its page nothing about a refused upgrade, so the upgrade is accepted, the
+  // page is told need_signin (it shows the sign-in prompt), and the socket is closed. It is never a call: nothing
+  // it sends is handled, no timer, brain, video session or saving is made for it, so there is nothing to let go.
+  function turnAway(ws) {
+    ws.on('error', () => {});
+    ws.on('message', () => {});
+    ws.send(JSON.stringify({ type: 'error', code: 'need_signin', message: SIGNED_OUT_MESSAGE }), () => ws.close(1000, 'signed_out'));
+    setTimeout(() => { if (ws.readyState !== ws.CLOSED) ws.terminate(); }, deps.revokeMs ?? REVOKE_MS).unref();
+  }
 
   function onConnection(ws, req, user) {
     let revoked = false; // this socket was shut from the server's side: nothing more is sent, and nothing it sends is handled

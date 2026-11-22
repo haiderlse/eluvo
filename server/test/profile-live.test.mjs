@@ -542,16 +542,47 @@ async function until(check, ms = 3000) {
   assert.ok(check(), 'timed out waiting');
 }
 
-test('ws: with userOf, an upgrade with no user is refused 401; without userOf nothing changes', async () => {
+// M3: a browser is told nothing about a refused upgrade, so the page could only say "something went wrong".
+async function signedOut(c) {
+  assert.equal(await c.opened, 'open');
+  assert.deepEqual(await c.next(), { type: 'error', code: 'need_signin', message: 'You are signed out. Sign in to carry on.' });
+  assert.equal(await c.closed, 1000);
+}
+test('ws: with userOf, a socket with no user is opened only to be told need_signin and closed: nothing it sends is handled, nothing is taken or let go, and it is limited like any other', async () => {
+  let brains = 0;
+  let records = 0;
+  let limited = 0;
+  const nobody = await inProcess({ userOf: () => null, createBrain: () => { brains += 1; return standInBrain(); }, record: () => { records += 1; return { observe() {}, end() {} }; },
+    limitWindow: () => { limited += 1; if (limited > 3) throw new Error('rate_limited'); } });
+  const c = connect(nobody.ws);
+  assert.equal(await c.opened, 'open');
+  // whatever the page had ready to send is dropped: no ready, no call, no second message
+  try { c.send({ type: 'auth', code: 'x' }); c.send({ type: 'start', avatarSessionId: 'v1' }); c.send({ type: 'hello', state: {}, history: [] }); } catch { /* already closing */ }
+  assert.deepEqual(await c.next(), { type: 'error', code: 'need_signin', message: 'You are signed out. Sign in to carry on.' });
+  assert.equal(await c.closed, 1000);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual([c.ws.readyState, brains, records, nobody.slots, nobody.live.hasUser(undefined)], [c.ws.CLOSED, 0, 0, { claimed: 0, released: 0 }, false]);
+  assert.equal((await Promise.race([c.next(), new Promise((r) => setTimeout(() => r('nothing'), 30))])), 'nothing');
+  // counted in the visitor's window like every upgrade: once it is full the answer is 429, before any socket is made
+  await signedOut(connect(nobody.ws));
+  await signedOut(connect(nobody.ws));
+  assert.equal(await connect(nobody.ws).opened, 429);
+  assert.equal(limited, 4);
+});
+
+test('ws: with userOf, an upgrade with no user is answered need_signin; without userOf nothing changes', async () => {
   const plain = await inProcess();
   assert.equal(await connect(plain.ws).opened, 'open'); // no Origin, no user: as before
 
   const seen = [];
   const user = { id: 'u1' };
   const stack = await inProcess({ userOf: (req) => { seen.push(req.headers.cookie ?? ''); return req.headers.cookie === 'sid=good' ? user : null; } });
-  assert.equal(await connect(stack.ws).opened, 401);
-  assert.equal(await connect(stack.ws, { headers: { cookie: 'sid=bad' } }).opened, 401);
-  assert.equal(await connect(stack.ws, { headers: { cookie: 'sid=good' } }).opened, 'open');
+  await signedOut(connect(stack.ws));
+  await signedOut(connect(stack.ws, { headers: { cookie: 'sid=bad' } }));
+  const good = connect(stack.ws, { headers: { cookie: 'sid=good' } });
+  assert.equal(await good.opened, 'open');
+  good.send({ type: 'auth', code: 'x' });
+  assert.equal((await good.next()).type, 'ready', 'a signed-in socket is the call it always was');
   assert.deepEqual(seen, ['', 'sid=bad', 'sid=good']);
 
   // originOk, when given, replaces the socket's own origin rule, and is asked before anyone is looked up
@@ -1162,10 +1193,10 @@ test('with accounts on, the video routes and the live socket need a signed-in pe
   const sid = (await made.json()).session_id;
 
   // the socket
-  assert.equal(await connect(s.ws, { origin: s.base }).opened, 401, 'no cookie');
+  await signedOut(connect(s.ws, { origin: s.base })); // no cookie
   assert.equal(await connect(s.ws, { headers: { cookie: owner } }).opened, 403, 'no Origin');
   assert.equal(await connect(s.ws, { headers: { cookie: owner }, origin: 'https://haiderlse.github.io' }).opened, 403, 'a listed site is not this site');
-  assert.equal(await connect(s.ws, { headers: { cookie: 'eluvo_sid=made-up' }, origin: s.base }).opened, 401);
+  await signedOut(connect(s.ws, { headers: { cookie: 'eluvo_sid=made-up' }, origin: s.base }));
 
   // the owner's call runs on Claude Code (no API key is set), and is saved against the owner
   const c = connect(s.ws, { headers: { cookie: owner }, origin: s.base });
