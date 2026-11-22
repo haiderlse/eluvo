@@ -15,6 +15,7 @@ const OPTIONAL_ANSWERS = ['pace_preference', 'accessibility_prefs', 'referral_so
 const REQUIRED_CONSENTS = ['terms', 'privacy', 'ai'];
 const UNDER_18 = '17 and under';
 const MIN_SETUP_TOKEN = 24;
+const BAD_LOGIN = "That email or password didn't work. If you've tried several times, wait 15 minutes and try again.";
 
 const digest = (text) => crypto.createHash('sha256').update(text, 'utf8').digest();
 
@@ -31,7 +32,7 @@ class Refusal extends Error {
 }
 const badAnswer = (field, reason, message = 'Check this answer and try again.') => new Refusal(400, { error: 'bad_request', message, field, reason });
 
-export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, ownerSetupToken = '', HttpError, readJson, limit, requireAccess, origins, send, visitor = () => '' }) {
+export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, ownerSetupToken = '', HttpError, readJson, limit, requireAccess, origins, send, visitor = () => '', verifyPassword: verify = verifyPassword }) {
   const owner = normalizeEmail(ownerEmail);
 
   // The owner's account can be made once, and only by someone who holds OWNER_SETUP_TOKEN from the
@@ -146,17 +147,17 @@ export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, owne
     const data = await body(req);
     const email = normalizeEmail(data.email);
     const ip = visitor(req);
-    const tooMany = () => new HttpError(429, 'rate_limited', 'Too many tries. Wait 15 minutes, then try again.');
-    if (loginGuard.blocked(ip)) throw tooMany();
+    // Only the address is ever told to wait. Nothing below says whether an account exists or is locked.
+    if (loginGuard.blocked(ip)) throw new HttpError(429, 'rate_limited', 'Too many tries. Wait 15 minutes, then try again.');
     const user = email ? store.userByEmail(email) : null;
-    // Five wrong passwords lock a real account for a while. An email with no account keeps no state.
-    if (user && store.loginLock(user.id, Date.now())) throw tooMany();
-    // One check of the same cost and one answer, whether the email is unknown or the password is wrong.
-    const right = await verifyPassword(data.password, user ? store.passwordHashOf(user.id) : null);
-    if (!user || !right) {
+    // One check of the same cost and one answer, whether the email is unknown, the password is wrong,
+    // or the account is locked (five wrong passwords lock it; then even the right one is refused).
+    const right = await verify(data.password, user ? store.passwordHashOf(user.id) : null);
+    const locked = Boolean(user) && store.loginLock(user.id, Date.now()) !== null;
+    if (!user || !right || locked) {
       loginGuard.fail(ip);
-      if (user) store.recordLoginFailure(user.id, Date.now());
-      throw new HttpError(401, 'bad_login', 'That email or password is not right.');
+      if (user && !locked) store.recordLoginFailure(user.id, Date.now());
+      throw new HttpError(401, 'bad_login', BAD_LOGIN);
     }
     store.clearLoginFailures(user.id);
     signIn(req, res, user, 200);

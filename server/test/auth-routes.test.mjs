@@ -7,7 +7,8 @@ import path from 'node:path';
 import { startServer, api, signUp, goodSignup, cookieOf } from './helpers/spawn-server.mjs';
 import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
-import { newToken } from '../auth/tokens.mjs';
+import { newToken, createSessions } from '../auth/tokens.mjs';
+import { createAuthRoutes } from '../auth/routes.mjs';
 import { createAddressGuard } from '../auth/http.mjs';
 import { backendFor, canTalk, isOwner } from '../profile/backend.mjs';
 import { CONSENT_VERSIONS, legalText } from '../profile/legal.mjs';
@@ -201,17 +202,32 @@ test('login: one message for unknown email and wrong password; 5 failures lock t
   assert.match(good.cookie, /^eluvo_sid=/);
 });
 
-test('login: five wrong passwords lock the email, even for the right password, and others still get in', async () => {
+test('login: five wrong passwords lock the account, and a locked account answers exactly like a wrong password', async () => {
   const s = await server();
   await signUp(s.base);
   await signUp(s.base, { email: 'li@example.com' });
-  const login = (email, password) => post(s.base, '/api/auth/login', { email, password });
-  for (let i = 0; i < 5; i += 1) assert.equal((await login('sam@example.com', `wrong password ${i}`)).status, 401);
-  const locked = await login(' SAM@example.com ', 'correct horse battery');
-  assert.equal(locked.status, 429);
-  assert.equal((await locked.json()).error, 'rate_limited');
-  assert.equal(cookieOf(locked), '');
-  assert.equal((await login('li@example.com', 'correct horse battery')).status, 200);
+  const login = async (email, password) => {
+    const r = await post(s.base, '/api/auth/login', { email, password });
+    const headers = Object.fromEntries([...r.headers].filter(([name]) => name !== 'date'));
+    return { status: r.status, headers: JSON.stringify(headers), body: await r.text(), cookie: cookieOf(r) };
+  };
+  const wrong = await login('sam@example.com', 'wrong password 0');
+  for (let i = 1; i < 5; i += 1) assert.equal((await login('sam@example.com', `wrong password ${i}`)).status, 401);
+  // locked now. The right password does not sign in, and nothing in the answer says the account is locked, or exists
+  const lockedRight = await login(' SAM@example.com ', 'correct horse battery');
+  const lockedWrong = await login('sam@example.com', 'wrong password 9');
+  const unknown = await login('nobody@example.com', 'correct horse battery');
+  for (const [name, answer] of Object.entries({ lockedRight, lockedWrong, unknown })) {
+    assert.equal(answer.status, 401, name);
+    assert.equal(answer.body, wrong.body, name);
+    assert.equal(answer.headers, wrong.headers, name);
+    assert.equal(answer.cookie, '', name);
+  }
+  assert.ok(!/retry-after/i.test(wrong.headers + lockedRight.headers));
+  assert.deepEqual(JSON.parse(wrong.body), { error: 'bad_login', message: "That email or password didn't work. If you've tried several times, wait 15 minutes and try again." });
+  const store = storeOf(s);
+  assert.ok(store.loginLock(store.userByEmail('sam@example.com').id, Date.now()), 'the right password did not clear the lock');
+  assert.equal((await login('li@example.com', 'correct horse battery')).status, 200); // nobody else is affected
 });
 
 test('login: the per-visitor window is 10 tries', async () => {
@@ -500,4 +516,85 @@ test('an email with no account keeps no state and is never locked; a flood of th
   const guard = createAddressGuard();
   for (let i = 0; i < 10_000; i += 1) guard.fail(`10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`);
   assert.ok(store.loginLock(sam.id, Date.now()));
+});
+
+// The routes in this process, on a throwaway server, so a test can hand them a counting verifier and a clock.
+async function inProcess({ verifyPassword, loginGuard = { blocked: () => false, fail() {} } } = {}) {
+  class HttpError extends Error {
+    constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+  }
+  const send = (res, status, body, headers = {}) => {
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
+    res.end(JSON.stringify(body));
+  };
+  const readJson = async (req) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  };
+  const db = openDb(':memory:');
+  const store = createStore(db);
+  const routes = createAuthRoutes({
+    store, sessions: createSessions(store), loginGuard, ownerEmail: 'owner@example.com', HttpError, readJson, send,
+    limit() {}, requireAccess() {}, origins: [], visitor: () => '203.0.113.9', verifyPassword,
+  });
+  const http = await import('node:http');
+  const srv = http.createServer(async (req, res) => {
+    try {
+      if (!(await routes.route(req, res, new URL(req.url, 'http://x').pathname))) send(res, 404, { error: 'not_found' });
+    } catch (e) {
+      send(res, e.status ?? 500, { error: e.code ?? 'server_error', message: e.message });
+    }
+  });
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  cleanups.push(() => new Promise((resolve) => { srv.closeAllConnections(); srv.close(resolve); }));
+  return { base: `http://127.0.0.1:${srv.address().port}`, store };
+}
+
+test('login: unknown email, wrong password and locked account each cost one hash check and give one answer', async () => {
+  const calls = [];
+  const verifyPassword = async (pw, stored) => {
+    calls.push(stored === null ? 'dummy' : 'real');
+    return stored !== null && pw === 'correct horse battery';
+  };
+  const blocked = { on: false };
+  const fails = [];
+  const { base, store } = await inProcess({ verifyPassword, loginGuard: { blocked: () => blocked.on, fail: (ip) => fails.push(ip) } });
+  const user = store.createUser({ email: 'sam@example.com', passwordHash: 'scrypt$stored', role: 'user' });
+  const login = async (email, password) => {
+    const before = calls.length;
+    const r = await post(base, '/api/auth/login', { email, password });
+    const headers = JSON.stringify(Object.fromEntries([...r.headers].filter(([name]) => name !== 'date')));
+    return { status: r.status, headers, body: await r.text(), checks: calls.slice(before) };
+  };
+  const unknown = await login('nobody@example.com', 'correct horse battery');
+  const wrong = await login('sam@example.com', 'not the password');
+  assert.deepEqual(unknown.checks, ['dummy']);
+  assert.deepEqual(wrong.checks, ['real']);
+  for (let i = 0; i < 4; i += 1) await login('sam@example.com', 'not the password');
+  assert.ok(store.loginLock(user.id, Date.now()));
+  const lockedRight = await login('sam@example.com', 'correct horse battery');
+  const lockedWrong = await login('sam@example.com', 'not the password');
+  assert.deepEqual(lockedRight.checks, ['real']); // still exactly one check, of the real hash
+  assert.deepEqual(lockedWrong.checks, ['real']);
+  for (const answer of [wrong, lockedRight, lockedWrong]) {
+    assert.deepEqual([answer.status, answer.body, answer.headers], [unknown.status, unknown.body, unknown.headers]);
+  }
+  assert.equal(unknown.status, 401);
+  assert.equal(fails.length, 8); // every failed try counts against the address, locked or not
+  assert.ok(fails.every((ip) => ip === '203.0.113.9'));
+
+  // 429 is only ever about the address, and then nothing is checked at all
+  blocked.on = true;
+  const limited = await login('sam@example.com', 'correct horse battery');
+  assert.deepEqual([limited.status, JSON.parse(limited.body).error, limited.checks], [429, 'rate_limited', []]);
+  blocked.on = false;
+
+  // once the lock is over the right password signs in, with one check, and clears the count
+  store.clearLoginFailures(user.id);
+  for (let i = 0; i < 4; i += 1) await login('sam@example.com', 'not the password');
+  const good = await login('sam@example.com', 'correct horse battery');
+  assert.deepEqual([good.status, good.checks], [200, ['real']]);
+  for (let i = 0; i < 4; i += 1) await login('sam@example.com', 'not the password');
+  assert.equal(store.loginLock(user.id, Date.now()), null);
 });
