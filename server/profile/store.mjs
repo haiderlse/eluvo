@@ -43,22 +43,45 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     if (result.changes === 0) throw noUser();
   };
 
-  // Everything inside fn is saved together or not at all. Calls may nest.
+  // Everything inside fn is saved together or not at all. Calls may nest. fn must be synchronous:
+  // a promise would settle after the COMMIT, outside the transaction it was meant to be part of.
   let depth = 0;
   function transaction(fn) {
+    const outer = depth === 0;
     const name = `sp_${depth}`;
-    db.exec(depth === 0 ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${name}`);
+    db.exec(outer ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${name}`);
     depth += 1;
+    let result;
     try {
-      const result = fn();
-      depth -= 1;
-      db.exec(depth === 0 ? 'COMMIT' : `RELEASE ${name}`);
-      return result;
+      result = fn();
+      if (typeof result?.then === 'function') {
+        Promise.resolve(result).catch(() => {}); // its own failure has nowhere to go
+        throw new Error('transaction must be synchronous');
+      }
     } catch (error) {
       depth -= 1;
-      db.exec(depth === 0 ? 'ROLLBACK' : `ROLLBACK TO ${name}; RELEASE ${name}`);
+      if (!outer) db.exec(`ROLLBACK TO ${name}; RELEASE ${name}`);
+      else if (db.isTransaction) db.exec('ROLLBACK');
       throw error;
     }
+    depth -= 1;
+    if (!outer) {
+      db.exec(`RELEASE ${name}`);
+      return result;
+    }
+    try {
+      db.exec('COMMIT');
+    } catch (error) {
+      // A COMMIT can fail (a deferred check, a full disk). Undo it, so the next transaction starts clean.
+      try {
+        if (db.isTransaction) db.exec('ROLLBACK');
+      } catch {
+        // the original error is the one to report
+      }
+      depth = 0;
+      throw error;
+    }
+    return result;
   }
 
   // ---------- Users ----------
@@ -174,8 +197,14 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
 
   // ---------- Sessions and turns ----------
 
+  // A session may only join a story of the same person.
   function openSession({ userId, mode, channel, persona = null, storyId = null }) {
     const id = uuid();
+    if (storyId !== null) {
+      const story = sql('SELECT user_id FROM stories WHERE id = ?').get(storyId);
+      if (!story) throw noUser();
+      if (story.user_id !== userId) throw new Error('not_owner');
+    }
     write(() => sql('INSERT INTO sessions (id, user_id, story_id, mode, channel, persona, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, userId, storyId, mode, channel, persona, iso()));
     return id;
   }
@@ -197,10 +226,12 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   function turnsOf(sessionId) {
     return sql('SELECT * FROM turns WHERE session_id = ? ORDER BY idx').all(sessionId).map(toTurn);
   }
-  // The latest turns of one story, across its sessions, oldest first.
+  // The latest turns of one story, across its own person's sessions, oldest first.
   function storyTurns(storyId, limit = 24) {
     return sql(
-      `SELECT t.role, t.text FROM turns t JOIN sessions s ON s.id = t.session_id
+      `SELECT t.role, t.text FROM turns t
+         JOIN sessions s ON s.id = t.session_id
+         JOIN stories st ON st.id = s.story_id AND st.user_id = s.user_id
        WHERE s.story_id = ? ORDER BY t.rowid DESC LIMIT ?`,
     ).all(storyId, limit).reverse().map((r) => ({ role: r.role, content: r.text }));
   }

@@ -412,3 +412,67 @@ test('the data folder is ignored by git, and Node 22.13 is the floor', () => {
   assert.match(start, /Eluvo needs Node\.js 22\.13 or newer/);
   assert.ok(!start.includes('Node.js 20'));
 });
+
+test('a COMMIT that fails is rolled back and leaves the next transaction working', () => {
+  const { db, store } = fresh();
+  const u = person(store);
+  // A deferred foreign key is only checked at COMMIT, so the callback succeeds and the COMMIT fails.
+  db.exec('CREATE TABLE late_check (x TEXT REFERENCES users(id) DEFERRABLE INITIALLY DEFERRED)');
+  assert.throws(() => store.transaction(() => {
+    store.setField(u.id, 'purpose', 'x', { source: 'form' });
+    db.prepare('INSERT INTO late_check VALUES (?)').run('nobody');
+  }), /FOREIGN KEY constraint failed/); // the original error, not "no such savepoint"
+  assert.equal(db.isTransaction, false, 'nothing is left open');
+  assert.deepEqual(store.getFields(u.id), {}, 'the failed transaction saved nothing');
+  assert.equal(store.transaction(() => store.transaction(() => 7)), 7); // the next ones work, nested too
+  store.transaction(() => store.setField(u.id, 'purpose', 'y', { source: 'form' }));
+  assert.equal(store.getFields(u.id).purpose.value, 'y');
+  assert.equal(store.addTurn(store.openSession({ userId: u.id, mode: 'quest', channel: 'text' }), 'user', 'hi'), 0);
+});
+
+test('a transaction refuses an async callback and saves nothing from it', async () => {
+  const { db, store } = fresh();
+  const u = person(store);
+  assert.throws(() => store.transaction(async () => {
+    store.setField(u.id, 'purpose', 'x', { source: 'form' });
+    throw new Error('late');
+  }), /transaction must be synchronous/);
+  assert.throws(() => store.transaction(() => store.transaction(() => Promise.resolve(1))), /transaction must be synchronous/);
+  assert.throws(() => store.transaction(() => ({ then() {} })), /transaction must be synchronous/);
+  await new Promise((resolve) => setImmediate(resolve)); // the late rejection must not surface as unhandled
+  assert.equal(db.isTransaction, false);
+  assert.deepEqual(store.getFields(u.id), {});
+  assert.equal(store.transaction(() => 1), 1);
+});
+
+test('a session cannot be linked to another person\'s story, and storyTurns never crosses people', () => {
+  const { db, store } = fresh();
+  const u = person(store);
+  const other = person(store, 'li@example.com');
+  const mine = store.currentStory(u.id, 'quest');
+  const theirs = store.currentStory(other.id, 'quest');
+  assert.throws(() => store.openSession({ userId: u.id, mode: 'quest', channel: 'text', persona: 'ali', storyId: theirs.id }), /not_owner/);
+  assert.equal(count(db, 'sessions'), 0);
+  assert.throws(() => store.openSession({ userId: u.id, mode: 'quest', channel: 'text', storyId: 'no-such-story' }), /no_user/);
+  const ok = store.openSession({ userId: u.id, mode: 'quest', channel: 'text', persona: 'ali', storyId: mine.id });
+  store.addTurn(ok, 'user', 'mine');
+  const loose = store.openSession({ userId: u.id, mode: 'free', channel: 'text' }); // no story is still allowed
+  assert.equal(store.sessionById(loose).storyId, null);
+
+  // A row linked the wrong way by any other route (an old bug, a hand edit) is still not read back.
+  const theirSession = store.openSession({ userId: other.id, mode: 'quest', channel: 'text', storyId: theirs.id });
+  store.addTurn(theirSession, 'user', 'theirs');
+  db.prepare('UPDATE sessions SET story_id = ? WHERE id = ?').run(mine.id, theirSession);
+  assert.deepEqual(store.storyTurns(mine.id), [{ role: 'user', content: 'mine' }]);
+  assert.deepEqual(store.storyTurns(theirs.id), []);
+});
+
+test('openDb makes an existing data folder private too', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cquest-db-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const dir = path.join(tmp, 'data');
+  fs.mkdirSync(dir);
+  fs.chmodSync(dir, 0o755);
+  openDb(path.join(dir, 'cquest.db')).close();
+  assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+});

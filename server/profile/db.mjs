@@ -55,7 +55,9 @@ function migrate(db) {
 // file: a path, or ':memory:' for tests. The folder is made private (0700) and the file 0600.
 export function openDb(file) {
   if (file !== ':memory:') {
-    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    const dir = path.dirname(file);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.chmodSync(dir, 0o700); // a folder that was already there keeps its old mode otherwise
     fs.closeSync(fs.openSync(file, 'a', 0o600));
     fs.chmodSync(file, 0o600);
   }

@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 const scrypt = promisify(crypto.scrypt);
 
 const MIN_PASSWORD = 10;
+const MAX_PASSWORD = 200;
 const EMAIL_MAX = 254;
 const N = 32768;
 const R = 8;
@@ -35,8 +36,13 @@ function common() {
   return commonPasswords;
 }
 
+// null, or 'too_short' | 'too_long' | 'too_common' | 'same_as_email'.
 export function passwordProblem(pw, email) {
-  if (typeof pw !== 'string' || [...pw].length < MIN_PASSWORD) return 'too_short';
+  if (typeof pw !== 'string') return 'too_short';
+  if (pw.length > MAX_PASSWORD * 2) return 'too_long'; // far too long: refuse before reading it
+  const length = [...pw].length;
+  if (length > MAX_PASSWORD) return 'too_long';
+  if (length < MIN_PASSWORD || pw.trim() === '') return 'too_short'; // only spaces is no password
   const lower = pw.toLowerCase();
   if (common().has(lower)) return 'too_common';
   const address = normalizeEmail(email);
