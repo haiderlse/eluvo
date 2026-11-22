@@ -2,916 +2,140 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Eluvo · Find out what’s really in the way</title>
-<meta name="description" content="Stuck and not sure why? In about two minutes Eluvo helps you name what is really in the way, then gives you one next step. Free, no sign-up, with real coaches behind it.">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Eluvo · Elevating lives</title>
+<meta name="description" content="Eluvo is the app for your working life. Call Kim, an AI professional, any hour, or talk to a person. Install it on your phone in a few seconds.">
 <meta name="theme-color" content="#3B2E6B">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Eluvo">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="canonical" href="https://haiderlse.github.io/eluvo/">
+<meta property="og:url" content="https://haiderlse.github.io/eluvo/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Eluvo">
-<meta property="og:url" content="https://haiderlse.github.io/eluvo/">
-<meta property="og:title" content="Stuck, and not sure why? · Eluvo">
-<meta property="og:description" content="Find out what is really in the way, and what to do next. Free, two minutes, no sign-up.">
+<meta property="og:title" content="Eluvo · Elevating lives">
+<meta property="og:description" content="The app for your working life: call an AI professional any hour, or talk to a person. Install it in a few seconds.">
 <meta property="og:image" content="https://haiderlse.github.io/eluvo/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Eluvo: Stuck, and not sure why? Find out what is really in the way.">
+<meta property="og:image:alt" content="Eluvo">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
 <style>
-  :root{
-    --ink:#1F1A3A; --plum:#3B2E6B; --plum-2:#1F1A3A; --gold:#F4B205; --gold-deep:#8A6100; --gold-tint:#FFF1C2;
-    --fern:#2F7D5B; --fern-tint:#E1F0E7; --coral:#C0392B; --coral-tint:#FBE7E2;
-    --paper:#FBF9F5; --white:#FFFFFF; --slate:#5A5670; --mist:#6F6B85; --line:#E7E3DA; --tint:#ECE9F5;
-    --display:"Outfit","Segoe UI",Helvetica,Arial,sans-serif; --sans:"Figtree","Segoe UI",Helvetica,Arial,sans-serif;
-    --wrap:1200px; --r:14px; --pin:#D1452C;
-  }
-  *{box-sizing:border-box} html{scroll-behavior:smooth}
-  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
-  img{max-width:100%;display:block} a{color:inherit} p{margin:0} button{font-family:inherit}
-  h1,h2,h3{font-family:var(--display);font-weight:700;line-height:1.08;margin:0;text-wrap:balance;letter-spacing:-.02em}
-  h1{font-size:clamp(38px,5vw,60px);font-weight:800} h2{font-size:clamp(28px,3.2vw,38px)} h3{font-size:20px}
-  .wrap{max-width:var(--wrap);margin:0 auto;padding:0 24px}
-  .eyebrow{font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gold-deep)}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:15px;padding:12px 20px;border-radius:12px;text-decoration:none;border:2px solid transparent;cursor:pointer;white-space:nowrap;transition:transform .12s ease,background .12s ease}
-  .btn:hover{transform:translateY(-1px)}
-  .btn:focus-visible,.chip:focus-visible,input:focus-visible,.card:focus-visible{outline:3px solid var(--plum);outline-offset:3px}
-  .hero :focus-visible,.coaches :focus-visible,.chrome :focus-visible{outline-color:var(--gold)}
-  [hidden]{display:none!important}
-  .btn-gold{background:var(--gold);color:var(--ink)} .btn-gold:hover{background:#FFC533}
-  .btn-plum{background:var(--plum);color:#fff} .btn-plum:hover{background:var(--plum-2)}
-  .btn-line{background:#fff;color:var(--ink);border-color:var(--line)} .btn-line:hover{border-color:var(--plum)}
-  .btn.sm{padding:9px 14px;font-size:14px;border-radius:10px}
-  .tag{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--tint);color:var(--plum)}
-  .tag.ok{background:var(--fern-tint);color:var(--fern)} .tag.gold{background:var(--gold-tint);color:var(--gold-deep)}
-  .num{font-variant-numeric:tabular-nums}
-
-  /* mockup chrome */
-  .chrome{position:sticky;top:0;z-index:60;background:#141028;color:#C9C4DC;font-size:13px}
-  .chrome .wrap{display:flex;align-items:center;gap:16px;min-height:42px}
-  .chrome .mk{background:var(--pin);color:#fff;font-weight:800;letter-spacing:.12em;font-size:10.5px;padding:3px 8px;border-radius:4px;text-transform:uppercase}
-  .chrome .sp{flex:1} .chrome a{color:#C9C4DC;text-decoration:none} .chrome a:hover{color:#fff}
-  .ex{font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#9C2F1C;background:#FBE7E2;border:1px dashed #E8A092;padding:2px 7px;border-radius:4px}
-
-  /* header */
-  .hdr{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:42px;z-index:50}
-  .hdr .wrap{display:flex;align-items:center;gap:22px;min-height:68px}
-  .logo{display:flex;align-items:center;gap:9px;text-decoration:none;font-family:var(--display);font-weight:800;font-size:24px;letter-spacing:-.02em;color:var(--ink)}
-  .logo svg{width:30px;height:30px;flex:none}
-  .hdr nav{display:flex;gap:20px;margin-left:auto;font-weight:600;font-size:15px;white-space:nowrap}
-  .hdr nav a{text-decoration:none;color:var(--ink)} .hdr nav a:hover{color:var(--plum)}
-
-  .menu{display:none;width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer;padding:0;place-items:center;flex:none}
-  .menu span,.menu span::before,.menu span::after{display:block;width:18px;height:2px;border-radius:2px;background:var(--ink);content:"";transition:transform .15s}
-  .menu span{position:relative} .menu span::before{position:absolute;top:-6px} .menu span::after{position:absolute;top:6px}
-  .hdr.open .menu span{background:transparent} .hdr.open .menu span::before{transform:translateY(6px) rotate(45deg)} .hdr.open .menu span::after{transform:translateY(-6px) rotate(-45deg)}
-  .menu:focus-visible{outline:3px solid var(--plum);outline-offset:3px}
-  .ftoggle{display:none} .fcount{background:var(--plum);color:#fff;border-radius:999px;font-size:12px;min-width:20px;height:20px;display:inline-grid;place-items:center;padding:0 6px}
-
-  /* hero */
-  .hero{background:var(--plum);color:#fff;overflow:hidden;position:relative}
-  .hero .wrap{display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center;padding:56px 24px 60px}
-  .hero h1{color:#fff} .hero h1 em{font-style:normal;color:var(--gold)}
-  .hero .lede{color:rgba(255,255,255,.8);font-size:18px;max-width:52ch;margin-top:16px}
-  .search{margin-top:26px;display:flex;background:#fff;border-radius:14px;padding:6px;gap:6px;box-shadow:0 20px 50px -20px rgba(0,0,0,.5)}
-  .search input{flex:1;min-width:0;border:0;background:transparent;font:500 16px var(--sans);color:var(--ink);padding:10px 14px}
-  .search input::placeholder{color:var(--mist)}
-  .quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-  .chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:999px;padding:7px 13px;font:600 13.5px var(--sans);cursor:pointer}
-  .chip:hover{background:rgba(255,255,255,.18)}
-  .trust{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:26px;font-size:14px;color:rgba(255,255,255,.85);font-weight:500}
-  .trust span::before{content:"✓";color:var(--gold);font-weight:800;margin-right:7px}
-  .priv{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:13.5px;color:rgba(255,255,255,.82)} .priv svg{width:15px;height:15px;flex:none;color:var(--gold)}
-  .back{background:#fff;color:var(--ink);border-radius:16px;padding:18px 20px;margin-top:20px;max-width:560px;box-shadow:0 20px 50px -24px rgba(0,0,0,.55)}
-  .back small{display:block;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--slate)}
-  .back .st{font-family:var(--display);font-weight:700;font-size:21px;line-height:1.25;margin:6px 0 14px;overflow-wrap:anywhere}
-  .back .acts{display:flex;flex-wrap:wrap;gap:8px} .back .conf-l{display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:600;color:var(--slate);margin-top:14px}
-  .back :focus-visible{outline-color:var(--plum)}
-  .stepbar{margin-top:10px;font-size:13.5px} .stepbar:empty{display:none}
-  .stepbar .set{background:var(--gold-tint);border:1px dashed #E2B93B;color:var(--ink);border-radius:10px;padding:9px 12px;font:600 13.5px var(--sans);cursor:pointer;width:100%;text-align:left}
-  .stepbar form{display:flex;gap:6px} .stepbar input{flex:1;min-width:0;padding:9px 12px;border-radius:10px;border:1px solid var(--line);font:14.5px var(--sans)}
-  .stepbar .saved{background:var(--gold-tint);border-radius:10px;padding:9px 12px;display:grid;gap:4px}
-  .stepbar .saved b{font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-deep)} .stepbar .saved span{font-weight:600;font-size:14.5px;overflow-wrap:anywhere}
-  .stepbar .links{display:flex;flex-wrap:wrap;gap:4px 14px} .stepbar .links button,.prog .nx button{background:none;border:0;padding:0;color:var(--plum);font:600 12.5px var(--sans);text-decoration:underline;cursor:pointer}
-  .prog .nx{display:block;font-size:13px;color:var(--ink);font-weight:600;margin-top:2px;max-width:34ch;overflow-wrap:anywhere}
-  .hero .alt{margin-top:22px;font-size:14.5px;color:rgba(255,255,255,.8)} .hero .alt a{color:#fff;font-weight:600}
-  .face{background:#fff;color:var(--ink);border-radius:18px;overflow:hidden;justify-self:end;width:100%;max-width:430px;box-shadow:0 30px 60px -30px rgba(0,0,0,.6)}
-  .face .ph{position:relative} .face .ph img{width:100%;height:215px;object-fit:cover;object-position:50% 22%}
-  .face .cap{position:absolute;left:0;right:0;bottom:0;padding:34px 16px 12px;background:linear-gradient(transparent,rgba(31,26,58,.88));color:#fff}
-  .face .cap .who{font-family:var(--display);font-weight:800;font-size:21px;line-height:1.1;color:#fff;margin:0}
-  .face .role{font-size:13.5px;margin-top:3px;color:rgba(255,255,255,.88)}
-  .face .demo{padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;background:var(--paper)}
-  .face .demo .lbl{font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--slate)}
-  .face .demo .msg{font-size:14px;padding:9px 12px;max-width:90%}
-  .face .lift{display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:600;color:var(--slate);margin-top:2px}
-  .face .btn{width:100%;margin-top:4px}
-  .spark{display:flex;align-items:flex-end;gap:3px;height:30px;flex:none} .spark i{display:block;width:7px;border-radius:2px;background:var(--plum);min-height:3px} .spark i:last-child{background:var(--gold)}
-
-  .linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--plum);text-decoration:underline;cursor:pointer} .hero .linkbtn{color:#fff}
-  .res{background:#fff;border:2px solid var(--gold);border-radius:14px;padding:12px 14px}
-  .res small,.wcard small,.bintro small{display:block;font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-deep)}
-  .res .wn{font-family:var(--display);font-weight:800;font-size:19px;line-height:1.15;margin:3px 0 5px} .res p{font-size:13.5px;color:var(--slate)} .res .ns{margin-top:8px;font-size:13.5px;font-weight:600}
-  .back .bw{font-family:var(--display);font-weight:700;font-size:17px;margin:3px 0 12px;text-transform:none;letter-spacing:0;color:var(--ink)}
-  .opts{display:flex;flex-wrap:wrap;gap:6px;align-self:stretch}
-  .opts button{background:#fff;border:1px solid var(--plum);color:var(--plum);border-radius:12px;padding:10px 13px;font:600 14px var(--sans);cursor:pointer;text-align:left}
-  .opts button:hover{background:var(--tint)} .opts button:disabled{opacity:.65;cursor:default;background:var(--tint)}
-  .opts.q{flex-direction:column} .opts.nums{display:grid;grid-template-columns:repeat(10,1fr);gap:4px} .opts.nums button{padding:10px 0;text-align:center}
-  .opts button:focus-visible{outline:3px solid var(--plum);outline-offset:2px}
-  .wcard{align-self:stretch;background:#fff;border:2px solid var(--gold);border-radius:16px;padding:16px 18px}
-  .wcard .wn{font-family:var(--display);font-weight:800;font-size:23px;line-height:1.15;margin:4px 0 8px} .wcard p{font-size:15px}
-  .wcard .why{margin-top:12px;font-size:13.5px;color:var(--slate)} .wcard .why b{font-size:11.5px;letter-spacing:.1em;text-transform:uppercase} .wcard .why ul{margin:4px 0 0;padding-left:18px;display:grid;gap:3px}
-  .wcard .acts{display:flex;gap:8px;margin-top:14px} .wcard .acts .btn{flex:1}
-  .wcard .fit{margin-top:12px;font-size:13.5px;font-weight:700;color:var(--fern)} .wcard .fit.no{color:var(--slate)}
-  .bintro{display:grid;grid-template-columns:1.4fr 1fr;gap:14px 36px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin-bottom:16px}
-  .bintro h3{font-size:22px;margin-bottom:6px} .bintro p{color:var(--slate);font-size:15.5px} .bintro small{margin-bottom:4px}
-  .tab .yours{background:var(--gold);color:var(--ink);font-size:11px;font-weight:800;border-radius:999px;padding:2px 7px;margin-left:6px}
-
-  .cq{background:var(--gold-tint);border-bottom:1px solid #EAD28A;padding:28px 0}
-  .cq .wrap{display:grid;grid-template-columns:1fr auto;gap:16px 32px;align-items:center}
-  .cq h2{font-size:clamp(22px,2.6vw,28px);margin-top:4px} .cqa{display:flex;flex-wrap:wrap;gap:8px} .cq .lede{margin-top:6px;font-size:16px;max-width:60ch;color:#4A4460}
-
-  /* start here */
-  .start{padding:56px 0 0}
-  .start .top{display:flex;flex-wrap:wrap;gap:18px 32px;align-items:flex-end;justify-content:space-between}
-  .start .lede{color:var(--slate);margin-top:8px;max-width:56ch}
-  .prog{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;font-size:14px}
-  .prog strong{display:block;font-family:var(--display);font-size:18px} .prog small{color:var(--slate);font-size:12.5px}
-  .prog button,.mini button{background:none;border:0;padding:0;color:var(--plum);font:600 12.5px var(--sans);text-decoration:underline;cursor:pointer}
-  .tabs{display:flex;flex-wrap:wrap;gap:8px;overflow-x:auto;margin:14px 0 16px;padding:3px 3px 6px;scrollbar-width:none}
-  .paths{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:24px}
-  .path{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-content:start;text-align:left;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:16px;cursor:pointer;font:inherit;color:inherit;transition:border-color .12s}
-  .path .pn{grid-row:1/3;width:32px;height:32px;border-radius:10px;background:var(--gold-tint);color:var(--gold-deep);display:grid;place-items:center;font:800 15px var(--display)}
-  .path .pt{font-family:var(--display);font-weight:700;font-size:17px;line-height:1.2} .path .pd{font-size:13.5px;color:var(--slate)}
-  .path:hover{border-color:var(--plum)} .path:focus-visible{outline:3px solid var(--plum);outline-offset:3px}
-  .path[aria-selected=true]{background:var(--plum);border-color:var(--plum);color:#fff} .path[aria-selected=true] .pd{color:rgba(255,255,255,.82)} .path[aria-selected=true] .pn{background:var(--gold);color:var(--ink)}
-  .path .yours{display:inline-block;background:var(--gold);color:var(--ink);font:800 11px var(--sans);border-radius:999px;padding:2px 7px;margin-left:6px;vertical-align:middle}
-  .tabs .tl{align-self:center;flex:none;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--slate);margin-right:4px}
-  .frame{display:flex;flex-wrap:wrap;gap:8px 0;margin-top:32px;font-family:var(--display);font-weight:700;font-size:15.5px}
-  .frame span{display:flex;align-items:center} .frame span:not(:last-child)::after{content:"→";color:var(--gold-deep);margin:0 12px}
-  .promise{margin-top:16px;font-family:var(--display);font-weight:700;font-size:clamp(20px,2.4vw,26px);line-height:1.25;max-width:32ch;letter-spacing:-.01em}
-  .tab{flex:none;background:#fff;border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:10px 16px;font:600 14.5px var(--sans);cursor:pointer}
-  .tab[aria-selected=true]{background:var(--plum);border-color:var(--plum);color:#fff}
-  .tab:focus-visible,.kc:focus-visible{outline:3px solid var(--plum);outline-offset:3px}
-  .kit{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-  .kc{position:relative;background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;text-align:left;cursor:pointer;padding:0;font:inherit;color:inherit;transition:border-color .12s,box-shadow .12s}
-  .kc:hover{border-color:var(--plum);box-shadow:0 10px 30px -18px rgba(59,47,107,.5)}
-  .kc .thumb{height:150px;position:relative;display:grid;place-items:center;background:var(--tint)}
-  .kc.video .thumb{background:linear-gradient(rgba(59,46,107,.35),rgba(31,26,58,.7)),url(kim.jpg) 50% 22%/cover}
-  .kc.video.alt .thumb{background:linear-gradient(135deg,var(--plum),var(--ink))}
-  .kc.guide .thumb{background:var(--gold-tint)}
-  .play{width:54px;height:54px;border-radius:50%;background:var(--gold);display:grid;place-items:center} .play::after{content:"";border-left:16px solid var(--ink);border-top:10px solid transparent;border-bottom:10px solid transparent;margin-left:4px}
-  .len{position:absolute;right:10px;bottom:10px;background:rgba(20,16,40,.8);color:#fff;font-size:12px;font-weight:700;padding:2px 7px;border-radius:6px}
-  .kc .glyph{font-family:var(--display);font-weight:800;font-size:54px;line-height:1;color:var(--gold-deep)} .kc.tool .glyph svg{width:58px;height:58px;display:block}
-  .kc .body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:5px;flex:1}
-  .kc .kind{font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-deep)}
-  .kc .t{font-family:var(--display);font-weight:700;font-size:18px;line-height:1.2} .kc .d{color:var(--slate);font-size:14.5px}
-  .kc .go{margin-top:auto;padding-top:8px;font-weight:700;font-size:14px;color:var(--plum)}
-  .kc .ex{position:absolute;top:10px;left:10px;z-index:1}
-  .vph{aspect-ratio:16/10;border-radius:12px;display:grid;place-items:center;text-align:center;color:#fff;padding:18px;font-size:14px;background:linear-gradient(rgba(59,46,107,.55),rgba(31,26,58,.85)),url(kim.jpg) 50% 22%/cover}
-  .steps-l{margin:0;padding:0;list-style:none;display:grid;gap:10px;counter-reset:s} .steps-l li{counter-increment:s;display:grid;grid-template-columns:28px 1fr;gap:10px;font-size:15.5px}
-  .steps-l li::before{content:counter(s);width:26px;height:26px;border-radius:8px;background:var(--gold);display:grid;place-items:center;font:800 13px var(--display)}
-  .mini{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--slate);font-weight:600;margin:10px 0 0}
-  .lsearch{flex:1;max-width:300px;min-width:0;padding:9px 12px;border-radius:10px;border:1px solid var(--line);font:14.5px var(--sans);background:#fff}
-
-  /* directory */
-  .dir{padding:56px 0 64px}
-  .dir .wrap{display:grid;grid-template-columns:270px 1fr;gap:28px;align-items:start}
-  .filters{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:18px;position:sticky;top:124px;display:flex;flex-direction:column;gap:18px}
-  .filters h3{font-size:16px;display:flex;justify-content:space-between;align-items:center}
-  .filters h3 button{background:none;border:0;color:var(--plum);font:600 13px var(--sans);cursor:pointer;text-decoration:underline}
-  .fgroup{display:flex;flex-direction:column;gap:8px}
-  .fgroup .lbl{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--slate)}
-  .fgroup label{display:flex;align-items:center;gap:9px;font-size:14.5px;cursor:pointer}
-  .fgroup input{accent-color:var(--plum);width:16px;height:16px}
-  .sw{display:flex;align-items:center;justify-content:space-between;font-size:14.5px;font-weight:600}
-  .sw input{appearance:none;width:38px;height:22px;border-radius:999px;background:#D9D5E6;position:relative;cursor:pointer;transition:background .15s}
-  .sw input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
-  .sw input:checked{background:var(--fern)} .sw input:checked::after{left:19px}
-  .listhead{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
-  .listhead h2{font-size:24px} .listhead .sort{font-size:14px;color:var(--slate)}
-  .list{display:flex;flex-direction:column;gap:14px}
-  .card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:20px;display:grid;grid-template-columns:84px 1fr;gap:18px;cursor:pointer;transition:border-color .12s,box-shadow .12s;position:relative}
-  .card:hover{border-color:var(--plum);box-shadow:0 10px 30px -18px rgba(59,47,107,.5)}
-  .card.kim{border-color:var(--gold);background:linear-gradient(180deg,#FFFBEF,#fff)}
-  .card.hide{display:none}
-  .av{width:84px;height:84px;border-radius:14px;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:26px;color:#fff;overflow:hidden}
-  .av img{width:100%;height:100%;object-fit:cover}
-  .card .top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .card .name{font-family:var(--display);font-weight:800;font-size:21px;letter-spacing:-.01em}
-  .vf{display:inline-flex;align-items:center;gap:4px;color:var(--fern);font-size:13px;font-weight:700}
-  .vf::before{content:"✓";display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--fern);color:#fff;font-size:10px}
-  .card .head{color:var(--ink);font-weight:500;margin-top:2px}
-  .card .meta{color:var(--slate);font-size:13.5px;margin-top:3px}
-  .card .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-  .card .creds{font-size:13px;color:var(--slate);margin-top:10px}
-  .card .foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
-  .card .rev{font-size:13.5px;color:var(--slate)} .card .rev strong{color:var(--ink)}
-  .card .fee{font-weight:700;font-size:15px} .card .fee small{font-weight:500;color:var(--slate);font-size:12.5px}
-  .card .acts{margin-left:auto;display:flex;gap:8px}
-  .card .ex{position:absolute;top:12px;right:12px}
-
-  /* how + coaches */
-  .how{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:64px 0}
-  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:28px}
-  .step{padding:22px;border-radius:var(--r);background:var(--paper);border:1px solid var(--line)}
-  .step .n{width:34px;height:34px;border-radius:10px;background:var(--gold);display:grid;place-items:center;font-family:var(--display);font-weight:800;margin-bottom:12px}
-  .step h3{margin-bottom:6px} .step p{color:var(--slate);font-size:15px}
-  .coaches{padding:64px 0;background:var(--plum-2);color:#fff}
-  .coaches .wrap{display:grid;grid-template-columns:1fr auto;gap:28px 48px;align-items:center}
-  .coaches h2{color:#fff} .coaches .lede{color:rgba(255,255,255,.75);margin-top:12px;font-size:17px}
-  .onb{display:flex;flex-direction:column;gap:12px;margin-top:22px}
-  .onb div{display:grid;grid-template-columns:30px 1fr;gap:12px;font-size:15px;color:rgba(255,255,255,.9)}
-  .onb b{color:var(--gold);font-family:var(--display);font-size:18px}
-  .keep{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:var(--r);padding:22px}
-  .keep h3{color:#fff;margin-bottom:10px} .keep ul{margin:0;padding-left:18px;color:rgba(255,255,255,.85);font-size:15px;display:grid;gap:6px}
-  .keep form{display:flex;gap:8px;margin-top:18px}
-  .keep input{flex:1;min-width:0;padding:11px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06);color:#fff;font:inherit}
-  footer{padding:28px 0;font-size:13.5px;color:var(--slate)} footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center} footer .sp{flex:1}
-
-  /* drawers */
-  .scrim{position:fixed;inset:0;background:rgba(20,15,40,.45);z-index:80;display:none} .scrim.on{display:block}
-  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);background:#fff;z-index:90;transform:translateX(100%);transition:transform .22s ease;display:flex;flex-direction:column;box-shadow:-20px 0 60px rgba(0,0,0,.25)}
-  .drawer.on{transform:none}
-  .dh{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
-  .dh .x{margin-left:auto;background:none;border:0;font-size:22px;cursor:pointer;color:var(--slate)}
-  .db{flex:1;overflow:auto;padding:20px 22px;display:flex;flex-direction:column;gap:18px}
-  .pf{display:grid;grid-template-columns:96px 1fr;gap:16px;align-items:center}
-  .pf .av{width:96px;height:96px}
-  .pf .name{font-family:var(--display);font-weight:800;font-size:24px}
-  .sec h3{font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--slate);font-family:var(--sans);font-weight:700;margin-bottom:8px}
-  .sec p,.sec li{font-size:15px;color:var(--ink)} .sec ul{margin:0;padding-left:18px;display:grid;gap:5px}
-  .sec .q{border-left:3px solid var(--gold);padding:8px 12px;background:var(--paper);border-radius:0 8px 8px 0;font-size:14.5px;margin-bottom:8px}
-  .sec .q small{display:block;color:var(--slate);margin-top:4px}
-  .dfoot{padding:14px 18px;border-top:1px solid var(--line);display:flex;gap:10px}
-  .dfoot .btn{flex:1}
-
-  /* chat */
-  .chat .db{padding:16px 18px;gap:10px;background:var(--paper)}
-  .status{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--tint);color:var(--plum)}
-  .status.live{background:var(--fern-tint);color:var(--fern)}
-  .msg{max-width:88%;padding:11px 14px;border-radius:14px;font-size:15px;line-height:1.5;white-space:pre-wrap}
-  .msg.ai{background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px;align-self:flex-start}
-  .msg.me{background:var(--plum);color:#fff;border-bottom-right-radius:4px;align-self:flex-end}
-  .msg.sys{background:var(--coral-tint);border:1px solid #F1B9AD;color:#7A2414;align-self:stretch;max-width:100%;font-size:14px}
-  .msg.sys a{font-weight:700}
-  .who{font-size:12px;color:var(--slate);font-weight:600;margin:4px 0 -4px 4px}
-  .starters{display:flex;flex-wrap:wrap;gap:6px}
-  .starters button{background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font:600 13px var(--sans);cursor:pointer;color:var(--plum)}
-  .starters button:hover{border-color:var(--plum)}
-  .conf{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;color:var(--slate);font-weight:600}
-  .conf button{width:26px;height:26px;border-radius:7px;border:1px solid var(--line);background:#fff;font:700 12px var(--sans);cursor:pointer}
-  .conf button:hover{background:var(--gold-tint);border-color:var(--gold)}
-  .cin{padding:12px 18px;border-top:1px solid var(--line);background:#fff}
-  .cin form{display:flex;gap:8px}
-  .cin input{flex:1;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid var(--line);font:15px var(--sans)}
-  .mic{padding:9px 11px} .mic svg{width:20px;height:20px;display:block}
-  .rec{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--paper)}
-  .rtop{display:flex;align-items:center;gap:8px;font-size:14px} .rtop .num{margin-left:auto;color:var(--slate);font-weight:600}
-  .rdot{width:10px;height:10px;border-radius:50%;background:var(--coral);animation:pulse 1.2s infinite} @keyframes pulse{50%{opacity:.25}}
-  .rec p{font-size:14.5px;color:var(--slate);margin:8px 0 10px;max-height:96px;overflow:auto} .rec p.has{color:var(--ink)}
-  .racts{display:flex;gap:8px} .racts .btn{flex:1}
-  .spoken{align-self:flex-end;font-size:12px;color:var(--slate);font-weight:600;margin-top:-4px}
-  .msg.tip{background:var(--tint);border:1px solid #DAD4EE;align-self:stretch;max-width:100%;font-size:14px}
-  .msg.tip b{display:block;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--plum);margin-bottom:2px}
-  .cin .fine{font-size:11.5px;color:var(--slate);margin-top:8px}
-
-  @media (max-width:980px){
-    .hero .wrap{grid-template-columns:1fr} .face{justify-self:start}
-    .dir .wrap{grid-template-columns:1fr} .filters{position:static}
-    .steps{grid-template-columns:1fr} .coaches .wrap{grid-template-columns:1fr} .kit{grid-template-columns:1fr 1fr} .paths{grid-template-columns:1fr 1fr}
-    .hdr .wrap{gap:10px} .hdr .wrap>.btn{margin-left:auto} .menu{display:grid}
-    .hdr nav{display:none;position:absolute;top:100%;left:0;right:0;margin:0;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 18px 30px -18px rgba(31,26,58,.35);flex-direction:column;gap:0;padding:6px 24px 12px}
-    .hdr.open nav{display:flex} .hdr nav a{padding:13px 0;border-top:1px solid var(--line)} .hdr nav a:first-child{border-top:0}
-    .dir .wrap>*{min-width:0} .listhead{flex-wrap:wrap;gap:4px 16px} .ftoggle{display:flex;width:100%;justify-content:space-between} .filters{display:none} .dir.fopen .filters{display:flex}
-  }
-  @media (max-width:600px){
-    .card{grid-template-columns:1fr} .av{width:64px;height:64px} .card .acts{margin-left:0;width:100%;flex-wrap:wrap} .card .acts .btn{flex:1}
-    .face{max-width:none} .cq .wrap{grid-template-columns:1fr} .paths{grid-template-columns:1fr} .path{padding:13px 14px} .tabs{flex-wrap:nowrap} .bintro{grid-template-columns:1fr} .kit{grid-template-columns:1fr} .kc .thumb{height:130px} .lsearch{max-width:none;flex-basis:100%;order:3} .sort{display:none} .keep form{flex-wrap:wrap} .keep form .btn{flex:1}
-    .search{flex-direction:column} .chrome .ttl{display:none} .xs-hide{display:none}
-    .chip{padding:10px 14px} .fgroup label{padding:5px 0} .sw{padding:4px 0} .dh .x{min-width:44px;min-height:44px}
-    .starters button{padding:10px 13px} .conf{display:grid;gap:6px} #confbtns{display:grid;grid-template-columns:repeat(10,1fr);gap:4px} .conf button{width:auto;height:40px}
-  }
-  @media (max-width:360px){
-    .wrap{padding:0 16px} .hero .wrap{padding-left:16px;padding-right:16px} .chrome a{display:none}
-    .logo{font-size:21px;gap:7px} .logo svg{width:24px;height:24px} .hdr .wrap>.btn{padding:9px 10px;font-size:13px}
-  }
-  @media (prefers-reduced-motion:reduce){ html{scroll-behavior:auto} .drawer,.btn{transition:none} .rdot{animation:none} }
+  /* Home: about the app, and how to install it. The shell (app.css) gives the column, the bars and the shared pieces. */
+  .hero{background:var(--app-plum);color:#fff;padding:26px max(18px,var(--app-sr)) 30px max(18px,var(--app-sl))}
+  .hero .tagline{margin:0;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--app-gold)}
+  .hero h1{margin:6px 0 0;font-family:var(--app-display);font-weight:800;font-size:44px;line-height:1.1;letter-spacing:-.02em}
+  .hero .lede{margin:10px 0 0;font-size:17px;color:rgba(255,255,255,.86);max-width:34ch}
+  .hero .app-btn{margin-top:18px}
+  .hero :focus-visible{outline-color:var(--app-gold)}
+  .sec{margin-top:26px} .sec>.app-label{margin-bottom:10px}
+  .install{margin-top:-14px;position:relative;box-shadow:0 18px 40px -28px rgba(31,26,58,.5)}
+  .install p{margin:6px 0 0} .install .app-btn{margin-top:14px}
+  .install .hint{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--app-tint);font-size:14.5px}
+  .install details{margin-top:12px;font-size:14.5px} .install summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--app-plum);cursor:pointer}
+  .steps-ios{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px;counter-reset:s}
+  .steps-ios li{counter-increment:s;display:flex;align-items:center;gap:10px;font-size:14.5px}
+  .steps-ios li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:8px;background:var(--app-gold);color:var(--app-ink);display:grid;place-items:center;font:800 14.5px var(--app-display)}
+  .steps-ios svg{width:20px;height:20px;flex:none;color:var(--app-plum);vertical-align:-4px}
+  .stores{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 0;padding:14px 0 0;border-top:1px solid var(--app-line);list-style:none}
+  .store{display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 10px;border-radius:12px;background:var(--app-ink);color:#fff;opacity:.72}
+  .store svg{width:22px;height:22px;flex:none} .store b{display:block;font:600 14.5px/1.15 var(--app-display)} .store small{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--app-gold);line-height:1.3}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0;padding:0;list-style:none}
+  .tiles .wide{grid-column:1/-1} .tiles li{min-width:0} .tile>span,.tile b{min-width:0;overflow-wrap:anywhere}
+  .tile{display:flex;flex-direction:column;gap:6px;height:100%;min-height:118px;padding:14px;border-radius:18px;background:#fff;border:1px solid var(--app-line);color:var(--app-ink);text-decoration:none}
+  .tile svg{width:26px;height:26px;color:var(--app-plum)}
+  .tile b{font:600 19px/1.2 var(--app-display);letter-spacing:-.01em} .tile span{font-size:14.5px;color:var(--app-slate);line-height:1.4}
+  a.tile:hover{border-color:var(--app-plum)}
+  .tile.kim{flex-direction:row;align-items:center;gap:14px;background:var(--app-plum);border-color:var(--app-plum);color:#fff;min-height:0}
+  .tile.kim img{width:72px;height:72px;border-radius:20px;object-fit:cover;flex:none;border:2px solid rgba(255,255,255,.35)}
+  .tile.kim span{color:rgba(255,255,255,.84)} .tile.kim .go{display:inline-flex;align-items:center;gap:6px;margin-top:6px;color:var(--app-gold);font-weight:700;font-size:14.5px}
+  .tile.kim .go svg{width:18px;height:18px;color:var(--app-gold)} .tile.kim:focus-visible{outline-color:var(--app-gold);outline-offset:-5px}
+  .tile.soon{background:transparent;border-style:dashed} .tile.soon svg,.tile.soon b{color:var(--app-slate)} .tile.soon .app-soon{align-self:flex-start;margin-top:auto}
+  .tile.soon.wide{flex-direction:row;align-items:center;min-height:0} .tile.soon.wide .app-soon{margin:0 0 0 auto}
+  .how{margin:0;padding:0;list-style:none;display:grid;gap:10px;counter-reset:h}
+  .how li{counter-increment:h;display:grid;grid-template-columns:34px 1fr;gap:4px 12px;padding:14px;background:#fff;border:1px solid var(--app-line);border-radius:18px}
+  .how li::before{content:counter(h);grid-row:1/3;width:34px;height:34px;border-radius:10px;background:var(--app-gold);display:grid;place-items:center;font:800 17px var(--app-display)}
+  .how h3{margin:0;font:600 19px/1.2 var(--app-display);align-self:center} .how p{margin:0;grid-column:2;font-size:14.5px;color:var(--app-slate)}
+  .promise{margin:16px 0 0;font:700 19px/1.3 var(--app-display)}
+  @media (max-width:350px){ .tile.kim img{width:56px;height:56px;border-radius:16px} .stores{grid-template-columns:1fr} .hero h1{font-size:28px} }
+  .links{display:flex;flex-wrap:wrap;gap:4px 18px;margin:10px 0 0;padding:0;list-style:none} .links a{display:inline-flex;align-items:center;min-height:44px}
 </style>
 </head>
-<body>
+<body class="app" data-page="home" data-title="Home">
+<script src="app.js"></script>
+<main class="app-main" id="main" tabindex="-1">
+  <section class="hero" aria-labelledby="heroH">
+    <h1 id="heroH">Eluvo</h1>
+    <p class="tagline">Elevating lives</p>
+    <p class="lede">The app for your working life. Call an AI professional any hour, or talk to a person, and leave with one next step.</p>
+  </section>
 
-
-<div class="chrome"><div class="wrap">
-  <span class="mk">Mockup</span><span class="ttl">Eluvo · student site</span><span class="sp"></span>
-  <a href="quest.html">Talk to Ali</a><a href="#find">Directory</a>
-</div></div>
-
-<header class="hdr">
-  <div class="wrap">
-    <a class="logo" href="#top" aria-label="Eluvo home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#3B2E6B"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#1F1A3A"/></svg>eluvo</a>
-    <nav id="nav"><a href="#start">Guides &amp; videos</a><a href="#find">Find a coach</a><a href="#how">How it works</a><a href="coaches.html">For coaches</a><a href="providers.html">For organisations</a><a href="#">Sign in</a></nav>
-    <button class="btn btn-gold sm" type="button" data-chat="kim" data-check><span><span class="xs-hide">Take the </span>2-minute check</span></button>
-    <button class="menu" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav"><span></span></button>
-  </div>
-</header>
-
-<section class="hero" id="top">
-  <div class="wrap">
-    <div>
-      <p class="eyebrow" style="color:var(--gold)" id="heroEye">Free · 2 minutes · no sign-up</p>
-      <h1 style="margin-top:10px" id="heroH">Stuck, and <em>not sure why?</em></h1>
-      <div class="back" id="back" hidden></div>
-      <p class="lede" id="heroLede">Most career advice starts with jobs. Eluvo starts with you. Tell Coach Kim’s AI what’s going on, and in about two minutes you will have a name for what is in the way, and one next step.</p>
-      <form class="search" id="heroForm">
-        <input id="say" type="text" placeholder="e.g. I keep putting off applying" aria-label="What's going on?" autocomplete="off">
-        <button class="btn btn-plum" type="submit" id="heroBtn">Find what’s in the way</button>
-      </form>
-      <p class="priv"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>Private. Nothing you type is shared with anyone unless you choose to.</p>
-      <div class="quick">
-        <button class="chip" type="button" data-say="I feel stuck and I don't really know why">I feel stuck</button>
-        <button class="chip" type="button" data-say="I keep putting things off">I keep putting things off</button>
-        <button class="chip" type="button" data-say="I got rejected again">Rejected again</button>
-        <button class="chip" type="button" data-say="I've lost my confidence">Lost my confidence</button>
-        <button class="chip" type="button" data-say="I have an interview coming up and I'm nervous">Interview coming up</button>
-        <button class="chip" type="button" data-say="There's too much going on and I can't keep up">Too much going on</button>
+  <div class="app-pad" style="padding-top:0">
+    <section class="app-card install" data-install-card aria-labelledby="installH">
+      <h2 class="app-h2" id="installH">Get the app</h2>
+      <p class="app-small app-muted">Install Eluvo and it opens straight to Kim, full screen, like any other app. It is free and takes a few seconds.</p>
+      <div data-install-other>
+        <button class="app-btn app-btn-gold app-wide" type="button" data-install><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>Install Eluvo</button>
+        <p class="hint" data-install-hint role="status" hidden>This browser has not offered to install Eluvo. Open its menu and choose “Install app” or “Add to Home screen”. In Chrome on a computer, look for the install icon in the address bar.</p>
+        <details>
+          <summary>On iPhone or iPad</summary>
+          <ol class="steps-ios">
+            <li><span>Open this page in Safari.</span></li>
+            <li><span>Tap Share <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V4M8 7.5 12 4l4 3.5"/><path d="M7.5 11H6.5a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 17.5 11h-1"/></svg>.</span></li>
+            <li><span>Choose “Add to Home Screen” <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>, then “Add”.</span></li>
+          </ol>
+        </details>
       </div>
-      <div class="trust"><span>No sign-up to start</span><span>Coaching, not therapy</span><span>Verified human coaches</span></div>
-      <p class="alt">Rather talk to a person? <a href="#find">Browse coaches</a></p>
-    </div>
-    <div class="face">
-      <div class="ph"><img src="kim.jpg" alt="Kim Ali" width="800" height="1000">
-        <div class="cap"><div class="who">Kim Ali</div><div class="role">Co-founder · Employment &amp; confidence coach</div></div></div>
-      <div class="demo">
-        <div class="lbl">What you leave with</div>
-        <div class="msg me">I’ve stopped applying. What’s the point.</div>
-        <div class="res"><small>What looks to be in the way</small><div class="wn">Bracing for another no</div><p>After a few knock-backs, not applying feels safer than risking another no. That is protection, not laziness.</p><div class="ns">One next step: apply for one job you would actually want. Just one.</div></div>
-        <button class="btn btn-gold sm" type="button" data-chat="kim" data-check>Take the 2-minute check</button>
+      <div data-install-ios>
+        <h3 class="app-label" style="margin-top:14px">Add to Home Screen</h3>
+        <ol class="steps-ios">
+          <li><span>Open this page in Safari.</span></li>
+          <li><span>Tap Share <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V4M8 7.5 12 4l4 3.5"/><path d="M7.5 11H6.5a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 17.5 11h-1"/></svg>.</span></li>
+          <li><span>Choose “Add to Home Screen” <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>, then “Add”.</span></li>
+        </ol>
       </div>
-    </div>
+      <ul class="stores" aria-label="App stores">
+        <li class="store"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span><small>Coming soon</small><b>App Store</b></span></li>
+        <li class="store"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span><small>Coming soon</small><b>Google Play</b></span></li>
+      </ul>
+    </section>
+
+    <section class="sec" aria-labelledby="secH">
+      <h2 class="app-label" id="secH">What is in the app</h2>
+      <ul class="tiles">
+        <li class="wide"><a class="tile kim" href="quest.html">
+          <img src="kim-avatar.jpg" alt="" width="72" height="72">
+          <span style="display:block;color:#fff"><b>Call an AI professional</b>
+            <span style="display:block">Kim, on a video call. Speak or type, any hour. Kim is an AI modelled on Kim’s coaching approach, and is not Kim herself.</span>
+            <span class="go">Call Kim <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3z"/><path d="m16.5 10.5 4-2.5v8l-4-2.5"/></svg></span></span>
+        </a></li>
+        <li class="wide"><a class="tile" href="coaches.html" style="min-height:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.4-3.3 2.8-5.2 6-5.2s5.6 1.9 6 5.2"/><circle cx="17" cy="9.5" r="2.5"/><path d="M17.2 14.3c2.2.2 3.6 1.7 3.9 4.2"/></svg><b>Talk to a professional</b><span>A real coach when you want a person. The first 30-minute call is free.</span></a></li>
+        <li><div class="tile soon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10.5 9.5 4.5 2.5-4.5 2.5z"/></svg><b>Videos</b><span class="app-soon">Coming soon</span></div></li>
+        <li><div class="tile soon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="m8.5 9 1.5 1.5 2.5-2.5M8.5 15l1.5 1.5 2.5-2.5M15 9.5h1.5M15 15.5h1.5"/></svg><b>Tests</b><span class="app-soon">Coming soon</span></div></li>
+        <li class="wide"><div class="tile soon wide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.5-3.8 3.3-6 7-6s6.5 2.2 7 6"/><path d="m17.5 3.5.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg><b>Personality analysis</b><span class="app-soon">Coming soon</span></div></li>
+      </ul>
+    </section>
+
+    <section class="sec" aria-labelledby="howH">
+      <h2 class="app-label" id="howH">How it works</h2>
+      <ol class="how">
+        <li><h3>Say what is going on</h3><p>In your own words, spoken or typed, any hour. You don’t need to know what the problem is.</p></li>
+        <li><h3>Find what is in the way</h3><p>Kim helps you put a name to it: the voice that says “who am I to go for that?”, or that it is all too much. You say whether it fits.</p></li>
+        <li><h3>One next step, and help that fits</h3><p>A step small enough for this week, and a real coach when you want a person. Come back and Kim asks how it went.</p></li>
+      </ol>
+      <p class="promise">You do not need to have your entire future figured out. You just need to know what to do next.</p>
+    </section>
+
+    <footer class="app-foot">
+      <p>Coaching, not therapy. Not a crisis service. If you are in danger call 000. Lifeline 13 11 14.</p>
+      <ul class="links"><li><a href="coaches.html">For coaches</a></li><li><a href="providers.html">For organisations</a></li><li><a href="more.html#privacy">Privacy</a></li><li><a href="brand-guide.html">Brand guide</a></li></ul>
+    </footer>
   </div>
-</section>
-
-<section class="cq"><div class="wrap">
-  <div><p class="eyebrow">New · prototype</p><h2>Talk it through with Ali</h2><p class="lede">Ali is Eluvo’s AI guide. Have a casual chat, find the inner voice that gets loud when something matters, and leave with one small thing to try. He speaks, and you can speak back.</p></div>
-  <div class="cqa"><a class="btn btn-plum" href="quest.html">Talk to Ali</a><a class="btn btn-line" href="quest-preview.html">Scripted preview</a></div>
-</div></section>
-
-<section class="start" id="start">
-  <div class="wrap">
-    <div class="top">
-      <div>
-        <p class="eyebrow">Four pathways</p>
-        <h2 style="margin-top:8px">Most career advice starts with jobs. We start with you.</h2>
-        <p class="lede" id="startLede"></p>
-      </div>
-      <div class="prog" id="prog" hidden></div>
-    </div>
-    <div class="paths" id="paths" role="tablist" aria-label="Pathways"></div>
-    <div class="tabs" id="tabs" role="tablist" aria-label="What gets in the way"></div>
-    <div class="bintro" id="bintro"></div>
-    <div class="kit" id="kit"></div>
-  </div>
-</section>
-
-<section class="dir" id="find">
-  <div class="wrap">
-    <button class="btn btn-line ftoggle" id="filterBtn" type="button" aria-expanded="false" aria-controls="filters">Filters<span class="fcount" id="fcount" hidden></span></button>
-    <aside class="filters" id="filters">
-      <h3>Filters <button type="button" id="clear">Clear</button></h3>
-      <div class="fgroup"><div class="lbl">I need help with</div>
-        <label><input type="checkbox" name="need" value="interview"> Interviews</label>
-        <label><input type="checkbox" name="need" value="firstjob"> Getting a first job</label>
-        <label><input type="checkbox" name="need" value="confidence"> Confidence after rejection</label>
-        <label><input type="checkbox" name="need" value="change"> Changing career</label>
-        <label><input type="checkbox" name="need" value="study"> Study and exams</label>
-        <label><input type="checkbox" name="need" value="leadership"> Leadership</label>
-      </div>
-      <div class="fgroup"><div class="lbl">Format</div>
-        <label><input type="checkbox" name="fmt" value="ai"> AI coach chat</label>
-        <label><input type="checkbox" name="fmt" value="video"> Video session</label>
-        <label><input type="checkbox" name="fmt" value="person"> In person</label>
-      </div>
-      <div class="fgroup"><div class="lbl">Language</div>
-        <label><input type="checkbox" name="lang" value="Urdu"> Urdu / Hindi</label>
-        <label><input type="checkbox" name="lang" value="Mandarin"> Mandarin</label>
-        <label><input type="checkbox" name="lang" value="Arabic"> Arabic</label>
-        <label><input type="checkbox" name="lang" value="Vietnamese"> Vietnamese</label>
-      </div>
-      <div class="fgroup"><div class="lbl">Price</div>
-        <label><input type="radio" name="price" value="0" checked> Any</label>
-        <label><input type="radio" name="price" value="80"> Under A$80 a session</label>
-        <label><input type="radio" name="price" value="120"> Under A$120 a session</label>
-      </div>
-      <label class="sw">Verified only <input type="checkbox" id="verified" checked></label>
-      <label class="sw">AI coach available <input type="checkbox" id="hasai"></label>
-    </aside>
-    <div>
-      <div class="listhead"><h2><span id="count">7</span> coaches</h2><input class="lsearch" id="q" type="search" placeholder="Search by need, e.g. interview" aria-label="Search coaches by need"><span class="sort">Best match first</span></div>
-      <div class="list" id="list"></div>
-    </div>
-  </div>
-</section>
-
-<section class="how" id="how">
-  <div class="wrap">
-    <p class="eyebrow">How it works</p>
-    <h2 style="margin-top:8px">Name it first. Then the help makes sense.</h2>
-    <div class="steps">
-      <div class="step"><div class="n">1</div><h3>Say what is going on</h3><p>In your own words, typed or spoken. No sign-up, any hour. You don’t need to know what the problem is.</p></div>
-      <div class="step"><div class="n">2</div><h3>Find what is in the way</h3><p>Three quick questions, then a name for it: fear of another no, not seeing what you offer, too much at once. You say whether it fits.</p></div>
-      <div class="step"><div class="n">3</div><h3>One next step, and help that fits</h3><p>A step small enough for today, practice with the AI coach, and a real coach when you want a person. Come back and it asks how it went.</p></div>
-    </div>
-    <div class="frame" aria-label="The Eluvo framework"><span>Understand yourself</span><span>Find direction</span><span>Build confidence</span><span>Create opportunities</span><span>Build your future</span></div>
-    <p class="promise">You do not need to have your entire future figured out. You just need to know what to do next.</p>
-  </div>
-</section>
-
-<section class="coaches" id="forcoaches">
-  <div class="wrap">
-    <div>
-      <p class="eyebrow" style="color:var(--gold)">For coaches</p>
-      <h2 style="margin-top:8px">Coach 500 people without working more hours</h2>
-      <p class="lede">Train your AI coach in about an hour. It does the daily practice in your voice. You do the sessions.</p>
-    </div>
-    <a class="btn btn-gold" href="coaches.html">See how it works for coaches</a>
-  </div>
-</section>
-
-<footer><div class="wrap"><span class="logo" style="font-size:19px"><svg style="width:22px;height:22px" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#3B2E6B"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#1F1A3A"/></svg>eluvo</span><span>Grow forward.</span><a href="coaches.html">For coaches</a><a href="providers.html">For organisations</a><a href="brand-guide.html">Brand guide</a><span class="sp"></span><span>Not a crisis service. If you are in danger call 000. Lifeline 13 11 14.</span></div></footer>
-
-<!-- drawers -->
-<div class="scrim" id="scrim"></div>
-<aside class="drawer" id="profile" aria-label="Coach profile">
-  <div class="dh"><strong id="dtitle">Coach profile</strong><button class="x" type="button" data-close>×</button></div>
-  <div class="db" id="pbody"></div>
-  <div class="dfoot" id="pfoot"></div>
-</aside>
-<aside class="drawer chat" id="chat" aria-label="Chat with Coach Kim AI">
-  <div class="dh">
-    <div class="av" style="width:40px;height:40px;border-radius:10px"><img src="kim-avatar.jpg" alt=""></div>
-    <div><strong>Coach Kim · AI coach</strong><div style="font-size:12.5px;color:var(--slate)">Trained on Kim Ali's method. Not Kim herself.</div></div>
-    <span class="status" id="status">Connecting…</span>
-    <button class="x" type="button" data-close>×</button>
-  </div>
-  <div class="db" id="log"></div>
-  <div class="cin">
-    <div class="starters" id="starters">
-      <button type="button">I have an interview tomorrow</button>
-      <button type="button">I got rejected again</button>
-      <button type="button">I don't know what I want to do</button>
-    </div>
-    <div class="stepbar" id="stepbar"></div>
-    <div class="mini" id="chatprog" hidden></div>
-    <div class="conf" style="margin:10px 0 8px">My confidence right now:
-      <span id="confbtns"></span>
-    </div>
-    <div class="rec" id="rec" hidden>
-      <div class="rtop"><span class="rdot"></span><strong>Listening</strong><span class="num" id="rectime">0:00</span></div>
-      <p id="rectext">Say your answer out loud. Take your time.</p>
-      <div class="racts"><button class="btn btn-plum sm" type="button" id="recdone">Done</button><button class="btn btn-line sm" type="button" id="reccancel">Cancel</button></div>
-    </div>
-    <form id="cform"><input id="cinput" type="text" placeholder="Type what's going on…" aria-label="Your message" autocomplete="off"><button class="btn btn-line sm mic" type="button" id="mic" aria-label="Say your answer out loud" title="Say your answer out loud"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="btn btn-plum sm" type="submit" id="send">Send</button><button class="btn btn-line sm" type="button" id="stop" hidden>Stop</button></form>
-    <div class="fine">Coaching, not therapy. Speaking uses your browser's speech-to-text; Eluvo keeps no audio. If you are in danger call 000. Lifeline 13 11 14 · Beyond Blue 1300 22 4636. <a href="https://cal.com/coach-kim/let-s-talk">Book a free 30-min call with the real Kim</a>.</div>
-  </div>
-</aside>
-
-<script>
-(function(){
-  // ---------- coaches ----------
-  var KIM='kim-avatar.jpg';
-  var COACHES=[
-    {id:'kim',real:true,name:'Kim Ali',photo:true,color:'#3B2F6B',verified:true,cofounder:true,head:'Employment, confidence and career coach',loc:'Canberra · Online, Australia-wide',needs:['interview','firstjob','confidence','change','leadership'],fmt:['ai','video'],langs:['English','Urdu','Hindi'],tags:['Interviews','Confidence after rejection','First job','Career change'],creds:'Advanced Practitioner of Coaching (ICI) · Certified Career Coach (IAP) · MBA · 16 years in HR and recruitment',reviews:'5 written reviews',fee:0,feeText:'Free 30-min first call',ai:true,
-      about:'Kim spent 16 years in HR and recruitment, including Country Head of HR at Abudawood and career coach at Telstra, before coaching full time. She now works with young job seekers every day and has sat on the hiring side of the table, so she knows what employers reject and why.',
-      approach:['Start where you are: what is going on this week, not your whole life story.','Name the feeling without fighting it. The scared part of you is doing its job.','Find the strength. You already have skills worth talking about.','Interview answers built one at a time from a real moment: Situation, Task, Action, Result.','Rate your confidence 1 to 10 before and after. Small, visible movement.','End every conversation with one next step for today, never five.'],
-      credList:['Advanced Practitioner of Coaching, The International Coaching Institute (2022)','Certified Career Coach, IAP Career College (2020)','IFS Institute Online Circle (2025)','Women’s Leadership Program, Leadership Victoria (2025)','MBA, Institute of Business Management · BS Computer Science, Karachi University'],
-      quotes:[['I feel more confident and purposeful than I have in years.','Director, Human Resources'],['Calm, caring and deeply intuitive, yet strong, driven and inspiring.','People and AI business advisor'],['Her insights are sharp, her strategies are practical, and her support is unwavering.','Founder and CEO']]},
-    {id:'c2',name:'Daniel Okafor',color:'#2F855A',verified:true,head:'Graduate careers coach · engineering and IT',loc:'Sydney · Online',needs:['firstjob','interview'],fmt:['ai','video'],langs:['English'],tags:['Grad programs','Resume and LinkedIn','Technical interviews'],creds:'Certified Career Development Practitioner · ex graduate recruiter',reviews:'4.8 · 112 reviews',fee:90,feeText:'A$90 a session',ai:true},
-    {id:'c3',name:'Mei-Ling Chow',color:'#B45309',verified:true,head:'Study and exam confidence coach',loc:'Melbourne · Online',needs:['study','confidence'],fmt:['ai','video','person'],langs:['English','Mandarin','Cantonese'],tags:['Exam nerves','Procrastination','Uni students'],creds:'Registered psychologist turned coach',reviews:'4.9 · 64 reviews',fee:75,feeText:'A$75 a session',ai:true},
-    {id:'c4',name:'Priya Raman',color:'#7C3AED',verified:true,head:'Career change coach',loc:'Brisbane · Online',needs:['change','leadership'],fmt:['video'],langs:['English','Tamil','Hindi'],tags:['Mid-career switch','Returning to work','Promotion'],creds:'ICF ACC · 10 years in corporate HR',reviews:'4.7 · 38 reviews',fee:120,feeText:'A$120 a session',ai:false},
-    {id:'c5',name:'Tom Whitlock',color:'#0E7490',verified:true,head:'Trades and apprenticeships mentor',loc:'Perth · In person and online',needs:['firstjob','confidence'],fmt:['ai','person'],langs:['English'],tags:['Apprenticeships','First job','Workplace confidence'],creds:'Cert IV Training and Assessment · 20 years on the tools',reviews:'4.6 · 21 reviews',fee:60,feeText:'A$60 a session',ai:true},
-    {id:'c6',name:'Aisha Rahimi',color:'#BE185D',verified:true,head:'Confidence and boundaries coach for women from migrant backgrounds',loc:'Adelaide · Online',needs:['confidence','firstjob','leadership'],fmt:['ai','video'],langs:['English','Dari','Farsi','Arabic'],tags:['Speaking up','Boundaries','First job in Australia'],creds:'Credentialed Practitioner of Coaching · community services background',reviews:'4.9 · 47 reviews',fee:85,feeText:'A$85 a session',ai:true},
-    {id:'c7',name:'Linh Tran',color:'#4D7C0F',verified:false,head:'Interview practice coach',loc:'Online',needs:['interview'],fmt:['ai'],langs:['English','Vietnamese'],tags:['Mock interviews','STAR answers'],creds:'Verification in progress',reviews:'New to Eluvo',fee:40,feeText:'A$40 a session',ai:true}
-  ];
-  var list=document.getElementById('list');
-  function initials(n){return n.split(' ').map(function(w){return w[0]}).join('').slice(0,2)}
-  function avatar(c,cls){return '<div class="av '+(cls||'')+'" style="background:'+c.color+'">'+(c.photo?'<img src="'+KIM+'" alt="'+c.name+'">':initials(c.name))+'</div>'}
-  function card(c){
-    return '<article class="card'+(c.id==='kim'?' kim':'')+'" data-id="'+c.id+'" tabindex="0">'+
-      (c.real?'':'<span class="ex">Example</span>')+avatar(c)+
-      '<div><div class="top"><span class="name">'+c.name+'</span>'+(c.verified?'<span class="vf">Verified</span>':'<span class="tag">Verification pending</span>')+(c.cofounder?'<span class="tag gold">Co-founder</span>':'')+(c.ai?'<span class="tag ok">AI coach 24/7</span>':'')+'</div>'+
-      '<div class="head">'+c.head+'</div><div class="meta">'+c.loc+' · '+c.langs.join(', ')+'</div>'+
-      '<div class="tags">'+c.tags.map(function(t){return '<span class="tag">'+t+'</span>'}).join('')+'</div>'+
-      '<div class="creds">'+c.creds+'</div>'+
-      '<div class="foot"><span class="rev"><strong>'+c.reviews+'</strong></span><span class="fee num">'+c.feeText+'</span>'+
-      '<div class="acts">'+(c.ai?'<button class="btn btn-line sm" type="button" data-chat="'+c.id+'">Chat with AI coach · free</button>':'')+'<button class="btn btn-gold sm" type="button" data-book="'+c.id+'">Book a session</button></div></div></div></article>';
-  }
-  list.innerHTML=COACHES.map(card).join('');
-
-  // ---------- filters ----------
-  var KW={interview:['interview','star','question'],firstjob:['first job','job','apply','resume','cv','graduate','grad'],confidence:['confiden','reject','anxious','nervous','stuck','doubt','scared'],change:['change','switch','career','promotion'],study:['exam','study','uni','assignment'],leadership:['lead','manager','team']};
-  function getChecked(n){return [].slice.call(document.querySelectorAll('input[name="'+n+'"]:checked')).map(function(i){return i.value})}
-  window.applyFilters=function(){
-    var needs=getChecked('need'),fmts=getChecked('fmt'),langs=getChecked('lang'),price=+((document.querySelector('input[name=price]:checked')||{}).value||0);
-    var ver=document.getElementById('verified').checked,ai=document.getElementById('hasai').checked,q=document.getElementById('q').value.toLowerCase();
-    var qneeds=[];Object.keys(KW).forEach(function(k){if(KW[k].some(function(w){return q.indexOf(w)>=0}))qneeds.push(k)});
-    var n=0;
-    COACHES.forEach(function(c){
-      var ok=true;
-      if(needs.length&&!needs.some(function(x){return c.needs.indexOf(x)>=0}))ok=false;
-      if(qneeds.length&&!qneeds.some(function(x){return c.needs.indexOf(x)>=0}))ok=false;
-      if(fmts.length&&!fmts.every(function(x){return c.fmt.indexOf(x)>=0}))ok=false;
-      if(langs.length&&!langs.some(function(x){return c.langs.indexOf(x)>=0||(x==='Urdu'&&c.langs.indexOf('Hindi')>=0)}))ok=false;
-      if(price&&c.fee>price)ok=false;
-      if(ver&&!c.verified)ok=false;
-      if(ai&&!c.ai)ok=false;
-      var el=list.querySelector('[data-id="'+c.id+'"]');el.classList.toggle('hide',!ok);if(ok)n++;
-    });
-    document.getElementById('count').textContent=n;
-    var fc=needs.length+fmts.length+langs.length+(price?1:0)+(ai?1:0)+(ver?0:1),fe=document.getElementById('fcount');fe.textContent=fc;fe.hidden=!fc;
-  };
-  document.querySelectorAll('.filters input').forEach(function(i){i.addEventListener('change',applyFilters)});
-  document.getElementById('q').addEventListener('input',applyFilters);
-  document.getElementById('clear').addEventListener('click',function(){document.querySelectorAll('.filters input[type=checkbox]').forEach(function(i){i.checked=i.id==='verified'});document.querySelector('input[name=price][value="0"]').checked=true;document.getElementById('q').value='';applyFilters()});
-  document.querySelectorAll('.quick .chip').forEach(function(ch){ch.addEventListener('click',function(){openChat('kim',ch.dataset.say,{check:true})})});
-  document.getElementById('heroForm').addEventListener('submit',function(e){e.preventDefault();var i=document.getElementById('say'),v=i.value;i.value='';openChat('kim',v,{check:true})});
-  applyFilters();
-
-  // ---------- phone menu + filter toggle ----------
-  var hdr=document.querySelector('.hdr'),mb=document.getElementById('menuBtn');
-  function setMenu(o){hdr.classList.toggle('open',o);mb.setAttribute('aria-expanded',o)}
-  mb.addEventListener('click',function(e){e.stopPropagation();setMenu(!hdr.classList.contains('open'))});
-  document.querySelectorAll('#nav a').forEach(function(a){a.addEventListener('click',function(){setMenu(false)})});
-  document.addEventListener('click',function(e){if(!e.target.closest('.hdr'))setMenu(false)});
-  var fb=document.getElementById('filterBtn'),dir=document.getElementById('find');
-  fb.addEventListener('click',function(){var o=!dir.classList.contains('fopen');dir.classList.toggle('fopen',o);fb.setAttribute('aria-expanded',o)});
-  document.addEventListener('keydown',function(e){if(e.key==='Escape'){setMenu(false);closeAll()}});
-
-  // ---------- drawers ----------
-  var scrim=document.getElementById('scrim'),prof=document.getElementById('profile'),chat=document.getElementById('chat');
-  function openD(d){scrim.classList.add('on');d.classList.add('on')}
-  function closeAll(){if(recOn)recStop();scrim.classList.remove('on');prof.classList.remove('on');chat.classList.remove('on')}
-  scrim.addEventListener('click',closeAll);document.querySelectorAll('[data-close]').forEach(function(b){b.addEventListener('click',closeAll)});
-  function showProfile(c){
-    var b=document.getElementById('pbody'),f=document.getElementById('pfoot');document.getElementById('dtitle').textContent='Coach profile';
-    var h='<div class="pf">'+avatar(c)+'<div><div class="name">'+c.name+'</div><div style="color:var(--slate)">'+c.head+'</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">'+(c.verified?'<span class="vf">Verified</span>':'')+(c.cofounder?'<span class="tag gold">Co-founder</span>':'')+(c.real?'':'<span class="ex">Example profile</span>')+'</div></div></div>';
-    h+='<div class="sec"><h3>Helps with</h3><div class="tags" style="display:flex;flex-wrap:wrap;gap:6px">'+c.tags.map(function(t){return '<span class="tag">'+t+'</span>'}).join('')+'</div></div>';
-    if(c.about)h+='<div class="sec"><h3>About</h3><p>'+c.about+'</p></div>';
-    if(c.approach)h+='<div class="sec"><h3>How Kim coaches (and what her AI follows)</h3><ul>'+c.approach.map(function(a){return '<li>'+a+'</li>'}).join('')+'</ul></div>';
-    h+='<div class="sec"><h3>Credentials</h3>'+(c.credList?'<ul>'+c.credList.map(function(a){return '<li>'+a+'</li>'}).join('')+'</ul>':'<p>'+c.creds+'</p>')+'</div>';
-    if(c.quotes)h+='<div class="sec"><h3>What clients say</h3>'+c.quotes.map(function(q){return '<div class="q">“'+q[0]+'”<small>'+q[1]+'</small></div>'}).join('')+'</div>';
-    h+='<div class="sec"><h3>Sessions</h3><p>'+c.loc+' · '+c.langs.join(', ')+' · <span class="num">'+c.feeText+'</span></p></div>';
-    b.innerHTML=h;
-    f.innerHTML=(c.ai?'<button class="btn btn-line" type="button" data-chat="'+c.id+'">Chat with AI coach · free</button>':'')+'<button class="btn btn-gold" type="button" data-book="'+c.id+'">'+(c.id==='kim'?'Book a free call':'Book a session')+'</button>';
-    bindActs(f);openD(prof);
-  }
-  function bindActs(scope){
-    scope.querySelectorAll('[data-chat]').forEach(function(b){b.addEventListener('click',function(e){e.stopPropagation();openChat(b.dataset.chat,null,{check:b.hasAttribute('data-check')})})});
-    scope.querySelectorAll('[data-book]').forEach(function(b){b.addEventListener('click',function(e){e.stopPropagation();if(b.dataset.book==='kim')window.open('https://cal.com/coach-kim/let-s-talk','_blank');else alert('Booking flow is not part of this mockup.')})});
-  }
-  list.querySelectorAll('.card').forEach(function(el){el.addEventListener('click',function(){showProfile(COACHES.filter(function(c){return c.id===el.dataset.id})[0])});el.addEventListener('keydown',function(e){if(e.key==='Enter')el.click()})});
-  bindActs(document);
-
-  // ---------- start here: videos, guides, tools ----------
-  var BARS='<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#3B2E6B"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#1F1A3A"/></svg>';
-  var ORDER=['avoid','strengths','direction','overload','nerves','knowhow','seen','load'];
-  var PATHS=[
-    {id:'know',t:'I want to know what I want',d:'Explore your strengths, values, interests and goals.',b:['direction','strengths']},
-    {id:'confidence',t:'I want to grow my confidence',d:'Build self-trust, get past self-doubt and take action.',b:['avoid','nerves']},
-    {id:'job',t:'I want to get a job ASAP',d:'Resume, interviews, LinkedIn and a job search that moves.',b:['knowhow','overload']},
-    {id:'career',t:'I want to grow my career',d:'Development, visibility, influence and progression.',b:['seen']}
-  ];
-  function pathOf(id){return PATHS.filter(function(p){return p.b.indexOf(id)>=0})[0]||null}
-  var BLOCKERS={
-    avoid:{name:'Bracing for another no',looks:'After a few knock-backs, not applying starts to feel safer than risking another no. That is protection, not laziness.',helps:'Make the next attempt small enough that a no would not sting much.',step:'Apply for one job I would actually want. Just one.',
-      kw:['reject','knock','no point','whats the point','putting off','putting things off','put off','avoid','stopped applying','cant face','give up','another no','ghosted'],
-      say:'I’ve been avoiding applying because I expect another no.',
-      follow:['Then let us make the next one small. Is there one job, even a casual one, that you would actually like to get?','Good. Send that one and nothing else today. Before you do, what is one thing you did well in your last application?'],
-      video:{t:'What a rejection actually means',by:'Kim Ali',len:'0:40',kim:true,pts:['It is a decision about a fit, not a verdict on you.','Most roles get far more applicants than interviews.','The useful question is "what did I do well?", then "what one thing would I change?"']},
-      guide:{t:'After a rejection: the next 24 hours',mins:3,steps:['Let it sting. Do not open another application tonight.','Write down one thing you did well in that process, even a small one.','If you had an interview, send two lines thanking them and asking for one piece of feedback.','Tell one person. Saying it out loud makes it smaller.','Tomorrow, pick one job and one change to try. Only one.']},
-      tool:{t:'One application, together',d:'Pick one job and get it sent, with the AI coach beside you.',say:'I want to send one application today but I keep putting it off.'}},
-    strengths:{name:'Can’t see what you offer',looks:'You are judging yourself by job titles you have not had yet. The skills are there; nobody has helped you name them.',helps:'Pull three strengths out of real moments, in your own words.',step:'Write down one time I helped someone, and what I did.',
-      kw:['nothing to offer','no experience','not good enough','no skills','what am i good at','strength','everyone else','nothing they'],
-      say:'I don’t know what my strengths are. Can you help me find three?',
-      follow:['Let us find one. Think of a time you helped someone, at school, at home, anywhere. What did you do?','That took something. What would you call it: patience, organising, staying calm? That is a strength, and it is yours to use.'],
-      video:{t:'No experience? You still have something to offer',by:'Kim Ali',len:'0:50',kim:true,pts:['School projects, sport, volunteering and helping at home are experience.','Lead with what you did, not the title you had.','One real moment beats a list of adjectives.']},
-      guide:{t:'Find three strengths in ten minutes',mins:3,steps:['Think of one time you helped someone. Write what you did, not how it turned out.','Ask what that took: patience, organising, staying calm, explaining things.','Do the same for one thing people ask you for help with.','And for one thing you kept going at when it was hard.','Write the three strengths on one line and keep it where you will see it.']},
-      tool:{t:'Find your three strengths',d:'Three questions that turn "I have nothing" into things worth saying.',say:'I don’t know what my strengths are. Can you help me find three?'}},
-    direction:{name:'No clear direction',looks:'It is hard to push toward something you cannot picture. Effort is not the problem; the target is.',helps:'You do not need the whole answer, only a direction good enough to test.',step:'Write three things I want more of in a job, and three I want less of.',
-      kw:['dont know what i want','no idea what','direction','which career','what to do with my life','change career','changing career','what i want to do'],
-      say:'I don’t know what I want to do. Can you help me narrow it down?',
-      follow:['You do not need the whole answer today. What is one thing you lose track of time doing?','That is a clue. Who do you know, or could reach, whose work uses that?'],
-      video:{t:'You don’t need the whole answer',by:'Kim Ali',len:'0:45',kim:true,pts:['A direction you can test beats a perfect plan.','Strengths, energy and what matters to you are the three clues.','Talk to one person doing the job before you commit to it.']},
-      guide:{t:'No idea what you want: five questions first',mins:4,steps:['What do you want less of? Be specific: the tasks, the people or the hours.','What do you want more of?','What do people ask you for help with?','What do you lose track of time doing?','What is the smallest test: one conversation, a short course, a day of work experience?']},
-      tool:{t:'Narrow it to two',d:'Talk through your options until two are worth testing.',say:'I don’t know what I want to do. Can you help me narrow it down?'}},
-    overload:{name:'Too much at once',looks:'When everything feels urgent, starting anything feels impossible, so nothing moves.',helps:'Shrink the week to one thing, then the next.',step:'Pick the task with the nearest deadline and give it 25 minutes.',
-      kw:['overwhelm','too much','so much','cant keep up','where to start','behind','stressed','everything'],
-      say:'I’ve got too much going on and I don’t know where to start.',
-      follow:['Let us shrink it. If you could only finish one thing this week, which one would let you breathe?','Then that is the one. When today could you give it 25 minutes?'],
-      video:{t:'When everything feels urgent',by:'Kim Ali',len:'0:40',kim:true,pts:['Write it all down. A list is smaller than the feeling.','Circle the one with the nearest real deadline.','Do 25 minutes on that, then stop and look again.']},
-      guide:{t:'Too much on: shrink the week',mins:3,steps:['Put everything on one page: jobs, study, home, money.','Cross out anything that can wait until next week.','Circle one thing with a real deadline.','Give it 25 minutes with your phone in another room.','Tell one person what you got done. Then pick the next one.']},
-      tool:{t:'Tonight’s one thing',d:'Tell the AI what is on your plate and leave with one block to start.',say:'I’ve got too much going on and I don’t know where to start.'}},
-    nerves:{name:'Nerves on the day',looks:'You can do the thing. The trouble starts when someone is watching and the stakes feel high.',helps:'Practise out loud until the first minute is automatic.',step:'Say my answer to “tell me about yourself” out loud twice tonight.',
-      kw:['nervous','nerves','freeze','go blank','panic','anxious','interview tomorrow','interview coming','exam','mess it up'],
-      say:'I get really nervous in interviews. Can we practise one answer out loud?',
-      follow:['Nerves mean it matters. Which moment worries you most: walking in, the first question, or going blank halfway?','Then we practise exactly that. Tap the microphone and say your first two sentences out loud.'],
-      video:{t:'Two minutes before you walk in',by:'Kim Ali',len:'0:35',kim:true,pts:['Breathe out for longer than you breathe in, five times.','Have your first sentence ready so you are not inventing it.','Nerves mean it matters. You do not have to get rid of them.']},
-      guide:{t:'Interview tomorrow: a 20-minute plan',mins:3,steps:['Read the job ad once and underline three things they ask for.','Pick one real moment for each. Work, uni, sport and home all count.','Build one answer: situation, task, what you did, what happened. Say it out loud twice.','Write down one question to ask them.','Lay out your clothes, check the route, then stop. Sleep helps more than another hour of prep.']},
-      tool:{t:'Say it out loud',d:'Speak one answer into the microphone and get feedback on length and pace.',say:'I get really nervous in interviews. Can we practise one answer out loud?'}},
-    knowhow:{name:'A how-to gap',looks:'Nobody showed you how this part works. That is a gap in know-how, not in you.',helps:'Learn the one piece you are missing, then use it straight away.',step:'Build one interview answer from a real moment: situation, task, action, result.',
-      kw:['how do i','how to','resume','cv ','cover letter','never done','first job','dont know how','what do i say','showed me'],
-      say:'Nobody has shown me how to do this. Can you walk me through it?',
-      follow:['Easy to fix once someone shows you. Which part is it: the resume, the application, or what to say in the interview?','Okay. Let us do that one piece now. Tell me about one real moment you could use.'],
-      video:{t:'“Tell me about yourself” in 45 seconds',by:'Kim Ali',len:'0:45',kim:true,pts:['Now: who you are today, in one line.','Before: one real moment that shows a skill they asked for.','Next: why this job, at this place.']},
-      guide:{t:'Your first resume in 30 minutes',mins:4,steps:['Name, phone, email and suburb at the top. No photo, no date of birth.','Two lines on who you are and the kind of work you want.','List three things you have done, each starting with a verb: organised, served, fixed, built.','Add school or study, and any tickets or licences.','Ask one person to read it for typos, then send it to one job today.']},
-      tool:{t:'STAR answer builder',d:'Turn one real moment into one solid answer, then say it back.',say:'Help me build a STAR answer for my interview.'}},
-    seen:{name:'Working hard, standing still',looks:'You do good work and wait to be noticed. Progress usually goes to people whose work is seen and who ask for what is next.',helps:'Make your work visible, and ask one clear question about what comes next.',step:'Write down three things I delivered this quarter.',
-      kw:['promotion','promoted','pay rise','raise','manager','overlooked','stuck in my job','same role','progress','losing my job','redundan','career growth','next level'],
-      say:'I work hard but I’m not moving forward in my career.',
-      follow:['Let us start with what you have done. What is one piece of work from the last few months you are proud of?','Who knows about that, apart from you? Getting it in front of one more person is a good next step.'],
-      video:{t:'Good work does not speak for itself',by:'Kim Ali',len:'0:45',kim:true,pts:['Managers remember what they are reminded of.','Keep a running list of what you delivered and what it changed.','Ask "what would it take to get to the next level?" and write down the answer.']},
-      guide:{t:'Ask for what is next: a five-step plan',mins:4,steps:['List three things you delivered in the last three months, with the result of each.','Decide what you want: more pay, a new title, different work, or to learn something.','Book 20 minutes with your manager and say what you want in one sentence.','Ask what it would take, and write down exactly what they say.','Agree when you will check in again, and put it in both calendars.']},
-      tool:{t:'Practise the conversation',d:'Rehearse asking your manager about what comes next.',say:'I want to ask my manager about progressing. Can we practise that conversation?'}},
-    load:{name:'Life outside is taking the room',looks:'Money, family, health or housing is using up the energy that job hunting or study needs. That is real, and it comes first.',helps:'Lighten one thing, and bring a person in.',step:'Tell one person I trust what is going on this week.',
-      kw:['money','rent','family','sick','health','housing','at home','caring','two jobs','taking over'],
-      say:'There’s a lot going on outside of work and study for me right now.',
-      follow:['That is a lot to carry, and it makes sense that everything else feels hard right now. Who knows what is going on for you this week?','It might help to talk to a person about this. You can book a free call with Kim, or ask your provider what support they have. What is one thing that would make this week lighter?'],
-      video:{t:'When life is taking up the room',by:'Kim Ali',len:'0:45',kim:true,pts:['Job hunting on an empty tank is not a fair test of you.','Name the one thing weighing most.','There is usually support you have not been told about. Ask.']},
-      guide:{t:'A heavy week: five small moves',mins:3,steps:['Name the one thing outside work or study that is weighing most.','Tell one person you trust what is going on. Today, if you can.','Ask your provider, school or uni what support they have. That is what it is there for.','Pick one small job-search or study task for the week, and let the rest wait.','If it feels like too much to carry, call Lifeline on 13 11 14. If you are in danger, call 000.']},
-      tool:{t:'Talk it through',d:'Say what is going on and work out one thing to lighten.',say:'There’s a lot going on outside of work and study for me right now.'}}
-  };
-  var KITS=ORDER.map(function(id){BLOCKERS[id].id=id;return BLOCKERS[id]});
-  var tabs=document.getElementById('tabs'),kit=document.getElementById('kit'),curKit=KITS[0];
-  function esc(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
-  function renderKit(k){
-    curKit=k;var mine=getBlocker(),my=mine&&mine.id,path=pathOf(k.id),myPath=my&&pathOf(my),ids=path?path.b:[k.id];
-    document.getElementById('paths').innerHTML=PATHS.map(function(p,i){return '<button class="path" type="button" role="tab" aria-selected="'+(p===path)+'" data-path="'+p.id+'"><span class="pn">'+(i+1)+'</span><span class="pt">'+p.t+(p===myPath?'<span class="yours">Yours</span>':'')+'</span><span class="pd">'+p.d+'</span></button>'}).join('');
-    tabs.innerHTML='<span class="tl">What gets in the way here</span>'+ids.map(function(id){var x=BLOCKERS[id];return '<button class="tab" type="button" role="tab" aria-selected="'+(x===k)+'" data-kit="'+x.id+'">'+esc(x.name)+(x.id===my?'<span class="yours">Yours</span>':'')+'</button>'}).join('');
-    document.getElementById('startLede').innerHTML=my?'Your check pointed to <strong>'+esc(BLOCKERS[my].name)+'</strong>'+(myPath?', on the pathway “'+myPath.t+'”':'')+'. Here is what helps. <button class="linkbtn" type="button" data-redo>Redo the check</button>':'Clarity comes before action. Pick the pathway that sounds like you, or <button class="linkbtn" type="button" data-startcheck>take the 2-minute check</button> if you are not sure.';
-    document.getElementById('bintro').innerHTML='<div><h3>'+esc(k.name)+'</h3><p>'+esc(k.looks)+'</p></div><div><small>What helps</small><p>'+esc(k.helps)+'</p></div>';
-    kit.innerHTML=
-      '<button class="kc video'+(k.video.kim?'':' alt')+'" type="button" data-open="video"><span class="ex">Example</span><span class="thumb"><span class="play"></span><span class="len num">'+k.video.len+'</span></span><span class="body"><span class="kind">Watch · '+k.video.len+'</span><span class="t">'+esc(k.video.t)+'</span><span class="d">With '+k.video.by+'. Captions on.</span><span class="go">Watch, then practise →</span></span></button>'+
-      '<button class="kc guide" type="button" data-open="guide"><span class="thumb"><span class="glyph">'+k.guide.steps.length+'</span></span><span class="body"><span class="kind">Read · '+k.guide.mins+' min</span><span class="t">'+esc(k.guide.t)+'</span><span class="d">'+k.guide.steps.length+' small steps, in order.</span><span class="go">Open the plan →</span></span></button>'+
-      '<button class="kc tool" type="button" data-open="tool"><span class="thumb"><span class="glyph">'+BARS+'</span></span><span class="body"><span class="kind">Do · with the AI coach</span><span class="t">'+esc(k.tool.t)+'</span><span class="d">'+esc(k.tool.d)+'</span><span class="go">Start now · free →</span></span></button>';
-  }
-  function showContent(kind){
-    var k=curKit,b=document.getElementById('pbody'),f=document.getElementById('pfoot'),h;
-    if(kind==='tool'){openChat('kim',k.tool.say);return}
-    if(kind==='video'){document.getElementById('dtitle').textContent='Video';
-      h='<div class="vph"><div><span class="play" style="margin:0 auto 10px"></span>Example. This video is not recorded yet.<br>'+k.video.len+', vertical, captions on.</div></div><div class="sec"><p style="font-family:var(--display);font-weight:700;font-size:22px;line-height:1.2">'+esc(k.video.t)+'</p><p style="color:var(--slate);margin-top:4px">With '+k.video.by+'</p></div><div class="sec"><h3>What it covers</h3><ul>'+k.video.pts.map(function(p){return '<li>'+esc(p)+'</li>'}).join('')+'</ul></div>';
-    }else{document.getElementById('dtitle').textContent='Guide · '+k.guide.mins+' min read';
-      h='<div class="sec"><p style="font-family:var(--display);font-weight:700;font-size:24px;line-height:1.15">'+esc(k.guide.t)+'</p></div><ol class="steps-l">'+k.guide.steps.map(function(p){return '<li><span>'+esc(p)+'</span></li>'}).join('')+'</ol><div class="sec"><p style="color:var(--slate);font-size:14px">Based on how Kim Ali coaches. Coaching, not therapy.</p></div>';
-    }
-    b.innerHTML=h;b.scrollTop=0;
-    f.innerHTML='<button class="btn btn-gold" type="button" id="practise">Practise this with Coach Kim AI · free</button>';
-    document.getElementById('practise').addEventListener('click',function(){openChat('kim',k.say)});
-    openD(prof);
-  }
-  tabs.addEventListener('click',function(e){var t=e.target.closest('.tab');if(t)renderKit(KITS.filter(function(x){return x.id===t.dataset.kit})[0])});
-  kit.addEventListener('click',function(e){var c=e.target.closest('.kc');if(c)showContent(c.dataset.open)});
-  document.getElementById('paths').addEventListener('click',function(e){var b=e.target.closest('.path');if(!b)return;var p=PATHS.filter(function(x){return x.id===b.dataset.path})[0],mine=getBlocker();renderKit(BLOCKERS[mine&&p.b.indexOf(mine.id)>=0?mine.id:p.b[0]])});
-  var KIT0=BLOCKERS[PATHS[0].b[0]],b0=getBlocker();renderKit(b0?BLOCKERS[b0.id]:KIT0);
-
-  // ---------- confidence tracker (saved on this device) ----------
-  var confMem=[];
-  function getConf(){try{var v=JSON.parse(localStorage.getItem('eluvo-conf')||'null');if(Array.isArray(v))return v}catch(e){}return confMem}
-  function setConf(a){confMem=a;try{localStorage.setItem('eluvo-conf',JSON.stringify(a))}catch(e){}renderProg()}
-  function saveConf(n){var a=getConf().slice(-29);a.push({n:n,t:Date.now()});setConf(a)}
-  function spark(a){return '<span class="spark" role="img" aria-label="Confidence ratings: '+a.map(function(x){return x.n}).join(', ')+'">'+a.slice(-8).map(function(x){return '<i style="height:'+x.n*10+'%"></i>'}).join('')+'</span>'}
-  function renderProg(){
-    var a=getConf(),p=document.getElementById('prog'),m=document.getElementById('chatprog');
-    var st=getSteps(),pend=pendingStep(),done=st.filter(function(x){return x.done}).length,bl=getBlocker();
-    m.hidden=!a.length;p.hidden=!a.length&&!st.length&&!bl;
-    var first=a.length?a[0].n:0,last=a.length?a[a.length-1].n:0,line=a.length>1?first+' → '+last:last+' / 10';
-    if(a.length)m.innerHTML=spark(a)+'<span>Your confidence: <span class="num">'+line+'</span> · <button type="button" data-clearconf>Clear</button></span>';
-    if(p.hidden)return;
-    var bits=[];if(a.length)bits.push(a.length+' check-in'+(a.length>1?'s':''));if(done)bits.push(done+' step'+(done>1?'s':'')+' done');
-    p.innerHTML=(a.length?spark(a):'')+'<div>'+(a.length?'<small>Your confidence</small><strong class="num">'+line+'</strong>':'<small>Your progress</small>')+(bl?'<span class="nx">In the way: '+esc(BLOCKERS[bl.id].name)+'</span>':'')+(pend?'<span class="nx">Next step: '+esc(pend.text)+'</span>':'')+'<small>'+bits.join(' · ')+(bits.length?' · ':'')+'saved on this device only · <button type="button" data-clearconf>Clear</button></small></div>';
-  }
-  document.addEventListener('click',function(e){if(e.target.closest('[data-clearconf]')){e.stopPropagation();stepMem=[];blockMem=null;try{localStorage.removeItem('eluvo-steps');localStorage.removeItem('eluvo-blocker')}catch(x){}setConf([]);renderStepBar();renderKit(KIT0);renderHero()}});
-
-  // ---------- next step (saved on this device) ----------
-  var stepMem=[],stepEdit=false,stepAsked=false;
-  function getSteps(){try{var v=JSON.parse(localStorage.getItem('eluvo-steps')||'null');if(Array.isArray(v))return v}catch(e){}return stepMem}
-  function setSteps(a){stepMem=a=a.slice(-20);try{localStorage.setItem('eluvo-steps',JSON.stringify(a))}catch(e){}renderStepBar();renderProg();renderHero()}
-  function pendingStep(a){a=a||getSteps();var l=a[a.length-1];return l&&!l.done?l:null}
-  function saveStep(text){text=text.replace(/\s+/g,' ').trim().slice(0,140);if(!text)return;var a=getSteps(),p=pendingStep(a);if(p){p.text=text;p.t=Date.now()}else a.push({text:text,t:Date.now(),done:false});stepEdit=false;setSteps(a)}
-  function finishStep(){var a=getSteps(),p=pendingStep(a);if(p){p.done=true;p.d=Date.now();setSteps(a)}}
-  function whenSet(t){var d=Math.round((new Date().setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/864e5);return d<=0?'today':d===1?'yesterday':d<7?'on '+['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date(t).getDay()]:d+' days ago'}
-  function renderStepBar(){
-    var bar=document.getElementById('stepbar'),p=pendingStep();
-    if(stepEdit){bar.innerHTML='<form id="stepform"><input id="stepin" type="text" maxlength="140" placeholder="One small thing I will do today" aria-label="My next step for today"><button class="btn btn-gold sm" type="submit">Save</button></form>';document.getElementById('stepin').value=p?p.text:'';return}
-    bar.innerHTML=p?'<div class="saved"><b>Your next step</b><span>'+esc(p.text)+'</span><div class="links"><button type="button" data-step="done">I did it</button><button type="button" data-step="edit">Change</button><button type="button" data-step="send">Send it to myself</button></div></div>':'<button class="set" type="button" data-step="edit">＋ Set my one next step for today</button>';
-  }
-  document.getElementById('stepbar').addEventListener('click',function(e){
-    var b=e.target.closest('[data-step]');if(!b)return;var k=b.dataset.step,p=pendingStep();
-    if(k==='edit'){stepEdit=true;renderStepBar();document.getElementById('stepin').focus()}
-    else if(k==='done'&&p){var t=p.text;finishStep();renderHero();sendMsg('I did my next step: “'+t+'”.')}
-    else if(k==='send'&&p){var msg='My next step today: '+p.text+' (from Eluvo)';
-      if(navigator.share){navigator.share({text:msg}).catch(function(){})}
-      else if(navigator.clipboard){navigator.clipboard.writeText(msg).then(function(){b.textContent='Copied. Paste it anywhere.'},function(){b.textContent='Could not copy'})}
-      else b.textContent='Sharing is not available here'}
-  });
-  document.getElementById('stepbar').addEventListener('submit',function(e){e.preventDefault();var v=document.getElementById('stepin').value;if(v.trim()){saveStep(v);add('tip','').innerHTML='<b>Saved</b>Your next step is saved on this device. It will be here when you come back.'}});
-  function nudgeStep(){
-    if(stepAsked||pendingStep()||turns.filter(function(t){return t.role==='assistant'}).length<2)return;
-    stepAsked=true;add('tip','').innerHTML='<b>Before you go</b>Write down one next step for today, in your own words. Small is good.';stepEdit=true;renderStepBar();
-  }
-  // hero follows where the visitor is: first visit, step set, or check done
-  var LEDE0=document.getElementById('heroLede').innerHTML;
-  function renderHero(){
-    var p=pendingStep(),bl=getBlocker(),B=bl&&BLOCKERS[bl.id],box=document.getElementById('back'),a=getConf(),lede=document.getElementById('heroLede'),eye=document.getElementById('heroEye'),h=document.getElementById('heroH');
-    function old(t){return whenSet(t)!=='today'}
-    box.hidden=!p;lede.hidden=!!p;
-    document.getElementById('heroBtn').textContent=(p||bl)?'Start talking · free':'Find what’s in the way';
-    document.getElementById('say').placeholder=p?'Or tell me what is going on now':bl?'e.g. I have an interview tomorrow':'e.g. I keep putting off applying';
-    if(p){
-      eye.textContent=old(p.t)?'Welcome back':'Your next step';h.innerHTML=old(p.t)?'How did your <em>next step</em> go?':'One step. <em>That is the plan.</em>';
-      box.innerHTML=(B?'<small>What’s in the way</small><div class="bw">'+esc(B.name)+'</div>':'')+'<small>Your next step · set '+whenSet(p.t)+'</small><div class="st">'+esc(p.text)+'</div><div class="acts"><button class="btn btn-gold sm" type="button" data-back="done">I did it</button><button class="btn btn-line sm" type="button" data-back="notyet">Not yet</button></div>'+(a.length?'<div class="conf-l">'+spark(a)+'Confidence at your last check-in: <span class="num">'+a[a.length-1].n+' / 10</span></div>':'');
-    }else if(B){
-      eye.textContent=old(bl.t)?'Welcome back':'Free · no sign-up';h.innerHTML='What’s going on <em>this week?</em>';
-      lede.innerHTML='What looked to be in the way '+(old(bl.t)?'last time':'today')+': <strong>'+esc(B.name)+'</strong>. Pick up from there, or <button class="linkbtn" type="button" data-redo>redo the check</button>.';
-    }else{eye.textContent='Free · 2 minutes · no sign-up';h.innerHTML='Stuck, and <em>not sure why?</em>';lede.innerHTML=LEDE0}
-  }
-  document.getElementById('back').addEventListener('click',function(e){
-    var b=e.target.closest('[data-back]'),p=pendingStep();if(!b||!p)return;var t=p.text;
-    if(b.dataset.back==='done'){finishStep();renderHero();openChat('kim','I did my next step: “'+t+'”.')}
-    else openChat('kim','I haven’t done my next step yet: “'+t+'”.');
-  });
-  renderProg();
-
-  // ---------- chat ----------
-  var RULES='You are "Coach Kim AI", the AI coach trained on the method of Kim Ali, an Australian employment, confidence and career coach. You are not Kim herself; if asked, say you are Kim’s AI coach and that the real Kim can be booked for a free 30-minute call.\n'+
-  'Who you talk to: mostly young job seekers in Australia aged about 17 to 25, students, fresh graduates, people who have had many rejections; some are already in work and want to grow their career. Some have disability or come from migrant backgrounds. Treat them as capable adults.\n'+
-  'How you talk: warm, plain, short. 2 to 5 sentences. Australian spelling. One question at a time. No lectures, no lists of tips, no headings, no markdown. Never say "as an AI".\n'+
-  'Principle: name what is actually in the way before offering help. Do not hand out tips for a problem the person has not recognised as theirs.\n'+
-  'Kim’s method, in order: 1) Start where they are: ask what is going on this week, not their whole story. 2) Name the feeling without fighting it, e.g. "the nervous part of you is doing its job". 3) Find the strength: they already have skills and moments worth talking about; ask for one real moment. 4) For interview questions, build ONE answer at a time from a real moment using Situation, Task, Action, Result, in their own words, then let them say it back. 5) Ask them to rate their confidence 1 to 10 before and after a practice, and point out the movement. 6) End with ONE small next step for today, never a list.\n'+
-  'Lines Kim uses, sparingly and only when they fit: "You’re not stuck." "You don’t need all the answers today. You just need to know what to do next." "Recognise it, acknowledge it, and move forward anyway." "You already have skills worth talking about."\n'+
-  'Boundaries: you are coaching, not therapy or medical advice. If the person mentions self-harm, suicide, abuse or being in danger, stop coaching, respond gently in 2 or 3 sentences, give Lifeline 13 11 14 and 000 for emergencies, and encourage them to tell someone they trust today. If they want a human coach, offer the free 30-minute call with Kim.\n'+
-  'Reply only with your next message to the person.';
-  var sampleFn=null,turns=[],ctl=null,demoStep={};
-  var log=document.getElementById('log'),status=document.getElementById('status'),inp=document.getElementById('cinput'),send=document.getElementById('send'),stop=document.getElementById('stop');
-  function setStatus(s){status.textContent=s==='live'?'Live AI':s==='demo'?'Demo replies':'Connecting…';status.className='status'+(s==='live'?' live':'')}
-  if(window.claude&&typeof window.claude.use==='function'){window.claude.use('sample').then(function(s){sampleFn=s;setStatus(s?'live':'demo')}).catch(function(){setStatus('demo')})}else setStatus('demo');
-  function add(cls,text,who){if(who){var w=document.createElement('div');w.className='who';w.textContent=who;log.appendChild(w)}var m=document.createElement('div');m.className='msg '+cls;m.textContent=text;log.appendChild(m);log.scrollTop=log.scrollHeight;return m}
-  function crisis(t){return /suicid|kill myself|end it all|self[- ]harm|hurt myself|don.?t want to be here|want to die/i.test(t)}
-  function demoReply(t){
-    var k=/^I did my next step/i.test(t)?'did':/^I haven.t done my next step/i.test(t)?'notyet':/interview/i.test(t)?'interview':/reject|no\b|didn.?t get|fail/i.test(t)?'reject':/don.?t know|what i want|lost|stuck/i.test(t)?'lost':/\d+\s*\/\s*10|confidence right now/i.test(t)?'rate':'gen';
-    var s=demoStep[k]=(demoStep[k]||0)+1;
-    var R={interview:['Okay, an interview tomorrow. First, what is the role, and what is the one question you are most worried they will ask?','Good, that is a real question, so let us build a real answer. Think of one moment, at work, uni or anywhere, where you handled something like that. Tell me what the situation was, in two sentences.','That is your Situation. Now what was your task in it, and what did you actually do? Keep it to what you did, not the team.','That is a proper answer: situation, what you did, what happened. Say it out loud once tonight. On a scale of 1 to 10, where is your confidence about that question right now?'],
-      reject:['Another no. That stings, and the part of you that is tired of this is doing its job. How many is that now, and which one hurt the most?','Thank you for telling me. A rejection is a decision about a fit, not a verdict on you. Before we touch the next application, tell me one thing you did well in that process, even a small one.','That counts. You already have things worth talking about. One next step for today: write that one thing down where you will see it tomorrow. Nothing else today. How does that sit?'],
-      lost:['Not knowing what you want is more common than it looks, and you do not need the whole answer today. Let us start small: what is one thing you are naturally good at, that people ask you for help with?','That is a strength, and strengths are clues. Second question: what gives you energy, the thing you lose track of time doing?','Now the last one: what matters most to you, the thing you would not trade? Hold those three together and a direction usually shows up. Your next step today is to write all three on one line.'],
-      did:['You did it. That counts, and it was yours. How did it feel once it was done?','Hold on to that. What is the next small step, something you could do today?'],
-      notyet:['No stress, that happens. What got in the way: time, nerves, or was the step too big?','Then let us make it smaller. What is a version of it you could finish in ten minutes?'],
-      rate:['Thanks for the number. Remember it, we will check it again after one practice. What would move it up by just one point?','Got it, and it is saved next to your last one. Any movement counts, even one point. What did you do between the two numbers that made the difference?'],
-      gen:['Tell me what is going on this week, in your own words. Not the whole story, just the part that is loudest right now.','Okay. What would feel like one small win by the end of today?','Then that is your next step. You do not need all the answers today, just that one. Want to practise it with me now?']};
-    var arr=R[k];return arr[Math.min(s,arr.length)-1];
-  }
-  function trimTurns(){while(turns.length>14)turns.shift();while(turns.length&&turns[0].role!=='user')turns.shift()}
-  async function sendMsg(text,spoken){
-    text=(text||'').trim();if(!text)return;
-    add('me',text);inp.value='';
-    if(spoken){var sp=document.createElement('div');sp.className='spoken num';sp.textContent=spoken.meta;log.appendChild(sp);var tp=add('tip','');tp.innerHTML='<b>Delivery</b>';tp.appendChild(document.createTextNode(spoken.tip))}
-    if(crisis(text)){add('sys','It sounds like things are really heavy right now. You deserve support from a person today. Lifeline 13 11 14 (24/7), Beyond Blue 1300 22 4636, or 000 if you are in danger. Please tell someone you trust.');if(check){clearOpts();check=null;syncStarters()}}
-    if(check){checkAnswer(text);return}
-    turns.push({role:'user',content:text});trimTurns();
-    var bubble=add('ai','Thinking…','Coach Kim AI');
-    if(!sampleFn){await new Promise(function(r){setTimeout(r,700)});var rep=spoken?'That is a real moment, and you told it in your own words. Now give it an ending: what changed because of what you did? Say it once more with that last line.':crisis(text)?'I am staying right here with you. Will you call one of those numbers, or tell someone you trust, today?':(!bq.length||/^I did my next step|^I haven.t done my next step|\d+\s*\/\s*10/i.test(text))?demoReply(text):bq.shift();bubble.textContent=rep;turns.push({role:'assistant',content:rep});nudgeStep();log.scrollTop=log.scrollHeight;return}
-    ctl=new AbortController();send.disabled=true;stop.hidden=false;
-    try{
-      var res=await sampleFn([{role:'user',content:RULES+ctx()}].concat(turns),{cache:false,modelTier:'quick',signal:ctl.signal,onText:function(u){bubble.textContent=u.text;log.scrollTop=log.scrollHeight}});
-      turns.push({role:'assistant',content:res.text});nudgeStep();
-    }catch(e){
-      var c=e&&e.code;
-      if(c==='cancelled'){bubble.textContent=e.text||'(stopped)'}
-      else if(c==='not_granted'||c==='sampling_disabled'||c==='not_declared'||c==='capability_disabled'){sampleFn=null;setStatus('demo');bubble.textContent=demoReply(text)}
-      else if(c==='rate_limited'){bubble.textContent='Claude is busy for a moment. Try again in a minute.'}
-      else if(c==='refused'){bubble.textContent='I can’t help with that one. Tell me what is going on with work or study instead.'}
-      else{bubble.textContent=(e&&e.text)||'Something went wrong. Try sending that again.'}
-    }finally{send.disabled=false;stop.hidden=true;ctl=null;log.scrollTop=log.scrollHeight}
-  }
-  document.getElementById('cform').addEventListener('submit',function(e){e.preventDefault();sendMsg(inp.value)});
-  stop.addEventListener('click',function(){if(ctl)ctl.abort()});
-  document.querySelectorAll('#starters button').forEach(function(b){b.addEventListener('click',function(){sendMsg(b.textContent)})});
-  var cb=document.getElementById('confbtns');for(var i=1;i<=10;i++){(function(n){var b=document.createElement('button');b.type='button';b.textContent=n;b.addEventListener('click',function(){saveConf(n);sendMsg('My confidence right now is '+n+'/10.')});cb.appendChild(b)})(i)}
-  // ---------- say it out loud ----------
-  var SR=window.SpeechRecognition||window.webkitSpeechRecognition,sr=null,recOn=false,recT0=0,recTick=null,finalTxt='',interimTxt='';
-  var recBox=document.getElementById('rec'),recText=document.getElementById('rectext'),recTime=document.getElementById('rectime'),cform=document.getElementById('cform');
-  function mmss(s){return Math.floor(s/60)+':'+('0'+Math.floor(s%60)).slice(-2)}
-  function recUI(on){recBox.hidden=!on;cform.hidden=on;document.getElementById('starters').hidden=on||!!check;if(!on){clearInterval(recTick)}}
-  function recStop(){recOn=false;if(sr){try{sr.stop()}catch(e){}}recUI(false)}
-  function recStart(){
-    if(!SR){add('sys','Speaking practice needs a browser that can turn speech into text, such as Chrome, Edge or Safari. You can type your answer instead.');return}
-    finalTxt='';interimTxt='';recText.textContent='Say your answer out loud. Take your time.';recText.className='';recTime.textContent='0:00';
-    sr=new SR();sr.lang='en-AU';sr.continuous=true;sr.interimResults=true;
-    sr.onresult=function(e){interimTxt='';for(var i=e.resultIndex;i<e.results.length;i++){var t=e.results[i][0].transcript;if(e.results[i].isFinal)finalTxt+=t+' ';else interimTxt+=t}var all=(finalTxt+interimTxt).trim();if(all){recText.textContent=all;recText.className='has';recText.scrollTop=recText.scrollHeight}};
-    sr.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){recStop();add('sys','The microphone is blocked for this page. Allow it in your browser settings, or type your answer instead.')}};
-    sr.onend=function(){if(recOn){try{sr.start()}catch(e){}}};
-    try{sr.start()}catch(e){add('sys','The microphone could not start. You can type your answer instead.');return}
-    recOn=true;recT0=Date.now();recUI(true);recTick=setInterval(function(){recTime.textContent=mmss((Date.now()-recT0)/1000)},500);
-  }
-  function recDone(){
-    var secs=Math.max(1,Math.round((Date.now()-recT0)/1000)),text=(finalTxt+interimTxt).replace(/\s+/g,' ').trim();recStop();
-    if(!text){add('sys','I did not catch anything. Try again a little closer to the microphone, or type your answer.');return}
-    var words=text.split(' ').length,wpm=Math.round(words/secs*60),fill=(text.match(/\b(um+|uh+|erm+|you know|sort of|kind of|basically)\b/gi)||[]).length;
-    var tip=secs<30?'That was short. Add what you did and what happened as a result.':secs>90?'That ran long. Aim for under 90 seconds by trimming the set-up.':'Good length. Most strong answers land between 30 and 90 seconds.';
-    if(secs>=10)tip+=wpm>175?' You were speaking fast, so pause between the parts.':wpm<95?' Unhurried pace. Keep the pauses, cut any restarts.':' Steady pace.';
-    if(fill)tip+=' I caught '+fill+' filler word'+(fill>1?'s':'')+'. A short silence works better.';
-    sendMsg(text,{meta:'Spoken · '+mmss(secs)+' · '+words+' words'+(secs>=10?' · '+wpm+' words a minute':''),tip:tip});
-  }
-  document.getElementById('mic').addEventListener('click',recStart);
-  document.getElementById('recdone').addEventListener('click',recDone);
-  document.getElementById('reccancel').addEventListener('click',recStop);
-
-  // ---------- the check: find what is in the way ----------
-  var check=null,blockMem=null,bq=[];
-  function syncStarters(){var on=!!check;document.getElementById('starters').hidden=recOn||on;document.getElementById('stepbar').hidden=on;document.querySelector('.cin .conf').hidden=on}
-  function getBlocker(){try{var v=JSON.parse(localStorage.getItem('eluvo-blocker')||'null');if(v&&BLOCKERS[v.id])return v}catch(e){}return blockMem}
-  function setBlocker(b){blockMem=b;try{if(b)localStorage.setItem('eluvo-blocker',JSON.stringify(b));else localStorage.removeItem('eluvo-blocker')}catch(e){}renderKit(b?BLOCKERS[b.id]:KIT0);renderProg();renderHero()}
-  function ctx(){var b=getBlocker();if(!b)return '';var B=BLOCKERS[b.id];return '\nContext from a short check this person completed: what looks to be in the way is "'+B.name+'" ('+B.looks+') '+(b.fit==='yes'?'They agreed it fits.':'They chose this themselves.')+' Their own words: "'+(b.words||'').slice(0,200)+'". What helps: '+B.helps+' Work from this and do not repeat the check unless they say it no longer fits.'}
-  var BEH=[['I put it off',{avoid:2,overload:1}],['I don’t know where to start',{overload:2,direction:1,knowhow:1}],['I start, then freeze or go blank',{nerves:2}],['I would do it, but I don’t know how',{knowhow:2}]];
-  var VOICE=[['“What’s the point, they’ll say no anyway.”','avoid'],['“I’ve got nothing they’d want.”','strengths'],['“I don’t even know what I want.”','direction'],['“There’s too much. I can’t keep up.”','overload'],['“I’ll mess it up on the day.”','nerves'],['“Nobody ever showed me how.”','knowhow'],['“I work hard and nobody notices.”','seen'],['“Other things in my life are taking over.”','load']];
-  function kwScore(text,w){var t=text.toLowerCase().replace(/[’']/g,'');ORDER.forEach(function(id){var n=0;BLOCKERS[id].kw.forEach(function(k){if(t.indexOf(k)>=0)n++});if(n)check.scores[id]=(check.scores[id]||0)+Math.min(n,2)*w})}
-  function bump(o){Object.keys(o).forEach(function(k){check.scores[k]=(check.scores[k]||0)+o[k]})}
-  function opts(list,cb,cls){var d=document.createElement('div');d.className='opts'+(cls?' '+cls:'');list.forEach(function(l,i){var b=document.createElement('button');b.type='button';b.textContent=l;b.addEventListener('click',function(){cb(i,l,d,b)});d.appendChild(b)});log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
-  function clearOpts(){log.querySelectorAll('.opts.q').forEach(function(o){o.remove()})}
-  function say(text){return add('ai',text,'Coach Kim AI')}
-  function askQ(){
-    clearOpts();
-    if(check.step===2){say('Thanks for telling me. '+(check.greeted?'':'I’m Kim’s AI coach, not Kim herself. ')+'Before any advice, I want to work out what is actually in the way. Three quick questions.\n\nWhen it is time to do the next thing, like applying, preparing or opening the books, what usually happens?');opts(BEH.map(function(x){return x[0]}),function(i,l){check.pick=i;sendMsg(l)},'q')}
-    else if(check.step===3){say('Which of these sounds most like the voice in your head?');opts(VOICE.map(function(x){return x[0]}),function(i,l){check.pick=i;sendMsg(l)},'q')}
-    else{say('Last one. How confident do you feel about this right now, from 1 to 10?');opts(['1','2','3','4','5','6','7','8','9','10'],function(i){saveConf(i+1);sendMsg('My confidence right now is '+(i+1)+'/10.')},'q nums')}
-  }
-  function startCheck(seed){
-    check={step:1,scores:{},words:'',beh:'',voice:'',pick:null,greeted:false};syncStarters();
-    if(seed&&seed.trim())sendMsg(seed);
-    else{check.greeted=true;say('Hi, I’m Kim’s AI coach. I am not Kim, but I work the way she does. Before any advice, let’s work out what is actually in the way. It takes about two minutes.\n\nWhat is going on this week? Your own words are fine.')}
-  }
-  function checkAnswer(text){
-    clearOpts();var i=check.pick;check.pick=null;
-    if(check.step===1){check.words=text;kwScore(text,1);check.step=2}
-    else if(check.step===2){check.beh=text;if(i!=null)bump(BEH[i][1]);else kwScore(text,2);check.step=3}
-    else if(check.step===3){check.voice=text;if(i!=null){var o={};o[VOICE[i][1]]=3;bump(o)}else kwScore(text,2);check.step=4}
-    else check.step=5;
-    setTimeout(function(){if(!check)return;if(check.step<5)askQ();else showResult()},500);
-  }
-  function showResult(){
-    var c=check,rank=ORDER.slice().sort(function(a,b){return (c.scores[b]||0)-(c.scores[a]||0)});
-    if(!(c.scores[rank[0]]>0)){say('Thanks. I could not tell from that alone. Which of these is closest to what is in the way?');pickList(ORDER,c);return}
-    say('Thanks. Here is what I am hearing.');resultCard(rank[0],c,rank);
-  }
-  function quote(t){t=t.replace(/^[“"]|[”"]$/g,'');return esc(t.length>110?t.slice(0,107)+'…':t)}
-  function resultCard(id,c,rank){
-    var B=BLOCKERS[id],d=document.createElement('div'),why=[];d.className='wcard';
-    if(c.words)why.push('You said: “'+quote(c.words)+'”');if(c.beh)why.push('When it is time to act: “'+quote(c.beh)+'”');if(c.voice)why.push('The voice in your head: “'+quote(c.voice)+'”');
-    d.innerHTML='<small>What looks to be in the way</small><div class="wn">'+esc(B.name)+'</div><p>'+esc(B.looks)+'</p>'+(why.length?'<div class="why"><b>Why I think so</b><ul>'+why.map(function(w){return '<li>'+w+'</li>'}).join('')+'</ul></div>':'')+'<div class="acts"><button class="btn btn-gold sm" type="button" data-w="yes">Yes, that’s it</button><button class="btn btn-line sm" type="button" data-w="no">Not quite</button></div>';
-    log.appendChild(d);log.scrollTop=log.scrollHeight;
-    d.querySelector('.acts').addEventListener('click',function(e){
-      var b=e.target.closest('[data-w]');if(!b)return;
-      if(b.dataset.w==='yes'){d.querySelector('.acts').outerHTML='<div class="fit">✓ You said this fits</div>';finishCheck(id,c,'yes')}
-      else{d.querySelector('.acts').outerHTML='<div class="fit no">You said this is not quite it</div>';say('Fair enough, you know yourself better than I do. Which of these is closer?');pickList(rank.filter(function(x){return x!==id}).slice(0,4),c)}
-    });
-  }
-  function pickList(ids,c){
-    opts(ids.map(function(x){return BLOCKERS[x].name}).concat(['None of these']),function(i,l,el){
-      el.remove();add('me',l);
-      if(i>=ids.length){check=null;syncStarters();setTimeout(function(){say('That is useful to know. Tell me in your own words what you think is in the way, and we will work from there.')},400);return}
-      finishCheck(ids[i],c,'picked');
-    },'q');
-  }
-  function finishCheck(id,c,fit){
-    var B=BLOCKERS[id];check=null;syncStarters();stepAsked=true;bq=B.follow.slice();
-    setBlocker({id:id,t:Date.now(),words:c.words,beh:c.beh,voice:c.voice,fit:fit});
-    var pw=pathOf(id),msg=(fit==='yes'?'Good. Naming it is half the work.':'Thanks, that helps. '+B.looks)+(pw?' That puts you on the pathway “'+pw.t+'”.':'')+'\n\nWhat helps: '+B.helps+'\n\nA first step for today: “'+B.step+'” Use it as it is, or change it to your own words.';
-    turns.push({role:'user',content:(c.words||'I feel stuck.')+(c.beh?' When it is time to act: '+c.beh+'.':'')+(c.voice?' The voice in my head says: '+c.voice:'')});
-    turns.push({role:'assistant',content:'What looks to be in the way: '+B.name+'. '+msg});trimTurns();
-    setTimeout(function(){
-      say(msg);
-      opts(['Save that as my next step','See what helps with this','Talk to a person'],function(i,l,el,b){
-        if(i===0){saveStep(B.step);b.disabled=true;b.textContent='Saved ✓';add('tip','').innerHTML='<b>Saved</b>Your next step is saved on this device. Tap “Change” below to put it in your own words.'}
-        else if(i===1){closeAll();renderKit(B);document.getElementById('start').scrollIntoView({behavior:'smooth'})}
-        else window.open('https://cal.com/coach-kim/let-s-talk','_blank');
-      },'acts');
-    },500);
-  }
-  document.addEventListener('click',function(e){
-    if(e.target.closest('[data-redo]')){setBlocker(null);openChat('kim',null,{check:true})}
-    else if(e.target.closest('[data-startcheck]'))openChat('kim',null,{check:true});
-  });
-
-  renderStepBar();renderHero();
-
-  function openChat(id,seed,opt){
-    opt=opt||{};
-    if(id!=='kim'){var c=COACHES.filter(function(x){return x.id===id})[0];add('sys','Only Coach Kim’s AI is live in this mockup. '+(c?c.name+'’s':'This')+' AI coach would work the same way, trained on their own rulebook. Continuing with Coach Kim.')}
-    prof.classList.remove('on');openD(chat);if(!window.matchMedia('(pointer:coarse)').matches)setTimeout(function(){inp.focus()},250);
-    if(check){if(seed&&seed.trim())sendMsg(seed);return}
-    if(opt.check&&!getBlocker()){startCheck(seed);return}
-    if(!log.querySelector('.msg.ai')){add('ai','Hi, I’m Kim’s AI coach. I am not Kim, but I work the way she does: one step at a time. What is going on this week?','Coach Kim AI')}
-    if(seed&&seed.trim())sendMsg(seed);
-  }
-})();
-</script>
-
+</main>
 </body>
 </html>
