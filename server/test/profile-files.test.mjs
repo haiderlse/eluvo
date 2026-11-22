@@ -319,7 +319,7 @@ test('a CV fills work history and study with source upload, never a phone number
   const again = await s.upload(li, docx);
   assert.equal(again.status, 201);
   assert.equal(allFilesIn(path.join(s.dataDir, 'files')).length, 1);
-  assert.equal((await s.call('/api/account/delete', { cookie: li.cookie, method: 'POST', body: { confirm: 'DELETE' } })).status, 204);
+  assert.equal((await s.call('/api/account/delete', { cookie: li.cookie, method: 'POST', body: { confirm: 'DELETE', password: goodSignup().password } })).status, 204);
   assert.deepEqual([allFilesIn(path.join(s.dataDir, 'files')), fs.existsSync(path.join(s.dataDir, 'files', li.id))], [[], false]);
 });
 
@@ -799,4 +799,23 @@ test('Low 8: an upload that arrives as its account is being deleted is answered 
   assert.deepEqual([late.status, late.body.error], [401, 'need_signin']);
   assert.equal(fs.existsSync(path.join(slow.dir, pat2.id)), false);
   void pat;
+});
+
+test('Low 10: having a file back and removing one are rate-limited like the rest of the profile', async () => {
+  const seen = [];
+  const d = direct({ limit: (req, kind, opts) => { seen.push([req.method, kind, opts?.daily]); } });
+  const sam = d.store.createUser({ email: 'sam@example.com', role: 'user' });
+  const id = (await d.call('POST', '/api/files', sam, { body: makeDocx(CV), query: 'kind=cv' })).body.fileId;
+  seen.length = 0;
+  await d.call('GET', '/api/files/00000000-0000-0000-0000-000000000000', sam);
+  await d.call('DELETE', '/api/files/00000000-0000-0000-0000-000000000000', sam);
+  await d.call('DELETE', `/api/files/${id}`, sam);
+  assert.deepEqual(seen, [['GET', 'files', false], ['DELETE', 'files', false], ['DELETE', 'files', false]]);
+  // on the real server the limit holds: after FILES_PER_WINDOW asks, the next is told to wait
+  const s = await server({ FILES_PER_WINDOW: '3' });
+  const li = await s.join();
+  for (let i = 0; i < 3; i += 1) assert.equal((await s.call('/api/files/00000000-0000-0000-0000-000000000000', { cookie: li.cookie })).status, 404);
+  const over = await s.call('/api/files/00000000-0000-0000-0000-000000000000', { cookie: li.cookie });
+  assert.equal(over.status, 429);
+  assert.equal((await s.call('/api/files/00000000-0000-0000-0000-000000000000', { cookie: li.cookie, method: 'DELETE' })).status, 429);
 });

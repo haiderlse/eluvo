@@ -10,6 +10,7 @@ import { validateField, validateRecord, PARTS_GATED, SAFETY } from './validate.m
 import { CONSENT_VERSIONS, noticeHash } from './legal.mjs';
 import { recordKey, RECORD_KEY_VERSION } from './record-key.mjs';
 import { clearCookie, isHttps } from '../auth/http.mjs';
+import { verifyPassword } from '../auth/password.mjs';
 
 const BODY_LIMIT = 20_000;
 const UNDER_18 = '17 and under';
@@ -43,7 +44,7 @@ const ownRecordTypes = () => Object.keys(loadSchema().records).filter((type) => 
 
 export function createProfileRoutes({
   store, HttpError, readJson, send, limit, requireUser, requireOrigin, dataDir, legalFacts = {}, endLiveFor = () => 0, textSessions = null,
-  files = null, now = Date.now,
+  files = null, now = Date.now, verifyPassword: verify = verifyPassword,
 }) {
   const iso = () => new Date(now()).toISOString();
   const refuse = (field, reason, message = 'Check this answer and try again.') => Object.assign(new HttpError(400, 'bad_request', message), { extra: { field, reason } });
@@ -277,6 +278,28 @@ export function createProfileRoutes({
     // The owner account stays: it is the one that runs the site and can read the access log.
     if (user.role === 'owner') throw new HttpError(409, 'owner_cannot_delete', 'The owner account cannot be deleted from here. It is the account that runs this site.');
     if (data.confirm !== 'DELETE') throw refuse('confirm', 'required', 'Type DELETE to confirm.');
+    // An account with a password is deleted only with that password: a sign-in left open is not
+    // enough. Wrong ones are counted, and lock the account, exactly as wrong sign-ins do; a locked
+    // account gets the same answer as a wrong password. An account with no password (made through
+    // LinkedIn) has nothing to give: the typed word confirms it.
+    const hash = store.passwordHashOf(user.id);
+    if (hash !== null) {
+      if (typeof data.password !== 'string' || data.password === '') throw refuse('password', 'required', 'Enter your password to delete your account.');
+      limit(req, 'login', { daily: false });
+      let right;
+      try {
+        right = await verify(data.password, hash);
+      } catch (error) {
+        if (error?.code === 'busy') throw new HttpError(503, 'busy', 'The server is busy. Try again in a moment.');
+        throw error;
+      }
+      const locked = store.loginLock(user.id, now()) !== null;
+      if (!right || locked) {
+        if (!locked) store.recordLoginFailure(user.id, now());
+        throw new HttpError(403, 'bad_password', "That password didn't work. If you've tried several times, wait 15 minutes and try again.");
+      }
+      store.clearLoginFailures(user.id);
+    }
     // The rows go first, in one transaction. Then whatever that person had open is closed: with the
     // account gone, nothing of the call can be saved again and no summary of it is ever started.
     store.deleteUser(user.id);
@@ -293,7 +316,7 @@ export function createProfileRoutes({
     'POST /api/profile/record': addRecord,
     'PUT /api/consents': putConsent,
     'POST /api/profile/delete-parts-data': deletePartsData,
-    'GET /api/export': exportData,
+    'POST /api/export': exportData, // a POST: it writes down that the download was asked for
     'POST /api/account/delete': deleteAccount,
   };
   const PATHS = new Set(Object.keys(exact).map((k) => k.split(' ')[1]));

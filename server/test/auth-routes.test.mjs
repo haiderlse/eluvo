@@ -64,8 +64,8 @@ test('signup saves the stage-1 answers with source form and the consents with ve
   assert.deepEqual(me.user, body.user);
   assert.deepEqual(Object.keys(me.consents).sort(), ['ai', 'parts_work', 'privacy', 'terms']);
   assert.equal(me.consents.terms.value, 'Yes');
-  assert.equal(me.consents.terms.version, 'v1');
-  assert.equal(me.consents.privacy.version, 'v1');
+  assert.equal(me.consents.terms.version, 'v2');
+  assert.equal(me.consents.privacy.version, 'v2');
   assert.equal(me.consents.parts_work.value, 'Yes');
 
   const store = storeOf(s);
@@ -152,7 +152,7 @@ test('signup refuses a missing consent, an out-of-date version and a bad optiona
   assert.equal((await answer({ consents: { terms: true, privacy: true, ai: true } })).field, 'consent_parts_work');
   assert.equal((await answer({ consents: { ...ok, parts_work: 'Maybe' } })).field, 'consent_parts_work');
   assert.equal((await answer({ consents: undefined })).status, 400);
-  for (const versions of [{ terms: 'v0', privacy: 'v1' }, { terms: 'v1', privacy: 'v2' }, { terms: 'v1' }, undefined]) {
+  for (const versions of [{ terms: 'v1', privacy: 'v1' }, { terms: 'v1', privacy: 'v2' }, { terms: 'v2', privacy: 'v1' }, { terms: 'v2', privacy: 'v3' }, { terms: 'v2' }, undefined]) { // v1: the notices before they were reworded
     const r = await answer({ versions });
     assert.deepEqual([r.status, r.error], [409, 'consent_outdated'], JSON.stringify(versions));
   }

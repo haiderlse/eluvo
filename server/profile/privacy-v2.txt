@@ -1,6 +1,6 @@
 Draft. Needs legal review before any pilot.
 
-C-Quest privacy notice (version 1)
+C-Quest privacy notice (version 2)
 
 What we store
 - Your email address, and your password in a scrambled form that we cannot read.
@@ -11,6 +11,9 @@ What we store
   that hold you back, and work you have done. You can see them in Your profile, and change or
   clear the ones you gave or that were filled in for you. A few are kept by the system (such as
   the date you joined) and cannot be edited; deleting your account removes those too.
+- What you clear stays cleared: later sessions and uploads do not fill it in again unless you
+  set it yourself. To do that we keep a note of which item you cleared and when, never what it
+  said.
 - A support note, if one is ever needed (see "Looking out for you" below).
 - If you are 17 or under: the name of the parent or guardian who agreed, and when.
 
@@ -54,18 +57,25 @@ Who can see it
 
 Your CV and LinkedIn
 - If you upload a CV, the file is kept in a private place on the server until you remove it or
-  delete your account. Only you and the owner can download it.
-- We read the CV to fill in your work history, study and tickets. We do not copy out your
-  surname, address, phone number, date of birth, photo or referees.
-- If you sign in with LinkedIn, LinkedIn gives us your name, email and profile picture. We use
-  the email for your account. The picture is thrown away.
+  delete your account. Only you can download the file. The owner can read the words in it, as
+  plain text, and each time that is logged.
+- We read the CV to fill in your work history, study and tickets. To do that, up to the first
+  30,000 characters of its text are sent to Anthropic. We do not copy out your surname, address,
+  phone number, date of birth, photo or referees.
+- If you remove the file, what was read from it stays in your profile unless you ask for that to
+  be removed as well.
+- If you sign in with LinkedIn, LinkedIn gives us your name, email, profile picture and its own
+  id for you. We use the email for your account, and keep a scrambled form of the id so that we
+  know it is you next time. The picture is thrown away.
 - If you paste your LinkedIn link, we keep the link. We cannot read your LinkedIn profile.
 
 How to download or delete it
 - Download: in Your profile, choose "Download my data". You get one file with everything linked
   to you.
-- Delete: in Your profile, choose "Delete my account". Everything linked to you is removed
-  straight away, and you are signed out. We keep only the time that an account was deleted.
+- Delete: in Your profile, choose "Delete my account" and give your password. Everything linked
+  to you is removed straight away, and you are signed out. We keep the time that an account was
+  deleted, and the log of when the owner looked at someone's information, with nothing in it
+  that says it was yours.
 
 Changing your mind
 You can change your consent choices in Your profile at any time. If you turn off AI replies,

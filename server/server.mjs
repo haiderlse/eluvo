@@ -145,6 +145,7 @@ function accountLimits() {
       login: readLimit(env, "LOGIN_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // sign-in tries per visitor per window
       signup: readLimit(env, "SIGNUP_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // accounts per visitor per window
       upload: readLimit(env, "UPLOAD_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // file uploads per visitor per window
+      files: readLimit(env, "FILES_PER_WINDOW", { def: 60, min: 1, max: 10000 }), // downloads and removals of one's files per visitor per window
       addressFails: readLimit(env, "ADDRESS_MAX_FAILS", { def: 20, min: 1, max: 10000 }), // wrong sign-ins per address in 15 minutes
       signupsPerDay: readLimit(env, "SIGNUPS_PER_DAY", { def: 200, min: 1, max: 100000 }), // new accounts per day, everyone together
       extractionsPerDay: readLimit(env, "EXTRACTIONS_PER_DAY", { def: 5, min: 1, max: 1000 }), // files read by a model per person per day
@@ -156,7 +157,7 @@ function accountLimits() {
 }
 const ACCOUNT_LIMITS = accountLimits();
 const WINDOW_MS = 5 * 60 * 1000;
-const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, end: 30, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup, profile: 240, export: 10, upload: ACCOUNT_LIMITS.upload, admin: 600 };
+const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, end: 30, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup, profile: 240, export: 10, upload: ACCOUNT_LIMITS.upload, files: ACCOUNT_LIMITS.files, admin: 600 };
 const hits = new Map();
 let day = "";
 let dayCount = 0;

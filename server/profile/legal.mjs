@@ -3,7 +3,9 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
-export const CONSENT_VERSIONS = Object.freeze({ terms: 'v1', privacy: 'v1' });
+// v2: both notices were reworded before anyone had agreed to v1 (no real account existed), so v1 is
+// simply gone. From here on, a change to a notice's text is a new version and a new file.
+export const CONSENT_VERSIONS = Object.freeze({ terms: 'v2', privacy: 'v2' });
 
 const cache = new Map();
 const WIDTH = 100;

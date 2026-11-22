@@ -43,7 +43,8 @@ async function server(env = {}) {
 }
 const fieldIn = (profile, name) => profile.stages.flatMap((st) => st.fields).find((f) => f.name === name);
 const NOTHING = { fields: [], records: [], safety: { out_of_scope: false, support_reason: null } };
-const EXPORT_METHOD = 'GET'; // the download
+const EXPORT_METHOD = 'POST'; // the download
+const PASSWORD = goodSignup().password;
 
 test('the profile shows each value with where it came from, grouped by stage, and never the support notes', async () => {
   const s = await server();
@@ -80,7 +81,7 @@ test('the profile shows each value with where it came from, grouped by stage, an
   assert.deepEqual(p.records.work_history.items.map((x) => [x.id, x.data, x.source]), [[work, { role: 'Barista' }, 'session']]);
   assert.deepEqual(p.records.work_history.fields.map((f) => f.name), ['role', 'workplace_type', 'how_long', 'main_tasks']);
   // consents: the latest of each
-  assert.deepEqual([p.consents.ai.value, p.consents.parts_work.value, p.consents.terms.version], ['Yes', 'Yes', 'v1']);
+  assert.deepEqual([p.consents.ai.value, p.consents.parts_work.value, p.consents.terms.version], ['Yes', 'Yes', 'v2']);
   assert.deepEqual(p.files, []);
   // the support notes are never sent to the person's page
   assert.ok(!r.text.includes('support_flags') && !r.text.includes('out_of_scope') && !r.text.includes('safety'), 'no support flag, and no out-of-scope flag');
@@ -180,7 +181,7 @@ test('records: the person can add, change and remove their own; one person can n
   assert.equal((await s.call(`/api/profile/record/${id}`, { cookie: li.cookie, method: 'PUT', body: { data: { role: 'Mine now' } } })).status, 404);
   assert.equal((await s.call(`/api/profile/record/${id}`, { cookie: li.cookie, method: 'DELETE' })).status, 404);
   assert.ok(!(await s.call('/api/profile', { cookie: li.cookie })).text.includes('Head barista'));
-  assert.ok(!(await s.call('/api/export', { cookie: li.cookie })).text.includes('Head barista'));
+  assert.ok(!(await s.call('/api/export', { cookie: li.cookie, method: 'POST' })).text.includes('Head barista'));
   assert.deepEqual(s.store.recordsOf(sam.id, 'work_history')[0].data, { role: 'Head barista' });
   // a link to a task must be to a task of their own
   const theirs = s.store.addRecord(li.id, 'tasks', { type: 'Small action', description: 'Li\'s task', status: 'to do' }, { source: 'person' });
@@ -210,7 +211,7 @@ test('turning off AI stops typed chat, and turning off parts work offers to dele
   const on = await consent({ kind: 'ai', value: 'Yes' });
   assert.equal(on.status, 200);
   const again = s.store.consentsOf(sam.id).ai;
-  assert.deepEqual([again.value, again.version, again.textSha256.length], ['Yes', 'v1', 64], 'turned back on, with the notice that was agreed to');
+  assert.deepEqual([again.value, again.version, again.textSha256.length], ['Yes', 'v2', 64], 'turned back on, with the notice that was agreed to');
   // parts work
   s.store.setField(sam.id, 'kind_reply', 'I can try anyway', { source: 'session' });
   s.store.setField(sam.id, 'c_to_build', 'Courage', { source: 'session' });
@@ -281,7 +282,7 @@ test('turning off AI, or deleting the account, ends that person\'s live call at 
   assert.equal((await s.call('/api/me', { cookie: owner.cookie })).status, 200, 'still signed in');
   // anyone else's goes, and their call with it
   const second = await calling(sam);
-  assert.equal((await s.call('/api/account/delete', { cookie: sam.cookie, method: 'POST', body: { confirm: 'DELETE' } })).status, 204);
+  assert.equal((await s.call('/api/account/delete', { cookie: sam.cookie, method: 'POST', body: { confirm: 'DELETE', password: PASSWORD } })).status, 204);
   await second.closed;
   await new Promise((r) => setTimeout(r, 100));
   for (const table of ['sessions', 'turns', 'profile_fields', 'profile_records', 'consents', 'stories', 'auth_tokens']) assert.equal(s.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`).get(sam.id).n, 0, table);
@@ -303,8 +304,12 @@ test('export is a download of every row of this person, with the support notes p
   s.store.setField(sam.id, 'out_of_scope_flag', { value: 'Yes', date: '2026-11-22T00:00:00.000Z' }, { source: 'system' });
   s.store.addRecord(li.id, 'work_history', { role: 'LI ONLY' }, { source: 'person' });
 
-  assert.equal((await s.call('/api/export')).status, 401);
-  const r = await s.call('/api/export', { cookie: sam.cookie });
+  assert.equal((await s.call('/api/export', { method: 'POST' })).status, 401);
+  // Low 10: the download writes down that it was asked for, so it is a POST from this site's own page, never a GET
+  assert.equal((await s.call('/api/export', { cookie: sam.cookie })).status, 405);
+  assert.equal((await s.call('/api/export', { cookie: sam.cookie, method: 'POST', origin: 'https://evil.example' })).status, 403);
+  assert.equal(s.store.getFields(sam.id).data_export_requested_at, undefined, 'and neither of those wrote anything');
+  const r = await s.call('/api/export', { cookie: sam.cookie, method: 'POST' });
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-disposition'), 'attachment; filename="c-quest-data.json"');
   assert.match(r.headers.get('content-type'), /^application\/json/);
@@ -348,11 +353,17 @@ test('delete removes everything and the files folder, signs out, and the email c
   const story = s.store.currentStory(sam.id, 'quest');
   const open = s.store.openSession({ userId: sam.id, mode: 'quest', channel: 'text', storyId: story.id });
   s.store.addTurn(open, 'user', 'hello');
-  for (const body of [{}, { confirm: 'delete' }, { confirm: 'DELETE ' }, { confirm: true }, []]) {
+  for (const body of [{}, { confirm: 'delete' }, { confirm: 'DELETE ' }, { confirm: true }, [], { password: PASSWORD }, { confirm: 'delete', password: PASSWORD }]) {
     assert.equal((await s.call('/api/account/delete', { cookie: sam.cookie, method: 'POST', body })).status, 400, JSON.stringify(body));
   }
+  // Low 10: an account with a password is deleted only with that password. A sign-in left open on a shared computer is not enough.
+  const bare = await s.call('/api/account/delete', { cookie: sam.cookie, method: 'POST', body: { confirm: 'DELETE' } });
+  assert.deepEqual([bare.status, bare.json.error, bare.json.field], [400, 'bad_request', 'password']);
+  const wrong = await s.call('/api/account/delete', { cookie: sam.cookie, method: 'POST', body: { confirm: 'DELETE', password: 'wrong password here' } });
+  assert.deepEqual([wrong.status, wrong.json.error], [403, 'bad_password']);
   assert.ok(s.store.userById(sam.id));
-  const r = await s.call('/api/account/delete', { cookie: sam.cookie, method: 'POST', body: { confirm: 'DELETE' } });
+  assert.equal((await s.call('/api/me', { cookie: sam.cookie })).status, 200, 'still signed in');
+  const r = await s.call('/api/account/delete', { cookie: sam.cookie, method: 'POST', body: { confirm: 'DELETE', password: PASSWORD } });
   assert.equal(r.status, 204);
   assert.match(r.headers.getSetCookie().join(';'), /eluvo_sid=;.*Max-Age=0/);
   assert.equal(r.headers.get('cache-control'), 'no-store');
@@ -374,7 +385,7 @@ test('every change needs the signed-in person and this site\'s own page; the acc
   const changes = [
     ['PUT', '/api/profile/field', { name: 'target_industry', value: 'Retail' }], ['POST', '/api/profile/record', { type: 'work_history', data: { role: 'Barista' } }],
     ['PUT', '/api/profile/record/abc', { data: { role: 'x' } }], ['DELETE', '/api/profile/record/abc', undefined], ['PUT', '/api/consents', { kind: 'share_with_coach', value: 'Nothing' }],
-    ['POST', '/api/profile/delete-parts-data', {}], ['POST', '/api/account/delete', { confirm: 'DELETE' }],
+    ['POST', '/api/profile/delete-parts-data', {}], ['POST', '/api/account/delete', { confirm: 'DELETE', password: PASSWORD }],
   ];
   for (const [method, pathname, body] of changes) {
     assert.equal((await s.call(pathname, { method, body })).status, 401, `${method} ${pathname} with no cookie`);
@@ -391,7 +402,7 @@ test('every change needs the signed-in person and this site\'s own page; the acc
 
 // Every route of the accounts area, as a signed-in person and as nobody. Later tasks add their routes to this list.
 export const ACCOUNT_ROUTES = [
-  ['GET', '/api/me'], ['GET', '/api/profile'], ['GET', '/api/export'], ['GET', '/api/schema/stage1'], ['GET', '/api/legal/privacy'], ['GET', '/api/legal/terms'],
+  ['GET', '/api/me'], ['GET', '/api/profile'], ['POST', '/api/export', {}], ['GET', '/api/export'], ['GET', '/api/schema/stage1'], ['GET', '/api/legal/privacy'], ['GET', '/api/legal/terms'],
   ['PUT', '/api/profile/field', { name: 'target_industry', value: 'Retail' }], ['PUT', '/api/profile/field', { name: 'nope', value: 1 }],
   ['POST', '/api/profile/record', { type: 'work_history', data: { role: 'Barista' } }], ['PUT', '/api/profile/record/abc', { data: {} }], ['DELETE', '/api/profile/record/abc'],
   ['PUT', '/api/consents', { kind: 'share_with_coach', value: 'Nothing' }], ['POST', '/api/profile/delete-parts-data', {}],
@@ -415,7 +426,7 @@ test('nothing in the accounts area may be kept by a browser or a proxy: every an
     }
   }
   // the ones that end the sign-in, last
-  for (const [pathname, body] of [['/api/auth/logout', {}], ['/api/account/delete', { confirm: 'DELETE' }]]) {
+  for (const [pathname, body] of [['/api/auth/logout', {}], ['/api/account/delete', { confirm: 'DELETE', password: PASSWORD }]]) {
     const who = await s.join({ email: `x${pathname.length}@example.com` });
     const r = await api(s.base, pathname, { method: 'POST', body, cookie: who.cookie });
     await r.arrayBuffer();
@@ -511,4 +522,23 @@ test('M-3: a value or a record the person cleared stays gone: the summary run ag
   // the account going takes the markers with it
   s.store.deleteUser(sam.id);
   assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM suppressed').get().n, 0);
+});
+
+test('Low 10: wrong passwords at "delete my account" are counted like wrong sign-ins and lock the account; an account with no password (made through LinkedIn) is deleted with the typed word alone', async () => {
+  const s = await server();
+  const sam = await s.join();
+  const del = (who, body) => s.call('/api/account/delete', { cookie: who.cookie, method: 'POST', body });
+  for (let i = 0; i < 5; i += 1) assert.equal((await del(sam, { confirm: 'DELETE', password: `not it ${i} at all` })).status, 403);
+  const locked = await del(sam, { confirm: 'DELETE', password: PASSWORD });
+  assert.deepEqual([locked.status, locked.json.error], [403, 'bad_password'], 'after five wrong ones even the right one is refused for a while, with the same answer');
+  assert.ok(s.store.userById(sam.id));
+  assert.ok(s.store.loginLock(sam.id, Date.now()));
+  s.store.clearLoginFailures(sam.id);
+  assert.equal((await del(sam, { confirm: 'DELETE', password: PASSWORD })).status, 204);
+  // no password on the account: nothing to ask for, so the typed word is what confirms it
+  const li = await s.join({ email: 'li@example.com', first_name: 'Li' });
+  s.db.prepare('UPDATE users SET password_hash = NULL WHERE id = ?').run(li.id);
+  assert.equal((await del(li, {})).status, 400);
+  assert.equal((await del(li, { confirm: 'DELETE' })).status, 204);
+  assert.equal(s.store.userById(li.id), null);
 });

@@ -79,7 +79,7 @@ test('signupProblems agrees with the server on which answer is wrong', async () 
   const cases = [{ world: 'Mining' }, { first_name: 'x'.repeat(25) }, { password: 'short' }, { age_band: '17 and under' }, { email: 'nope' },
     { consents: { terms: true, privacy: false, ai: true, parts_work: 'Yes' } }, { consents: { terms: true, privacy: true, ai: true } }, { accessibility_prefs: ['Dark mode'] }];
   for (const overrides of cases) {
-    const form = { ...good(overrides), versions: { terms: 'v1', privacy: 'v1' } };
+    const form = { ...good(overrides), versions: { terms: 'v2', privacy: 'v2' } };
     const r = await api(s.base, '/api/auth/signup', { method: 'POST', body: form });
     assert.equal(r.status, 400, JSON.stringify(overrides));
     assert.equal((await r.json()).field, Account.signupProblems(form, fields)[0].field, JSON.stringify(overrides));
@@ -253,7 +253,7 @@ test('the privacy notice says where speech and the voice run from what is switch
 
 test('the privacy text says draft, names Anthropic, says pictures and audio are not stored, and says how to delete', () => {
   const { version, text } = legalText('privacy');
-  assert.equal(version, 'v1');
+  assert.equal(version, 'v2');
   assert.equal(text.split('\n')[0], 'Draft. Needs legal review before any pilot.');
   const flat = text.replace(/\s+/g, ' ');
   assert.match(flat, /Anthropic/);
@@ -422,7 +422,7 @@ test('the sign-in and sign-up pages ask for the access code when the server want
     assert.equal(kept.size, 0);
     assert.equal((await Account.unlock(' let-me-in ')).ok, true);
     assert.equal(kept.get('eluvo-code'), 'let-me-in');
-    const form = { ...good(), versions: { terms: 'v1', privacy: 'v1' } };
+    const form = { ...good(), versions: { terms: 'v2', privacy: 'v2' } };
     assert.equal((await Account.api('/api/auth/signup', { body: form })).status, 201); // the code now rides along
     assert.equal((await Account.api('/api/auth/login', { body: { email: form.email, password: form.password } })).status, 200);
     // the page's flow: a refusal for want of a code opens the box; with a code typed, it is checked first

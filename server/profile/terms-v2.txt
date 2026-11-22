@@ -1,6 +1,6 @@
 Draft. Needs legal review before any pilot.
 
-C-Quest terms (version 1)
+C-Quest terms (version 2)
 
 What C-Quest is
 C-Quest is a guided conversation with Kim, an AI professional made by Eluvo. Kim helps you notice

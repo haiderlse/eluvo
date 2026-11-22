@@ -206,6 +206,7 @@ export function createFileRoutes({
       return true;
     }
     const id = pathname.slice('/api/files/'.length);
+    limit(req, 'files', { daily: false }); // having a file back, or removing one: each reads or changes the disk
     if (req.method === 'GET') download(req, res, user, id);
     else if (req.method === 'DELETE') await remove(req, res, user, id, query);
     else send(res, 405, { error: 'method_not_allowed' });

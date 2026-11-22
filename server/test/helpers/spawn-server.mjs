@@ -57,7 +57,7 @@ export const goodSignup = (overrides = {}) => ({
   experience_level: 'None yet',
   world: 'Office and admin (more to come)',
   consents: { terms: true, privacy: true, ai: true, parts_work: 'Yes' },
-  versions: { terms: 'v1', privacy: 'v1' },
+  versions: { terms: 'v2', privacy: 'v2' },
   ...overrides,
 });
 
