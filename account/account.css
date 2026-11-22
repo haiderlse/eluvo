@@ -92,3 +92,4 @@
 /* the reset page loads nothing from anywhere else: the device's own fonts */
 body.sysfont{--app-display:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;--app-text:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 @media (prefers-reduced-motion:reduce){ .acct *{scroll-behavior:auto} }
+.stack>.mini,.acct>.mini{justify-self:start}

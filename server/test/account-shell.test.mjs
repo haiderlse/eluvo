@@ -18,7 +18,7 @@ const up = (html) => html.replace(/\b(href|src)="(?![a-z]+:|#|\/|\.\.\/)([^"]+)"
 test('the account pages are the ones this test knows', () => {
   assert.deepEqual(PAGES, EXPECTED_PAGES);
 });
-const EXPECTED_PAGES = ['index.html', 'legal.html', 'profile.html', 'signup.html'];
+const EXPECTED_PAGES = ['admin.html', 'index.html', 'legal.html', 'profile.html', 'reset.html', 'signup.html'];
 
 test('every account page is in the app shell: the identical top bar and tab bar from tools/shell.html, with the site\'s addresses one folder up', () => {
   const snippet = read('tools/shell.html');
@@ -209,4 +209,42 @@ test('sign-up offers the CV upload as an optional step once the account is made'
   assert.match(js, /stepTwo\(r\.body && r\.body\.user\);/);
   assert.match(js, /AccountUpload\.box\(document, Account, \{ kind: 'cv'/);
   assert.match(js, /\$\('step2Go'\)\.href = next;/, 'the way on keeps where the person was going');
+});
+
+// ---------- the reset page ----------
+test('the reset page takes the token out of the address bar at once, sends it once, and loads nothing from any other site', () => {
+  const html = read('account/reset.html'), js = read('account/reset.page.js');
+  assert.match(js, /var token = Account\.takeHash\(window\)\.raw;/, 'read from # and removed with history.replaceState (takeHash)');
+  assert.match(read('account/account.js'), /win\.history\.replaceState\(null, '', win\.location\.pathname \+ win\.location\.search\)/);
+  assert.match(js, /Account\.api\('\/api\/auth\/reset', \{ body: \{ token: token, password: password \} \}\)/);
+  assert.ok(!/Storage|cookie|console\./.test(js), 'the token is never stored or logged');
+  // no third-party resource of any kind: no font service, no address with a scheme, the device's own fonts
+  assert.ok(!/https?:|\/\/[a-z]/i.test(html.replace(/<!--[\s\S]*?-->/g, '').replace(/xmlns="[^"]*"/g, '')), 'no address of another site in the page');
+  assert.match(html, /<body class="app sysfont" /);
+  assert.match(read('account/account.css'), /body\.sysfont\{--app-display:system-ui,[^}]*--app-text:system-ui,/);
+  assert.match(html, /<input type="password" id="password" name="password" autocomplete="new-password" aria-describedby="password-hint problem" required>/);
+  assert.match(html, /<label for="password">New password<\/label>/);
+  assert.match(js, /b\.error === 'bad_token'/);
+});
+
+// ---------- the owner's page ----------
+test('the owner\'s page: every list is asked for by page and limit (100 at most), a reset link is shown once and never kept, and codes are given words', () => {
+  const html = read('account/admin.html'), js = read('account/admin.page.js');
+  const sizes = /var PEOPLE = (\d+), ROWS = (\d+), TURNS = (\d+), LOG = (\d+);/.exec(js);
+  assert.ok(sizes && sizes.slice(1).every((n) => Number(n) >= 1 && Number(n) <= 100), 'page sizes are 100 at most');
+  // each list route is only ever called with q(page, limit)
+  for (const list of ["'/api/admin/users' + q(page, PEOPLE)", "'/records' + q(page, ROWS)", "'/sessions' + q(page, ROWS)", "'/turns' + q(page, TURNS)", "'/api/admin/access-log' + q(page, LOG)"]) assert.ok(js.includes(list), list);
+  assert.match(js, /var q = function \(page, limit\) \{ return '\?page=' \+ page \+ '&limit=' \+ limit; \};/);
+  for (const call of ["'/resummarize', { body: {} }", "'/status', { method: 'PUT', body: { status: pick.value } }", "'/reset-link', { body: {} }", "href: '/api/admin/files/' + encodeURIComponent(file.id) + '/text', download: true, text: 'Read text of upload'"]) assert.ok(js.includes(call), call);
+  // the reset link lives in one read-only box, with a Copy button; it is cleared when the person view is left
+  assert.match(html, /<input type="text" id="resetUrl" readonly aria-describedby="resetNote"><button class="mini" type="button" id="resetCopy">Copy<\/button>/);
+  assert.match(js, /\$\('toPeople'\)\.addEventListener\('click', function \(\) \{ \$\('resetUrl'\)\.value = '';/);
+  assert.match(js, /navigator\.clipboard\.writeText\(\$\('resetUrl'\)\.value\)/);
+  assert.equal((js.match(/r\.body\.url/g) ?? []).length, 1, 'the link goes to that box and nowhere else');
+  // shown only to the owner (the server refuses everyone else on every route as well)
+  assert.match(js, /r\.body\.user\.owner !== true\) \{[^}]*\$\('gate'\)\.hidden = false;/);
+  assert.match(html, /<div class="stack" id="body" hidden>/);
+  // short codes never stand alone: each has words, and one with none is "Another reason (code)"
+  for (const map of ['ENDED', 'SUMMARY', 'ERRORS', 'ACTIONS']) assert.match(js, new RegExp(`worded\\(${map}, `), map);
+  for (const action of ['list_users', 'view_profile', 'view_sessions', 'view_records', 'view_transcript', 'rerun_summary', 'update_flag', 'make_reset_link', 'view_file_text']) assert.match(js, new RegExp(`\\b${action}: ['"]`), action);
 });

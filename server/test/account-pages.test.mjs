@@ -560,7 +560,7 @@ test('Low 7: the account pages are sent with a strict content policy and no refe
   const s = await startServer({ OWNER_EMAIL: 'owner@example.com' });
   try {
     const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
-    for (const p of ['/account/', '/account/index.html', '/account/signup.html', '/account/legal.html', '/account/account.css', '/account/account.js', '/account/profile.html', '/account/profile.page.js', '/account/upload.js', '/account/index.page.js', '/account/signup.page.js', '/account/legal.page.js']) {
+    for (const p of ['/account/', '/account/index.html', '/account/signup.html', '/account/legal.html', '/account/account.css', '/account/account.js', '/account/profile.html', '/account/profile.page.js', '/account/upload.js', '/account/admin.html', '/account/admin.page.js', '/account/reset.html', '/account/reset.page.js', '/account/index.page.js', '/account/signup.page.js', '/account/legal.page.js']) {
       const r = await fetch(s.base + p);
       await r.arrayBuffer();
       assert.deepEqual([r.status, r.headers.get('content-security-policy'), r.headers.get('referrer-policy'), r.headers.get('x-content-type-options'), r.headers.get('cache-control')], [200, CSP, 'no-referrer', 'nosniff', 'no-store'], p);
@@ -573,7 +573,7 @@ test('Low 7: the account pages are sent with a strict content policy and no refe
   }
   // what the pages are made of, so the policy is not broken by the pages it protects
   const EXTRA_SCRIPTS = { signup: ['upload.js'], profile: ['upload.js'] };
-  for (const name of ['index', 'signup', 'legal', 'profile']) {
+  for (const name of ['index', 'signup', 'legal', 'profile', 'admin']) {
     const html = fs.readFileSync(`account/${name}.html`, 'utf8');
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
     assert.deepEqual(scripts.map((m) => [m[1].trim(), m[2].trim()]), [['src="../app.js"', ''], ['src="account.js"', ''], ...(EXTRA_SCRIPTS[name] ?? []).map((f) => [`src="${f}"`, '']), [`src="${name}.page.js"`, '']], `${name}.html: every script is a file of this site`);
