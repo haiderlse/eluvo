@@ -3,6 +3,7 @@
 import { validateField } from '../profile/validate.mjs';
 import { CONSENT_VERSIONS, legalText } from '../profile/legal.mjs';
 import { isOwner } from '../profile/backend.mjs';
+import crypto from 'node:crypto';
 import { normalizeEmail, emailOk, passwordProblem, hashPassword, verifyPassword } from './password.mjs';
 import { hashToken } from './tokens.mjs';
 import { parseCookies, sessionCookie, clearCookie, isHttps, originOk } from './http.mjs';
@@ -13,6 +14,9 @@ const REQUIRED_ANSWERS = ['first_name', 'age_band', 'start_option', 'situation',
 const OPTIONAL_ANSWERS = ['pace_preference', 'accessibility_prefs', 'referral_source'];
 const REQUIRED_CONSENTS = ['terms', 'privacy', 'ai'];
 const UNDER_18 = '17 and under';
+const MIN_SETUP_TOKEN = 24;
+
+const digest = (text) => crypto.createHash('sha256').update(text, 'utf8').digest();
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isBlank = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
@@ -27,8 +31,16 @@ class Refusal extends Error {
 }
 const badAnswer = (field, reason, message = 'Check this answer and try again.') => new Refusal(400, { error: 'bad_request', message, field, reason });
 
-export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, HttpError, readJson, limit, requireAccess, origins, send, visitor = () => '' }) {
+export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, ownerSetupToken = '', HttpError, readJson, limit, requireAccess, origins, send, visitor = () => '' }) {
   const owner = normalizeEmail(ownerEmail);
+
+  // The owner's account can be made once, and only by someone who holds OWNER_SETUP_TOKEN from the
+  // server's settings. With no token set (or a short one), it cannot be made at all.
+  function mayBecomeOwner(given) {
+    if (typeof ownerSetupToken !== 'string' || ownerSetupToken.length < MIN_SETUP_TOKEN) return false;
+    if (typeof given !== 'string' || given.length > 512) return false;
+    return crypto.timingSafeEqual(digest(given), digest(ownerSetupToken)) && !store.ownerExists();
+  }
 
   const tokenOf = (req) => parseCookies(req.headers.cookie)[COOKIE];
   function userOf(req) {
@@ -100,15 +112,20 @@ export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, Http
   }
 
   async function signup(req, res) {
-    const { email, password, answers, partsWork, guardian } = checkSignup(await body(req));
+    const data = await body(req);
+    const { email, password, answers, partsWork, guardian } = checkSignup(data);
     limit(req, 'signup', { daily: false }); // counted once the answers are good: from here on it costs a hash and a row
     const taken = () => new Refusal(409, { error: 'email_taken', message: 'There is already an account for that email. Sign in instead.' });
     if (store.userByEmail(email)) throw taken();
+    // The owner's email without the setup token gets the answer a taken email gets: nothing more.
+    const asOwner = email === owner;
+    if (asOwner && !mayBecomeOwner(data.setup_token)) throw taken();
     const passwordHash = await hashPassword(password);
     let user;
     try {
       user = store.transaction(() => {
-        const made = store.createUser({ email, passwordHash, role: email === owner ? 'owner' : 'user' });
+        if (asOwner && store.ownerExists()) throw new Error('email_taken');
+        const made = store.createUser({ email, passwordHash, role: asOwner ? 'owner' : 'user' });
         for (const [name, value] of Object.entries(answers)) store.setField(made.id, name, value, { source: 'form' });
         store.setConsent(made.id, { kind: 'terms', value: 'Yes', version: CONSENT_VERSIONS.terms });
         store.setConsent(made.id, { kind: 'privacy', value: 'Yes', version: CONSENT_VERSIONS.privacy });

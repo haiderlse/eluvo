@@ -2,6 +2,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { startServer, api, signUp, goodSignup, cookieOf } from './helpers/spawn-server.mjs';
 import { openDb } from '../profile/db.mjs';
@@ -10,7 +11,8 @@ import { newToken } from '../auth/tokens.mjs';
 import { backendFor, canTalk, isOwner } from '../profile/backend.mjs';
 import { CONSENT_VERSIONS, legalText } from '../profile/legal.mjs';
 
-const OWNER = { OWNER_EMAIL: 'owner@example.com' };
+const SETUP = 'setup-token-0123456789abcdef'; // 28 characters
+const OWNER = { OWNER_EMAIL: 'owner@example.com', OWNER_SETUP_TOKEN: SETUP };
 const cleanups = [];
 after(async () => { for (const fn of cleanups.reverse()) await fn(); });
 
@@ -158,10 +160,10 @@ test('17 and under needs a guardian name and agreement', async () => {
 });
 
 test('email casing: signup " Owner@Example.COM " makes the owner account; login with "owner@example.com" works', async () => {
-  const s = await server({ OWNER_EMAIL: '  OWNER@example.com ' }); // the setting is written differently again
+  const s = await server({ OWNER_EMAIL: '  OWNER@example.com ', OWNER_SETUP_TOKEN: SETUP }); // the setting is written differently again
   assert.match(s.output(), /Accounts:\s+on \(owner o\*+@example\.com\)/);
   assert.ok(!s.output().toLowerCase().includes('owner@example.com'), 'the full email is not printed');
-  const r = await post(s.base, '/api/auth/signup', goodSignup({ email: ' Owner@Example.COM ' }));
+  const r = await post(s.base, '/api/auth/signup', goodSignup({ email: ' Owner@Example.COM ', setup_token: SETUP }));
   assert.equal(r.status, 201);
   assert.equal((await r.json()).user.owner, true);
   const store = storeOf(s);
@@ -361,15 +363,21 @@ test('an OWNER_EMAIL that is not an email stops the server with a plain message'
 });
 
 test('backendFor: the owner gets LLM_BACKEND, others get anthropic, and no API key means not_configured', () => {
-  const owner = { id: 'o', email: 'owner@example.com' };
-  const other = { id: 'u', email: 'sam@example.com' };
+  const owner = { id: 'o', email: 'owner@example.com', role: 'owner' };
+  const other = { id: 'u', email: 'sam@example.com', role: 'user' };
   const opts = { ownerEmail: ' Owner@Example.COM ' };
   assert.equal(isOwner(owner, opts.ownerEmail), true);
-  assert.equal(isOwner({ id: 'x', email: 'OWNER@example.com' }, opts.ownerEmail), true);
+  assert.equal(isOwner({ id: 'x', email: 'OWNER@example.com', role: 'owner' }, opts.ownerEmail), true);
+  // the stored role and the email must both say so
+  assert.equal(isOwner({ id: 'x', email: 'owner@example.com', role: 'user' }, opts.ownerEmail), false);
+  assert.equal(isOwner({ id: 'x', email: 'owner@example.com' }, opts.ownerEmail), false);
+  assert.equal(isOwner({ id: 'x', email: 'sam@example.com', role: 'owner' }, opts.ownerEmail), false);
+  assert.equal(isOwner({ id: 'x', email: 'owner@example.com', role: 'admin' }, opts.ownerEmail), false);
+  assert.equal(backendFor({ id: 'x', email: 'owner@example.com', role: 'user' }, { LLM_BACKEND: 'claude-code', ANTHROPIC_API_KEY: 'k' }, opts).backend, 'anthropic');
   assert.equal(isOwner(other, opts.ownerEmail), false);
   assert.equal(isOwner(owner, ''), false);
   assert.equal(isOwner(null, opts.ownerEmail), false);
-  assert.equal(isOwner({ id: 'x', email: '' }, ''), false);
+  assert.equal(isOwner({ id: 'x', email: '', role: 'owner' }, ''), false);
 
   const env = { LLM_BACKEND: 'claude-code', ANTHROPIC_API_KEY: 'k', OTHER: '1' };
   const forOwner = backendFor(owner, env, opts);
@@ -400,7 +408,74 @@ test('backendFor: the owner gets LLM_BACKEND, others get anthropic, and no API k
 
 test('the example settings and the start tool know about accounts', () => {
   const example = fs.readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
-  for (const key of ['OWNER_EMAIL=', '# DATA_DIR=', '# PROFILE_MODEL=claude-haiku-5-5']) assert.ok(example.split('\n').includes(key), key);
+  for (const key of ['OWNER_EMAIL=', 'OWNER_SETUP_TOKEN=', '# DATA_DIR=', '# PROFILE_MODEL=claude-haiku-5-5']) assert.ok(example.split('\n').includes(key), key);
   const start = fs.readFileSync(new URL('../../tools/start.mjs', import.meta.url), 'utf8');
   assert.match(start, /askPlain\(rl, "OWNER_EMAIL"/); // asked on the first run and with --keys, and shown as typed
+});
+
+test('the owner account can only be made with the setup token, and only once', async () => {
+  const s = await server();
+  const store = storeOf(s);
+  const signup = async (overrides) => {
+    const r = await post(s.base, '/api/auth/signup', goodSignup({ email: 'owner@example.com', ...overrides }));
+    return { status: r.status, cookie: cookieOf(r), body: await r.json() };
+  };
+  await signUp(s.base); // sam: an ordinary account, to compare answers with
+  const taken = await signup({ email: 'sam@example.com' });
+  assert.deepEqual([taken.status, taken.body.error], [409, 'email_taken']);
+
+  // no token, a wrong one, a near miss: the same answer a taken email gets, so nothing says whose email this is
+  for (const setup_token of [undefined, 'wrong-token-0123456789abcdef', SETUP.slice(0, -1), 42]) { // (the sign-up window allows ten tries in this test)
+    const r = await signup({ setup_token });
+    assert.deepEqual(r.body, taken.body, JSON.stringify(setup_token));
+    assert.equal(r.status, 409);
+    assert.equal(r.cookie, '');
+  }
+  assert.equal(store.userByEmail('owner@example.com'), null);
+  assert.equal((await signup({ email: ' OWNER@Example.com ' })).status, 409); // however it is written
+
+  const made = await signup({ setup_token: SETUP });
+  assert.equal(made.status, 201);
+  assert.equal(made.body.user.owner, true);
+  assert.equal(store.userByEmail('owner@example.com').role, 'owner');
+
+  // once there is an owner, the token has no further use
+  assert.deepEqual((await signup({ setup_token: SETUP })).body, taken.body);
+  const other = await post(s.base, '/api/auth/signup', goodSignup({ email: 'li@example.com', setup_token: SETUP }));
+  assert.equal(other.status, 201);
+  assert.equal((await other.json()).user.owner, false); // the token never makes anyone else the owner
+  assert.deepEqual(store.listUsers().map((u) => u.role).sort(), ['owner', 'user', 'user']);
+  assert.ok(!s.output().includes(SETUP) && !s.errors().includes(SETUP), 'the token is never printed');
+});
+
+test('with no setup token, or a short one, nobody can make the owner account', async () => {
+  for (const env of [{ OWNER_EMAIL: 'owner@example.com' }, { OWNER_EMAIL: 'owner@example.com', OWNER_SETUP_TOKEN: '' }, { OWNER_EMAIL: 'owner@example.com', OWNER_SETUP_TOKEN: 'short-token-23-chars-xx' }]) {
+    const s = await server(env);
+    for (const setup_token of [undefined, '', env.OWNER_SETUP_TOKEN]) {
+      const r = await post(s.base, '/api/auth/signup', goodSignup({ email: 'owner@example.com', setup_token }));
+      assert.deepEqual([r.status, (await r.json()).error], [409, 'email_taken'], JSON.stringify([env, setup_token]));
+    }
+    assert.equal(storeOf(s).userByEmail('owner@example.com'), null);
+    assert.equal((await post(s.base, '/api/auth/signup', goodSignup())).status, 201); // everyone else signs up as usual
+  }
+});
+
+test('an account whose email later becomes OWNER_EMAIL is not the owner: the stored role decides too', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-owner-change-'));
+  cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const first = await startServer({ ...OWNER, DATA_DIR: dataDir });
+  await signUp(first.base); // sam@example.com, an ordinary account
+  await new Promise((resolve) => { first.child.once('exit', resolve); first.child.kill(); });
+
+  const second = await startServer({ OWNER_EMAIL: 'sam@example.com', OWNER_SETUP_TOKEN: SETUP, DATA_DIR: dataDir }); // the setting now names sam
+  cleanups.push(second.stop);
+  const login = await post(second.base, '/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' });
+  assert.equal(login.status, 200);
+  assert.equal((await login.json()).user.owner, false);
+  assert.equal((await (await api(second.base, '/api/me', { cookie: cookieOf(login) })).json()).user.owner, false);
+  // and the token cannot be used to take the role over: the email is taken
+  const again = await post(second.base, '/api/auth/signup', goodSignup({ setup_token: SETUP }));
+  assert.equal(again.status, 409);
+  const store = storeOf(second);
+  assert.deepEqual(store.listUsers().map((u) => [u.email, u.role]), [['sam@example.com', 'user']]);
 });

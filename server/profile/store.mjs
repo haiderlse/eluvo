@@ -115,6 +115,9 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   function setStage(id, n) {
     mustChange(sql('UPDATE users SET stage = ? WHERE id = ?').run(n, id));
   }
+  function ownerExists() {
+    return Boolean(sql("SELECT 1 AS yes FROM users WHERE role = 'owner' LIMIT 1").get());
+  }
   function listUsers() {
     return sql('SELECT * FROM users ORDER BY created_at, rowid').all().map(toUser);
   }
@@ -341,7 +344,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
 
   return {
     transaction,
-    createUser, userById, userByEmail, passwordHashOf, setPassword, touchUser, setStage, listUsers,
+    createUser, userById, userByEmail, passwordHashOf, setPassword, touchUser, setStage, listUsers, ownerExists,
     setConsent, consentsOf,
     getFields, setField, clearField,
     addRecord, updateRecord, deleteRecord, recordsOf,

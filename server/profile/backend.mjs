@@ -6,9 +6,12 @@ import { normalizeEmail } from '../auth/password.mjs';
 const NOT_CONFIGURED = 'Ali is not available for this account yet.';
 const NO_AI_CONSENT = 'You turned off AI replies. Turn them back on in Your profile to talk to Ali.';
 
+// The owner is the account whose stored role is 'owner' AND whose email is OWNER_EMAIL. Both must
+// hold: the role is only ever given at sign-up with the setup token (auth/routes.mjs), so changing
+// the setting to someone's email does not make them the owner, and neither does the role alone.
 export function isOwner(user, ownerEmail) {
   const owner = normalizeEmail(ownerEmail);
-  return owner !== '' && normalizeEmail(user?.email) === owner;
+  return owner !== '' && user?.role === 'owner' && normalizeEmail(user?.email) === owner;
 }
 
 const hasApiKey = (env) => Boolean(env?.ANTHROPIC_API_KEY || env?.ANTHROPIC_AUTH_TOKEN);

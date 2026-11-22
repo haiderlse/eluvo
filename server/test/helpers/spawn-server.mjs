@@ -9,7 +9,7 @@ const SERVER = fileURLToPath(new URL('../../server.mjs', import.meta.url));
 
 // env is added to a minimal environment: no keys from this machine, no server/.env.
 export async function startServer(env = {}) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-accounts-'));
+  const dataDir = env.DATA_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-accounts-')); // pass DATA_DIR to start again on the same data
   const child = spawn(process.execPath, [SERVER], {
     env: { PATH: process.env.PATH, HOST: '127.0.0.1', PORT: '0', ELUVO_NO_ENV_FILE: '1', DATA_DIR: dataDir, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],

@@ -190,6 +190,7 @@ function openAccounts() {
     sessions: createSessions(store),
     loginGuard: createLoginGuard(),
     ownerEmail: OWNER_EMAIL,
+    ownerSetupToken: env.OWNER_SETUP_TOKEN || "", // never printed
     HttpError,
     readJson,
     limit,

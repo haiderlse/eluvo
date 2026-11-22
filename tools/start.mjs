@@ -5,6 +5,7 @@
 //   node tools/start.mjs --no-open  start without opening the browser
 //   node tools/start.mjs --live     also start Live Ali (photoreal face), which needs a GPU and Docker; see README.md
 // On Windows double-click start.bat; on a Mac double-click start.command. Both run this file.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -106,6 +107,12 @@ if (process.stdin.isTTY && (askAll || !has("ANTHROPIC_API_KEY"))) {
     else if (owner) {
       saved.OWNER_EMAIL = owner;
       envText = setEnv(envText, "OWNER_EMAIL", owner);
+    }
+    if (saved.OWNER_EMAIL && !(saved.OWNER_SETUP_TOKEN || "").trim()) {
+      // The code that lets you, and nobody else, make the owner account. It is not shown here.
+      saved.OWNER_SETUP_TOKEN = crypto.randomBytes(24).toString("hex");
+      envText = setEnv(envText, "OWNER_SETUP_TOKEN", saved.OWNER_SETUP_TOKEN);
+      console.log("    A setup code was saved as OWNER_SETUP_TOKEN in server/.env. To make your owner account, open\n    account/signup.html?setup=1 on the site, sign up with this email, and paste that code.");
     }
   }
   rl.close();
