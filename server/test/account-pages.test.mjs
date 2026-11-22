@@ -242,6 +242,13 @@ test('the privacy text says draft, names Anthropic, says pictures and audio are 
   assert.match(flat, /\bCV\b/);
   assert.match(flat, /LinkedIn/);
   assert.match(flat, /The picture is thrown away/);
+  // true to this deployment: what a live call sends, where speech and the voice run, and no claim that health details are refused
+  assert.match(flat, /still pictures from your camera and the words you say \(as text\) are sent to Anthropic's Claude/);
+  assert.match(flat, /on our own server/);
+  assert.match(flat, /If an outside speech or voice service is switched on/);
+  assert.match(flat, /We do not ask for health details\. Please do not share them\./);
+  assert.ok(!/refuse to save[^.]*health/.test(flat), 'no claim that health details are refused');
+  assert.ok(!/ElevenLabs|OpenAI|Whisper/i.test(flat), 'no provider is named unless one is configured');
   const terms = legalText('terms');
   assert.equal(terms.text.split('\n')[0], 'Draft. Needs legal review before any pilot.');
   assert.ok(terms.text.length > 400);

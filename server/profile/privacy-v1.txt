@@ -15,12 +15,20 @@ What we do not store
 - Camera pictures and audio are not stored. In a live call your picture and voice are used to
   work out what you said and to reply, and then they are gone.
 - We do not ask for, and we refuse to save, your date of birth, home address, phone number in
-  free text, government numbers, or health details.
+  free text, or government numbers.
+- We do not ask for health details. Please do not share them. We cannot promise to catch every
+  one, so anything you say in a conversation is kept as part of that conversation.
 
 Where what you say goes
-What you say is sent to Anthropic, the company that makes the AI model, for two things:
-to write Ali's replies, and to write a summary of each session that fills in your profile.
-In a live call your voice is also turned into text by a speech service so Ali can read it.
+What you say is sent to Anthropic, the company that makes the AI model called Claude, for two
+things: to write Ali's replies, and to write a summary of each session that fills in your profile.
+During a live video call, still pictures from your camera and the words you say (as text) are
+sent to Anthropic's Claude so that Ali can reply. The pictures are not kept by us.
+Turning your voice into text, and making the voice and face you hear and see, are done on our own
+server unless the person who runs this site switches on an outside service. If an outside speech
+or voice service is switched on, your audio (to be turned into text) or the words of the reply
+(to be spoken) are sent to that service too. The person who runs this site must tell you which
+service it is before you start.
 
 Who can see it
 - You can see all of it in Your profile.
