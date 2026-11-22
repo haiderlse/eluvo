@@ -7,7 +7,7 @@ import { isOwner } from '../profile/backend.mjs';
 import crypto from 'node:crypto';
 import { normalizeEmail, emailOk, passwordProblem, hashPassword, verifyPassword } from './password.mjs';
 import { hashToken } from './tokens.mjs';
-import { sessionCookie, clearCookie, sessionTokenOf, isHttps, originOk } from './http.mjs';
+import { sessionCookie, clearCookie, sessionTokenOf, isHttps, sameSite } from './http.mjs';
 
 const BODY_LIMIT = 20_000;
 const REQUIRED_ANSWERS = ['first_name', 'age_band', 'start_option', 'situation', 'experience_level', 'world'];
@@ -15,6 +15,13 @@ const OPTIONAL_ANSWERS = ['pace_preference', 'accessibility_prefs', 'referral_so
 const REQUIRED_CONSENTS = ['terms', 'privacy', 'ai'];
 const UNDER_18 = '17 and under';
 const MIN_SETUP_TOKEN = 24;
+// Each reason a password is refused has its own words, so the person knows what to change.
+const PASSWORD_MESSAGES = {
+  too_short: 'Choose a password of at least 10 characters.',
+  too_long: 'Choose a password of 200 characters or fewer.',
+  too_common: 'That password is on a list of common passwords, so it is easy to guess. Choose a different one.',
+  same_as_email: 'Choose a password that is not your email address.',
+};
 const BAD_LOGIN = "That email or password didn't work. If you've tried several times, wait 15 minutes and try again.";
 
 // What the sign-up page asks: the sheet's stage-1 fields and the parts-work consent, with their
@@ -37,7 +44,7 @@ class Refusal extends Error {
 const badAnswer = (field, reason, message = 'Check this answer and try again.') => new Refusal(400, { error: 'bad_request', message, field, reason });
 
 export function createAuthRoutes({
-  store, sessions, loginGuard, ownerEmail, ownerSetupToken = '', HttpError, readJson, limit, requireAccess, origins, send, visitor = () => '',
+  store, sessions, loginGuard, ownerEmail, ownerSetupToken = '', HttpError, readJson, limit, requireAccess, publicHosts = [], send, visitor = () => '',
   signupsPerDay = 200, now = Date.now, verifyPassword: verify = verifyPassword, hashPassword: makeHash = hashPassword,
 }) {
   const owner = normalizeEmail(ownerEmail);
@@ -75,9 +82,11 @@ export function createAuthRoutes({
     if (!user) throw new HttpError(401, 'need_signin', 'Sign in to talk to Ali.');
     return user;
   }
-  // State-changing requests must come from this site (or a listed one).
+  // Accounts only work on the site itself: a request that changes something must be sent by one of
+  // this site's own pages. The other sites on the allowed list (ALLOWED_ORIGINS) cannot sign up, sign
+  // in, or act for a signed-in person. Also used for the live call's socket, which is a GET.
   function requireOrigin(req) {
-    if (!originOk(req, origins)) throw new HttpError(403, 'bad_origin', 'That request did not come from this site.');
+    if (!sameSite(req, { publicHosts })) throw new HttpError(403, 'bad_origin', 'That request did not come from this site.');
   }
 
   // What the page may know about the signed-in person.
@@ -103,7 +112,7 @@ export function createAuthRoutes({
     const email = normalizeEmail(data.email);
     if (!emailOk(email)) throw badAnswer('email', 'not_allowed_value', 'That email address does not look right.');
     const weak = passwordProblem(data.password, email);
-    if (weak) throw badAnswer('password', weak, 'Choose a different password.');
+    if (weak) throw badAnswer('password', weak, PASSWORD_MESSAGES[weak] ?? 'Choose a different password.');
 
     const answers = {};
     for (const name of [...REQUIRED_ANSWERS, ...OPTIONAL_ANSWERS]) {
@@ -207,7 +216,7 @@ export function createAuthRoutes({
     const user = store.userById(row.userId);
     if (!user) throw badToken();
     const weak = passwordProblem(data.password, user.email);
-    if (weak) throw badAnswer('password', weak, 'Choose a different password.');
+    if (weak) throw badAnswer('password', weak, PASSWORD_MESSAGES[weak] ?? 'Choose a different password.');
     const passwordHash = await hashing(() => makeHash(data.password));
     store.transaction(() => {
       store.setPassword(user.id, passwordHash);

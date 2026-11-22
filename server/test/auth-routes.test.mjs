@@ -2,7 +2,9 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
+import { Readable } from 'node:stream';
 import path from 'node:path';
 import { startServer, api, signUp, goodSignup, cookieOf } from './helpers/spawn-server.mjs';
 import { openDb } from '../profile/db.mjs';
@@ -109,6 +111,20 @@ test('signup refuses a value not in the sheet, naming the field', async () => {
   await refuse({ email: 'not an email' }, 'email');
   await refuse({ password: 'short' }, 'password', 'too_short');
   await refuse({ password: 'Password123' }, 'password', 'too_common');
+  await refuse({ password: 'sam@example.com' }, 'password', 'same_as_email');
+  await refuse({ password: 'x'.repeat(201) }, 'password', 'too_long');
+  // each reason has its own words, so the person knows what to change
+  const said = {};
+  for (const password of ['short', 'Password123', 'sam@example.com', 'x'.repeat(201)]) {
+    const body = await (await post(s.base, '/api/auth/signup', goodSignup({ password }))).json();
+    said[body.reason] = body.message;
+  }
+  assert.deepEqual(said, {
+    too_short: 'Choose a password of at least 10 characters.',
+    too_common: 'That password is on a list of common passwords, so it is easy to guess. Choose a different one.',
+    same_as_email: 'Choose a password that is not your email address.',
+    too_long: 'Choose a password of 200 characters or fewer.',
+  });
   assert.equal((await post(s.base, '/api/auth/signup', 'just text')).status, 400);
   const store = storeOf(s);
   assert.deepEqual(store.listUsers(), []); // nothing was half-saved
@@ -299,10 +315,48 @@ test('a POST from another origin, or with no Origin, is refused with 403', async
   }
   assert.equal(storeOf(s).userByEmail('li@example.com'), null);
   assert.equal((await api(s.base, '/api/me', { cookie })).status, 200); // the session was not ended by the foreign logout
-  // an origin on the allowed list may post; a GET needs no Origin at all
+  // accounts only work on the site itself: an origin on the allowed list (another site) cannot sign up or sign in
   const listed = await server({ ...OWNER, ALLOWED_ORIGINS: 'https://pages.example' });
-  assert.equal((await post(listed.base, '/api/auth/signup', goodSignup(), { origin: 'https://pages.example' })).status, 201);
-  assert.equal((await api(listed.base, '/api/legal/terms', { origin: null })).status, 200);
+  await signUp(listed.base);
+  for (const [p, body] of [['/api/auth/signup', goodSignup({ email: 'li@example.com' })], ['/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' }]]) {
+    const r = await post(listed.base, p, body, { origin: 'https://pages.example' });
+    assert.deepEqual([r.status, (await r.json()).error, cookieOf(r)], [403, 'bad_origin', ''], p);
+  }
+  assert.equal(storeOf(listed).userByEmail('li@example.com'), null);
+  assert.equal((await api(listed.base, '/api/legal/terms', { origin: null })).status, 200); // a GET needs no Origin at all
+});
+
+// One request with a Host header of our choosing (fetch does not allow that).
+function rawPost(port, pathname, body, headers) {
+  return new Promise((resolve, reject) => {
+    const data = JSON.stringify(body);
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data), ...headers } }, (res) => {
+      let text = '';
+      res.on('data', (d) => { text += d; });
+      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(text || '{}') }));
+    });
+    req.on('error', reject);
+    req.end(data);
+  });
+}
+
+test('a site name pointed at this server is refused even when Origin and Host agree, unless it is PUBLIC_HOST', async () => {
+  const s = await server();
+  const rebind = await rawPost(s.port, '/api/auth/signup', goodSignup(), { host: 'evil.example', origin: 'http://evil.example' });
+  assert.deepEqual([rebind.status, rebind.body.error], [403, 'bad_origin']);
+  const unset = await rawPost(s.port, '/api/auth/signup', goodSignup(), { host: 'quest.example.com', origin: 'https://quest.example.com' });
+  assert.deepEqual([unset.status, unset.body.error], [403, 'bad_origin']);
+  assert.match(s.output(), /Public name: none set/);
+
+  const pub = await server({ ...OWNER, PUBLIC_HOST: 'Quest.Example.com' });
+  assert.ok(!/Public name: none set/.test(pub.output()));
+  const made = await rawPost(pub.port, '/api/auth/signup', goodSignup(), { host: 'quest.example.com', origin: 'https://quest.example.com' });
+  assert.equal(made.status, 201);
+  const other = await rawPost(pub.port, '/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' }, { host: 'evil.example', origin: 'http://evil.example' });
+  assert.equal(other.status, 403);
+  assert.equal((await post(pub.base, '/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' })).status, 200); // this computer still works
+  await assert.rejects(startServer({ ...OWNER, PUBLIC_HOST: 'https://quest.example.com/some/path' }), /PUBLIC_HOST/);
+  assert.ok(fs.readFileSync(new URL('../.env.example', import.meta.url), 'utf8').split('\n').includes('# PUBLIC_HOST='));
 });
 
 test('the cookie is HttpOnly and SameSite=Strict, and logout ends the session', async () => {
@@ -544,13 +598,65 @@ test('an email with no account keeps no state and is never locked; a flood of th
   assert.equal(store.userByEmail('nobody@example.com'), null);
   assert.equal((await post(s.base, '/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' })).status, 200); // sam is untouched
 
-  // the lock itself lives with the account: 10,000 made-up emails from 10,000 addresses cannot touch it
-  const sam = store.userByEmail('sam@example.com');
-  const now = Date.now();
-  for (let i = 0; i < 5; i += 1) store.recordLoginFailure(sam.id, now);
-  const guard = createAddressGuard();
-  for (let i = 0; i < 10_000; i += 1) guard.fail(`10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`);
-  assert.ok(store.loginLock(sam.id, Date.now()));
+});
+
+test('a flood of made-up emails from many addresses, through the real routes: the table stays bounded and a real lock stays', async () => {
+  let n = 0;
+  const guard = createAddressGuard({ maxEntries: 50 });
+  const checks = [];
+  const { base, store, routes } = await inProcess({
+    loginGuard: guard,
+    visitor: () => `198.51.${(n >> 8) & 255}.${n & 255}`, // a new address for every request
+    verifyPassword: async (pw, stored) => { checks.push(stored === null ? 'dummy' : 'real'); return false; },
+  });
+  const sam = store.createUser({ email: 'sam@example.com', passwordHash: 'scrypt$stored', role: 'user' });
+  for (let i = 0; i < 5; i += 1) store.recordLoginFailure(sam.id, Date.now()); // sam is locked
+  const before = JSON.stringify(store.listUsers());
+  // straight into the routes, as fast as they will go
+  const flood = async (email) => {
+    n += 1;
+    const res = fakeResponse();
+    await assert.rejects(routes.route(fakeRequest('/api/auth/login', { email, password: 'wrong password here' }), res, '/api/auth/login'), (e) => e.status === 401 && e.code === 'bad_login');
+  };
+  for (let i = 0; i < 3000; i += 1) await flood(`nobody${i}@example.com`);
+  assert.equal(guard.size(), 50, 'the address table never grows past its bound');
+  assert.equal(checks.length, 3000);
+  assert.ok(checks.every((c) => c === 'dummy'));
+  assert.equal(JSON.stringify(store.listUsers()), before, 'no row was made or changed for an email with no account');
+  assert.ok(store.loginLock(sam.id, Date.now()), 'the real lock is still there');
+  // and over HTTP it answers as ever
+  n += 1;
+  assert.equal((await post(base, '/api/auth/login', { email: 'nobody@example.com', password: 'wrong password here' })).status, 401);
+});
+
+// A request and a response that never touch a socket, so a test can say what the peer's address is.
+function fakeRequest(pathname, body, { headers = {}, remoteAddress = '203.0.113.9', method = 'POST' } = {}) {
+  const req = Readable.from([Buffer.from(JSON.stringify(body))]);
+  return Object.assign(req, { method, url: pathname, headers: { host: 'localhost:8787', origin: 'http://localhost:8787', 'content-type': 'application/json', ...headers }, socket: { remoteAddress } });
+}
+function fakeResponse() {
+  const res = { status: 0, headers: {}, body: '' };
+  res.writeHead = (status, headers) => { res.status = status; res.headers = headers; };
+  res.end = (text) => { res.body = text; };
+  return res;
+}
+
+test('X-Forwarded-Proto from a peer that is not this computer does not make the cookie Secure', async () => {
+  const { store, routes } = await inProcess({ verifyPassword: async () => true });
+  store.createUser({ email: 'sam@example.com', passwordHash: 'scrypt$stored', role: 'user' });
+  const login = async (opts) => {
+    const res = fakeResponse();
+    await routes.route(fakeRequest('/api/auth/login', { email: 'sam@example.com', password: 'x' }, opts), res, '/api/auth/login');
+    assert.equal(res.status, 200);
+    return res.headers['set-cookie'];
+  };
+  const https = { 'x-forwarded-proto': 'https' };
+  // a stranger connecting straight to the server can send the header: it is not believed
+  assert.match(await login({ headers: https, remoteAddress: '203.0.113.9' }), /^eluvo_sid=[A-Za-z0-9_-]{43}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=2592000$/);
+  assert.match(await login({ headers: https, remoteAddress: '192.168.1.7' }), /^eluvo_sid=/);
+  // the tunnel on this computer is believed
+  assert.match(await login({ headers: https, remoteAddress: '127.0.0.1' }), /^__Host-eluvo_sid=[A-Za-z0-9_-]{43}; .*; Secure$/);
+  assert.match(await login({ headers: {}, remoteAddress: '127.0.0.1' }), /^eluvo_sid=/);
 });
 
 // The routes in this process, on a throwaway server, so a test can hand them a counting verifier and a clock.
@@ -571,7 +677,7 @@ async function inProcess({ verifyPassword, hashPassword, visitor = () => '203.0.
   const store = createStore(db);
   const routes = createAuthRoutes({
     store, sessions: createSessions(store), loginGuard, ownerEmail: 'owner@example.com', HttpError, readJson, send,
-    limit() {}, requireAccess() {}, origins: [], visitor, verifyPassword, hashPassword,
+    limit() {}, requireAccess() {}, visitor, verifyPassword, hashPassword,
   });
   const http = await import('node:http');
   const srv = http.createServer(async (req, res) => {
@@ -583,7 +689,7 @@ async function inProcess({ verifyPassword, hashPassword, visitor = () => '203.0.
   });
   await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
   cleanups.push(() => new Promise((resolve) => { srv.closeAllConnections(); srv.close(resolve); }));
-  return { base: `http://127.0.0.1:${srv.address().port}`, store };
+  return { base: `http://127.0.0.1:${srv.address().port}`, store, routes };
 }
 
 test('login: unknown email, wrong password and locked account each cost one hash check and give one answer', async () => {

@@ -1,4 +1,5 @@
 // Request guards for accounts: the sign-in cookie, the same-site check, and the per-address login limit.
+import { hostIsLocal } from '../live/access.mjs';
 
 const COOKIE = 'eluvo_sid';
 const MAX_AGE_S = 30 * 24 * 60 * 60;
@@ -51,16 +52,45 @@ export function sessionTokenOf(req) {
   return parseCookies(req?.headers?.cookie)[cookieName(isHttps(req))];
 }
 
-// For requests that change something: the browser must say which site sent it, and that site must
-// be this one (the Origin's host is the request's Host) or one of the listed origins.
-export function originOk(req, allowedOrigins = []) {
-  if (SAFE_METHODS.has(String(req?.method ?? '').toUpperCase())) return true;
+// The names this site is reached by, from PUBLIC_HOST: "quest.example.com", or several with commas.
+// A scheme and one trailing slash are dropped ("https://quest.example.com/"); anything else that is
+// not a plain host name (with an optional port) throws, so a typing mistake is seen at start-up.
+const HOST_NAME = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/;
+export function parsePublicHosts(text) {
+  const hosts = [];
+  for (const part of String(text ?? '').split(',')) {
+    const raw = part.trim().toLowerCase();
+    if (raw === '') continue;
+    const host = raw.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    if (!HOST_NAME.test(host)) throw new Error('PUBLIC_HOST must be the site\'s name, such as quest.example.com (several names: separate them with commas).');
+    if (!hosts.includes(host)) hosts.push(host);
+  }
+  return hosts;
+}
+
+// True when the browser says the request was sent by a page of this site: the Origin's host is the
+// request's Host, AND that name is this computer (localhost) or a configured public name. Origin and
+// Host agreeing is not enough on its own: another site's name pointed at this server (DNS rebinding)
+// sends its own name in both. Any method; a missing Origin is refused.
+export function sameSite(req, { publicHosts = [] } = {}) {
   const origin = req?.headers?.origin;
   if (typeof origin !== 'string' || !URL.canParse(origin)) return false;
   const url = new URL(origin);
   if (url.origin === 'null') return false;
   const host = req.headers.host;
-  if (typeof host === 'string' && host !== '' && url.host === host.toLowerCase()) return true;
+  if (typeof host !== 'string' || host === '' || url.host !== host.toLowerCase()) return false;
+  return hostIsLocal(host) || (publicHosts ?? []).includes(url.host);
+}
+
+// For requests that change something: the browser must say which site sent it, and that site must
+// be this one (sameSite) or one of the listed origins.
+export function originOk(req, allowedOrigins = [], opts = {}) {
+  if (SAFE_METHODS.has(String(req?.method ?? '').toUpperCase())) return true;
+  if (sameSite(req, opts)) return true;
+  const origin = req?.headers?.origin;
+  if (typeof origin !== 'string' || !URL.canParse(origin)) return false;
+  const url = new URL(origin);
+  if (url.origin === 'null') return false;
   return (allowedOrigins ?? []).some((allowed) => typeof allowed === 'string' && allowed.replace(/\/+$/, '').toLowerCase() === url.origin);
 }
 

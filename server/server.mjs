@@ -19,7 +19,7 @@ import { openDb } from "./profile/db.mjs";
 import { createStore } from "./profile/store.mjs";
 import { createAuthRoutes } from "./auth/routes.mjs";
 import { createSessions } from "./auth/tokens.mjs";
-import { createAddressGuard } from "./auth/http.mjs";
+import { createAddressGuard, parsePublicHosts } from "./auth/http.mjs";
 import { normalizeEmail, emailOk } from "./auth/password.mjs";
 import { readLimit } from "./auth/limits.mjs";
 
@@ -205,6 +205,17 @@ function openStore() {
   return createStore(openDb(path.join(DATA_DIR, "cquest.db")));
 }
 const store = ACCOUNTS ? openStore() : null;
+// The site's public name(s), when people reach it through a tunnel or a host. Sign-in only works from
+// this computer's own name (localhost) or from one of these.
+function publicHosts() {
+  try {
+    return parsePublicHosts(env.PUBLIC_HOST);
+  } catch (err) {
+    console.error(`\n${err.message} Fix it in server/.env.\n`);
+    process.exit(1);
+  }
+}
+const PUBLIC_HOSTS = ACCOUNTS ? publicHosts() : [];
 const accounts = ACCOUNTS
   ? createAuthRoutes({
       store,
@@ -217,7 +228,7 @@ const accounts = ACCOUNTS
       readJson,
       limit,
       requireAccess,
-      origins: ORIGINS,
+      publicHosts: PUBLIC_HOSTS,
       send,
       visitor, // the address failed logins are counted under: the socket's peer, or what TRUST_PROXY allows
     })
@@ -549,6 +560,7 @@ export const started = new Promise((resolve) => {
     console.log(`  Ali's face   (Live):           ${LIVE ? `on (liveBrain: ${LIVE_BRAIN})` : LIVE_REFUSED ? "off: needs an access code" : "off"}`);
     const ownerLine = ownerAccountLine();
     if (ownerLine) console.log(ownerLine);
+    if (ACCOUNTS && !PUBLIC_HOSTS.length) console.log("  Public name: none set, so people can only sign in on this computer. For a tunnel or a host, set PUBLIC_HOST in server/.env.");
     console.log(`  Accounts:    ${ACCOUNTS ? `on (owner ${maskEmail(OWNER_EMAIL)})` : "off"}`);
     if (LIVE_REFUSED) console.log("Live needs an access code when other computers can reach this server. Set ACCESS_CODE in server/.env.");
     resolve(port);

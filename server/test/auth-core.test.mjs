@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { normalizeEmail, emailOk, passwordProblem, hashPassword, verifyPassword } from '../auth/password.mjs';
 import { newToken, createSessions } from '../auth/tokens.mjs';
-import { parseCookies, sessionCookie, clearCookie, sessionTokenOf, isHttps, originOk, createAddressGuard, ipGroup } from '../auth/http.mjs';
+import { parseCookies, sessionCookie, clearCookie, sessionTokenOf, sameSite, parsePublicHosts, isHttps, originOk, createAddressGuard, ipGroup } from '../auth/http.mjs';
 import { readLimit, createWorkGate } from '../auth/limits.mjs';
 import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
@@ -398,4 +398,40 @@ test('password hashing goes through the gate: 4 at a time, 32 waiting, then busy
   assert.deepEqual(await Promise.all(checks), Array(36).fill(false));
   assert.equal(most, 4);
   assert.equal(await verifyPassword('correct horse battery', stored), true); // and it is free again
+});
+
+test('the same name in Origin and Host is only this site when the name is this computer or a configured public name', () => {
+  const req = (method, origin, host) => ({ method, headers: { host, ...(origin === undefined ? {} : { origin }) } });
+  // this computer, by any of its own names
+  for (const host of ['localhost:8787', '127.0.0.1:8787', '[::1]:8787', 'localhost']) assert.equal(originOk(req('POST', `http://${host}`, host), []), true, host);
+  // another site's name pointed at this server (DNS rebinding): Origin and Host agree, and it is still refused
+  assert.equal(originOk(req('POST', 'http://evil.example:8787', 'evil.example:8787'), []), false);
+  assert.equal(originOk(req('POST', 'https://quest.example.com', 'quest.example.com'), []), false);
+  assert.equal(originOk(req('POST', 'http://192.168.1.20:8787', '192.168.1.20:8787'), []), false); // a LAN address is not "this computer" unless it is listed
+  // the configured public name
+  const pub = { publicHosts: ['quest.example.com'] };
+  assert.equal(originOk(req('POST', 'https://quest.example.com', 'quest.example.com'), [], pub), true);
+  assert.equal(originOk(req('POST', 'https://QUEST.example.com', 'Quest.Example.com'), [], pub), true);
+  assert.equal(originOk(req('POST', 'https://quest.example.com:8443', 'quest.example.com:8443'), [], pub), false); // another port is another site
+  assert.equal(originOk(req('POST', 'https://evil.example', 'quest.example.com'), [], pub), false);
+  assert.equal(originOk(req('POST', 'https://quest.example.com', 'evil.example'), [], pub), false);
+  assert.equal(originOk(req('POST', 'https://quest.example.com.evil.example', 'quest.example.com.evil.example'), [], pub), false);
+  assert.equal(originOk(req('POST', undefined, 'quest.example.com'), [], pub), false);
+  assert.equal(originOk(req('POST', 'http://localhost:8787', 'localhost:8787'), [], pub), true); // this computer still works
+
+  // sameSite is the same check for any method: the live socket's upgrade is a GET, and must send an Origin
+  assert.equal(sameSite(req('GET', 'http://localhost:8787', 'localhost:8787')), true);
+  assert.equal(sameSite(req('GET', undefined, 'localhost:8787')), false);
+  assert.equal(sameSite(req('GET', 'null', 'localhost:8787')), false);
+  assert.equal(sameSite(req('GET', 'https://evil.example', 'localhost:8787')), false);
+  assert.equal(sameSite(req('GET', 'https://quest.example.com', 'quest.example.com'), pub), true);
+  assert.equal(sameSite(req('GET', 'https://quest.example.com', 'quest.example.com')), false);
+  assert.equal(sameSite({ method: 'GET', headers: { origin: 'http://localhost:8787' } }), false);
+
+  assert.deepEqual(parsePublicHosts(undefined), []);
+  assert.deepEqual(parsePublicHosts(''), []);
+  assert.deepEqual(parsePublicHosts(' Quest.Example.com , https://pilot.example.org/ ,quest.example.com:8443'), ['quest.example.com', 'pilot.example.org', 'quest.example.com:8443']);
+  for (const bad of ['quest example.com', 'https://quest.example.com/path', 'user@quest.example.com', 'quest.example.com/x', '*', 'http://']) {
+    assert.throws(() => parsePublicHosts(bad), /PUBLIC_HOST/, bad);
+  }
 });
