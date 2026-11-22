@@ -1,0 +1,352 @@
+// One validator for every profile write: the sign-up form, the session summary, a CV, and the
+// person's own edits. Types, limits and allowed values come from schema.json (the owner's sheet).
+// Free text is also checked against the "Do not collect" list: a value that holds a phone number,
+// an email, a street address, a date of birth, a government-style number or a link is refused.
+import { loadSchema, fieldOf, recordOf } from './schema.mjs';
+
+const ok = (value) => ({ ok: true, value });
+const no = (reason) => ({ ok: false, reason });
+
+const DEFAULT_TEXT_MAX = 500;
+const DEFAULT_ITEM_MAX = 120;
+const DEFAULT_MAX_ITEMS = 12;
+const EMAIL_MAX = 254;
+
+const isPlainObject = (v) => {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+};
+const lengthOf = (s) => [...s].length;
+// Tabs and line breaks are fine in free text; other control characters are not.
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+
+// ---------- The "Do not collect" check ----------
+
+const EMAIL_IN_TEXT = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/;
+const URL_PATTERNS = [
+  /\bhttps?:\/\/\S+/gi,
+  /\bwww\.[a-z0-9-]+\.\S+/gi,
+  /\b(?:[a-z0-9-]+\.)+(?:com|org|net|edu|gov|io|co|au|nz|uk|me|app|ly|info)(?:\.[a-z]{2})?\/\S+/gi,
+];
+
+const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
+const BIRTH_PHRASE = /\b(?:born\s+(?:on|in)|d\.?o\.?b\.?|date\s+of\s+birth|birthday\s+is)\b[^.\n]{0,20}?\d/i;
+// Full dates. Each pattern captures the four-digit year.
+const FULL_DATES = [
+  /\b\d{1,2}[/.-]\d{1,2}[/.-](\d{4})\b/g,
+  /\b(\d{4})[/.-]\d{1,2}[/.-]\d{1,2}\b/g,
+  new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?(?:\\s+of)?\\s+${MONTH}\\.?,?\\s+(\\d{4})\\b`, 'gi'),
+  new RegExp(`\\b${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'gi'),
+];
+// A full date this far back is taken to be a date of birth: nobody using this was born after it.
+const BIRTH_YEAR_BEFORE = 2012;
+
+// A run of 8 or more digits, alone or in groups split by spaces, dashes or brackets.
+const DIGIT_RUN = /\+?\(?\d(?:[ ()-]{0,3}\d){7,}/g;
+const AU_NUMBER = /^(?:61|0)[2-478]\d{8}$/;
+const YEAR_RANGE = /^(?:19|20)\d\d\s*-\s*(?:19|20)\d\d$/;
+const DASHED_DATE = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}-\d{1,2}-\d{4})$/;
+
+const STREET_WORDS = ['street', 'road', 'avenue', 'crescent', 'highway', 'terrace', 'parade'];
+// Short or everyday words: only counted as a street type after a capitalised name ("7 Banksia Cres").
+const STREET_SHORT = ['st', 'rd', 'ave', 'dr', 'drive', 'ct', 'court', 'pl', 'place', 'cres', 'lane', 'way', 'hwy', 'tce', 'pde'];
+const ADDRESS = new RegExp(`\\b\\d{1,5}[A-Za-z]?,?\\s+((?:[A-Za-z][A-Za-z']*\\s+){1,2})(${[...STREET_WORDS, ...STREET_SHORT].join('|')})\\b`, 'gi');
+const NOT_A_STREET_NAME = new Set([
+  'a', 'an', 'the', 'on', 'in', 'at', 'of', 'to', 'for', 'and', 'or', 'from', 'by', 'up', 'down', 'my', 'our', 'this', 'that', 'per', 'each', 'every',
+  'year', 'years', 'month', 'months', 'week', 'weeks', 'day', 'days', 'hour', 'hours', 'minute', 'minutes', 'time', 'times',
+]);
+
+function hasUrl(text) {
+  return URL_PATTERNS.some((re) => {
+    re.lastIndex = 0;
+    return re.test(text);
+  });
+}
+
+function hasBirthDate(text) {
+  if (BIRTH_PHRASE.test(text)) return true;
+  return FULL_DATES.some((re) => [...text.matchAll(re)].some((m) => Number(m[1]) < BIRTH_YEAR_BEFORE));
+}
+
+// 'phone', 'gov_id' or null for the digit runs in the text.
+function digitKind(text, { skipPhone }) {
+  for (const m of text.matchAll(DIGIT_RUN)) {
+    const raw = m[0].trim();
+    const digits = raw.replace(/\D/g, '');
+    const grouped = /\d[ ()-]+\d/.test(raw);
+    if (grouped && (YEAR_RANGE.test(raw) || DASHED_DATE.test(raw))) continue;
+    const phoneLike = raw.startsWith('+') || AU_NUMBER.test(digits) || grouped;
+    if (!phoneLike) return 'gov_id';
+    if (!skipPhone) return 'phone';
+  }
+  return null;
+}
+
+function hasAddress(text) {
+  for (const m of text.matchAll(ADDRESS)) {
+    const names = m[1].trim().split(/\s+/);
+    if (names.some((w) => NOT_A_STREET_NAME.has(w.toLowerCase()))) continue;
+    if (STREET_WORDS.includes(m[2].toLowerCase())) return true;
+    if (names.every((w) => /^[A-Z]/.test(w))) return true;
+  }
+  return false;
+}
+
+const URL_ALLOWED_IN = new Set(['linkedin_url', 'roles_shared.link']);
+
+// Returns the kind of personal identifier found in the text, or null. `field` names the field being
+// written ("phone", or "roles_shared.link" for a record key) so a field may hold its own kind.
+export function denyCheck(text, { field } = {}) {
+  if (typeof text !== 'string' || text === '') return null;
+  if (field !== 'email' && EMAIL_IN_TEXT.test(text)) return 'email';
+  let rest = text;
+  if (URL_ALLOWED_IN.has(field)) {
+    // A job-ad link often ends in a long number. That is part of the link, not an identifier.
+    for (const re of URL_PATTERNS) rest = rest.replace(re, ' ');
+  } else if (hasUrl(text)) {
+    return 'url';
+  }
+  if (hasBirthDate(rest)) return 'birth_date';
+  const digits = digitKind(rest, { skipPhone: field === 'phone' });
+  if (digits) return digits;
+  if (hasAddress(rest)) return 'address';
+  return null;
+}
+
+// ---------- Values, by type ----------
+
+const FIRST_NAME = /^\p{L}[\p{L}' -]{0,23}$/u;
+const LINKEDIN_URL = /^https:\/\/(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9\-_%]+\/?$/;
+const AU_MOBILE = /^(?:\+?61|0)4\d{8}$/;
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+const DATE_TIME = /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
+const REGIONS = ['New South Wales', 'Victoria', 'Queensland', 'South Australia', 'Western Australia', 'Tasmania', 'Northern Territory', 'Australian Capital Territory'];
+
+function freeText(value, max, where) {
+  if (typeof value !== 'string') return no('bad_type');
+  const text = value.trim();
+  if (text === '' || CONTROL.test(text)) return no('bad_type');
+  if (lengthOf(text) > max) return no('too_long');
+  const denied = denyCheck(text, { field: where });
+  return denied ? no(`denied:${denied}`) : ok(text);
+}
+
+function checkText(def, value, where) {
+  const result = freeText(value, def.maxLength ?? DEFAULT_TEXT_MAX, where);
+  if (!result.ok) return result;
+  if (def.name === 'first_name' && where === 'first_name' && !FIRST_NAME.test(result.value)) return no('not_allowed_value');
+  return result;
+}
+
+// One choice: a listed value, or (when the field takes "other") the person's own short words.
+function checkOne(def, value, where) {
+  if (typeof value !== 'string') return no('bad_type');
+  const text = value.trim();
+  if (text === '') return no('bad_type');
+  if ((def.values ?? []).includes(text)) return ok(text);
+  const own = def.allowOther || (def.type === 'list' && !def.values);
+  if (!own) return no('not_allowed_value');
+  return freeText(text, def.maxLength ?? DEFAULT_ITEM_MAX, where);
+}
+
+function checkMany(def, value, where) {
+  if (!Array.isArray(value) || value.length === 0) return no('bad_type');
+  const out = [];
+  for (const item of value) {
+    const result = checkOne(def, item, where);
+    if (!result.ok) return result;
+    if (!out.includes(result.value)) out.push(result.value);
+  }
+  if (out.length > (def.maxItems ?? DEFAULT_MAX_ITEMS)) return no('too_many');
+  return ok(out);
+}
+
+function checkNumber(def, value) {
+  const n = typeof value === 'string' && /^\d{1,9}$/.test(value.trim()) ? Number(value.trim()) : value;
+  if (typeof n !== 'number' || !Number.isInteger(n)) return no('bad_type');
+  if (n < (def.min ?? 0) || (def.max !== undefined && n > def.max)) return no('not_allowed_value');
+  return ok(n);
+}
+
+function checkPercent(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return no('bad_type');
+  return value < 0 || value > 100 ? no('not_allowed_value') : ok(value);
+}
+
+function checkDateTime(value) {
+  if (typeof value !== 'string') return no('bad_type');
+  const text = value.trim();
+  const m = DATE_TIME.exec(text);
+  if (!m) return no('bad_type');
+  const day = new Date(`${m[1]}T00:00:00Z`);
+  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== m[1] || Number.isNaN(Date.parse(text))) return no('bad_type');
+  return ok(text);
+}
+
+function checkEmail(value) {
+  if (typeof value !== 'string') return no('bad_type');
+  const text = value.trim();
+  if (text.length > EMAIL_MAX) return no('too_long');
+  return EMAIL.test(text) ? ok(text) : no('not_allowed_value');
+}
+
+function checkUrl(def, value) {
+  if (typeof value !== 'string') return no('bad_type');
+  const text = value.trim();
+  if (text.length > (def.maxLength ?? 200)) return no('too_long');
+  if (def.host === 'linkedin.com') return LINKEDIN_URL.test(text) ? ok(text) : no('not_allowed_value');
+  return URL.canParse(text) && new URL(text).protocol === 'https:' ? ok(text) : no('not_allowed_value');
+}
+
+function checkPostcode(value) {
+  if (typeof value !== 'string') return no('bad_type');
+  const text = value.trim();
+  if (/^\d{4}$/.test(text)) return ok(text);
+  const region = REGIONS.find((r) => r.toLowerCase() === text.toLowerCase());
+  return region ? ok(region) : no('not_allowed_value');
+}
+
+function checkPhone(value) {
+  if (typeof value !== 'string') return no('bad_type');
+  const compact = value.replace(/[\s()-]/g, '');
+  if (!AU_MOBILE.test(compact)) return no('not_allowed_value');
+  const local = `0${compact.slice(-9)}`;
+  return ok(`${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`);
+}
+
+// Checks an object against a fixed set of keys, each with its own check. Missing keys are left out.
+function checkShape(value, shape, required) {
+  if (!isPlainObject(value)) return no('bad_type');
+  const out = {};
+  for (const key of Object.keys(value)) {
+    if (!Object.hasOwn(shape, key)) return no('unknown_key');
+    if (value[key] === null || value[key] === undefined) continue;
+    const result = shape[key](value[key]);
+    if (!result.ok) return result;
+    out[key] = result.value;
+  }
+  return required.every((key) => Object.hasOwn(out, key)) ? ok(out) : no('bad_type');
+}
+
+const shortString = (max) => (v) => {
+  if (typeof v !== 'string') return no('bad_type');
+  const text = v.trim();
+  if (text === '' || CONTROL.test(text)) return no('bad_type');
+  return lengthOf(text) > max ? no('too_long') : ok(text);
+};
+
+function checkConsent(def, value) {
+  const allowed = (v) => (typeof v !== 'string' ? no('bad_type') : (def.values ?? []).includes(v.trim()) ? ok(v.trim()) : no('not_allowed_value'));
+  if (typeof value === 'string') return allowed(value);
+  return checkShape(value, { value: allowed, version: shortString(20), date: checkDateTime, name: shortString(60) }, ['value']);
+}
+
+function checkFile(value) {
+  const id = (v) => (typeof v === 'string' && ID.test(v) ? ok(v) : no('bad_type'));
+  return checkShape(value, { fileId: id, name: shortString(200), uploadedAt: checkDateTime }, ['fileId', 'name', 'uploadedAt']);
+}
+
+// A map is one value per key ("Values: Drafted"). The summary sends it as [{ key, value }] pairs.
+function checkMap(def, value, where) {
+  let entries;
+  if (Array.isArray(value)) {
+    if (!value.every((pair) => isPlainObject(pair) && typeof pair.key === 'string' && Object.keys(pair).every((k) => k === 'key' || k === 'value'))) return no('bad_type');
+    entries = value.map((pair) => [pair.key, pair.value]);
+  } else if (isPlainObject(value)) {
+    entries = Object.entries(value);
+  } else {
+    return no('bad_type');
+  }
+  if (entries.length === 0) return no('bad_type');
+  const out = {};
+  for (const [key, raw] of entries) {
+    if (!(def.keys ?? []).includes(key)) return no('unknown_key');
+    let result;
+    if (def.of === 'choice') result = checkOne({ values: def.values }, raw, where);
+    else if (def.of === 'number') result = checkNumber(def, raw);
+    else result = freeText(raw, def.maxLength ?? DEFAULT_ITEM_MAX, where);
+    if (!result.ok) return result;
+    out[key] = result.value;
+  }
+  return ok(out);
+}
+
+// `where` is the name used for the do-not-collect exemptions: a field name, or "record.key".
+function checkValue(def, value, where) {
+  switch (def.type) {
+    case 'text': return checkText(def, value, where);
+    case 'choice': return checkOne(def, value, where);
+    case 'multi':
+    case 'list': return checkMany(def, value, where);
+    case 'map': return checkMap(def, value, where);
+    case 'consent': return checkConsent(def, value);
+    case 'number': return checkNumber(def, value);
+    case 'percent': return checkPercent(value);
+    case 'datetime': return checkDateTime(value);
+    case 'email': return checkEmail(value);
+    case 'url': return checkUrl(def, value);
+    case 'postcode': return checkPostcode(value);
+    case 'phone': return checkPhone(value);
+    case 'file': return checkFile(value);
+    case 'id': return typeof value === 'string' && ID.test(value) ? ok(value) : no('bad_type');
+    // Records go through validateRecord; "system" values are never written through here.
+    default: return no('bad_type');
+  }
+}
+
+export function validateField(name, value) {
+  const def = typeof name === 'string' ? fieldOf(name) : undefined;
+  if (!def) return no('unknown_field');
+  return checkValue(def, value, name);
+}
+
+export function validateRecord(type, data) {
+  const record = recordOf(type);
+  if (!record) return no('unknown_field');
+  if (!isPlainObject(data)) return no('bad_type');
+  const out = {};
+  for (const key of Object.keys(data)) {
+    if (!Object.hasOwn(record.fields, key)) return no('unknown_key');
+    if (data[key] === null || data[key] === undefined) continue;
+    const result = checkValue(record.fields[key], data[key], `${type}.${key}`);
+    if (!result.ok) return result;
+    out[key] = result.value;
+  }
+  return Object.keys(out).length === 0 ? no('bad_type') : ok(out);
+}
+
+// ---------- The consent gate ----------
+
+const schema = loadSchema();
+
+// Set only by a form, an upload or the system. The session summary may never write these.
+export const FORM_ONLY = new Set([
+  'email', 'consent_terms', 'consent_privacy', 'consent_ai', 'guardian_consent', 'consent_parts_work', 'phone', 'contact_method',
+  'share_with_coach', 'demographics', 'support_needs', 'resume_file', 'linkedin_url', 'has_linkedin',
+  ...schema.fields.filter((f) => f.requirement === 'System').map((f) => f.name),
+]);
+
+// Stage 3 (parts) and stage 4 (the 8 C's), and the inner log of a task: these need the parts-work yes.
+export const PARTS_GATED = new Set([...schema.fields.filter((f) => f.stage === 3 || f.stage === 4).map((f) => f.name), 'task_inner_log']);
+
+// Safety records are written by code whenever they are triggered, with no consent needed.
+export const SAFETY = new Set(['support_flags', 'out_of_scope_flag']);
+
+const consentValue = (c) => (c !== null && typeof c === 'object' ? c.value : c);
+
+// The field and record names a summary may write, given the person's consents. Takes plain values
+// ({ ai: 'Yes' }) or the store's latest-per-kind shape ({ ai: { value: 'Yes', ... } }).
+export function allowedForSummary(consents, { only } = {}) {
+  const allowed = new Set();
+  if (consentValue(consents?.ai) !== 'Yes') return allowed;
+  const partsWork = consentValue(consents?.parts_work) === 'Yes';
+  for (const { name } of schema.fields) {
+    if (FORM_ONLY.has(name) || SAFETY.has(name)) continue;
+    if (PARTS_GATED.has(name) && !partsWork) continue;
+    if (only && !only.includes(name)) continue;
+    allowed.add(name);
+  }
+  return allowed;
+}
