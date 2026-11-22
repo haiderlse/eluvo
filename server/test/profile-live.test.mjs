@@ -731,6 +731,29 @@ test('ws: the page is told first and the store is called after; a slow or a thro
   await again.next(finished);
 });
 
+test('ws: a typed message (turn_text with typed: true) may be 1000 characters and is saved like a spoken line; a tapped chip keeps 300', async () => {
+  const stack = await recorded();
+  const c = await begin(stack);
+  const refused = async (msg, why) => {
+    c.send({ type: 'turn_text', state: {}, history: [], ...msg });
+    assert.equal((await c.next(ofType('error'))).code, 'bad_request', why);
+    assert.deepEqual(await c.next(ofType('state')), { type: 'state', state: 'listening' }, why);
+  };
+  const long = 'I have been thinking about this for a while. '.repeat(30).slice(0, 1000);
+  await refused({ text: 'x'.repeat(301) }, 'a chip over 300');
+  await refused({ text: 'x'.repeat(301), typed: false }, 'typed false is a chip');
+  await refused({ text: 'x'.repeat(1001), typed: true }, 'typed over 1000');
+  await refused({ text: 'hello', typed: 'yes' }, 'typed must be true or false');
+  await refused({ text: '   ', typed: true }, 'nothing typed');
+  c.send({ type: 'turn_text', text: `  ${long}  `, typed: true, state: {}, history: [] });
+  assert.equal((await c.next(ofType('transcript'))).text, long.trim());
+  await c.next(finished);
+  c.send({ type: 'turn_text', text: 'x'.repeat(300), state: {}, history: [] });
+  await c.next(finished);
+  const [session] = stack.store.sessionsOf(stack.user.id);
+  assert.deepEqual(lines(stack.store, session.id), [`user: ${long.trim()}`, 'assistant: Hi.', `user: ${'x'.repeat(300)}`, 'assistant: Hi.']);
+});
+
 test('ws: a nudge is saved as (quiet) and the check-in that answers it', async () => {
   const stack = await recorded();
   const c = await begin(stack);
