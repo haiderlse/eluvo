@@ -6,14 +6,17 @@
 //   - The text is read in memory, in a worker thread with a hard time limit (file-worker.mjs,
 //     file-text.mjs): Word XML by our own bounded zip reader and a one-pass scan, PDF by the
 //     pdftotext tool given the bytes on stdin and fixed arguments (no shell, nothing of the person's
-//     on the command line). A read that runs over its time is stopped and the file is unreadable;
+//     on the command line), under prlimit and with no network where the machine allows (detectSandbox).
+//     A read that runs over its time is stopped and the file is unreadable;
 //     the server's own thread never waits on a file. The text is never written to disk and never
 //     logged. Nothing in this file logs anything.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { spawnSync } from 'node:child_process';
 import { listZip } from './zip.mjs';
+import { pdfText } from './file-text.mjs';
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_FILES_PER_USER = 5;
@@ -118,13 +121,50 @@ function checked(result) {
   return { paragraphs: list };
 }
 
+// What this machine has to hold the PDF tool in (file-text.mjs pdfCommand), found once by trying it:
+//   prlimit: 'prlimit' when it can set a memory and a CPU limit on a command; null otherwise;
+//   unshare: 'unshare' when it can give a command an empty network without root (user namespaces
+//            are allowed to ordinary users here); null otherwise.
+// Linux only. Never throws.
+export function detectSandbox({ run = spawnSync, platform = process.platform } = {}) {
+  const none = { prlimit: null, unshare: null };
+  if (platform !== 'linux') return none;
+  const works = (command, args) => {
+    try {
+      const result = run(command, args, { stdio: 'ignore', timeout: 5000, env: { PATH: process.env.PATH ?? '' } });
+      return !result?.error && result?.status === 0;
+    } catch {
+      return false;
+    }
+  };
+  return {
+    prlimit: works('prlimit', ['--as=536870912', '--cpu=20', '--', 'true']) ? 'prlimit' : null,
+    unshare: works('unshare', ['-r', '-n', '--', 'true']) ? 'unshare' : null,
+  };
+}
+
 // kind: what sniff said. { paragraphs: string[] } | { unreadable: true } | { noPdfTool: true }.
-// The file is read in a worker thread of its own, so nothing it does can hold up the server. When
-// timeoutMs passes the worker is stopped for good and the file is unreadable. Never throws.
-// workerFile is for tests.
-export function extractText(buf, kind, { pdftotext = 'pdftotext', timeoutMs = PARSE_TIMEOUT_MS, workerFile = WORKER } = {}) {
+// A Word file is read in a worker thread of its own, so nothing it does can hold up the server. A
+// PDF is first turned into text by the pdftotext tool, which this thread starts and owns (so the
+// tool is always killed and reaped: when it answers, at its time limit, when the server stops; no
+// worker can leave one running), and that text is then cut into paragraphs in a worker thread.
+// When timeoutMs passes in all, the worker is stopped for good and the file is unreadable. Never
+// throws. sandbox: what detectSandbox found (the server looks once at start-up). workerFile is for tests.
+export async function extractText(buf, kind, { pdftotext = 'pdftotext', timeoutMs = PARSE_TIMEOUT_MS, workerFile = WORKER, sandbox = null } = {}) {
+  if (!Buffer.isBuffer(buf) || (kind !== 'pdf' && kind !== 'docx')) return { ...UNREADABLE };
+  const began = Date.now();
+  let bytes = buf;
+  if (kind === 'pdf') {
+    try {
+      const got = await pdfText(buf, { pdftotext, timeoutMs: Math.max(100, Math.floor(timeoutMs * 0.8)), sandbox });
+      if (got.missing) return { noPdfTool: true };
+      bytes = Buffer.from(got.text, 'utf8');
+    } catch {
+      return { ...UNREADABLE };
+    }
+  }
+  const left = Math.max(100, timeoutMs - (Date.now() - began));
   return new Promise((resolve) => {
-    if (!Buffer.isBuffer(buf) || (kind !== 'pdf' && kind !== 'docx')) return resolve({ ...UNREADABLE });
     let worker;
     let timer = null;
     let done = false;
@@ -136,13 +176,11 @@ export function extractText(buf, kind, { pdftotext = 'pdftotext', timeoutMs = PA
       resolve(result);
     };
     try {
-      // The tool that reads a PDF is stopped by the worker itself, a little before the worker's own limit.
-      const toolTimeoutMs = Math.max(100, Math.floor(timeoutMs * 0.8));
-      worker = new Worker(workerFile, { workerData: { bytes: new Uint8Array(buf), kind, pdftotext, toolTimeoutMs }, stdout: true, stderr: true, resourceLimits: { maxOldGenerationSizeMb: 256 } });
+      worker = new Worker(workerFile, { workerData: { bytes: new Uint8Array(bytes), kind: kind === 'pdf' ? 'pdftext' : 'docx' }, stdout: true, stderr: true, resourceLimits: { maxOldGenerationSizeMb: 256 } });
     } catch {
       return resolve({ ...UNREADABLE });
     }
-    timer = setTimeout(() => finish({ ...UNREADABLE }), timeoutMs);
+    timer = setTimeout(() => finish({ ...UNREADABLE }), left);
     worker.once('message', (result) => finish(checked(result)));
     worker.once('error', () => finish({ ...UNREADABLE }));
     worker.once('exit', () => finish({ ...UNREADABLE }));

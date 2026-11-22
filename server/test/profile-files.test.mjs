@@ -12,12 +12,17 @@ import { writeZip } from './helpers/zip-writer.mjs';
 import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
 import { readZipEntry, listZip } from '../profile/zip.mjs';
-import { createFileStore, parseFilesKey, sniff, extractText, MAX_FILE_BYTES, MAX_FILES_PER_USER } from '../profile/files.mjs';
+import { createFileStore, parseFilesKey, sniff, extractText, detectSandbox, MAX_FILE_BYTES, MAX_FILES_PER_USER } from '../profile/files.mjs';
+import { pdfCommand } from '../profile/file-text.mjs';
+import { createFileRoutes } from '../profile/file-routes.mjs';
+import { createWorkGate } from '../auth/limits.mjs';
 import { docxParagraphsOf } from '../profile/file-text.mjs';
 import { fieldOf } from '../profile/schema.mjs';
 
 const FAKE_CLI = fileURLToPath(new URL('./fakes/fake-claude-profile.mjs', import.meta.url));
 const HAS_PDFTOTEXT = spawnSync('pdftotext', ['-v'], { stdio: 'ignore' }).error === undefined;
+const HAS_PRLIMIT = spawnSync('prlimit', ['--as=536870912', '--cpu=20', '--', 'true'], { stdio: 'ignore' }).status === 0;
+const HAS_PYTHON = spawnSync('python3', ['-c', 'pass'], { stdio: 'ignore' }).status === 0;
 const SETUP = 'setup-token-0123456789abcdef';
 const KEY = 'ab'.repeat(32);
 const cleanups = [];
@@ -488,4 +493,125 @@ test('one person cannot fill the line that reads files: a second upload while th
   const bad = await broken.upload(kim, docx);
   assert.deepEqual([bad.status, bad.json.reason], [201, 'model_failed']);
   assert.equal(broken.db.prepare('SELECT COUNT(*) AS n FROM extractions').get().n, 1);
+});
+
+test('M-2: the PDF tool runs under prlimit (memory and CPU) when it is there, and with no network when unshare can do that without root', async () => {
+  const ARGS = ['-q', '-enc', 'UTF-8', '-l', '30', '-', '-'];
+  assert.deepEqual(pdfCommand('pdftotext', {}), ['pdftotext', ARGS]);
+  assert.deepEqual(pdfCommand('pdftotext', undefined), ['pdftotext', ARGS]);
+  assert.deepEqual(pdfCommand('pdftotext', { prlimit: 'prlimit' }), ['prlimit', ['--as=536870912', '--cpu=20', '--', 'pdftotext', ...ARGS]]);
+  assert.deepEqual(pdfCommand('/x/pdftotext', { prlimit: 'prlimit', unshare: 'unshare' }), ['unshare', ['-r', '-n', '--', 'prlimit', '--as=536870912', '--cpu=20', '--', '/x/pdftotext', ...ARGS]]);
+  assert.deepEqual(pdfCommand('pdftotext', { unshare: 'unshare' }), ['unshare', ['-r', '-n', '--', 'pdftotext', ...ARGS]]);
+  // what is there is found once, by trying it; a tool that is missing or refuses is simply not used
+  const tried = [];
+  const run = (works) => (cmd, args) => { tried.push([cmd, ...args]); return works.includes(cmd) ? { status: 0 } : cmd === 'unshare' ? { status: 1 } : { error: new Error('ENOENT') }; };
+  assert.deepEqual(detectSandbox({ run: run(['prlimit']) }), { prlimit: 'prlimit', unshare: null });
+  assert.deepEqual(detectSandbox({ run: run(['prlimit', 'unshare']) }), { prlimit: 'prlimit', unshare: 'unshare' });
+  assert.deepEqual(detectSandbox({ run: run([]) }), { prlimit: null, unshare: null });
+  assert.deepEqual(tried.slice(0, 2), [['prlimit', '--as=536870912', '--cpu=20', '--', 'true'], ['unshare', '-r', '-n', '--', 'true']]);
+  assert.deepEqual(detectSandbox({ platform: 'win32', run: () => { throw new Error('never tried'); } }), { prlimit: null, unshare: null });
+  // the owner is told what this is (README)
+  assert.match(fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8'), /prlimit/);
+});
+
+test('M-2: under prlimit a PDF tool that takes too much memory or CPU is stopped, a missing tool is still "not installed", and the real tool still reads', { skip: !HAS_PRLIMIT && 'prlimit is not installed' }, async () => {
+  const dir = tmpDir('eluvo-prlimit-');
+  const sh = (name, body) => { const p = path.join(dir, name); fs.writeFileSync(p, `#!/bin/sh\n${body}\n`, { mode: 0o700 }); return p; };
+  const sandbox = { prlimit: 'prlimit', unshare: null };
+  const words = path.join(dir, 'words.txt');
+  fs.writeFileSync(words, `${CV.join('\n\n')}\n`);
+  const fine = sh('fine.sh', `cat > /dev/null; cat ${words}`);
+  assert.deepEqual((await extractText(makePdf(CV), 'pdf', { pdftotext: fine, sandbox })).paragraphs, CV, 'an ordinary tool works under the limits');
+  assert.deepEqual(await extractText(makePdf(CV), 'pdf', { pdftotext: '/nowhere/pdftotext', sandbox }), { noPdfTool: true });
+  // CPU: a tool that spins is killed by the kernel at its CPU limit (1 second here), long before the time limit
+  const t = Date.now();
+  const spin = sh('spin.sh', 'while :; do :; done');
+  assert.deepEqual(await extractText(makePdf(CV), 'pdf', { pdftotext: spin, sandbox: { ...sandbox, cpuSeconds: 1 }, timeoutMs: 20_000 }), { unreadable: true });
+  assert.ok(Date.now() - t < 6000, `stopped by the CPU limit (${Date.now() - t} ms)`);
+  if (HAS_PYTHON) {
+    // memory: a gigabyte cannot be had under 512 MB; without the limit the same tool is fine
+    const hog = sh('hog.sh', `cat > /dev/null; python3 -c "x = bytearray(1024 ** 3)" && cat ${words}`);
+    assert.deepEqual((await extractText(makePdf(CV), 'pdf', { pdftotext: hog })).paragraphs, CV);
+    assert.deepEqual(await extractText(makePdf(CV), 'pdf', { pdftotext: hog, sandbox }), { unreadable: true });
+  }
+  if (HAS_PDFTOTEXT) assert.equal((await extractText(makePdf(CV), 'pdf', { sandbox })).paragraphs?.length > 0, true, 'pdftotext itself runs under the limits');
+});
+
+test('M-2: the PDF tool never outlives its read and is never left as a zombie: it belongs to the server\'s own thread, and no worker starts a process', async () => {
+  const dir = tmpDir('eluvo-orphan-');
+  // gone: no such process, or one that has ended and only waits to be reaped would show as Z (it must not)
+  const state = (pid) => { try { const stat = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); return stat.slice(stat.lastIndexOf(')') + 2)[0]; } catch { return null; } };
+  const gone = async (pid) => { for (const end = Date.now() + 3000; state(pid) !== null && Date.now() < end;) await new Promise((r) => setTimeout(r, 20)); return state(pid); };
+  const pidFile = path.join(dir, 'pid');
+  const tool = path.join(dir, 'sleep.sh');
+  fs.writeFileSync(tool, `#!/bin/sh\necho $$ > ${pidFile}.tmp; mv ${pidFile}.tmp ${pidFile}\nexec sleep 60\n`, { mode: 0o700 });
+  assert.deepEqual(await extractText(makePdf(CV), 'pdf', { pdftotext: tool, timeoutMs: 400 }), { unreadable: true });
+  const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+  assert.ok(pid > 1);
+  if (process.platform === 'linux') assert.equal(await gone(pid), null, 'killed, and reaped');
+  // the same under prlimit, where the process this server started is prlimit itself (it becomes the tool)
+  if (HAS_PRLIMIT) {
+    fs.rmSync(pidFile);
+    assert.deepEqual(await extractText(makePdf(CV), 'pdf', { pdftotext: tool, timeoutMs: 400, sandbox: { prlimit: 'prlimit', unshare: null } }), { unreadable: true });
+    assert.equal(await gone(Number(fs.readFileSync(pidFile, 'utf8'))), null);
+  }
+  // the worker that cuts the text into paragraphs starts nothing: it cannot leave a process behind
+  for (const file of ['file-worker.mjs']) assert.ok(!/child_process|spawn|exec/.test(fs.readFileSync(new URL(`../profile/${file}`, import.meta.url), 'utf8')), file);
+  // and a worker that is stuck on a PDF's text is stopped at the time limit, with the tool long gone
+  const spinner = path.join(dir, 'spin.mjs');
+  fs.writeFileSync(spinner, 'for (;;) {}\n');
+  const words = path.join(dir, 'words.txt');
+  fs.writeFileSync(words, `${CV.join('\n\n')}\n`);
+  const quick = path.join(dir, 'quick.sh');
+  fs.writeFileSync(quick, `#!/bin/sh\ncat > /dev/null; cat ${words}\n`, { mode: 0o700 });
+  const t = Date.now();
+  assert.deepEqual(await extractText(makePdf(CV), 'pdf', { pdftotext: quick, timeoutMs: 400, workerFile: spinner }), { unreadable: true });
+  assert.ok(Date.now() - t < 3000);
+});
+
+test('M-2: at most two files are read at a time; a few wait their turn; one more is answered 503 before anything of it is kept', async () => {
+  const db = openDb(':memory:');
+  cleanups.push(() => db.close());
+  const store = createStore(db);
+  const files = createFileStore({ dir: path.join(tmpDir('eluvo-gate-'), 'files'), key: parseFilesKey(KEY) });
+  class HttpError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
+  let reading = 0;
+  let most = 0;
+  const gates = [];
+  const extract = () => new Promise((resolve) => { reading += 1; most = Math.max(most, reading); gates.push(() => { reading -= 1; resolve({ unreadable: true }); }); });
+  const gate = createWorkGate({ max: 2, queue: 1 });
+  assert.equal(gate.full(), false);
+  const routes = createFileRoutes({
+    store, files, summarizer: {}, worker: { documentFor: () => false }, HttpError, readBody: async (req) => req.body, limit() {}, requireUser: (req) => req.user, requireOrigin() {}, ownerEmail: 'owner@example.com',
+    send: (res, status, body) => { res.status = status; res.body = body; }, extract, reads: gate,
+  });
+  const upload = async (n) => {
+    const user = store.createUser({ email: `u${n}@example.com`, role: 'user' });
+    const res = {};
+    try {
+      await routes.route({ method: 'POST', headers: {}, user, body: makeDocx(CV) }, res, '/api/files', new URLSearchParams('kind=cv'));
+    } catch (error) {
+      res.status = error.status;
+      res.body = { error: error.code };
+    }
+    return { res, user };
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 10));
+  const going = [upload(1), upload(2), upload(3)];
+  await tick();
+  assert.deepEqual([reading, gates.length, gate.full()], [2, 2, true], 'two are being read, the third waits');
+  const fourth = await upload(4);
+  assert.deepEqual([fourth.res.status, fourth.res.body.error, store.filesOf(fourth.user.id).length], [503, 'busy', 0], 'refused before anything was kept');
+  gates[0]();
+  await tick();
+  assert.deepEqual([reading, gates.length], [2, 3], 'the one that waited is read when a place comes free');
+  gates[1]();
+  gates[2]();
+  const done = await Promise.all(going);
+  assert.deepEqual(done.map((d) => [d.res.status, d.res.body.unreadable]), [[201, true], [201, true], [201, true]]);
+  assert.equal(most, 2);
+  const fifth = upload(5);
+  await tick();
+  gates[3]();
+  assert.equal((await fifth).res.status, 201, 'and the line is open again');
 });

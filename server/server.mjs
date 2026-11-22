@@ -33,7 +33,7 @@ import { profileLine } from "./profile/profile-line.mjs";
 import { createProfileRoutes } from "./profile/routes.mjs";
 import { createAdminRoutes } from "./profile/admin-routes.mjs";
 import { createFileRoutes } from "./profile/file-routes.mjs";
-import { createFileStore, parseFilesKey } from "./profile/files.mjs";
+import { createFileStore, parseFilesKey, detectSandbox } from "./profile/files.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.resolve(here, "..");
@@ -344,6 +344,9 @@ function fileStore() {
   }
 }
 const files = ACCOUNTS ? fileStore() : null;
+// What holds the PDF reader (pdftotext) in on this machine, looked for once: prlimit for a memory and CPU limit,
+// and unshare for no network when ordinary users may do that here (profile/files.mjs detectSandbox).
+const PDF_SANDBOX = files ? detectSandbox() : null;
 // Your profile: what a signed-in person can see, change, download and delete (profile/routes.mjs).
 const profileRoutes = accounts
   ? createProfileRoutes({
@@ -353,7 +356,7 @@ const profileRoutes = accounts
   : null;
 // A file's text is read into the profile on the summary worker's own line, with the uploader's own model.
 const fileRoutes = accounts
-  ? createFileRoutes({ store, files, summarizer, worker: summaryWorker, HttpError, readBody, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL, extractionsPerDay: ACCOUNT_LIMITS.extractionsPerDay })
+  ? createFileRoutes({ store, files, summarizer, worker: summaryWorker, HttpError, readBody, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL, extractionsPerDay: ACCOUNT_LIMITS.extractionsPerDay, sandbox: PDF_SANDBOX })
   : null;
 // The owner's page (profile/admin-routes.mjs): the owner only, every look logged, every list paged.
 const adminRoutes = accounts
@@ -783,6 +786,7 @@ export const started = new Promise((resolve) => {
     console.log(`  Kim's face   (Live):           ${LIVE ? `on (liveBrain: ${LIVE_BRAIN})` : LIVE_REFUSED ? "off: needs an access code" : "off"}`);
     const ownerLine = ownerAccountLine();
     if (ownerLine) console.log(ownerLine);
+    if (PDF_SANDBOX && !PDF_SANDBOX.prlimit) console.log("  Uploaded PDFs: prlimit was not found, so the PDF reader runs without a memory and CPU limit (its time limit still holds).");
     if (ACCOUNTS && !PUBLIC_HOSTS.length) console.log("  Public name: none set, so people can only sign in on this computer. For a tunnel or a host, set PUBLIC_HOST in server/.env.");
     console.log(`  Accounts:    ${ACCOUNTS ? `on (owner ${maskEmail(OWNER_EMAIL)})` : "off"}`);
     if (LIVE_REFUSED) console.log("Live needs an access code when other computers can reach this server. Set ACCESS_CODE in server/.env.");

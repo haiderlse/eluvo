@@ -10,6 +10,7 @@ import { validateField } from './validate.mjs';
 import { fieldOf } from './schema.mjs';
 import { isOwner } from './backend.mjs';
 import { sniff, extractText, MIME, MAX_FILE_BYTES, MAX_FILES_PER_USER } from './files.mjs';
+import { createWorkGate } from '../auth/limits.mjs';
 
 const KINDS = new Set(['cv', 'linkedin']);
 const FILE_ID = /^[0-9a-f-]{36}$/;
@@ -22,11 +23,16 @@ const REASON_MESSAGES = {
   already_processing: 'Your file is saved, but we are still reading the one before it. Upload it again when that is done.',
 };
 const STILL_READING = 'We are still reading the file you sent a moment ago. Wait for that to finish, then send this one.';
+const TOO_BUSY = 'The server is busy reading other files. Try again in a moment.';
+const MAX_READS = 2; // files whose text is being read at one time (each is a worker thread, and for a PDF a tool)
+const MAX_READS_WAITING = 4; // and how many more may wait their turn; one more is answered 503
 const WAIT_MS = 120_000; // how long an upload waits for its text to be read before it answers
 
 export function createFileRoutes({
   store, files, summarizer, worker, HttpError, readBody, send, limit, requireUser, requireOrigin, ownerEmail, now = Date.now,
   extract = extractText, waitMs = WAIT_MS, log = console.error, extractionsPerDay = 5,
+  sandbox = null, // files.mjs detectSandbox(): what holds the PDF tool in on this machine
+  reads = createWorkGate({ max: MAX_READS, queue: MAX_READS_WAITING }), // how many files have their text read at once
 }) {
   const notFound = () => new HttpError(404, 'not_found', 'That was not found.');
   const shown = ({ id, kind, name, mime, size, createdAt }) => ({ id, kind, name, mime, size, createdAt });
@@ -76,6 +82,8 @@ export function createFileRoutes({
     if (!files) throw new HttpError(503, 'not_configured', 'File upload is not set up on this server yet.');
     // One file of a person's is read at a time: while one is waiting or being read, the next is not taken.
     if (worker.documentFor(user.id)) throw new HttpError(409, 'already_processing', STILL_READING);
+    // Two files are read at a time and a few wait. With no place left the answer is "try again", before anything is taken or kept.
+    if (reads.full()) throw new HttpError(503, 'busy', TOO_BUSY);
     const kind = query.get('kind');
     if (!KINDS.has(kind)) throw new HttpError(400, 'bad_request', 'Say what the file is: a CV, or a LinkedIn PDF.');
     if (Number(req.headers['content-length']) > MAX_FILE_BYTES) throw new HttpError(413, 'too_large', 'That file is too big. The limit is 5 MB.');
@@ -104,9 +112,15 @@ export function createFileRoutes({
       throw error;
     }
 
-    const text = await extract(bytes, type);
-    if (text.noPdfTool) log('[profile] a PDF could not be read: pdftotext is not installed');
     const linked = kind === 'linkedin' ? 1 : 0; // has_linkedin was set above
+    let text;
+    try {
+      text = await reads.run(() => extract(bytes, type, { sandbox }));
+    } catch (error) {
+      if (error?.code !== 'busy') throw error;
+      return send(res, 201, { fileId, ...failedAs('busy'), saved: linked }); // the last place went meanwhile: the file is kept, unread
+    }
+    if (text.noPdfTool) log('[profile] a PDF could not be read: pdftotext is not installed');
     if (!text.paragraphs) return send(res, 201, { fileId, saved: linked, unreadable: true, message: UNREADABLE });
     const read = await readInto(user, kind, fileId, text.paragraphs);
     return send(res, 201, { fileId, ...read, saved: read.saved === null ? null : read.saved + linked });

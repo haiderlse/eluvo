@@ -39,5 +39,6 @@ export function createWorkGate({ max = 4, queue = 32 } = {}) {
     });
   }
 
-  return { run, running: () => running, waiting: () => waiting.length };
+  // full: one more would be refused.
+  return { run, running: () => running, waiting: () => waiting.length, full: () => running >= max && waiting.length >= queue };
 }

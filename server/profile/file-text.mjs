@@ -1,5 +1,8 @@
-// Reading the text out of an uploaded file. This runs in a worker thread (file-worker.mjs), never
-// on the server's own thread, and under a hard time limit (files.mjs extractText). Even so, every
+// Reading the text out of an uploaded file. readText runs in a worker thread (file-worker.mjs), never
+// on the server's own thread, and under a hard time limit (files.mjs extractText). The PDF tool is
+// the one thing started from the server's own thread (pdfText): starting a process and collecting
+// what it prints is no work for the thread, and a process must be owned by the thread that outlives
+// it, so that it is always killed and always reaped, whatever happens to the worker. Even so, every
 // step here is one pass over its input with fixed caps: a crafted file must not be able to make it
 // slow. No pattern here can run back over the same text (no unbounded repeat followed by something
 // that may fail to match). The text is never written to disk and never logged.
@@ -129,18 +132,38 @@ function docxParagraphs(buf) {
   return docxParagraphsOf(xml.toString('utf8'));
 }
 
-// pdftotext, given the bytes on stdin; text comes back on stdout. Fixed arguments: quiet, UTF-8, the
-// first PDF_PAGES pages only. No shell, and nothing of the person's on the command line. Resolves
-// with { text }, or { missing: true } when the tool is not installed. The tool is always stopped
-// here, at its own time limit, before the worker's.
-function pdfText(buf, { pdftotext, timeoutMs }) {
+// What the PDF tool is started as: [command, arguments]. Fixed arguments: quiet, UTF-8, the first
+// PDF_PAGES pages only, stdin to stdout. sandbox (files.mjs detectSandbox) says what this machine has:
+//   prlimit: the tool runs under a limit on its memory (address space) and its CPU seconds, which
+//            the kernel enforces whatever the tool does;
+//   unshare: and in a network namespace of its own with nothing in it, so it cannot reach anything.
+export const PDF_MEMORY_BYTES = 512 * 1024 * 1024;
+export const PDF_CPU_SECONDS = 20;
+export function pdfCommand(pdftotext, sandbox) {
+  let command = [pdftotext, '-q', '-enc', 'UTF-8', '-l', String(PDF_PAGES), '-', '-'];
+  if (sandbox?.prlimit) command = [sandbox.prlimit, `--as=${Number(sandbox.memoryBytes) || PDF_MEMORY_BYTES}`, `--cpu=${Number(sandbox.cpuSeconds) || PDF_CPU_SECONDS}`, '--', ...command];
+  if (sandbox?.unshare) command = [sandbox.unshare, '-r', '-n', '--', ...command];
+  return [command[0], command.slice(1)];
+}
+const NOT_FOUND = new Set([126, 127]); // what prlimit and unshare exit with when the tool itself cannot be started
+
+// pdftotext, given the bytes on stdin; text comes back on stdout. No shell, and nothing of the
+// person's on the command line. Resolves with { text }, or { missing: true } when the tool is not
+// installed. The tool is always stopped here: when it has answered, when it has printed enough, at
+// its time limit, and when the server itself stops. signal: stops it early (rejects).
+const running = new Set(); // PDF tools alive now
+process.on('exit', () => { for (const child of running) { try { child.kill('SIGKILL'); } catch { /* gone */ } } });
+export function pdfText(buf, { pdftotext = 'pdftotext', timeoutMs = 20_000, sandbox = null } = {}) {
   return new Promise((resolve, reject) => {
     let child;
+    const wrapped = Boolean(sandbox?.prlimit || sandbox?.unshare);
     try {
-      child = spawn(pdftotext, ['-q', '-enc', 'UTF-8', '-l', String(PDF_PAGES), '-', '-'], { stdio: ['pipe', 'pipe', 'ignore'], env: { PATH: process.env.PATH ?? '' }, shell: false });
+      const [command, args] = pdfCommand(pdftotext, sandbox);
+      child = spawn(command, args, { stdio: ['pipe', 'pipe', 'ignore'], env: { PATH: process.env.PATH ?? '' }, shell: false });
     } catch {
       return resolve({ missing: true });
     }
+    running.add(child);
     const chunks = [];
     let size = 0;
     let done = false;
@@ -153,6 +176,7 @@ function pdfText(buf, { pdftotext, timeoutMs }) {
     };
     const timer = setTimeout(() => finish(reject, badFile()), timeoutMs);
     child.on('error', (error) => {
+      running.delete(child);
       const missing = error?.code === 'ENOENT' || error?.code === 'EACCES';
       finish(missing ? resolve : reject, missing ? { missing: true } : badFile());
     });
@@ -162,21 +186,22 @@ function pdfText(buf, { pdftotext, timeoutMs }) {
       if (size > PDF_OUTPUT_BYTES) finish(resolve, { text: Buffer.concat(chunks).subarray(0, PDF_OUTPUT_BYTES).toString('utf8') }); // enough: the rest is not read
     });
     child.stdin.on('error', () => {}); // the tool stopped reading: its exit says why
-    child.on('close', (code) => finish(code === 0 ? resolve : reject, code === 0 ? { text: Buffer.concat(chunks).toString('utf8') } : badFile()));
+    child.on('close', (code) => {
+      running.delete(child);
+      if (wrapped && NOT_FOUND.has(code)) return finish(resolve, { missing: true });
+      return finish(code === 0 ? resolve : reject, code === 0 ? { text: Buffer.concat(chunks).toString('utf8') } : badFile());
+    });
     child.stdin.end(buf);
     return undefined;
   });
 }
 
-// { paragraphs: string[] } | { unreadable: true } | { noPdfTool: true }. Never throws.
-export async function readText(buf, kind, { pdftotext = 'pdftotext', toolTimeoutMs = 20_000 } = {}) {
+// kind 'docx': the Word file's bytes. kind 'pdftext': what the PDF tool printed (UTF-8 bytes).
+// { paragraphs: string[] } | { unreadable: true }. Never throws.
+export function readText(buf, kind) {
   try {
     if (kind === 'docx') return readable(docxParagraphs(buf));
-    if (kind === 'pdf') {
-      const got = await pdfText(buf, { pdftotext, timeoutMs: toolTimeoutMs });
-      if (got.missing) return { noPdfTool: true };
-      return readable(bounded(got.text.split(/[\r\n\f]+/))); // one character class, one repeat: one pass
-    }
+    if (kind === 'pdftext') return readable(bounded(buf.toString('utf8').split(/[\r\n\f]+/))); // one character class, one repeat: one pass
   } catch {
     // not a file we can read
   }
