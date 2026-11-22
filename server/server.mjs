@@ -25,6 +25,9 @@ import { createRecorder } from "./profile/recorder.mjs";
 import { createTextSessions } from "./profile/text-sessions.mjs";
 import { normalizeEmail, emailOk } from "./auth/password.mjs";
 import { readLimit } from "./auth/limits.mjs";
+import { createSummarizer } from "./profile/summary.mjs";
+import { createSummaryWorker } from "./profile/worker.mjs";
+import { modelForUser } from "./profile/model.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.resolve(here, "..");
@@ -274,8 +277,13 @@ function chatFor(req) {
   if (!user) return hasChat || LIVE_BRAIN === "claude-code";
   return mayTalk(user)?.code !== "not_configured";
 }
-// Told when a saved session starts and ends. The summary step fills these in later.
-const profileHooks = { sessionStarting() {}, sessionEnded() {} };
+// Told when a saved session starts and ends: the summary worker (profile/worker.mjs) turns each ended session into
+// profile values, one at a time. Whose model writes a summary follows the same rule as their replies: the owner's
+// subscription for the owner only, the API key for everyone else, and with no key their summaries wait.
+const summaryWorker = ACCOUNTS
+  ? createSummaryWorker({ store, summarizer: createSummarizer({ store, modelFor: (user) => modelForUser(user, env, WHO) }) })
+  : null;
+const profileHooks = summaryWorker ?? { sessionStarting() {}, sessionEnded() {} };
 // Typed chat is saved as text sessions: one ends after 30 minutes with no message, or when the page closes.
 const textSessions = ACCOUNTS
   ? createTextSessions({ store, onStarting: (userId) => profileHooks.sessionStarting(userId), onEnded: (id) => profileHooks.sessionEnded(id) })
@@ -696,6 +704,12 @@ export const started = new Promise((resolve) => {
     if (ACCOUNTS && !PUBLIC_HOSTS.length) console.log("  Public name: none set, so people can only sign in on this computer. For a tunnel or a host, set PUBLIC_HOST in server/.env.");
     console.log(`  Accounts:    ${ACCOUNTS ? `on (owner ${maskEmail(OWNER_EMAIL)})` : "off"}`);
     if (LIVE_REFUSED) console.log("Live needs an access code when other computers can reach this server. Set ACCESS_CODE in server/.env.");
+    // What a stop or a crash left behind: open calls are ended, and every session still waiting gets its summary.
+    try {
+      summaryWorker?.sweepAtStartup();
+    } catch (err) {
+      console.error("[profile] the start-up sweep failed:", err?.code || err?.name || "error");
+    }
     resolve(port);
   });
 });

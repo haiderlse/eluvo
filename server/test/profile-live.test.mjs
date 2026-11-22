@@ -1074,21 +1074,24 @@ test('with accounts on, the video routes and the live socket need a signed-in pe
 });
 
 test('someone who is not the owner is always answered through the API key, never Claude Code: on a live start, at a mode switch and in typed chat (m-9)', async () => {
-  const anthropic = await startFakeAnthropic();
+  // replies are streamed; a session's summary is one whole answer, and it goes the same way
+  const nothing = JSON.stringify({ fields: [], records: [], safety: { out_of_scope: false, support_reason: null } });
+  const anthropic = await startFakeAnthropic({ reply: (body) => (body.stream ? '@@EMO warm\nThis came from the API.\n@@STATE {"step":1}' : nothing) });
   cleanups.push(() => anthropic.close());
+  const replies = () => anthropic.calls.filter((call) => call.stream);
   const marks = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-mark-')), 'claude-started');
   cleanups.push(() => fs.rmSync(path.dirname(marks), { recursive: true, force: true }));
-  const s = await liveAccounts({ ANTHROPIC_API_KEY: 'sk-ant-fake', ANTHROPIC_BASE_URL: anthropic.url, FAKE_CLAUDE_MARK_FILE: marks, LIVE_SWITCH_MS: '1' });
+  const s = await liveAccounts({ ANTHROPIC_API_KEY: 'sk-ant-fake', ANTHROPIC_BASE_URL: anthropic.url, FAKE_CLAUDE_MARK_FILE: marks, LIVE_SWITCH_MS: '1',
+    PROFILE_CLAUDE_BIN: process.execPath, PROFILE_CLAUDE_ARGS_PREFIX: fileURLToPath(new URL('./fakes/fake-claude-profile.mjs', import.meta.url)), FAKE_CLAUDE_PROFILE_LOG: marks });
   const owner = await s.join({ email: 'owner@example.com', setup_token: SETUP });
   const sam = await s.join();
   const samId = s.store.userByEmail('sam@example.com').id;
-  const rules = () => anthropic.calls.map((call) => (/Kim/.test(call.system) ? 'kim' : 'other') + (/free|relaxed|open chat/i.test(call.messages.at(-1).content[0].text) ? ':free-hello' : ''));
 
   // typed chat
   const typed = await api(s.base, '/api/chat', { method: 'POST', cookie: sam, body: { turns: [{ role: 'user', content: 'hello' }], state: {} } });
   assert.equal(typed.status, 200);
   assert.match((await typed.json()).text, /This came from the API\./);
-  assert.equal(anthropic.calls.length, 1);
+  assert.equal(replies().length, 1);
 
   // a live call: the start, a turn, and a mode switch
   const made = await (await api(s.base, '/avatar/sessions', { method: 'POST', body: {}, cookie: sam })).json();
@@ -1109,16 +1112,20 @@ test('someone who is not the owner is always answered through the API key, never
   await c.next(finished);
   c.ws.close(1000);
   await c.closed;
-  assert.equal(anthropic.calls.length, 4, rules().join(' '));
+  assert.equal(replies().length, 4);
   assert.deepEqual([...new Set(anthropic.calls.map((call) => `${call.key} ${call.path}`))], ['sk-ant-fake /v1/messages']);
   assert.ok(!fs.existsSync(marks), 'Claude Code was never started for them');
   await until(() => s.store.sessionsOf(samId).filter((x) => x.endedAt).length === 2);
   assert.deepEqual(s.store.sessionsOf(samId).map((x) => `${x.channel}:${x.mode}`), ['text:quest', 'live:quest', 'live:free']);
+  // and so are the summaries of the two ended calls
+  await until(() => s.store.sessionsOf(samId).filter((x) => x.summaryStatus === 'done').length === 2, 8000);
+  assert.equal(anthropic.calls.filter((call) => !call.stream).length, 1, 'one model call: the free chat had no line of theirs, so it was skipped');
+  assert.ok(!fs.existsSync(marks), 'nor was it started for their summaries');
 
   // the owner, on the same server, is answered by Claude Code: the subscription is the owner's alone
   const mine = await api(s.base, '/api/chat', { method: 'POST', cookie: owner, body: { turns: [{ role: 'user', content: 'hello' }], state: {} } });
   assert.match((await mine.json()).text, /Hello there\. Nice to see you\./);
-  assert.equal(anthropic.calls.length, 4);
+  assert.equal(replies().length, 4);
   assert.ok(fs.existsSync(marks));
 });
 

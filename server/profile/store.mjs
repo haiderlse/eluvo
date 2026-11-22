@@ -314,6 +314,14 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
        ORDER BY ended_at, rowid`,
     ).all(MAX_SUMMARY_ATTEMPTS).map((r) => r.id);
   }
+  // The same, for one person: what is tried when they next start a session.
+  function summaryQueueOf(userId) {
+    return sql(
+      `SELECT id FROM sessions WHERE user_id = ? AND ended_at IS NOT NULL
+         AND (summary_status = 'pending' OR (summary_status = 'failed' AND attempts < ?))
+       ORDER BY ended_at, rowid`,
+    ).all(userId, MAX_SUMMARY_ATTEMPTS).map((r) => r.id);
+  }
   // `error` is a short code, never content. `attempts` resets the count (the owner's "run again").
   function markSummary(id, status, { error = null, attempts } = {}) {
     if (!SUMMARY_STATUSES.has(status)) throw new Error('bad_summary_status');
@@ -406,7 +414,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     getFields, setField, clearField,
     addRecord, updateRecord, deleteRecord, recordsOf,
     currentStory, saveStoryState, closeStory,
-    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, openSessions, openSessionsOf, summaryQueue, markSummary,
+    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, markSummary,
     addToken, tokenByHash, extendToken, deleteToken, deleteTokensOf,
     addFile, filesOf, fileById, deleteFile,
     logAccess, accessLog, logDeletion,
