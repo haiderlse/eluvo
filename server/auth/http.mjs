@@ -1,4 +1,5 @@
 // Request guards for accounts: the sign-in cookie, the same-site check, and the login lockout.
+import crypto from 'node:crypto';
 import { normalizeEmail } from './password.mjs';
 
 const COOKIE = 'eluvo_sid';
@@ -8,6 +9,7 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const MAX_GUARDED_EMAILS = 10_000;
 const MAX_GUARDED_IPS = 10_000;
+const OVERFLOW_BUCKETS = 65_536;
 
 // The Cookie header as a map. The first value of a name wins; a name with no value is skipped.
 export function parseCookies(header) {
@@ -58,47 +60,98 @@ export function originOk(req, allowedOrigins = []) {
 }
 
 // The key failed logins are counted under for one address: an IPv4 address as it is (also when
-// written as IPv6, "::ffff:1.2.3.4"), and an IPv6 address by its /64, since one visitor usually
-// holds a whole /64. '' for anything that is not an address. Pass the address the server trusts
-// (the socket's peer, or what its trusted-proxy rule gives), never a header the visitor chose.
-const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
-const HEXTETS = /^[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*$/;
-export function ipGroup(ip) {
-  if (typeof ip !== 'string' || ip.length > 64) return '';
-  const text = ip.trim().toLowerCase().replace(/%.*$/, '');
-  const mapped = /^::ffff:(.+)$/.exec(text);
-  const v4 = mapped ? mapped[1] : text;
-  if (IPV4.test(v4)) return v4.split('.').every((n) => Number(n) <= 255) ? v4.split('.').map(Number).join('.') : '';
-  const halves = text.split('::');
-  if (halves.length > 2) return '';
+// written as IPv6, "::ffff:1.2.3.4" or "::ffff:cb00:7109", or with a port), and an IPv6 address
+// by its /64, since one visitor usually holds a whole /64. Text that is not an address is still
+// counted, under 'raw:' and the text itself. '' only for nothing at all. Pass the address the server
+// trusts (the socket's peer, or what its trusted-proxy rule gives), never a header the visitor chose.
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+const HEXTET = /^[0-9a-f]{1,4}$/;
+const RAW_MAX = 64;
+
+function ipv4(text) {
+  const m = IPV4.exec(text);
+  if (!m) return null;
+  const parts = m.slice(1).map(Number);
+  return parts.every((n) => n <= 255) ? parts.join('.') : null;
+}
+// The eight groups of an IPv6 address as numbers, or null.
+function ipv6Groups(text) {
+  let rest = text;
+  const tail4 = /^(.*:)(\d{1,3}(?:\.\d{1,3}){3})$/.exec(rest); // "::ffff:1.2.3.4"
+  if (tail4) {
+    const v4 = ipv4(tail4[2]);
+    if (!v4) return null;
+    const [a, b, c, d] = v4.split('.').map(Number);
+    rest = `${tail4[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = rest.split('::');
+  if (halves.length > 2) return null;
   const [head, tail] = halves.map((half) => (half === '' ? [] : half.split(':')));
-  if (![head, tail ?? []].every((part) => part.length === 0 || HEXTETS.test(part.join(':')))) return '';
-  const given = head.length + (tail?.length ?? 0);
-  if (tail === undefined ? given !== 8 : given > 7) return '';
-  const all = tail === undefined ? head : [...head, ...Array(8 - given).fill('0'), ...tail];
-  return `${all.slice(0, 4).map((h) => parseInt(h, 16).toString(16)).join(':')}::/64`;
+  const given = [...head, ...(tail ?? [])];
+  if (!given.every((g) => HEXTET.test(g))) return null;
+  if (tail === undefined ? given.length !== 8 : given.length > 7) return null;
+  const all = tail === undefined ? head : [...head, ...Array(8 - given.length).fill('0'), ...tail];
+  return all.map((g) => parseInt(g, 16));
+}
+export function ipGroup(ip) {
+  if (typeof ip !== 'string') return '';
+  const raw = ip.trim().toLowerCase();
+  if (raw === '') return '';
+  const fallback = `raw:${raw.slice(0, RAW_MAX)}`;
+  if (raw.length > RAW_MAX) return fallback;
+  let text = raw.replace(/%[^\]]*/, ''); // an IPv6 zone ("%eth0")
+  const bracketed = /^\[([^\]]+)\](?::\d{1,5})?$/.exec(text); // "[2001:db8::1]:443"
+  if (bracketed) text = bracketed[1];
+  else if (/^[\d.]+:\d{1,5}$/.test(text)) text = text.slice(0, text.lastIndexOf(':')); // "1.2.3.4:5678"
+  const v4 = ipv4(text);
+  if (v4) return v4;
+  const groups = ipv6Groups(text);
+  if (!groups) return fallback;
+  const mapped = groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff; // an IPv4 address inside IPv6
+  if (mapped) return `${groups[6] >> 8}.${groups[6] & 255}.${groups[7] >> 8}.${groups[7] & 255}`;
+  return `${groups.slice(0, 4).map((g) => g.toString(16)).join(':')}::/64`;
 }
 
 // Too many wrong passwords for one email locks that email for a while, wherever the tries come from.
 // One address may also only fail so many times in the window, whatever emails it tries.
 //
-// Both tables are bounded, and keeping them so never means walking them on each call:
-// - A locked email is never dropped. To make room, locks that are over go first, then the least
-//   recently failed email that is not locked.
-// - If the table is full of locked emails, a new email is not tracked: it is held back only by the
-//   limit on its address. An email the guard does not know is never refused for that reason alone.
+// Everything here is bounded in memory, and none of it is walked on each call:
+// - The email table holds exact counts. An entry is only ever dropped when it no longer matters:
+//   its lock is over, or its last failure is outside the window. A locked email, or one with a
+//   failure inside the window, is never dropped, so walking other emails through the table cannot
+//   reset a count.
+// - When there is no room for an email, its failures are counted in a fixed table of buckets, by a
+//   hash of the email that is salted per process. Such an email is still locked after maxFails
+//   failures in a window (emails that share a bucket share the count, so it can lock sooner, never
+//   later). The guard never stops counting, and never answers 'locked' for everyone at once.
 // - The address table drops its least recently used entry when it is over its bound.
 export function createLoginGuard({
   maxFails = 5, windowMs = 15 * MINUTE_MS, lockMs = 15 * MINUTE_MS, now = Date.now,
-  maxEntries = MAX_GUARDED_EMAILS, maxFailsPerIp = 20, maxIps = MAX_GUARDED_IPS,
+  maxEntries = MAX_GUARDED_EMAILS, maxFailsPerIp = 20, maxIps = MAX_GUARDED_IPS, buckets = OVERFLOW_BUCKETS,
 } = {}) {
   const open = new Map(); // email -> failure times; not locked; least recently failed first
   const locked = new Map(); // email -> the time its lock ends
   const addresses = new Map(); // address group -> failure times; least recently used first
+  const overflowCount = new Uint32Array(buckets); // failures of emails there was no room for
+  const overflowStart = new Float64Array(buckets).fill(-Infinity); // when each bucket's window began
+  const salt = crypto.randomBytes(16);
   let nextLockEnd = Infinity; // no lock ends before this
   let walked = 0; // entries looked at while making room (for tests: it must stay small)
 
   const recent = (times, t) => times.filter((at) => at > t - windowMs);
+  const bucketOf = (key) => crypto.createHash('sha256').update(salt).update(key).digest().readUInt32BE(0) % buckets;
+  const overflowFails = (key, t) => {
+    const b = bucketOf(key);
+    return t - overflowStart[b] < windowMs ? overflowCount[b] : 0;
+  };
+  function countOverflow(key, t) {
+    const b = bucketOf(key);
+    if (!(t - overflowStart[b] < windowMs)) {
+      overflowStart[b] = t;
+      overflowCount[b] = 0;
+    }
+    if (overflowCount[b] < 0xffffffff) overflowCount[b] += 1;
+  }
 
   function dropEndedLocks(t) {
     if (t < nextLockEnd) return;
@@ -109,13 +162,14 @@ export function createLoginGuard({
       else nextLockEnd = Math.min(nextLockEnd, until);
     }
   }
-  // Room for one more email, or false when every entry is an active lock.
+  // Room for one more email, or false. Only entries that no longer matter are dropped for it.
   function makeRoom(t) {
     if (open.size + locked.size < maxEntries) return true;
     dropEndedLocks(t);
     if (open.size + locked.size < maxEntries) return true;
-    if (open.size === 0) return false;
-    open.delete(open.keys().next().value);
+    const oldest = open.entries().next().value; // the least recently failed: the only one that can have aged out
+    if (!oldest || oldest[1].at(-1) > t - windowMs) return false;
+    open.delete(oldest[0]);
     return true;
   }
 
@@ -134,7 +188,11 @@ export function createLoginGuard({
     const t = now();
     const address = ipGroup(ip);
     if (address && ipBlocked(address, t)) return 'locked';
-    return locked.get(normalizeEmail(email)) > t ? 'locked' : 'ok';
+    const key = normalizeEmail(email);
+    if (!key) return 'ok';
+    if (locked.has(key)) return locked.get(key) > t ? 'locked' : 'ok';
+    if (open.has(key)) return 'ok';
+    return overflowFails(key, t) >= maxFails ? 'locked' : 'ok';
   }
 
   function fail(email, { ip } = {}) {
@@ -150,10 +208,14 @@ export function createLoginGuard({
       if (locked.get(key) > t) return;
       locked.delete(key);
     }
-    if (!open.has(key) && !makeRoom(t)) return;
+    if (!open.has(key) && !makeRoom(t)) {
+      countOverflow(key, t);
+      return;
+    }
     const fails = [...recent(open.get(key) ?? [], t), t];
     open.delete(key);
-    if (fails.length < maxFails) {
+    // Failures counted while there was no room for this email still count.
+    if (fails.length + overflowFails(key, t) < maxFails) {
       open.set(key, fails);
       return;
     }

@@ -503,3 +503,57 @@ test('region takes a state or territory by its short name, in any case, and stor
   }
   for (const v of ['N.S.W.', 'NZ', 'AUS', 'W A', '']) assert.equal(validateField('region', v).ok, false, v);
 });
+
+// ---------- fix round 1, security follow-up ----------
+
+test('a job board\'s id is not let through when it is a phone number or passes a government check digit', () => {
+  const link = { field: 'roles_shared.link' };
+  const refused = {
+    // V1: ids in the path
+    'https://www.seek.com.au/job/123456782': 'gov_id', // a valid tax file number
+    'https://www.seek.com.au/job/2123456701': 'gov_id', // a valid Medicare number
+    'https://www.seek.com.au/job/0298765432': 'phone', // a landline with its area code
+    'https://www.seek.com.au/job/0412345678': 'phone',
+    'https://www.linkedin.com/jobs/view/990298765432': 'phone', // a landline inside a longer id
+    'https://www.linkedin.com/jobs/view/51824753556': 'gov_id', // a valid ABN
+    'https://www.linkedin.com/in/sam-123456782': 'gov_id',
+    'https://www.linkedin.com/in/sam-lee-2123456701': 'gov_id',
+    'https://www.linkedin.com/in/sam-lee-51824753556': 'gov_id',
+    'https://www.linkedin.com/in/sam-lee-0298765432': 'phone',
+    'https://www.linkedin.com/in/sam-lee-610298765432': 'phone',
+    'https://au.jora.com/job/Barista-aaaa123456782aaaaaaaaaaaaaaaaaaa': 'gov_id', // a tax file number inside a hex id
+    'https://au.jora.com/job/Barista-aaaa0298765432aaaaaaaaaaaaaaaaaa': 'phone',
+    'https://www.ethicaljobs.com.au/members/acmeaid/support-worker-123456782': 'gov_id',
+    // V2: ids in the query
+    'https://au.indeed.com/viewjob?jk=aaa123456782aaaa': 'gov_id',
+    'https://au.indeed.com/viewjob?jk=2123456701abcdef': 'gov_id',
+    'https://au.indeed.com/viewjob?jk=0298765432abcdef': 'phone',
+    'https://au.indeed.com/jobs?q=barista&vjk=abcdef0412345678': 'phone',
+    'https://au.indeed.com/viewjob?jk=1234567890abcdef&jk=123456782': 'gov_id', // the id twice: neither is taken off
+  };
+  for (const [text, kind] of Object.entries(refused)) {
+    assert.equal(denyCheck(text, link), kind, text);
+    assert.equal(validateRecord('roles_shared', { link: text }).reason, `denied:${kind}`, text);
+  }
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-123456782').reason, 'denied:gov_id');
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-lee-0298765432').reason, 'denied:phone');
+  // an id that is neither still passes, whatever its length
+  for (const text of ['https://www.seek.com.au/job/789123456', 'https://www.seek.com.au/job/7891234567', 'https://www.linkedin.com/jobs/view/3812345678',
+    'https://www.linkedin.com/in/sam-lee-123456789', 'https://au.indeed.com/viewjob?jk=1234567890abcdef', 'https://au.jora.com/job/Barista-1234567812345678aaaaaaaa12345678']) {
+    assert.equal(denyCheck(text, link), null, text);
+  }
+});
+
+test('a date shape does not excuse the digits around it', () => {
+  // V3: the date is only set aside when it, and at most a time or small count beside it, is the whole run
+  for (const text of ['04 1920-2034 5678', 'call 04 1920-2034', '0419 2020-2034', 'call 12/04/2026 345 678', '2019-2021 0412', '0412 2019, 2021', '04 2019, 2020, 2021 12',
+    '0412-2019-2021', '0412,2019,2021', '2019-2021-0412', '03/2019 - 08/2021 345', '0412 28/11/2026', '2026-11-28 345 678']) {
+    assert.equal(denyCheck(text), 'phone', text);
+    assert.equal(validateField('part_job', text).reason, 'denied:phone', text);
+  }
+  for (const text of ['I worked there from 2019-2021', 'about 2019 - 2023', 'due 2026-11-28', 'due 2026-11-28 9am', 'interview 28/11/2026 10am', 'interview on 28-11-2026', 'worked 03/2019 - 08/2021',
+    'season 2019/2021', 'on 28.11.2026', 'in 2019, 2020 and 2021', 'jobs in 2019,2021', 'in 2019-2021, 2023', '2019 - 2021 then 2021-2023', 'from 03/2019 - 08/2021 3 days a week',
+    'closes 28 November 2026', 'started on 3/4/2024']) {
+    assert.equal(denyCheck(text), null, text);
+  }
+});

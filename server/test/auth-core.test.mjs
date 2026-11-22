@@ -268,25 +268,18 @@ test('flooding the login guard with made-up emails does not clear a lockout, or 
   assert.ok(guard.work() < 50_000, `${guard.work()} entries walked`); // the flood was not paid for by walking the table each time
 });
 
-test('a table full of locked emails: none is dropped, and an unseen email is judged by its address', () => {
+test('a table full of locked emails: none is dropped, and an unseen email is not refused for that alone', () => {
   let t = 0;
   const guard = createLoginGuard({ now: () => t, maxEntries: 3, maxFailsPerIp: 6 });
-  const lock = (email) => { for (let i = 0; i < 5; i += 1) guard.fail(email); };
-  lock('a@example.com');
-  guard.fail('open@example.com');
-  guard.fail('open2@example.com');
+  const all = ['a@example.com', 'b@example.com', 'c@example.com'];
+  for (const email of all) for (let i = 0; i < 5; i += 1) guard.fail(email);
   assert.equal(guard.size(), 3);
-  lock('b@example.com'); // room is made by dropping the oldest entry that is not locked
-  lock('c@example.com');
-  assert.equal(guard.size(), 3);
-  for (const email of ['a@example.com', 'b@example.com', 'c@example.com']) assert.equal(guard.check(email), 'locked', email);
 
-  // full of locks: a new email is not tracked, and nothing is dropped for it
   const flooder = '203.0.113.9';
   assert.equal(guard.check('new@example.com', { ip: '198.51.100.1' }), 'ok'); // from a clean address
   for (let i = 0; i < 6; i += 1) guard.fail(`new${i}@example.com`, { ip: flooder });
   assert.equal(guard.size(), 3);
-  for (const email of ['a@example.com', 'b@example.com', 'c@example.com']) assert.equal(guard.check(email), 'locked', email);
+  for (const email of all) assert.equal(guard.check(email), 'locked', email);
   assert.equal(guard.check('new@example.com', { ip: flooder }), 'locked'); // the flooding address is limited
   assert.equal(guard.check('new@example.com', { ip: '198.51.100.1' }), 'ok');
   assert.equal(guard.check('new@example.com'), 'ok');
@@ -305,7 +298,21 @@ test('the login guard groups addresses: IPv6 by its /64, and an IPv4 address wri
   assert.equal(ipGroup('2001:db8::1'), '2001:db8:0:0::/64');
   assert.equal(ipGroup('::1'), '0:0:0:0::/64');
   assert.equal(ipGroup('fe80::1%eth0'), 'fe80:0:0:0::/64');
-  for (const junk of [undefined, null, 42, '', '  ', {}, 'not an address', '1.2.3', '2001:db8:::1', 'x'.repeat(5000)]) assert.equal(ipGroup(junk), '', String(junk).slice(0, 20));
+  // forms the same address can arrive in
+  assert.equal(ipGroup('203.0.113.9:54321'), '203.0.113.9'); // host:port
+  assert.equal(ipGroup('::ffff:cb00:7109'), '203.0.113.9'); // IPv4 written as IPv6, in hex
+  assert.equal(ipGroup('0:0:0:0:0:ffff:cb00:7109'), '203.0.113.9');
+  assert.equal(ipGroup('[::ffff:203.0.113.9]:443'), '203.0.113.9');
+  assert.equal(ipGroup('[2001:db8:1:2::9]:443'), '2001:db8:1:2::/64');
+  assert.equal(ipGroup('[2001:db8:1:2::9]'), '2001:db8:1:2::/64');
+  assert.equal(ipGroup(' 203.000.113.009 '), '203.0.113.9');
+  // an address that cannot be read is still counted, under its own text
+  assert.equal(ipGroup('Not An Address'), 'raw:not an address');
+  assert.equal(ipGroup('1.2.3'), 'raw:1.2.3');
+  assert.equal(ipGroup('999.1.1.1'), 'raw:999.1.1.1');
+  assert.equal(ipGroup('2001:db8:::1'), 'raw:2001:db8:::1');
+  assert.equal(ipGroup('x'.repeat(5000)), `raw:${'x'.repeat(64)}`);
+  for (const none of [undefined, null, 42, '', '  ', {}]) assert.equal(ipGroup(none), '', String(none));
 
   let t = 0;
   const guard = createLoginGuard({ now: () => t, maxFailsPerIp: 3 });
@@ -342,4 +349,60 @@ test('one address can only fail so many logins, whatever emails it tries', () =>
     many.fail('y@example.com', { ip: junk });
     assert.equal(many.check('z@example.com', { ip: junk }), 'ok');
   }
+  // an address the guard cannot read is limited like any other, not waved through
+  const odd = createLoginGuard({ now: () => t, maxFailsPerIp: 3 });
+  for (let i = 0; i < 3; i += 1) odd.fail(`bot${i}@example.com`, { ip: 'unix:/tmp/sock' });
+  assert.equal(odd.check('real@example.com', { ip: 'UNIX:/tmp/sock ' }), 'locked');
+  assert.equal(odd.check('real@example.com', { ip: 'unix:/tmp/other' }), 'ok');
+});
+
+test('cycling the table does not reset a count, and an email there is no room for is still limited', () => {
+  let t = 0;
+  const guard = createLoginGuard({ now: () => t, maxEntries: 3 });
+  for (let i = 0; i < 4; i += 1) guard.fail('victim@example.com'); // one short of a lock
+  for (let i = 0; i < 200; i += 1) guard.fail(`other${i}@example.com`); // an attacker walks other emails through the table
+  assert.equal(guard.size(), 3);
+  assert.equal(guard.check('victim@example.com'), 'ok');
+  guard.fail('victim@example.com');
+  assert.equal(guard.check('victim@example.com'), 'locked', 'the four earlier failures were not forgotten');
+
+  // no room for these: they are counted in the fixed table instead, each on its own
+  assert.equal(guard.check('late@example.com'), 'ok');
+  for (let i = 0; i < 4; i += 1) guard.fail('late@example.com');
+  assert.equal(guard.check('late@example.com'), 'ok');
+  guard.fail(' LATE@example.com ');
+  assert.equal(guard.check('late@example.com'), 'locked');
+  assert.equal(guard.check('someone-else@example.com'), 'ok', 'not everyone is locked');
+  assert.equal(guard.size(), 3);
+  t += 15 * MINUTE;
+  assert.equal(guard.check('late@example.com'), 'ok'); // and it ends with the window
+  assert.equal(guard.check('victim@example.com'), 'ok');
+
+  // a table full of active locks: the same fallback
+  const full = createLoginGuard({ now: () => t, maxEntries: 2 });
+  for (const email of ['a@example.com', 'b@example.com']) for (let i = 0; i < 5; i += 1) full.fail(email);
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal(full.check('c@example.com'), 'ok');
+    full.fail('c@example.com');
+  }
+  assert.equal(full.check('c@example.com'), 'locked');
+  assert.equal(full.check('d@example.com'), 'ok');
+  assert.equal(full.check('a@example.com'), 'locked');
+  assert.equal(full.size(), 2);
+
+  // failures counted in the fixed table still count once there is room for the email
+  const moved = createLoginGuard({ now: () => t, maxEntries: 1 });
+  moved.fail('first@example.com');
+  for (let i = 0; i < 3; i += 1) moved.fail('second@example.com'); // no room: counted in the fixed table
+  moved.succeed('first@example.com'); // now there is room
+  moved.fail('second@example.com');
+  assert.equal(moved.check('second@example.com'), 'ok');
+  moved.fail('second@example.com');
+  assert.equal(moved.check('second@example.com'), 'locked');
+
+  // the fixed table is fixed: a huge flood of emails adds nothing
+  const flooded = createLoginGuard({ now: () => t, maxEntries: 10, buckets: 64 });
+  for (let i = 0; i < 50_000; i += 1) flooded.fail(`bot${i}@example.com`);
+  assert.equal(flooded.size(), 10);
+  assert.ok(flooded.work() < 1000, `${flooded.work()} entries walked`);
 });

@@ -51,19 +51,22 @@ const GROUP_GAP = '[\\p{Pd}\\p{Zs}(),·]';
 const DIGIT_RUN = new RegExp(`\\+?\\(?\\d(?:(?:${GROUP_GAP}{0,3}|[._/])\\d){7,}`, 'gu');
 const GROUPED = new RegExp(`\\d(?:${GROUP_GAP}+|[._/])\\d`, 'u');
 const AU_NUMBER = /^(?:61|0)[2-478]\d{8}$/;
-// An Australian mobile number anywhere inside a longer run of digits ("0061412345678").
-const MOBILE_INSIDE = /(?:0|61)4\d{8}/;
+// An Australian phone number, mobile or landline with its area code, anywhere inside a longer run
+// of digits ("0061412345678").
+const PHONE_INSIDE = /(?:0|61)[2-478]\d{8}/;
 // Shapes that are dates, not numbers to ring: "03/2019 - 08/2021", "2026-11-28", "28/11/2026",
-// "2019-2021", "2019, 2020, 2021". Each must stand alone, not sit inside a longer run of digit groups.
+// "2019-2021", "2019, 2020, 2021". See digitKind for when a date is set aside.
 const YEAR = '(?:19|20)\\d\\d';
-const ALONE = ['(?<![\\d._/\\p{Pd},])', '(?![\\d._/\\p{Pd},])'];
-const dateShape = (body) => new RegExp(`${ALONE[0]}(?:${body})${ALONE[1]}`, 'gu');
+const dateShape = (body) => new RegExp(`(?<!\\d)(?:${body})(?!\\d)`, 'gu');
 const DATE_SHAPES = [
   dateShape(`\\d{1,2}[/.]${YEAR}\\s*\\p{Pd}\\s*\\d{1,2}[/.]${YEAR}`),
   dateShape(`${YEAR}[\\p{Pd}/.]\\d{1,2}[\\p{Pd}/.]\\d{1,2}|\\d{1,2}[\\p{Pd}/.]\\d{1,2}[\\p{Pd}/.]${YEAR}`),
-  dateShape(`${YEAR}\\s*[\\p{Pd}/]\\s*${YEAR}`),
-  dateShape(`${YEAR}(?:\\s*,\\s*${YEAR})+`),
+  dateShape(`${YEAR}(?:\\s*[\\p{Pd}/,]\\s*${YEAR})+`),
 ];
+// A run with its dates swapped for "#": only dates, with at most a time or small count after the
+// last one ("2026-11-28 9am"). Any other digit beside a date makes the whole run a number, and then
+// the date's own digits are part of it.
+const ONLY_DATES = /^[^\d#]*(?:#[^\d#]*)+\d{0,2}$/;
 
 const STREET_WORDS = ['street', 'road', 'avenue', 'crescent', 'highway', 'terrace', 'parade', 'boulevard', 'esplanade'];
 // Short or everyday words: only counted as a street type after a capitalised name ("7 Banksia Cres"),
@@ -110,13 +113,14 @@ function plain(text) {
     });
 }
 
-// 'phone', 'gov_id' or null for the digit runs in the text.
+// 'phone', 'gov_id' or null for the digit runs in the text. A run that is only dates is skipped;
+// a date inside a longer run does not take its digits out of that run.
 function digitKind(text, { skipPhone = false } = {}) {
   for (const m of text.matchAll(DIGIT_RUN)) {
-    const raw = DATE_SHAPES.reduce((left, re) => left.replace(re, ' '), m[0]).trim();
+    const raw = m[0];
     const digits = raw.replace(/\D/g, '');
-    if (digits.length < 8) continue;
-    const phoneLike = m[0].startsWith('+') || AU_NUMBER.test(digits) || MOBILE_INSIDE.test(digits) || GROUPED.test(raw);
+    if (ONLY_DATES.test(DATE_SHAPES.reduce((left, re) => left.replace(re, '#'), raw))) continue;
+    const phoneLike = raw.startsWith('+') || AU_NUMBER.test(digits) || PHONE_INSIDE.test(digits) || GROUPED.test(raw);
     if (!phoneLike) return 'gov_id';
     if (!skipPhone) return 'phone';
   }
@@ -167,6 +171,27 @@ const weighted = (digits, weights) => weights.reduce((sum, w, i) => sum + w * Nu
 // True when a plain number has the length or check digit of a government number: a tax file number
 // (8 or 9 digits), a Centrelink number (9), a job seeker id or Medicare number (10, or 11 with the
 // card's line number), or an ABN (11). Where a length has no public check digit, the length decides.
+// True when a number passes a real check digit: a tax file number (8 or 9 digits), a Medicare number
+// (10, or 11 with the card's line number) or an ABN (11).
+function passesGovCheck(digits) {
+  if (digits.length === 8) return weighted(digits, [10, 7, 8, 4, 6, 3, 5, 1]) % 11 === 0;
+  if (digits.length === 9) return weighted(digits, [1, 4, 3, 7, 5, 8, 6, 9, 10]) % 11 === 0;
+  const medicare = /^[2-6]/.test(digits) && weighted(digits, [1, 3, 7, 9, 1, 3, 7, 9]) % 10 === Number(digits[8]);
+  if (digits.length === 10) return medicare;
+  if (digits.length === 11) {
+    const abn = weighted(String(Number(digits[0]) - 1) + digits.slice(1), [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19]);
+    return (digits[0] !== '0' && abn % 89 === 0) || medicare;
+  }
+  return false;
+}
+
+// True when a known job board's id (digits, or hex) may be taken off the link: no run of 8 or more
+// digits in it holds a phone number or passes a government check digit. On these hosts the length
+// alone does not decide, because their ids are 9 and 10 digits long.
+function plainBoardId(id) {
+  return (id.match(/\d{8,}/g) ?? []).every((run) => !PHONE_INSIDE.test(run) && !passesGovCheck(run));
+}
+
 function looksLikeGovId(digits) {
   if (digits.length === 8) return weighted(digits, [10, 7, 8, 4, 6, 3, 5, 1]) % 11 === 0;
   if (digits.length === 9 || digits.length === 10) return true;
@@ -186,14 +211,14 @@ const LINK_ID = /(?<=(?:^|\D)[/_-])\d{8,}(?=\/?$)/;
 // or government number. Everything left is checked in full. This is the strict rule, for any host.
 function pathWithoutLinkId(path) {
   const id = LINK_ID.exec(path);
-  if (!id || AU_NUMBER.test(id[0]) || MOBILE_INSIDE.test(id[0]) || looksLikeGovId(id[0])) return path;
+  if (!id || AU_NUMBER.test(id[0]) || PHONE_INSIDE.test(id[0]) || looksLikeGovId(id[0])) return path;
   return path.slice(0, id.index);
 }
 
 // Job boards whose ids we know the shape of. On these hosts an id of that shape, in that place, is
 // taken off before the rest of the link is checked, whatever its length. `path` is (before)(id)(after)
-// over the whole path; `param` is a query value that is the id. An id that holds a mobile number
-// is never taken off.
+// over the whole path; `param` is a query value that is the id. An id that holds a phone number
+// or passes a government check digit is never taken off (see plainBoardId).
 const JOB_BOARDS = [
   { host: 'seek.com.au', path: /^(\/job\/)(\d{6,10})(\/?)$/ },
   { host: 'linkedin.com', path: /^(\/jobs\/view\/(?:[a-z0-9-]*[a-z]-)?)(\d{8,12})(\/?)$/i },
@@ -211,13 +236,13 @@ function linkParts(url) {
   const boards = JOB_BOARDS.filter((b) => onHost(hostname, b.host));
   for (const board of boards.filter((b) => b.path)) {
     const m = board.path.exec(path);
-    if (m && !MOBILE_INSIDE.test(m[2])) return { path: m[1] + m[3], tail: decoded(url.search + url.hash) };
+    if (m && plainBoardId(m[2])) return { path: m[1] + m[3], tail: decoded(url.search + url.hash) };
   }
   const query = new URLSearchParams(url.search);
   for (const board of boards.filter((b) => b.param)) {
     for (const name of board.param) {
       const values = query.getAll(name);
-      if (values.length === 1 && board.id.test(values[0]) && !MOBILE_INSIDE.test(values[0])) query.delete(name);
+      if (values.length === 1 && board.id.test(values[0]) && plainBoardId(values[0])) query.delete(name);
     }
   }
   return { path: pathWithoutLinkId(path), tail: decoded(`?${query}${url.hash}`) };
