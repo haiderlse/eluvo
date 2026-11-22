@@ -14,7 +14,7 @@ Without the voice key the page falls back to the browser's built-in voice. Witho
 
 ## Run it on your own computer
 
-You need Node.js 20 or newer (the LTS version from https://nodejs.org).
+You need Node.js 20 or newer with accounts off, and Node.js 22.13 or newer with accounts on (`OWNER_EMAIL` set): accounts are kept with Node's built-in SQLite (`node:sqlite`), which older versions do not have. The LTS version from https://nodejs.org is new enough for both. With accounts on and an older Node, the server stops at start-up and says so.
 
 - Windows: double-click `start.bat` in the top folder.
 - Mac: double-click `start.command` in the top folder.

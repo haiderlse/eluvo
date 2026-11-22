@@ -15,25 +15,7 @@ import { createAvatar, parseEmoMap, parseSpeedMap, scaleSpeedMap, readAvatarsFil
 import { createProxy } from "./live/proxy.mjs";
 import { makeThumbs } from "./live/portraits.mjs";
 import { stats } from "./live/stats.mjs";
-import { openDb, checkpoint } from "./profile/db.mjs";
-import { createStore } from "./profile/store.mjs";
-import { createAuthRoutes } from "./auth/routes.mjs";
-import { createSessions } from "./auth/tokens.mjs";
-import { createAddressGuard, parsePublicHosts } from "./auth/http.mjs";
-import { linkedinSettings, checkPublicUrl } from "./auth/linkedin.mjs";
-import { backendFor, canTalk } from "./profile/backend.mjs";
-import { createRecorder } from "./profile/recorder.mjs";
-import { normalizeEmail, emailOk } from "./auth/password.mjs";
-import { readLimit, createWorkGate } from "./auth/limits.mjs";
-import { createSummarizer } from "./profile/summary.mjs";
-import { createSummaryWorker } from "./profile/worker.mjs";
-import { modelForUser } from "./profile/model.mjs";
-import { profileLine } from "./profile/profile-line.mjs";
-import { createProfileRoutes } from "./profile/routes.mjs";
-import { createAdminRoutes } from "./profile/admin-routes.mjs";
-import { createFileRoutes } from "./profile/file-routes.mjs";
-import { createStoryRoutes } from "./profile/story-routes.mjs";
-import { createFileStore, parseFilesKey, detectSandbox } from "./profile/files.mjs";
+import { normalizeEmail } from "./auth/password.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.resolve(here, "..");
@@ -138,26 +120,8 @@ async function readJson(req, limit = 200_000) {
 }
 
 // ---------- limits: per visitor and for the whole day ----------
-// The account limits can be set in server/.env. A value that is not a whole number in range stops the server.
-function accountLimits() {
-  try {
-    return {
-      login: readLimit(env, "LOGIN_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // sign-in tries per visitor per window
-      signup: readLimit(env, "SIGNUP_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // accounts per visitor per window
-      upload: readLimit(env, "UPLOAD_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // file uploads per visitor per window
-      files: readLimit(env, "FILES_PER_WINDOW", { def: 60, min: 1, max: 10000 }), // downloads and removals of one's files per visitor per window
-      addressFails: readLimit(env, "ADDRESS_MAX_FAILS", { def: 20, min: 1, max: 10000 }), // wrong sign-ins per address in 15 minutes
-      signupsPerDay: readLimit(env, "SIGNUPS_PER_DAY", { def: 200, min: 1, max: 100000 }), // new accounts per day, everyone together
-      extractionsPerDay: readLimit(env, "EXTRACTIONS_PER_DAY", { def: 5, min: 1, max: 1000 }), // files read by a model per person per day
-    };
-  } catch (err) {
-    console.error(`\n${err.message} Fix it in server/.env, or remove the line to use the default.\n`);
-    process.exit(1);
-  }
-}
-const ACCOUNT_LIMITS = accountLimits();
 const WINDOW_MS = 5 * 60 * 1000;
-const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup, profile: 240, export: 10, upload: ACCOUNT_LIMITS.upload, files: ACCOUNT_LIMITS.files, admin: 600 };
+const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20 }; // with accounts on, the account routes add their own kinds (accounts-wiring.mjs)
 const hits = new Map();
 let day = "";
 let dayCount = 0;
@@ -210,45 +174,6 @@ function requireAccess(req) {
 }
 
 // ---------- accounts (only when OWNER_EMAIL is set) ----------
-const OWNER_SETUP_TOKEN = env.OWNER_SETUP_TOKEN || ""; // never printed
-const MIN_SETUP_TOKEN = 24; // as auth/routes.mjs requires
-function openStore() {
-  if (!emailOk(OWNER_EMAIL)) {
-    console.error("\nOWNER_EMAIL in server/.env is not an email address. Fix it, or remove the line to run without accounts.\n");
-    process.exit(1);
-  }
-  return openDb(path.join(DATA_DIR, "cquest.db"));
-}
-const mainDb = ACCOUNTS ? openStore() : null;
-const store = mainDb ? createStore(mainDb) : null;
-// Live calls are saved through a connection of their own that gives up quickly when another writer holds the
-// database (the recorder tries again shortly), so a call is never frozen while a write waits. It never folds the
-// write-ahead log back into the file itself (that can take a while): the main connection does, on a timer.
-const liveStore = ACCOUNTS ? createStore(openDb(path.join(DATA_DIR, "cquest.db"), { busyTimeoutMs: 50, autoCheckpoint: false })) : null;
-if (mainDb) {
-  setInterval(() => {
-    try {
-      checkpoint(mainDb);
-    } catch (err) {
-      console.error("[profile] the checkpoint failed:", err?.code || err?.name || "error");
-    }
-  }, numEnv("DB_CHECKPOINT_MS") ?? 60 * 1000).unref();
-}
-// The site's public name(s), when people reach it through a tunnel or a host. Sign-in only works from
-// this computer's own name (localhost) or from one of these.
-function publicHosts() {
-  try {
-    return parsePublicHosts(env.PUBLIC_HOST);
-  } catch (err) {
-    console.error(`\n${err.message} Fix it in server/.env.\n`);
-    process.exit(1);
-  }
-}
-const PUBLIC_HOSTS = ACCOUNTS ? publicHosts() : [];
-// Ends a person's live call from outside it: when they sign out, and (for the profile routes) when they delete
-// their account ("account_deleted") or turn off AI replies ("consent_withdrawn"). The live socket is attached below.
-let liveSockets = null;
-const endLiveFor = (userId, why) => liveSockets?.closeUser(userId, why) ?? 0;
 // What the privacy notice says about speech and the voice, from what is really switched on (profile/legal.mjs).
 // "On our own server" is only said for a service at this computer's own address.
 function onThisMachine(url) {
@@ -265,121 +190,29 @@ const LEGAL_FACTS = {
   voice: hasTts ? "ElevenLabs" : null,
   live: !LIVE ? null : onThisMachine(AVATAR_URL) ? "local" : "remote",
 };
-// Sign in with LinkedIn is on when its client id, its secret and this site's public address are all set.
-function linkedinOrExit() {
+// Everything accounts need (the database, sign-in, profiles, files, the owner's page, summaries) is wired in
+// accounts-wiring.mjs, which is loaded here and only with accounts on. With accounts off none of it is loaded, so the
+// server does not need node:sqlite (Node 22.13 or newer) and does not read the account settings.
+async function loadAccounts() {
+  let wiring;
   try {
-    const settings = linkedinSettings(env);
-    if (settings) checkPublicUrl(settings, PUBLIC_HOSTS); // LinkedIn sends people back to PUBLIC_URL: the site must answer to that name
-    return settings;
+    wiring = await import("./accounts-wiring.mjs");
   } catch (err) {
-    console.error(`\n${err.message} Fix it in server/.env.\n`);
+    if (err?.code !== "ERR_UNKNOWN_BUILTIN_MODULE") throw err;
+    console.error(`\nAccounts need Node.js 22.13 or newer. This computer has ${process.versions.node}.\nGet the LTS version from https://nodejs.org, or remove OWNER_EMAIL from server/.env to run without accounts.\n`);
     process.exit(1);
   }
+  return wiring.wireAccounts({ env, ownerEmail: OWNER_EMAIL, dataDir: DATA_DIR, legalFacts: LEGAL_FACTS, HttpError, send, readJson, readBody, limit, requireAccess, visitor, numEnv });
 }
-const LINKEDIN = ACCOUNTS ? linkedinOrExit() : null;
-const accounts = ACCOUNTS
-  ? createAuthRoutes({
-      linkedin: LINKEDIN,
-      linkedinGuard: createAddressGuard({ maxFails: ACCOUNT_LIMITS.addressFails }), // failed LinkedIn exchanges per address: its own count, which never blocks a password sign-in
-      store,
-      sessions: createSessions(store),
-      loginGuard: createAddressGuard({ maxFails: ACCOUNT_LIMITS.addressFails }), // failed logins per address; the lock on an account is in the database
-      ownerEmail: OWNER_EMAIL,
-      ownerSetupToken: OWNER_SETUP_TOKEN,
-      signupsPerDay: ACCOUNT_LIMITS.signupsPerDay,
-      HttpError,
-      readJson,
-      limit,
-      requireAccess,
-      publicHosts: PUBLIC_HOSTS,
-      legalFacts: LEGAL_FACTS,
-      onSignedOut: endLiveFor,
-      send,
-      visitor, // the address failed logins are counted under: the socket's peer, or what TRUST_PROXY allows
-    })
-  : null;
-// Which Claude answers a person: the owner's subscription (Claude Code) is for the owner only; everyone else
-// is answered through the API key, or not at all (profile/backend.mjs).
-const WHO = { ownerEmail: OWNER_EMAIL };
-const brainEnvFor = (user) => backendFor(user, env, WHO).env;
-const mayTalk = (user) => canTalk(user, store, env, WHO);
-// A brain for one person: their backend, and their sign-up basics as a PROFILE: line before every message.
-// The line is read when the brain is made (the start of a call, a mode switch). Never logged.
-const brainForUser = (user, { persona, mode }) => createBrain(brainEnvFor(user), { persona, mode, profile: profileLine(store.getFields(user.id)) });
+const accounts = ACCOUNTS ? await loadAccounts() : null;
+if (accounts) Object.assign(PER_WINDOW, accounts.perWindow);
 // Whether typing can work for whoever asks /api/health. With accounts on it depends on the person: a signed-in
 // person needs a brain of their own; before sign-in the page is told yes if anyone at all could be answered.
 function chatFor(req) {
   if (!accounts) return hasChat;
   const user = accounts.userOf(req);
   if (!user) return hasChat || LIVE_BRAIN === "claude-code";
-  return mayTalk(user)?.code !== "not_configured";
-}
-// Told when a saved session starts and ends: the summary worker (profile/worker.mjs) turns each ended session into
-// profile values, one at a time. Whose model writes a summary follows the same rule as their replies: the owner's
-// subscription for the owner only, the API key for everyone else, and with no key their summaries wait.
-const summarizer = ACCOUNTS ? createSummarizer({ store, modelFor: (user) => modelForUser(user, env, WHO) }) : null;
-const summaryWorker = ACCOUNTS ? createSummaryWorker({ store, summarizer }) : null;
-const profileHooks = summaryWorker ?? { sessionStarting() {}, sessionEnded() {} };
-// Uploaded files (a CV, a LinkedIn PDF) are kept encrypted under DATA_DIR/files, which is never served. Without
-// FILES_KEY (64 hex characters) uploads are off and everything else works.
-function fileStore() {
-  try {
-    const key = parseFilesKey(env.FILES_KEY);
-    return key ? createFileStore({ dir: path.join(DATA_DIR, "files"), key }) : null;
-  } catch (err) {
-    console.error(`\n${err.message} Fix it in server/.env, or remove the line to run without file uploads.\n`);
-    process.exit(1);
-  }
-}
-const files = ACCOUNTS ? fileStore() : null;
-// What holds the PDF reader (pdftotext) in on this machine, looked for once: prlimit for a memory and CPU limit,
-// and unshare for no network when ordinary users may do that here (profile/files.mjs detectSandbox).
-const PDF_SANDBOX = files ? detectSandbox() : null;
-// How many files have their text read at once, for uploads and for the owner's look at a file's words together:
-// two at a time, four more waiting, then "try again" (auth/limits.mjs createWorkGate).
-const fileReads = createWorkGate({ max: 2, queue: 4 });
-// Your profile: what a signed-in person can see, change, download and delete (profile/routes.mjs).
-const profileRoutes = accounts
-  ? createProfileRoutes({
-      store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin,
-      dataDir: DATA_DIR, legalFacts: LEGAL_FACTS, endLiveFor, files,
-    })
-  : null;
-// The page's story and free chat, kept for the signed-in person (profile/story-routes.mjs). A story brought in from
-// a browser is a session like any other: it goes to be summarised.
-const storyRoutes = accounts
-  ? createStoryRoutes({ store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, onEnded: (id) => profileHooks.sessionEnded(id), extractionsPerDay: ACCOUNT_LIMITS.extractionsPerDay })
-  : null;
-// A file's text is read into the profile on the summary worker's own line, with the uploader's own model.
-const fileRoutes = accounts
-  ? createFileRoutes({ store, files, summarizer, worker: summaryWorker, HttpError, readBody, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL, extractionsPerDay: ACCOUNT_LIMITS.extractionsPerDay, sandbox: PDF_SANDBOX, reads: fileReads })
-  : null;
-// The owner's page (profile/admin-routes.mjs): the owner only, every look logged, every list paged.
-const adminRoutes = accounts
-  ? createAdminRoutes({ store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL, worker: summaryWorker, files, sandbox: PDF_SANDBOX, reads: fileReads })
-  : null;
-// A live call still open in the database whose person has no live socket any more is ended and summarised
-// (profile/worker.mjs sweepLive). The socket registry knows who is connected.
-if (summaryWorker) {
-  setInterval(() => {
-    try {
-      summaryWorker.sweepLive((userId) => liveSockets?.hasUser(userId) ?? false);
-    } catch (err) {
-      console.error("[profile] the live sweep failed:", err?.code || err?.name || "error");
-    }
-  }, numEnv("LIVE_SWEEP_MS") ?? 60 * 1000).unref();
-}
-// What to say at start-up while there is no owner account yet. The token itself is never printed.
-function ownerAccountLine() {
-  if (!store) return "";
-  if (store.ownerExists()) {
-    // The setup code has done its job. Left in the settings, it is one more secret to look after.
-    return OWNER_SETUP_TOKEN ? "  Owner account: made. OWNER_SETUP_TOKEN is still set in server/.env. It is not needed any more: remove that line." : "";
-  }
-  if (OWNER_SETUP_TOKEN.length < MIN_SETUP_TOKEN) {
-    return `  Owner account: not made yet, and OWNER_SETUP_TOKEN is missing or shorter than ${MIN_SETUP_TOKEN} characters. Set it in server/.env, then start again.`;
-  }
-  return "  Owner account: not made yet. Open account/signup.html?setup=1 and enter your setup code.";
+  return accounts.mayTalk(user)?.code !== "not_configured";
 }
 // "o***@example.com": enough to recognise in the start-up line, without printing the address.
 const maskEmail = (email) => email.replace(/^(.)[^@]*/, "$1***");
@@ -615,7 +448,7 @@ const server = http.createServer(async (req, res) => {
         accounts.requireOrigin(req);
         if (req.method === "POST") {
           // No video session is made or set up for someone who may not talk (AI replies off, or no brain for them).
-          const refusal = mayTalk(caller);
+          const refusal = accounts.mayTalk(caller);
           if (refusal) throw new HttpError(refusal.code === "not_configured" ? 503 : 403, refusal.code, refusal.message);
         }
       }
@@ -646,14 +479,10 @@ const server = http.createServer(async (req, res) => {
       // needs an access code here (asked for with none set, or this visitor is not on this computer); or Live is off
       const liveWhy = live ? undefined : up ? "no_avatar" : on ? "not_ready" : LIVE || LIVE_REFUSED ? "need_code" : "off";
       const avatars = live ? list : undefined;
-      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, liveWhy, avatars, accounts: ACCOUNTS, linkedin: Boolean(LINKEDIN) });
+      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, liveWhy, avatars, accounts: ACCOUNTS, linkedin: accounts?.linkedin ?? false });
     }
-    // Sign-up, sign-in, /api/me and the legal texts answer for themselves.
-    if (accounts && (await accounts.route(req, res, pathname))) return;
-    if (profileRoutes && (await profileRoutes.route(req, res, pathname))) return;
-    if (storyRoutes && (await storyRoutes.route(req, res, pathname))) return;
-    if (adminRoutes && (await adminRoutes.route(req, res, pathname, searchParams))) return;
-    if (fileRoutes && (await fileRoutes.route(req, res, pathname, searchParams))) return;
+    // The account routes (sign-up, sign-in, /api/me, the legal texts, profiles, stories, files, the owner's page) answer for themselves.
+    if (accounts && (await accounts.route(req, res, pathname, searchParams))) return;
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
     if (pathname === "/api/unlock") {
       const body = await readJson(req, 2000);
@@ -692,7 +521,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (LIVE) {
-  liveSockets = attachLive(server, {
+  const liveSockets = attachLive(server, {
     origins: ORIGINS,
     limitWindow: (req, kind) => limit(req, kind, { daily: false }),
     checkCode,
@@ -703,19 +532,8 @@ if (LIVE) {
     cleanState,
     cleanHistory,
     transcribe,
-    createBrain: ({ persona, mode, user } = {}) => (user ? brainForUser(user, { persona, mode }) : createBrain(env, { persona, mode })),
-    ...(accounts
-      ? {
-          // With accounts on, a call is for a signed-in person on this site's own page, and it is saved as it happens.
-          originOk: (req) => { try { accounts.requireOrigin(req); return true; } catch { return false; } },
-          userOf: accounts.userOf,
-          canTalk: mayTalk,
-          record: ({ user, mode, persona }) => {
-            profileHooks.sessionStarting(user.id);
-            return createRecorder({ store: liveStore, user, mode, persona, onEnded: (id) => profileHooks.sessionEnded(id) });
-          },
-        }
-      : {}),
+    createBrain: ({ persona, mode, user } = {}) => (user ? accounts.brainForUser(user, { persona, mode }) : createBrain(env, { persona, mode })),
+    ...(accounts ? accounts.liveDeps : {}), // with accounts on, a call is for a signed-in person, and it is saved as it happens
     avatar,
     emoMap: EMO_MAP,
     claimSession: proxy.claimSession,
@@ -726,6 +544,7 @@ if (LIVE) {
     isLive: () => LIVE,
     allowed: liveAllowed,
   });
+  accounts?.setLiveSockets(liveSockets); // so a sign-out, a deleted account or withdrawn consent can end that person's call
 }
 
 server.on("error", (err) => {
@@ -748,15 +567,15 @@ export const started = new Promise((resolve) => {
     console.log(`  Kim's ears   (${STT_PROVIDER || "none"}):${" ".repeat(Math.max(1, 16 - (STT_PROVIDER || "none").length))}${hasStt ? "ready" : "off: set ELEVENLABS_API_KEY or OPENAI_API_KEY"}`);
     console.log(`  Access code: ${ACCESS_CODE ? "on" : "off"}   Allowed sites: ${ORIGINS.join(", ")}   Reachable from: ${HOST === "127.0.0.1" || HOST === "localhost" ? "this computer only" : "any computer that can reach this one"}`);
     console.log(`  Kim's face   (Live):           ${LIVE ? `on (liveBrain: ${LIVE_BRAIN})` : LIVE_REFUSED ? "off: needs an access code" : "off"}`);
-    const ownerLine = ownerAccountLine();
+    const ownerLine = accounts ? accounts.ownerAccountLine() : "";
     if (ownerLine) console.log(ownerLine);
-    if (PDF_SANDBOX && !PDF_SANDBOX.prlimit) console.log("  Uploaded PDFs: prlimit was not found, so the PDF reader runs without a memory and CPU limit (its time limit still holds).");
-    if (ACCOUNTS && !PUBLIC_HOSTS.length) console.log("  Public name: none set, so people can only sign in on this computer. For a tunnel or a host, set PUBLIC_HOST in server/.env.");
+    if (accounts?.pdfSandbox && !accounts.pdfSandbox.prlimit) console.log("  Uploaded PDFs: prlimit was not found, so the PDF reader runs without a memory and CPU limit (its time limit still holds).");
+    if (accounts && !accounts.publicHosts.length) console.log("  Public name: none set, so people can only sign in on this computer. For a tunnel or a host, set PUBLIC_HOST in server/.env.");
     console.log(`  Accounts:    ${ACCOUNTS ? `on (owner ${maskEmail(OWNER_EMAIL)})` : "off"}`);
     if (LIVE_REFUSED) console.log("Live needs an access code when other computers can reach this server. Set ACCESS_CODE in server/.env.");
     // What a stop or a crash left behind: open calls are ended, and every session still waiting gets its summary.
     try {
-      summaryWorker?.sweepAtStartup();
+      accounts?.sweepAtStartup();
     } catch (err) {
       console.error("[profile] the start-up sweep failed:", err?.code || err?.name || "error");
     }

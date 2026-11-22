@@ -26,7 +26,7 @@ function stop(message) {
 }
 
 const [major, minor] = process.versions.node.split(".").map(Number);
-if (major < 22 || (major === 22 && minor < 13)) stop(`Eluvo needs Node.js 22.13 or newer. This computer has ${process.versions.node}.\nGet the LTS version from https://nodejs.org, install it, then start again.`);
+if (major < 20) stop(`Eluvo needs Node.js 20 or newer. This computer has ${process.versions.node}.\nGet the LTS version from https://nodejs.org, install it, then start again.`);
 
 console.log("\nEluvo: starting on this computer\n");
 
@@ -132,6 +132,8 @@ if (firstRun || envText !== fs.readFileSync(envFile, "utf8")) {
   fs.chmodSync(envFile, 0o600); // the mode above only counts when the file is new: one that was already there is made private too (it holds the keys, FILES_KEY among them)
   console.log("Keys are kept in " + envFile + "\nThat file stays on this computer. To change a key later, edit it or start with --keys.\n");
 }
+// Accounts are kept with Node's built-in SQLite, which needs a newer Node than the rest of the server does.
+if (has("OWNER_EMAIL") && (major < 22 || (major === 22 && minor < 13))) stop(`Accounts need Node.js 22.13 or newer. This computer has ${process.versions.node}.\nGet the LTS version from https://nodejs.org, or remove OWNER_EMAIL from server/.env to run without accounts.`);
 
 // ---------- 3. the server, and the browser ----------
 // Only this computer can reach the server, so nobody else on the network can spend the keys.

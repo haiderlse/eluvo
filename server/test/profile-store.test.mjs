@@ -421,12 +421,17 @@ test('loading node:sqlite prints no warning', () => {
   assert.match(other.stderr, /still here/);
 });
 
-test('the data folder is ignored by git, and Node 22.13 is the floor', () => {
+test('the data folder is ignored by git; Node 20 is the floor with accounts off, and 22.13 (node:sqlite) with accounts on', () => {
   assert.ok(fs.readFileSync(path.join(root, '.gitignore'), 'utf8').split('\n').includes('server/data/'));
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'server', 'package.json'), 'utf8')).engines.node, '>=22.13');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'server', 'package.json'), 'utf8')).engines.node, '>=20');
   const start = fs.readFileSync(path.join(root, 'tools', 'start.mjs'), 'utf8');
-  assert.match(start, /Eluvo needs Node\.js 22\.13 or newer/);
-  assert.ok(!start.includes('Node.js 20'));
+  assert.match(start, /if \(major < 20\) stop\(`Eluvo needs Node\.js 20 or newer\./);
+  // with accounts on (OWNER_EMAIL saved or in the environment) the start program stops an older Node before the server is started
+  assert.match(start, /if \(has\("OWNER_EMAIL"\) && \(major < 22 \|\| \(major === 22 && minor < 13\)\)\) stop\(`Accounts need Node\.js 22\.13 or newer\./);
+  assert.ok(start.indexOf('Accounts need Node.js 22.13') < start.indexOf('server.mjs'), 'before the server is loaded');
+  const readme = fs.readFileSync(path.join(root, 'server', 'README.md'), 'utf8');
+  assert.match(readme, /Node\.js 20 or newer with accounts off/);
+  assert.match(readme, /Node\.js 22\.13 or newer with accounts on/);
 });
 
 test('a COMMIT that fails is rolled back and leaves the next transaction working', () => {

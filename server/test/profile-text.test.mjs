@@ -53,7 +53,7 @@ test('with accounts on, /api/chat answers 410 gone with a plain message: no mode
 
 test('the typed-chat code is gone: no text sessions, no idle sweep for them, no end route, no "end" limit', () => {
   assert.ok(!fs.existsSync(new URL('../profile/text-sessions.mjs', import.meta.url)));
-  for (const file of ['server.mjs', 'profile/routes.mjs']) {
+  for (const file of ['server.mjs', 'accounts-wiring.mjs', 'profile/routes.mjs']) {
     assert.doesNotMatch(read(file), /userChat|textSessions|text-sessions|\/api\/session\/end|idle sweep/, file);
   }
   assert.doesNotMatch(/const PER_WINDOW = \{[^}]*\}/.exec(read('server.mjs'))[0], /\bend:/);
