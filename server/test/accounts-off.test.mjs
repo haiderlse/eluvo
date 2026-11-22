@@ -83,3 +83,18 @@ test('M7: the account wiring has its own file, and no file of the server is over
   for (const file of all) assert.ok(lines(file) <= 800, `${file}: ${lines(file)} lines`);
   assert.doesNotMatch(fs.readFileSync(path.join(serverDir, 'server.mjs'), 'utf8'), /createStore|createAuthRoutes|createSummaryWorker|accountLimits/);
 });
+
+test('a test server that exits early leaves no data folder behind in the temp folder', async () => {
+  let dataDir;
+  await assert.rejects(startServer({ OWNER_EMAIL: 'not an email' }), (error) => {
+    dataDir = error.dataDir;
+    return /server exited early \(1\)/.test(error.message);
+  });
+  assert.match(path.basename(dataDir), /^eluvo-accounts-/);
+  assert.ok(!fs.existsSync(dataDir), 'the folder the helper made is removed');
+  // a folder the test passed in itself is the test's own to remove
+  const mine = fs.mkdtempSync(path.join(path.dirname(dataDir), 'eluvo-accounts-kept-'));
+  cleanups.push(() => fs.rmSync(mine, { recursive: true, force: true }));
+  await assert.rejects(startServer({ OWNER_EMAIL: 'not an email', DATA_DIR: mine }));
+  assert.ok(fs.existsSync(mine));
+});

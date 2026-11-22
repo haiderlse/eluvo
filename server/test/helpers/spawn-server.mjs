@@ -9,7 +9,8 @@ const SERVER = fileURLToPath(new URL('../../server.mjs', import.meta.url));
 
 // env is added to a minimal environment: no keys from this machine, no server/.env.
 export async function startServer(env = {}) {
-  const dataDir = env.DATA_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-accounts-')); // pass DATA_DIR to start again on the same data
+  const made = env.DATA_DIR === undefined; // pass DATA_DIR to start again on the same data
+  const dataDir = made ? fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-accounts-')) : env.DATA_DIR;
   const child = spawn(process.execPath, [SERVER], {
     env: { PATH: process.env.PATH, HOST: '127.0.0.1', PORT: '0', ELUVO_NO_ENV_FILE: '1', DATA_DIR: dataDir, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -23,7 +24,11 @@ export async function startServer(env = {}) {
       const m = /localhost:(\d+)\//.exec(out);
       if (m && /Accounts:.*\n/.test(out)) resolve(Number(m[1])); // the last line of the start-up report
     });
-    child.once('exit', (code) => reject(new Error(`server exited early (${code}): ${err}`)));
+    child.once('exit', (code) => {
+      // it never started, so there is no stop() to call: the folder made here goes now (one passed in is the caller's)
+      if (made) fs.rmSync(dataDir, { recursive: true, force: true });
+      reject(Object.assign(new Error(`server exited early (${code}): ${err}`), { dataDir }));
+    });
   });
   const stop = () => new Promise((resolve) => {
     const done = () => {
