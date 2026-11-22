@@ -222,6 +222,22 @@ function publicHosts() {
   }
 }
 const PUBLIC_HOSTS = ACCOUNTS ? publicHosts() : [];
+// What the privacy notice says about speech and the voice, from what is really switched on (profile/legal.mjs).
+// "On our own server" is only said for a service at this computer's own address.
+function onThisMachine(url) {
+  try {
+    const { hostname } = new URL(url);
+    return hostname === "localhost" || hostname === "[::1]" || /^127(\.\d{1,3}){3}$/.test(hostname);
+  } catch {
+    return false;
+  }
+}
+const AVATAR_URL = env.AVATAR_BASE_URL || "http://127.0.0.1:4040";
+const LEGAL_FACTS = {
+  stt: !hasStt ? null : STT_PROVIDER === "elevenlabs" ? "ElevenLabs" : !LOCAL_WHISPER ? "OpenAI" : onThisMachine(OA_BASE) ? "local" : "remote",
+  voice: hasTts ? "ElevenLabs" : null,
+  live: !LIVE ? null : onThisMachine(AVATAR_URL) ? "local" : "remote",
+};
 const accounts = ACCOUNTS
   ? createAuthRoutes({
       store,
@@ -235,6 +251,7 @@ const accounts = ACCOUNTS
       limit,
       requireAccess,
       publicHosts: PUBLIC_HOSTS,
+      legalFacts: LEGAL_FACTS,
       send,
       visitor, // the address failed logins are counted under: the socket's peer, or what TRUST_PROXY allows
     })
@@ -457,7 +474,7 @@ async function stt(req) {
 
 // ---------- live Ali: avatar proxy (see live/proxy.mjs) ----------
 const avatar = LIVE
-  ? createAvatar({ baseUrl: env.AVATAR_BASE_URL || "http://127.0.0.1:4040", token: env.AVATAR_API_TOKEN || "", name: env.AVATAR_NAME || "" })
+  ? createAvatar({ baseUrl: AVATAR_URL, token: env.AVATAR_API_TOKEN || "", name: env.AVATAR_NAME || "" })
   : null;
 const proxy = LIVE ? createProxy({ avatar, iceServersEnv: env.AVATAR_ICE_SERVERS, HttpError, requireAccess, limit, readJson }) : null;
 const EMO_MAP = parseEmoMap(env.AVATAR_EMO_MAP);

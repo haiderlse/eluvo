@@ -45,7 +45,7 @@ const badAnswer = (field, reason, message = 'Check this answer and try again.') 
 
 export function createAuthRoutes({
   store, sessions, loginGuard, ownerEmail, ownerSetupToken = '', HttpError, readJson, limit, requireAccess, publicHosts = [], send, visitor = () => '',
-  signupsPerDay = 200, now = Date.now, verifyPassword: verify = verifyPassword, hashPassword: makeHash = hashPassword,
+  signupsPerDay = 200, now = Date.now, legalFacts = {}, verifyPassword: verify = verifyPassword, hashPassword: makeHash = hashPassword,
 }) {
   const owner = normalizeEmail(ownerEmail);
 
@@ -245,7 +245,7 @@ export function createAuthRoutes({
     if (req.method !== 'GET') return send(res, 405, { error: 'method_not_allowed' });
     if (pathname === '/api/me') return me(req, res);
     if (pathname === '/api/schema/stage1') return send(res, 200, { fields: signupFields() });
-    const text = legalText(pathname.slice('/api/legal/'.length));
+    const text = legalText(pathname.slice('/api/legal/'.length), legalFacts);
     return text ? send(res, 200, text) : send(res, 404, { error: 'not_found' });
   }
 

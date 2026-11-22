@@ -5,7 +5,7 @@ C-Quest privacy notice (version 1)
 What we store
 - Your email address, and your password in a scrambled form that we cannot read.
 - Your answers at sign-up, and the choices you make about consent.
-- The text of your conversations with Ali, typed or spoken. This is kept until you delete your
+- The text of your conversations with Kim, typed or spoken. This is kept until you delete your
   account.
 - Your profile: details that are filled in from what you say, such as your goals, the voices
   that hold you back, and work you have done. You can see, change or clear every one of them.
@@ -13,22 +13,23 @@ What we store
 
 What we do not store
 - Camera pictures and audio are not stored. In a live call your picture and voice are used to
-  work out what you said and to reply, and then they are gone.
-- We do not ask for, and we refuse to save, your date of birth, home address, phone number in
-  free text, or government numbers.
-- We do not ask for health details. Please do not share them. We cannot promise to catch every
-  one, so anything you say in a conversation is kept as part of that conversation.
+  work out what you said and to reply, and we do not keep them. Some of it is sent to Anthropic
+  (see below). Anthropic processes what is sent to it under its own terms.
+- Your date of birth, home address, phone number and government numbers. We do not ask for
+  these, and the sign-up and profile forms refuse them; anything you say in a conversation is
+  kept as part of it.
+- We do not ask for health details. Please do not share them. Anything you say in a
+  conversation is kept as part of that conversation.
 
 Where what you say goes
 What you say is sent to Anthropic, the company that makes the AI model called Claude, for two
-things: to write Ali's replies, and to write a summary of each session that fills in your profile.
+things: to write Kim's replies, and to write a summary of each session that fills in your profile.
 During a live video call, still pictures from your camera and the words you say (as text) are
-sent to Anthropic's Claude so that Ali can reply. The pictures are not kept by us.
-Turning your voice into text, and making the voice and face you hear and see, are done on our own
-server unless the person who runs this site switches on an outside service. If an outside speech
-or voice service is switched on, your audio (to be turned into text) or the words of the reply
-(to be spoken) are sent to that service too. The person who runs this site must tell you which
-service it is before you start.
+sent to Anthropic's Claude so that Kim can reply. The pictures are not kept by us.
+Anthropic processes what is sent to it under its own terms.
+
+Speech and voice
+{{SPEECH}}
 
 Who can see it
 - You can see all of it in Your profile.
@@ -54,7 +55,7 @@ How to download or delete it
 
 Changing your mind
 You can change your consent choices in Your profile at any time. If you turn off AI replies,
-Ali cannot talk with you until you turn them back on.
+Kim cannot talk with you until you turn them back on.
 
 Questions
 Ask the person who gave you access to this pilot.

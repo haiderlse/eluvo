@@ -225,13 +225,39 @@ test('the page asks for sign-in only on the site, never in the artifact', () => 
   assert.equal(body(read('quest.html'), 'bootSite'), body(read('artifact/c-quest.html'), 'bootSite'), 'quest.html is rebuilt');
 });
 
+test('the privacy notice says where speech and the voice run from what is switched on, and names a cloud service when one is', () => {
+  const flat = (facts) => legalText('privacy', facts).text.replace(/\s+/g, ' ');
+  // a speech service in the cloud is named, and "our own server" is not claimed for it
+  const eleven = flat({ stt: 'ElevenLabs', voice: 'ElevenLabs', live: null });
+  assert.match(eleven, /Turning your voice into text is done by ElevenLabs, an outside speech service: your audio is sent to it\./);
+  assert.match(eleven, /The voice that reads replies aloud is made by ElevenLabs, an outside voice service: the words of each reply are sent to it\./);
+  assert.ok(!/our own server/.test(eleven));
+  assert.match(flat({ stt: 'OpenAI' }), /done by OpenAI, an outside speech service: your audio is sent to it\./);
+  // speech on this machine: said so, and no provider is named
+  const own = flat({ stt: 'local', voice: null, live: 'local' });
+  assert.match(own, /Turning your voice into text is done on our own server\./);
+  assert.match(own, /In a live video call, the voice and face you hear and see are made on our own server\./);
+  assert.ok(!/ElevenLabs|OpenAI|outside (speech|voice) service/.test(own));
+  // a speech or video service on another computer is not "our own server"
+  const away = flat({ stt: 'remote', live: 'remote' });
+  assert.match(away, /Turning your voice into text is done by a speech service on another computer: your audio is sent to it\./);
+  assert.match(away, /made by a video service on another computer: the words of each reply are sent to it\./);
+  assert.ok(!/our own server/.test(away));
+  // a mixed set-up says each part truly
+  const mixed = flat({ stt: 'ElevenLabs', live: 'local' });
+  assert.match(mixed, /done by ElevenLabs/);
+  assert.match(mixed, /the voice and face you hear and see are made on our own server/);
+  // unknown values claim nothing
+  assert.ok(!/our own server|Evil/.test(flat({ stt: 'Evil Corp', voice: 'x', live: 'x' })));
+});
+
 test('the privacy text says draft, names Anthropic, says pictures and audio are not stored, and says how to delete', () => {
   const { version, text } = legalText('privacy');
   assert.equal(version, 'v1');
   assert.equal(text.split('\n')[0], 'Draft. Needs legal review before any pilot.');
   const flat = text.replace(/\s+/g, ' ');
   assert.match(flat, /Anthropic/);
-  assert.match(flat, /to write Ali's replies/);
+  assert.match(flat, /to write Kim's replies/);
   assert.match(flat, /summary of each session/);
   assert.match(flat, /Camera pictures and audio are not stored/);
   assert.match(flat, /kept until you delete your account/); // how long the conversation text is kept
@@ -242,18 +268,23 @@ test('the privacy text says draft, names Anthropic, says pictures and audio are 
   assert.match(flat, /\bCV\b/);
   assert.match(flat, /LinkedIn/);
   assert.match(flat, /The picture is thrown away/);
-  // true to this deployment: what a live call sends, where speech and the voice run, and no claim that health details are refused
+  // true to this deployment: what a live call sends, and no claim that health details are refused
   assert.match(flat, /still pictures from your camera and the words you say \(as text\) are sent to Anthropic's Claude/);
-  assert.match(flat, /on our own server/);
-  assert.match(flat, /If an outside speech or voice service is switched on/);
+  assert.match(flat, /Anthropic processes what is sent to it under its own terms/);
+  assert.match(flat, /We do not ask for these, and the sign-up and profile forms refuse them; anything you say in a conversation is kept as part of it\./);
+  assert.ok(!/we refuse to save/.test(flat), 'no claim that a conversation is filtered');
   assert.match(flat, /We do not ask for health details\. Please do not share them\./);
-  assert.ok(!/refuse to save[^.]*health/.test(flat), 'no claim that health details are refused');
-  assert.ok(!/ElevenLabs|OpenAI|Whisper/i.test(flat), 'no provider is named unless one is configured');
+  assert.ok(!/\{\{|\}\}/.test(text), 'nothing is left to fill in');
+  assert.ok(!/\bAli\b/.test(text), 'the guide is Kim');
+  // with nothing set up for speech, no provider is named and nothing is claimed to run here
+  assert.ok(!/ElevenLabs|OpenAI|Whisper|our own server/i.test(flat), 'no provider is named, and nothing is claimed, unless it is configured');
+  assert.match(flat, /Turning your voice into text is switched off on this site\./);
   const terms = legalText('terms');
   assert.equal(terms.text.split('\n')[0], 'Draft. Needs legal review before any pilot.');
   assert.ok(terms.text.length > 400);
   assert.match(terms.text, /not therapy/i);
-  for (const t of [text, terms.text]) {
+  const cloud = legalText('privacy', { stt: 'ElevenLabs', voice: 'ElevenLabs', live: 'local' }).text;
+  for (const t of [text, terms.text, cloud]) {
     assert.ok(!/—/.test(t), 'no em dashes');
     assert.ok(!/\b(utilize|pursuant|herein|aforementioned)\b/i.test(t));
     assert.ok(Math.max(...t.split('\n').map((l) => l.length)) <= 110, 'short lines');

@@ -458,6 +458,22 @@ test('the legal texts are served with their versions, and wrong methods are refu
   }
   assert.equal(legalText('nope'), null);
   assert.equal(legalText('../auth/common-passwords'), null);
+  // the notice is true to how this server is set up: a cloud speech service is named, a local one is "our own server"
+  const cloud = await server({ ...OWNER, ELEVENLABS_API_KEY: 'el-key', ELEVENLABS_VOICE_ID: 'voice-1' });
+  const cloudText = (await (await api(cloud.base, '/api/legal/privacy')).json()).text.replace(/\s+/g, ' ');
+  assert.match(cloudText, /Turning your voice into text is done by ElevenLabs, an outside speech service/);
+  assert.match(cloudText, /The voice that reads replies aloud is made by ElevenLabs/);
+  assert.ok(!/our own server/.test(cloudText));
+  const local = await server({ ...OWNER, STT_PROVIDER: 'openai', OPENAI_BASE_URL: 'http://127.0.0.1:9' });
+  const localText = (await (await api(local.base, '/api/legal/privacy')).json()).text.replace(/\s+/g, ' ');
+  assert.match(localText, /Turning your voice into text is done on our own server\./);
+  assert.ok(!/ElevenLabs|OpenAI/.test(localText));
+  const openai = await server({ ...OWNER, OPENAI_API_KEY: 'oa-key' });
+  assert.match((await (await api(openai.base, '/api/legal/privacy')).json()).text.replace(/\s+/g, ' '), /done by OpenAI, an outside speech service/);
+  const far = await server({ ...OWNER, STT_PROVIDER: 'openai', OPENAI_BASE_URL: 'http://whisper.example.net:9000' });
+  const farText = (await (await api(far.base, '/api/legal/privacy')).json()).text.replace(/\s+/g, ' ');
+  assert.match(farText, /done by a speech service on another computer/);
+  assert.ok(!/our own server/.test(farText));
   assert.equal((await api(s.base, '/api/legal/nope')).status, 404);
   assert.equal((await api(s.base, '/api/auth/login')).status, 405);
   assert.equal((await post(s.base, '/api/me', {})).status, 405);
