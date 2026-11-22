@@ -8,6 +8,9 @@ import { mergeStoryState } from './story.mjs';
 // not come through (live/session.mjs QUIET_MARK and MISSED_MARK). Saved as the history shows them.
 const MARKS = new Set(['(quiet)', '(inaudible)']);
 const kindOf = (mode) => (mode === 'free' ? 'free' : 'quest');
+const BUSY_TRIES = 5; // how often one message is tried again while another writer holds the database
+const BUSY_WAIT_MS = 20;
+const isBusy = (error) => error?.code === 'ERR_SQLITE_ERROR' && error.errcode === 5;
 
 // { observe(msg), mergeStop(), merge(), cancelMerge(), end(reason) }
 //   observe:     every message the live session sends to the page.
@@ -17,31 +20,35 @@ const kindOf = (mode) => (mode === 'free' ? 'free' : 'quest');
 //   merge:       a turn marked merged was ACCEPTED: it takes the place of the turn before it. The
 //                next transcript replaces the line it joins, so the joined sentence is saved once.
 //   cancelMerge: a turn was refused before it reached the session: nothing is joined.
-//   end:         the call is over (ended | dropped | heartbeat | cap).
+//   end:         the call is over (ended | dropped | heartbeat | cap | signed_out | refused).
 // onEnded(sessionId) is called once for each session that ends (a mode switch ends one and opens another).
 // The story and the session are the store's own, found by the person's id; no id comes from the page.
+//
+// Everything it is told waits in a line and is handled in order, one message at a time. What one
+// message saves is saved together or not at all, so a message that failed can be tried again:
+//   - the account is gone (no_user): the saving stops, quietly;
+//   - another writer holds the database (busy): tried again shortly, a few times, never blocking
+//     for longer than the connection's own short busy time;
+//   - any other store error: tried once more when the next message comes; if it fails again the
+//     session is ended with the reason `error`, and the saving stops.
+// Nothing is ever thrown to the caller.
 export function createRecorder({ store, user, mode = 'quest', persona = null, channel = 'live', onEnded = () => {}, log = console.error }) {
   let current = null; // { id, storyId, mode, state }
   let pending = []; // what the guide has said since the last saved turn
   let lastUser = null; // the index of the person's last line, while nothing of the guide's has been saved after it
   let stopping = false; // mergeStop: the next stop drops the cut reply's captions
   let joining = false; // merge: the next transcript replaces the person's last line
-  let over = false;
-  let failed = false;
+  const inbox = []; // what is still to be handled, oldest first: { kind, ..., busy, failures }
+  let closing = false; // end() was called: nothing more will come
+  let failed = false; // the saving is over
+  let working = false;
+  let timer = null;
 
-  // A store error (the account was deleted during the call) ends the saving, quietly: one line, with the code only.
-  function safely(work) {
-    if (over || failed) return undefined;
-    try {
-      return work();
-    } catch (error) {
-      failed = true;
-      current = null;
-      pending = [];
-      log(`[profile] a live call is no longer being saved: ${error?.message === 'no_user' ? 'no_user' : error?.code || 'store_error'}`);
-      return undefined;
-    }
+  const snapshot = () => ({ current: current && { ...current }, pending: [...pending], lastUser, stopping, joining });
+  function restore(snap) {
+    ({ current, pending, lastUser, stopping, joining } = snap);
   }
+  const tell = (id) => { try { onEnded(id); } catch { /* the summary's own problem */ } };
 
   function open(nextMode) {
     const story = store.currentStory(user.id, kindOf(nextMode));
@@ -56,18 +63,18 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
   // The guide's words so far become one turn.
   function flush() {
     if (!pending.length) return;
-    const text = pending.join(' ');
+    store.addTurn(current.id, 'assistant', pending.join(' '));
     pending = [];
-    store.addTurn(current.id, 'assistant', text);
     lastUser = null;
   }
 
+  // Ends the open session; gives back its id.
   function close(reason) {
     flush();
     const id = current.id;
     store.endSession(id, reason);
     current = null;
-    onEnded(id);
+    return id;
   }
 
   function transcript(text) {
@@ -86,17 +93,16 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
 
   function story(next) {
     const merged = mergeStoryState(current.state, next, current.mode);
-    store.transaction(() => {
-      store.saveStoryState(current.storyId, merged);
-      store.setSessionState(current.id, merged);
-    });
+    store.saveStoryState(current.storyId, merged);
+    store.setSessionState(current.id, merged);
     current.state = merged;
   }
 
-  function observe(msg) {
+  // One message from the live session. ended: the ids of the sessions it ended.
+  function observe(msg, ended) {
     if (!msg || typeof msg !== 'object' || !current) return;
     if (msg.type === 'transcript') {
-      if (typeof msg.text === 'string' && msg.text) transcript(msg.text);
+      if (typeof msg.text === 'string' && msg.text) store.transaction(() => transcript(msg.text));
     } else if (msg.type === 'reply_delta') {
       if (msg.replay !== true && typeof msg.text === 'string' && msg.text) pending.push(msg.text);
     } else if (msg.type === 'state') {
@@ -109,23 +115,94 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
         lastUser = null;
       }
     } else if (msg.type === 'story') {
-      if (msg.state && typeof msg.state === 'object') story(msg.state);
+      if (msg.state && typeof msg.state === 'object') store.transaction(() => story(msg.state));
     } else if (msg.type === 'mode' && msg.ok === true) {
-      close('mode_switch');
-      open(msg.value);
+      store.transaction(() => {
+        ended.push(close('mode_switch'));
+        open(msg.value);
+      });
     }
   }
 
-  safely(() => open(mode));
+  function apply(ev, ended) {
+    if (ev.kind === 'open') store.transaction(() => open(ev.mode));
+    else if (ev.kind === 'msg') observe(ev.msg, ended);
+    else if (ev.kind === 'mergeStop') stopping = Boolean(current);
+    else if (ev.kind === 'merge') joining = Boolean(current);
+    else if (ev.kind === 'cancelMerge') { stopping = false; joining = false; }
+    else if (ev.kind === 'end' && current) store.transaction(() => { ended.push(close(ev.reason)); });
+  }
+
+  // The saving is over: one line, with a code only. A session still open is ended as `error`, so it
+  // is not left open and what was saved of it can still be summarised.
+  function giveUp(code, { end = true } = {}) {
+    failed = true;
+    inbox.length = 0;
+    pending = [];
+    const id = current?.id;
+    current = null;
+    log(`[profile] a live call is no longer being saved: ${code}`);
+    if (!end || !id) return;
+    try {
+      store.endSession(id, 'error');
+    } catch {
+      return; // still open: the sweep at the next start ends it
+    }
+    tell(id);
+  }
+
+  function soon() {
+    if (timer) return;
+    timer = setTimeout(() => { timer = null; work(); }, BUSY_WAIT_MS);
+    timer.unref?.();
+  }
+
+  function work() {
+    if (working || failed) return;
+    working = true;
+    try {
+      while (inbox.length && !failed) {
+        const ev = inbox[0];
+        const snap = snapshot();
+        const ended = [];
+        try {
+          apply(ev, ended);
+        } catch (error) {
+          restore(snap);
+          if (error?.message === 'no_user') return giveUp('no_user', { end: false });
+          const busy = isBusy(error);
+          if (busy && ev.busy < BUSY_TRIES) {
+            ev.busy += 1;
+            return soon();
+          }
+          ev.failures += 1;
+          if (ev.failures >= 2) return giveUp(busy ? 'busy' : 'store_error');
+          if (closing) return soon(); // no next message will come: its second try is its own
+          return undefined; // tried again when the next message comes
+        }
+        inbox.shift();
+        for (const id of ended) tell(id);
+      }
+    } finally {
+      working = false;
+    }
+    return undefined;
+  }
+
+  function push(ev) {
+    if (closing || failed) return;
+    inbox.push({ ...ev, busy: 0, failures: 0 });
+    if (ev.kind === 'end') closing = true;
+    if (!timer) work(); // while a try is already waiting, it goes first, in its own time
+  }
+
+  push({ kind: 'open', mode });
 
   return {
-    observe: (msg) => { safely(() => observe(msg)); },
-    mergeStop: () => { if (current) stopping = true; },
-    merge: () => { if (current) joining = true; },
-    cancelMerge: () => { stopping = false; joining = false; },
-    end(reason) {
-      safely(() => { if (current) close(reason); });
-      over = true;
-    },
+    observe: (msg) => push({ kind: 'msg', msg }),
+    mergeStop: () => push({ kind: 'mergeStop' }),
+    merge: () => push({ kind: 'merge' }),
+    cancelMerge: () => push({ kind: 'cancelMerge' }),
+    end: (reason) => push({ kind: 'end', reason }),
   };
 }

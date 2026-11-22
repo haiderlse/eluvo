@@ -229,6 +229,118 @@ test('recorder: an account deleted during the call stops the saving quietly, wit
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);
 });
 
+// ---------- the recorder and a store that fails ----------
+// A real store whose chosen calls throw while `failing()` says so.
+function flaky(store, names, failing, error = () => Object.assign(new Error('disk I/O error'), { code: 'ERR_SQLITE_ERROR', errcode: 10 })) {
+  const out = { ...store, calls: 0 };
+  for (const name of names) out[name] = (...args) => { if (failing(name)) { out.calls += 1; throw error(); } return store[name](...args); };
+  return out;
+}
+
+test('recorder: a store error that passes is retried at the next message, and nothing is lost or saved twice (I-6)', () => {
+  const f = fresh();
+  let left = 1;
+  const logged = [];
+  const store = flaky(f.store, ['addTurn'], () => left-- > 0);
+  const { rec, feed, ended } = recorderFor({ ...f, store }, { log: (line) => logged.push(line) });
+  const [session] = only(f.store, f.user);
+  feed(said('Hello.'), heard('my private words')); // the reply's turn is written, then the person's line fails: both are undone
+  assert.deepEqual(lines(f.store, session.id), [], 'the failed message saved nothing');
+  feed(said('Go on.')); // the next message: the one before it is tried again first
+  assert.deepEqual(lines(f.store, session.id), ['assistant: Hello.', 'user: my private words']);
+  feed(DONE);
+  rec.end('ended');
+  assert.deepEqual(lines(f.store, session.id), ['assistant: Hello.', 'user: my private words', 'assistant: Go on.']);
+  assert.deepEqual([logged.length, f.store.sessionById(session.id).endReason, ended.length], [0, 'ended', 1]);
+
+  // the same at the very start: the session could not be opened, and is opened at the next message
+  const g = fresh();
+  let once = 1;
+  const late = recorderFor({ ...g, store: flaky(g.store, ['openSession'], () => once-- > 0) });
+  assert.equal(only(g.store, g.user).length, 0);
+  late.feed(heard('hello'));
+  assert.deepEqual(lines(g.store, only(g.store, g.user)[0].id), ['user: hello']);
+});
+
+test('recorder: a store error that stays ends the session as error, tells the summary, and logs one line with a code only (I-6)', async () => {
+  const f = fresh();
+  let broken = false;
+  const logged = [];
+  const store = flaky(f.store, ['addTurn', 'replaceTurn'], () => broken);
+  const { rec, feed, ended } = recorderFor({ ...f, store }, { log: (line) => logged.push(line) });
+  const [session] = only(f.store, f.user);
+  feed(heard('before it broke'));
+  broken = true;
+  feed(heard('my private words')); // fails once: waits
+  assert.equal(logged.length, 0);
+  assert.equal(f.store.sessionById(session.id).endedAt, null);
+  feed(said('A private reply.')); // the retry fails too: the saving is over
+  feed(DONE, heard('more'), { type: 'story', state: { step: 2 } });
+  rec.end('ended');
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /^\[profile\] a live call is no longer being saved: [a-z_]+$/);
+  assert.ok(!/private|disk/.test(logged[0]));
+  const done = f.store.sessionById(session.id);
+  assert.deepEqual([done.endReason, lines(f.store, session.id), ended], ['error', ['user: before it broke'], [session.id]], 'what was saved is kept, and the session is not left open');
+
+  // a store where nothing works at all: nothing is thrown, one line
+  const g = fresh();
+  const lines2 = [];
+  const dead = flaky(g.store, ['transaction', 'currentStory', 'openSession', 'addTurn', 'endSession'], () => true);
+  const all = recorderFor({ ...g, store: dead }, { log: (line) => lines2.push(line) });
+  all.feed(heard('x'), said('y'), DONE);
+  all.rec.end('ended');
+  assert.equal(lines2.length, 1);
+  assert.deepEqual(all.ended, []);
+
+  // the last message of a call fails once: no next message will come, so it is tried again by itself
+  const h = fresh();
+  let once = false;
+  const last = recorderFor({ ...h, store: flaky(h.store, ['endSession'], () => { const was = once; once = false; return was; }) });
+  last.feed(heard('bye'));
+  once = true;
+  last.rec.end('ended');
+  await until(() => last.ended.length === 1);
+  assert.equal(only(h.store, h.user)[0].endReason, 'ended');
+});
+
+test('recorder: another writer holding the database never blocks a call for long; the line is saved once it lets go (I-3)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-busy-'));
+  const file = path.join(dir, 'x.db');
+  const main = openDb(file);
+  const quick = openDb(file, { busyTimeoutMs: 20 }); // the live recorder's own connection
+  cleanups.push(() => { quick.close(); main.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  assert.equal(main.prepare('PRAGMA synchronous').get().synchronous, 1, 'NORMAL: safe with the write-ahead log, and no fsync per turn');
+  assert.deepEqual([main.prepare('PRAGMA busy_timeout').get().timeout, quick.prepare('PRAGMA busy_timeout').get().timeout], [2000, 20]);
+  const store = createStore(main);
+  const user = store.createUser({ email: 'sam@example.com', passwordHash: 'scrypt$fake', role: 'user' });
+  const logged = [];
+  const { rec, feed, ended } = recorderFor({ store: createStore(quick), user }, { log: (line) => logged.push(line) });
+  const [session] = store.sessionsOf(user.id);
+
+  main.exec('BEGIN IMMEDIATE'); // another writer
+  const t = Date.now();
+  feed(heard('one'), said('Two.'), DONE, heard('three'));
+  assert.ok(Date.now() - t < 400, `the call was held for ${Date.now() - t} ms`);
+  assert.deepEqual(lines(store, session.id), []);
+  main.exec('COMMIT');
+  await until(() => store.turnsOf(session.id).length === 3);
+  assert.deepEqual(lines(store, session.id), ['user: one', 'assistant: Two.', 'user: three'], 'in order, once each');
+  assert.equal(logged.length, 0);
+
+  // a writer that never lets go: the tries are bounded, then the saving stops with one line
+  main.exec('BEGIN IMMEDIATE');
+  feed(heard('four'));
+  await new Promise((r) => setTimeout(r, 400));
+  feed(heard('five'));
+  await until(() => logged.length === 1);
+  assert.match(logged[0], /: busy$/);
+  main.exec('COMMIT');
+  rec.end('ended');
+  assert.deepEqual(ended, []);
+  assert.equal(store.turnsOf(session.id).length, 3);
+});
+
 // ---------- the story state ----------
 test('spokenText and parseState give what the page\'s shown() and parseState() give', () => {
   const shown = new Function(`${PAGE.match(/function shown\(t\)\{[^\n]*\}/)[0]}; return shown;`)();
@@ -500,6 +612,44 @@ test('ws: a merged turn that is refused leaves the line before it alone (I-1)', 
   await c.next(finished);
   const [session] = stack.store.sessionsOf(stack.user.id);
   assert.deepEqual(lines(stack.store, session.id), ['user: I want A', 'user: Something else', 'assistant: Tell me more.']);
+});
+
+test('ws: the page is told first and the store is called after; a slow or a throwing store neither delays nor breaks the call (I-3)', async () => {
+  // what the server socket sends, in order, beside what the recorder is given
+  const order = [];
+  const realSend = WebSocket.prototype.send;
+  WebSocket.prototype.send = function send(data, ...rest) {
+    if (this._isServer) { try { order.push(`send:${JSON.parse(data).type}`); } catch { /* not ours */ } }
+    return realSend.call(this, data, ...rest);
+  };
+  cleanups.push(() => { WebSocket.prototype.send = realSend; });
+  const slow = (ms) => { const end = Date.now() + ms; while (Date.now() < end) { /* a store that takes this long */ } };
+  const stack = await inProcess({
+    userOf: () => ({ id: 'u1' }),
+    record: () => ({
+      observe(msg) { order.push(`store:${msg.type}`); if (msg.type === 'transcript') slow(60); if (msg.type === 'reply_delta') throw new Error('the store broke'); },
+      end() { order.push('store:end'); throw new Error('the store broke'); },
+    }),
+  });
+  const c = await begin(stack);
+  order.length = 0;
+  c.send({ type: 'turn_text', text: 'I feel stuck', state: {}, history: [] });
+  await c.next(finished);
+  await new Promise((r) => setImmediate(r));
+  for (const type of ['transcript', 'reply_delta', 'story', 'state']) {
+    assert.ok(order.indexOf(`send:${type}`) >= 0 && order.indexOf(`store:${type}`) > order.indexOf(`send:${type}`), `${type}: sent, then stored (${order.join(' ')})`);
+  }
+  assert.deepEqual(order.filter((o) => o.startsWith('store:')), ['store:transcript', 'store:state', 'store:state', 'store:reply_delta', 'store:story', 'store:state'], 'the recorder sees every message, in the order it was sent');
+  assert.ok(!order.includes('send:error'), 'a throwing store is not the call\'s problem');
+  // the call carries on, and ends cleanly
+  c.send({ type: 'turn_text', text: 'again', state: {}, history: [] });
+  await c.next(finished);
+  c.ws.close(1000);
+  assert.equal(await c.closed, 1000);
+  await until(() => order.includes('store:end'));
+  const again = await begin(stack); // the one live slot was freed
+  again.send({ type: 'hello', state: {}, history: [] });
+  await again.next(finished);
 });
 
 test('ws: a nudge is saved as (quiet) and the check-in that answers it', async () => {

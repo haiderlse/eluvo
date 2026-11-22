@@ -208,6 +208,9 @@ function openStore() {
   return createStore(openDb(path.join(DATA_DIR, "cquest.db")));
 }
 const store = ACCOUNTS ? openStore() : null;
+// Live calls are saved through a connection of their own that gives up quickly when another writer holds the
+// database (the recorder tries again shortly), so a call is never frozen while a write waits.
+const liveStore = ACCOUNTS ? createStore(openDb(path.join(DATA_DIR, "cquest.db"), { busyTimeoutMs: 50 })) : null;
 // The site's public name(s), when people reach it through a tunnel or a host. Sign-in only works from
 // this computer's own name (localhost) or from one of these.
 function publicHosts() {
@@ -620,7 +623,7 @@ if (LIVE) {
           canTalk: mayTalk,
           record: ({ user, mode, persona }) => {
             profileHooks.sessionStarting(user.id);
-            return createRecorder({ store, user, mode, persona, onEnded: (id) => profileHooks.sessionEnded(id) });
+            return createRecorder({ store: liveStore, user, mode, persona, onEnded: (id) => profileHooks.sessionEnded(id) });
           },
         }
       : {}),

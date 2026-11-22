@@ -53,7 +53,10 @@ function migrate(db) {
 }
 
 // file: a path, or ':memory:' for tests. The folder is made private (0700) and the file 0600.
-export function openDb(file) {
+// busyTimeoutMs: how long a write waits for another writer before it fails as busy. The wait blocks
+// the whole server, so the connection that saves live calls is opened with a short one.
+export function openDb(file, { busyTimeoutMs = 2000 } = {}) {
+  if (!Number.isInteger(busyTimeoutMs) || busyTimeoutMs < 0 || busyTimeoutMs > 60_000) throw new Error('busyTimeoutMs must be a whole number of milliseconds');
   if (file !== ':memory:') {
     const dir = path.dirname(file);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -65,7 +68,10 @@ export function openDb(file) {
   try {
     db.exec('PRAGMA foreign_keys = ON');
     db.exec('PRAGMA journal_mode = WAL');
-    db.exec('PRAGMA busy_timeout = 2000');
+    // With the write-ahead log, NORMAL keeps the file whole through a crash or a power cut; only the
+    // last moments' writes can be lost in a power cut. FULL would sync the disk on every saved turn.
+    db.exec('PRAGMA synchronous = NORMAL');
+    db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
     db.exec('PRAGMA secure_delete = ON'); // a deleted row (a turn, a profile value, an account) is overwritten, not just unlinked
     migrate(db);
   } catch (error) {

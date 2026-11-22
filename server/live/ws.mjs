@@ -80,7 +80,7 @@ function b64(value, { required }) {
 //   canTalk?(user) -> null | { code, message }   asked in start before anything is claimed; a refusal ends the call;
 //   createBrain({ persona, mode, user })   also gets the person;
 //   record?({ user, mode, persona }) -> { observe(msg), mergeStop?(), merge?(), cancelMerge?(), end(reason) }   made in
-//     start after the brain: it sees every message the session sends, is told when the page stops the guide for a
+//     start after the brain: it sees every message the session sends, after the page has been sent it, is told when the page stops the guide for a
 //     merge (mergeStop), when an accepted turn replaces the one before it (merge), and when a turn is refused before it
 //     reached the session (cancelMerge), and is ended with the reason the call closed (cap, heartbeat, ended: the page
 //     closed it, or dropped).
@@ -158,7 +158,21 @@ export function attachLive(server, deps) {
     let recorder = null; // saves the call for the signed-in person (deps.record)
     let endReason = null; // why the server itself closed the call: cap or heartbeat
     const brainFor = (who, want) => deps.createBrain(user ? { persona: who, mode: want, user } : { persona: who, mode: want });
-    const toRecorder = (fn) => { try { fn(); } catch (err) { logError(err); } }; // saving never breaks the call
+    // Saving never delays or breaks the call. Whatever the recorder is told waits in a line and is handed over after
+    // the messages of this moment have gone to the page, in the order it happened; an error there is only logged.
+    const jobs = [];
+    let jobsDue = null;
+    const runJobs = () => {
+      if (jobsDue) clearImmediate(jobsDue);
+      jobsDue = null;
+      while (jobs.length) {
+        try { jobs.shift()(); } catch (err) { logError(err); }
+      }
+    };
+    const toRecorder = (fn) => {
+      jobs.push(fn);
+      jobsDue ??= setImmediate(runJobs);
+    };
     // one timing line per turn: when Ali starts speaking, or when the turn ends without that
     const logTurn = () => {
       if (!unlogged) return;
@@ -254,12 +268,13 @@ export function attachLive(server, deps) {
       active = holding = true;
       mode = want;
       persona = who;
-      if (user && deps.record) toRecorder(() => { recorder = deps.record({ user, mode: want, persona: who }); });
+      const saved = Boolean(user && deps.record);
+      if (saved) toRecorder(() => { recorder = deps.record({ user, mode: want, persona: who }); });
       const speedMap = deps.speedMapFor?.(who);
       session = createLiveSession({
         brain, mode, avatar: deps.avatar, avatarSessionId: sessionId, emoMap: deps.emoMap, ...(speedMap ? { speedMap } : {}),
         transcribe: (wav) => deps.transcribe(wav, 'audio/wav'),
-        send: recorder ? (msg) => { toRecorder(() => recorder.observe(msg)); send(msg); } : send,
+        send: saved ? (msg) => { send(msg); toRecorder(() => recorder?.observe(msg)); } : send, // the page first
       });
     }
 
@@ -482,6 +497,7 @@ export function attachLive(server, deps) {
     ws.on('close', async (code) => {
       // what was said is saved first, with why the call ended: the server's own reason, or the page closing it, or a drop
       toRecorder(() => recorder?.end(endReason ?? (code === 1000 || code === 1001 ? 'ended' : 'dropped')));
+      runJobs();
       clearTimeout(deadline);
       clearTimeout(cap);
       clearInterval(heartbeat);
