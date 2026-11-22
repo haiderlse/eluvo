@@ -3,7 +3,7 @@
 //   node tools/profile/import-schema.mjs <path.xlsx>
 //
 // The sheet is the source of every label and allowed value. tools/profile/overrides.json holds only
-// what the sheet cannot express (record sub-fields, limits for unbounded text, map keys). A type the
+// what the sheet cannot express (record sub-fields and required keys, limits for unbounded text, map keys). A type the
 // script does not know stops it, naming the row, so a changed sheet is reviewed and never guessed.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -181,7 +181,17 @@ function readRecords(fields, lists, overrides) {
       const where = `overrides.records.${field.name}.${key}`;
       subFields[key] = checkType(withDefaults({ name: key, ...resolveLists(def, lists, where) }, defaults), where);
     }
-    records[field.name] = { fields: subFields };
+    // The keys a record of this type cannot do without: all of `required`, and one of `requiredAny`.
+    const keyLists = {};
+    for (const list of ['required', 'requiredAny']) {
+      if (spec[list] === undefined) continue;
+      if (!Array.isArray(spec[list]) || spec[list].length === 0) throw new Error(`overrides.records.${field.name}.${list}: list the keys.`);
+      for (const key of spec[list]) {
+        if (!own(subFields, key)) throw new Error(`overrides.records.${field.name}.${list}: the record has no key "${key}".`);
+      }
+      keyLists[list] = [...spec[list]];
+    }
+    records[field.name] = { fields: subFields, ...keyLists };
   }
   for (const type of Object.keys(recordOverrides)) {
     if (!own(records, type)) throw new Error(`overrides.records.${type}: the sheet has no record field "${type}".`);

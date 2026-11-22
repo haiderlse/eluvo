@@ -1017,7 +1017,11 @@
           "label": "date done",
           "type": "datetime"
         }
-      }
+      },
+      "required": [
+        "foundation",
+        "response"
+      ]
     },
     "parts": {
       "fields": {
@@ -1118,7 +1122,11 @@
             "Connectedness"
           ]
         }
-      }
+      },
+      "requiredAny": [
+        "part_voice",
+        "part_name"
+      ]
     },
     "c_stories": {
       "fields": {
@@ -1171,7 +1179,11 @@
           "label": "date",
           "type": "datetime"
         }
-      }
+      },
+      "required": [
+        "c_used",
+        "what_happened"
+      ]
     },
     "work_history": {
       "fields": {
@@ -1199,7 +1211,10 @@
           "type": "text",
           "maxLength": 200
         }
-      }
+      },
+      "required": [
+        "role"
+      ]
     },
     "roles_shared": {
       "fields": {
@@ -1239,7 +1254,11 @@
             "not this time"
           ]
         }
-      }
+      },
+      "requiredAny": [
+        "job_title",
+        "link"
+      ]
     },
     "tasks": {
       "fields": {
@@ -1284,7 +1303,11 @@
             "skipped"
           ]
         }
-      }
+      },
+      "required": [
+        "type",
+        "description"
+      ]
     },
     "task_inner_log": {
       "fields": {
@@ -1326,7 +1349,12 @@
           "type": "text",
           "maxLength": 200
         }
-      }
+      },
+      "requiredAny": [
+        "part",
+        "predicted",
+        "what_happened"
+      ]
     },
     "outcomes": {
       "fields": {
@@ -1353,7 +1381,10 @@
           "label": "date",
           "type": "datetime"
         }
-      }
+      },
+      "required": [
+        "kind"
+      ]
     },
     "support_flags": {
       "fields": {
@@ -1396,7 +1427,11 @@
           "type": "text",
           "maxLength": 60
         }
-      }
+      },
+      "required": [
+        "reason",
+        "status"
+      ]
     }
   },
   "denyList": [

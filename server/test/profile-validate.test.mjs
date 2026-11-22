@@ -239,7 +239,7 @@ test('an identifier hidden inside a link is still refused, even where links are 
   assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0412-345-678').reason, 'denied:phone');
   assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-78912345').ok); // LinkedIn's own slug number
   assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-1a2b3c4d').ok);
-  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-123456789').reason, 'denied:gov_id'); // the length of a Centrelink number
+  assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-123456789').ok); // a slug's own ending, whatever its length
 });
 
 test('a number split across a link\'s path is refused; only one trailing ad id is let through', () => {
@@ -302,4 +302,204 @@ test('an over-long list or text is refused before any of it is checked', () => {
   assert.equal(validateField('c_level', Array.from({ length: 300_000 }, () => ({ key: 'Calm', value: 1 }))).reason, 'too_many');
   assert.equal(validateField('purpose', `${'x'.repeat(2_000_000)} 0412 345 678`).reason, 'too_long');
   assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 500, 'refused without walking the input');
+});
+
+// ---------- fix round 1 ----------
+
+const refusedEverywhere = (text, kind) => {
+  assert.equal(denyCheck(text), kind, JSON.stringify(text));
+  assert.equal(validateField('part_job', text).reason, `denied:${kind}`, JSON.stringify(text));
+  assert.equal(validateField('values', [text]).reason, `denied:${kind}`, JSON.stringify(text));
+  assert.equal(validateRecord('work_history', { role: 'Barista', main_tasks: text }).reason, `denied:${kind}`, JSON.stringify(text));
+};
+
+test('a number grouped by any dash, any space, commas or middle dots is still a number', () => {
+  for (const text of ['0412–345–678', '0412 — 345 — 678', '0412·345·678', '0412,345,678', '0412, 345, 678', '0412‒345‒678', '0412―345―678',
+    '0412\u2009345\u2009678', '0412\u00a0345\u00a0678', '0412\u3000345\u3000678', '04–12–34–56–78', '+61–412–345–678', '(04) 1234–5678']) {
+    refusedEverywhere(text, 'phone');
+    refusedEverywhere(`call ${text} after 5`, 'phone');
+  }
+  refusedEverywhere('0412–2019–2021', 'phone'); // a year range inside a longer number does not excuse it
+  refusedEverywhere('0412,2019,2021', 'phone');
+  // the date shapes still pass, with any dash
+  for (const text of ['I worked there from 2019–2021', 'about 2019 – 2023', 'about 2019 — 2023', 'worked 03/2019 – 08/2021', 'worked 03/2019 - 08/2021', 'due 2026\u201111\u201128',
+    'interview on 28–11–2026', 'in 2019, 2020 and 2021', 'jobs in 2019,2021', 'season 2019/2021', 'paid $1,250 a week', 'from $65,000 to $75,000', '3, 4 or 5 shifts',
+    'due 28/11/2026', 'due 2026-11-28 9am', 'worked 3 years, 2 months']) {
+    assert.equal(denyCheck(text), null, text);
+    assert.ok(validateField('part_job', text).ok, text);
+  }
+});
+
+test('invisible characters between digits do not hide a number, and bidi controls are not stored', () => {
+  for (const text of ['0412\u202e345\u202c678', '0412\u180e345\u180e678', '0412\u3164345\u3164678', '0412\u115f345\u1160678', '0412\u2066345\u2069678', '0412\u061c345678',
+    '0\u03034\u03031\u03032\u0303345678', '04\u200d12\u200c34\u206056\ufeff78', '0412\u00ad345678']) {
+    refusedEverywhere(text, 'phone');
+  }
+  assert.equal(denyCheck('sam\u202e@exam\u0336ple.com'), 'email');
+  assert.equal(denyCheck('my CRN is 1234\u180e56789'), 'gov_id');
+  // stored text loses the bidi controls and nothing else
+  assert.deepEqual(validateField('purpose', 'ok\u202ehidden\u202c \u2066fine\u2069'), { ok: true, value: 'okhidden fine' });
+  assert.deepEqual(validateField('values', ['\u200fHonesty\u200e']), { ok: true, value: ['Honesty'] });
+  assert.deepEqual(validateRecord('work_history', { role: 'Bar\u202eista' }), { ok: true, value: { role: 'Barista' } });
+  assert.deepEqual(validateField('first_name', 'Sam\u202e'), { ok: true, value: 'Sam' });
+  assert.equal(validateField('purpose', '\u202e\u202c').reason, 'bad_type'); // nothing is left
+});
+
+test('free text is stored in composed form, and a name typed in decomposed form is accepted', () => {
+  const decomposed = 'Tha\u0309o'; // "Thảo" as a base letter and a combining mark
+  const composed = 'Thảo';
+  assert.deepEqual(validateField('first_name', decomposed), { ok: true, value: composed });
+  assert.deepEqual(validateField('first_name', composed), { ok: true, value: composed });
+  assert.deepEqual(validateField('first_name', 'Zoe\u0308'), { ok: true, value: 'Zoë' });
+  // a mark with no composed form stays on its letter: marks are never stripped from a stored name
+  assert.deepEqual(validateField('first_name', 'X\u0302an'), { ok: true, value: 'X\u0302an' });
+  assert.equal(validateField('first_name', '\u0301Sam').ok, false); // but a name starts with a letter
+  assert.equal(validateField('first_name', 'Sam\u0301'.padEnd(26, 'a')).reason, 'too_long');
+  assert.deepEqual(validateField('purpose', 'Cafe\u0301 work'), { ok: true, value: 'Café work' });
+  assert.deepEqual(validateField('values', ['Cafe\u0301', 'Café']), { ok: true, value: ['Café'] }); // one value, written two ways
+  assert.deepEqual(validateField('tickets_licences', ['RSA', 'Cafe\u0301 ticket']), { ok: true, value: ['RSA', 'Café ticket'] });
+  assert.deepEqual(validateField('demographics', { Gender: 'Zoe\u0308' }), { ok: true, value: { Gender: 'Zoë' } });
+  assert.deepEqual(validateRecord('work_history', { role: 'Cafe\u0301 all-rounder' }), { ok: true, value: { role: 'Café all-rounder' } });
+  assert.deepEqual(validateRecord('parts', { part_voice: 'Doubter', part_says: ['Cafe\u0301'] }), { ok: true, value: { part_voice: 'Doubter', part_says: ['Café'] } });
+  assert.deepEqual(validateField('guardian_consent', { value: 'Yes', name: 'Zoe\u0308 Lee' }), { ok: true, value: { value: 'Yes', name: 'Zoë Lee' } });
+});
+
+test('street addresses: lower case after a clue, hyphenated names, and more street types', () => {
+  for (const text of ['I live at 12 smith st', 'i live on 12 smith rd', 'my address is 12 smith st', 'Address: 12 smith ave', 'unit 3/45 george st', 'unit 3, 45 george st',
+    'I live at 12 smith grove', '12 Smith-Jones Street', '12 smith-jones street', '12 Smith-Jones St', 'I live at 12 Smith Boulevard', '12 smith boulevard', '12 Smith Bvd',
+    '12 Smith Blvd', '12 Smith Close', '12 Smith Circuit', '12 Smith Grove', '12 Smith Esplanade', '12 smith esplanade', '12 The Esplanade', '12 the Esplanade', '7 The Boulevard']) {
+    refusedEverywhere(text, 'address');
+  }
+  for (const text of ['12 smith st', 'I had 3 close calls', 'planted 12 trees in the grove', 'fixed 2 short circuit faults', 'close to 20 people came', 'I did unit 3 then 12 long way walks',
+    'I live for 2 good st days', 'ran 5 the close', 'room 12 on the way to class', '5 days a week at the Court', 'my address book has 40 names', 'part-time for 3 years']) {
+    assert.equal(denyCheck(text), null, text);
+  }
+});
+
+test('job-board links pass with their own ids; a mobile number is refused in any link', () => {
+  const link = { field: 'roles_shared.link' };
+  const fine = [
+    'https://www.seek.com.au/job/78912345', 'https://www.seek.com.au/job/789123456', 'https://seek.com.au/job/7891234567/', 'https://www.seek.com.au/job/789123456?type=standard&ref=search#sol',
+    'https://www.linkedin.com/jobs/view/3812345678/', 'https://www.linkedin.com/jobs/view/3812345678', 'https://au.linkedin.com/jobs/view/barista-at-cafe-co-3812345678',
+    'https://www.linkedin.com/in/sam-lee-123456789/', 'https://www.linkedin.com/in/sam-lee-12345678a', 'https://www.linkedin.com/in/sam-lee-1a2b3c4d',
+    'https://au.indeed.com/viewjob?jk=1234567890abcdef', 'https://www.indeed.com/viewjob?jk=1234567812345678&from=serp', 'https://au.indeed.com/jobs?q=barista&vjk=9876543210fedcba',
+    'https://au.jora.com/job/Barista-1234567812345678aaaaaaaa12345678', 'https://www.jora.com/job/Cafe-All-Rounder-0123a56789abcdef0123a56789abcdef',
+    'https://www.ethicaljobs.com.au/members/acmeaid/support-worker-12', 'https://www.ethicaljobs.com.au/members/acmeaid/support-worker-123456789', 'https://www.ethicaljobs.com.au/jobs/support-worker-1234567890',
+  ];
+  for (const text of fine) {
+    assert.equal(denyCheck(text, link), null, text);
+    assert.ok(validateRecord('roles_shared', { link: text }).ok, text);
+  }
+  const refused = {
+    'https://x.com/call-0061412345678': 'phone',
+    'https://x.com/0011610412345678': 'phone',
+    'https://x.example.com/ad/990412345678': 'phone',
+    'https://x.example.com/ad/9961412345678': 'phone',
+    'https://www.seek.com.au/job/0412345678': 'phone',
+    'https://www.seek.com.au/job/789123456/0412/345/678': 'phone',
+    'https://www.seek.com.au/job/789123456?tel=0412345678': 'phone',
+    'https://www.seek.com.au/job/789123456#0412-345-678': 'phone',
+    'https://www.seek.com.au/profile/123456789': 'gov_id', // not a job ad: the strict rule applies
+    'https://www.linkedin.com/jobs/view/0412345678': 'phone',
+    'https://www.linkedin.com/jobs/view/61412345678': 'phone',
+    'https://www.linkedin.com/jobs/view/0412-345678': 'phone',
+    'https://www.linkedin.com/in/sam-0412345678': 'phone',
+    'https://www.linkedin.com/in/sam-61412345678': 'phone',
+    'https://www.linkedin.com/in/sam-0412-345-678': 'phone',
+    'https://www.linkedin.com/in/12-smith-street': 'address',
+    'https://au.indeed.com/viewjob?jk=12340412345678ab': 'phone',
+    'https://au.indeed.com/viewjob?jk=1234567890abcdef&crn=123456789': 'gov_id',
+    'https://au.indeed.com/viewjob?ref=123456789': 'gov_id',
+    'https://au.jora.com/job/Barista-12340412345678aaaaaaaa1234567890': 'phone',
+    'https://www.ethicaljobs.com.au/members/acmeaid/support-worker-0412345678': 'phone',
+    // a look-alike host gets no allowance
+    'https://seek.com.au.evil.example/job/789123456': 'gov_id',
+    'https://notseek.com.au/job/789123456': 'gov_id',
+    'https://evil.example/www.seek.com.au/job/789123456': 'gov_id',
+    'https://x.example.com/viewjob?jk=1234567812345678': 'gov_id',
+    // other hosts stay on the strict rule
+    'https://x.example.com/ref/123456789': 'gov_id',
+    'https://x.example.com/ref/1234567890': 'gov_id',
+  };
+  for (const [text, kind] of Object.entries(refused)) {
+    assert.equal(denyCheck(text, link), kind, text);
+    assert.equal(validateRecord('roles_shared', { link: text }).reason, `denied:${kind}`, text);
+  }
+  // the LinkedIn profile field follows the same rule
+  assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-lee-123456789/').ok);
+  assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-lee-12345678a').ok);
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0412345678').reason, 'denied:phone');
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-61412345678').reason, 'denied:phone');
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-04-12-34-56-78').reason, 'denied:phone');
+  // a mobile number inside a longer run of digits is a phone number in plain text too
+  refusedEverywhere('ref 0061412345678', 'phone');
+  refusedEverywhere('id 990412345678', 'phone');
+});
+
+test('the guardian name, a consent version and a file name go through the do-not-collect check', () => {
+  assert.equal(validateField('guardian_consent', { value: 'Yes', name: 'Mum 0412345678' }).reason, 'denied:phone');
+  assert.equal(validateField('guardian_consent', { value: 'Yes', name: 'mum@example.com' }).reason, 'denied:email');
+  assert.equal(validateField('guardian_consent', { value: 'Yes', name: 'Kim, 12 Smith Street' }).reason, 'denied:address');
+  assert.equal(validateField('consent_terms', { value: 'Yes', version: '0412 345 678' }).reason, 'denied:phone');
+  assert.deepEqual(validateField('consent_terms', { value: 'Yes', version: 'v1', date: '2026-11-20' }), { ok: true, value: { value: 'Yes', version: 'v1', date: '2026-11-20' } });
+  assert.deepEqual(validateField('guardian_consent', { value: 'Yes', name: ' Kim Lee ' }), { ok: true, value: { value: 'Yes', name: 'Kim Lee' } });
+  const file = (name) => validateField('resume_file', { fileId: 'a', name, uploadedAt: '2026-01-01' });
+  assert.equal(file('Sam Smith 0412 345 678 12 Smith St.pdf').reason, 'denied:phone');
+  assert.equal(file('cv 12 Smith Street.pdf').reason, 'denied:address');
+  assert.equal(file('sam@example.com.pdf').reason, 'denied:email');
+  assert.ok(file('cv.pdf').ok);
+  assert.ok(file('Resume 2026-11-28 final v2.docx').ok);
+});
+
+test('the summary may not write a part\'s sub-fields on their own, only through a parts record', () => {
+  const all = allowedForSummary({ ai: 'Yes', parts_work: 'Yes' });
+  for (const name of ['part_voice', 'part_name', 'part_says', 'part_triggers', 'part_job', 'part_fear', 'part_loudness', 'feeling_toward_part']) assert.ok(!all.has(name), name);
+  assert.ok(all.has('parts') && all.has('c_to_build') && all.has('kind_reply') && all.has('c_kit'));
+  assert.deepEqual([...allowedForSummary({ ai: 'Yes', parts_work: 'Yes' }, { only: ['part_voice', 'parts'] })], ['parts']);
+});
+
+test('each record type has the keys it cannot do without', () => {
+  const missing = (type, data) => assert.equal(validateRecord(type, data).reason, 'missing_key', `${type} ${JSON.stringify(data)}`);
+  const fine = (type, data) => assert.ok(validateRecord(type, data).ok, `${type} ${JSON.stringify(data)}`);
+  missing('tasks', { description: 'x' });
+  missing('tasks', { type: 'Small action' });
+  missing('tasks', { type: 'Small action', description: null });
+  fine('tasks', { type: 'Small action', description: 'Ask one question in class' });
+  missing('foundation_quests', { foundation: 'Values' });
+  fine('foundation_quests', { foundation: 'Values', response: 'Being honest matters to me' });
+  missing('parts', { part_says: ['You will fail'] });
+  fine('parts', { part_voice: 'Doubter' });
+  fine('parts', { part_name: 'The Judge' });
+  missing('c_stories', { c_used: 'Courage' });
+  fine('c_stories', { c_used: 'Courage', what_happened: 'I asked a question in class' });
+  missing('work_history', { main_tasks: 'Made coffee' });
+  fine('work_history', { role: 'Barista' });
+  missing('roles_shared', { employer: 'Cafe Co', status: 'interested' });
+  fine('roles_shared', { job_title: 'Barista' });
+  fine('roles_shared', { link: 'https://www.seek.com.au/job/78912345' });
+  missing('task_inner_log', { task_id: 'abc', c_used: 'Calm' });
+  fine('task_inner_log', { predicted: 'They will laugh at me' });
+  fine('task_inner_log', { task_id: 'abc', what_happened: 'Nobody laughed' });
+  missing('outcomes', { count: 2 });
+  fine('outcomes', { kind: 'Interviews' });
+  missing('support_flags', { reason: 'safety' });
+  fine('support_flags', { reason: 'safety', status: 'open' });
+  // a wrong value is still reported before a missing key
+  assert.equal(validateRecord('tasks', { description: 'x'.repeat(201) }).reason, 'too_long');
+  assert.equal(validateRecord('tasks', {}).reason, 'bad_type');
+  for (const [type, record] of Object.entries(loadSchema().records)) {
+    const keys = [...(record.required ?? []), ...(record.requiredAny ?? [])];
+    assert.ok(keys.length > 0, `${type} names its required keys`);
+    for (const key of keys) assert.ok(Object.hasOwn(record.fields, key), `${type}.${key}`);
+  }
+});
+
+test('region takes a state or territory by its short name, in any case, and stores the full name', () => {
+  const full = { NSW: 'New South Wales', VIC: 'Victoria', QLD: 'Queensland', WA: 'Western Australia', SA: 'South Australia', TAS: 'Tasmania', ACT: 'Australian Capital Territory', NT: 'Northern Territory' };
+  for (const [short, name] of Object.entries(full)) {
+    for (const typed of [short, short.toLowerCase(), ` ${short[0]}${short.slice(1).toLowerCase()} `, name.toUpperCase()]) {
+      assert.deepEqual(validateField('region', typed), { ok: true, value: name }, typed);
+    }
+  }
+  for (const v of ['N.S.W.', 'NZ', 'AUS', 'W A', '']) assert.equal(validateField('region', v).ok, false, v);
 });

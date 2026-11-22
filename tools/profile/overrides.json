@@ -36,6 +36,7 @@
   },
   "records": {
     "foundation_quests": {
+      "required": ["foundation", "response"],
       "fields": {
         "foundation": { "label": "Foundation", "type": "choice", "values": ["Values", "Purpose", "Goals"] },
         "quest_type": { "label": "quest type", "type": "choice", "values": ["questions", "story scene", "real-life task"] },
@@ -44,9 +45,11 @@
       }
     },
     "parts": {
+      "requiredAny": ["part_voice", "part_name"],
       "from": ["part_voice", "part_name", "part_says", "part_triggers", "part_job", "part_fear", "part_loudness", "feeling_toward_part", "c_to_build"]
     },
     "c_stories": {
+      "required": ["c_used", "what_happened"],
       "fields": {
         "part": { "label": "Part involved", "type": "text", "maxLength": 30 },
         "c_used": { "label": "C used", "type": "choice", "valuesFrom": "c_kit" },
@@ -57,6 +60,7 @@
       }
     },
     "work_history": {
+      "required": ["role"],
       "fields": {
         "role": { "label": "Role", "type": "text", "maxLength": 60 },
         "workplace_type": { "label": "type of workplace", "type": "text", "maxLength": 60 },
@@ -65,6 +69,7 @@
       }
     },
     "roles_shared": {
+      "requiredAny": ["job_title", "link"],
       "fields": {
         "job_title": { "label": "Job title", "type": "text", "maxLength": 60 },
         "employer": { "label": "employer", "type": "text", "maxLength": 80 },
@@ -74,6 +79,7 @@
       }
     },
     "tasks": {
+      "required": ["type", "description"],
       "fields": {
         "type": { "label": "Type", "type": "choice", "values": ["application", "cover letter", "resume", "LinkedIn", "practice interview", "conversation", "Small action"] },
         "description": { "label": "description", "type": "text", "maxLength": 200 },
@@ -83,6 +89,7 @@
       }
     },
     "task_inner_log": {
+      "requiredAny": ["part", "predicted", "what_happened"],
       "fields": {
         "task_id": { "label": "task", "type": "id" },
         "part": { "label": "Part that showed up", "type": "text", "maxLength": 30 },
@@ -92,6 +99,7 @@
       }
     },
     "outcomes": {
+      "required": ["kind"],
       "fields": {
         "kind": { "label": "outcome", "type": "choice", "values": ["Applications sent", "Interviews", "Offers", "Started a job", "Still in the job at 90 days"] },
         "count": { "label": "count", "type": "number", "min": 0 },
@@ -99,6 +107,7 @@
       }
     },
     "support_flags": {
+      "required": ["reason", "status"],
       "fields": {
         "date": { "label": "Date", "type": "datetime" },
         "stage": { "label": "stage", "type": "number", "min": 1, "max": 6 },

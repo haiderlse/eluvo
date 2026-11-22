@@ -105,6 +105,14 @@ test('importSchema maps a mini sheet: choice values from Lists, stage numbers, a
   assert.throws(() => importSchema(mini(rows), { fields: { nope: { maxLength: 3 } } }), /nope/);
   assert.throws(() => importSchema(mini(rows), { records: { nope: { fields: {} } } }), /nope/);
   assert.throws(() => importSchema(mini([...rows, rows[0]]), overrides), /nick/); // the same field twice
+  // required keys come from the overrides and must be keys of the record
+  const jobs = overrides.records.jobs;
+  const withKeys = importSchema(mini(rows), { ...overrides, records: { jobs: { ...jobs, required: ['role'], requiredAny: ['role', 'kind'] } } });
+  assert.deepEqual(withKeys.records.jobs.required, ['role']);
+  assert.deepEqual(withKeys.records.jobs.requiredAny, ['role', 'kind']);
+  assert.equal(s.records.jobs.required, undefined);
+  assert.throws(() => importSchema(mini(rows), { ...overrides, records: { jobs: { ...jobs, required: ['boss'] } } }), /jobs\.required.*boss/);
+  assert.throws(() => importSchema(mini(rows), { ...overrides, records: { jobs: { ...jobs, requiredAny: [] } } }), /jobs\.requiredAny/);
   assert.throws(() => importSchema(writeXlsx({ Other: [['x']] }), {}), /Data dictionary/);
 });
 

@@ -44,27 +44,40 @@ const FULL_DATES = [
 // A full date this far back is taken to be a date of birth: nobody using this was born after it.
 const BIRTH_YEAR_BEFORE = 2012;
 
-// A run of 8 or more digits, alone or in groups. Groups are split by spaces, dashes or brackets, or
-// by a single dot, underscore or slash sitting directly between two digits.
-const DIGIT_RUN = /\+?\(?\d(?:(?:[ ()-]{0,3}|[._/])\d){7,}/g;
-const GROUPED = /\d(?:[ ()-]+|[._/])\d/;
+// A run of 8 or more digits, alone or in groups. Groups are split by spaces of any kind, dashes of
+// any kind, brackets, commas or middle dots, or by a single dot, underscore or slash sitting directly
+// between two digits.
+const GROUP_GAP = '[\\p{Pd}\\p{Zs}(),·]';
+const DIGIT_RUN = new RegExp(`\\+?\\(?\\d(?:(?:${GROUP_GAP}{0,3}|[._/])\\d){7,}`, 'gu');
+const GROUPED = new RegExp(`\\d(?:${GROUP_GAP}+|[._/])\\d`, 'u');
 const AU_NUMBER = /^(?:61|0)[2-478]\d{8}$/;
+// An Australian mobile number anywhere inside a longer run of digits ("0061412345678").
+const MOBILE_INSIDE = /(?:0|61)4\d{8}/;
 // Shapes that are dates, not numbers to ring: "03/2019 - 08/2021", "2026-11-28", "28/11/2026",
-// "2019-2021". Each must stand alone, not sit inside a longer run of digit groups.
+// "2019-2021", "2019, 2020, 2021". Each must stand alone, not sit inside a longer run of digit groups.
+const YEAR = '(?:19|20)\\d\\d';
+const ALONE = ['(?<![\\d._/\\p{Pd},])', '(?![\\d._/\\p{Pd},])'];
+const dateShape = (body) => new RegExp(`${ALONE[0]}(?:${body})${ALONE[1]}`, 'gu');
 const DATE_SHAPES = [
-  /(?<![\d._/-])\d{1,2}[/.](?:19|20)\d\d\s*-\s*\d{1,2}[/.](?:19|20)\d\d(?![\d._/-])/g,
-  /(?<![\d._/-])(?:(?:19|20)\d\d[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.](?:19|20)\d\d)(?![\d._/-])/g,
-  /(?<![\d._/-])(?:19|20)\d\d\s*[-/]\s*(?:19|20)\d\d(?![\d._/-])/g,
+  dateShape(`\\d{1,2}[/.]${YEAR}\\s*\\p{Pd}\\s*\\d{1,2}[/.]${YEAR}`),
+  dateShape(`${YEAR}[\\p{Pd}/.]\\d{1,2}[\\p{Pd}/.]\\d{1,2}|\\d{1,2}[\\p{Pd}/.]\\d{1,2}[\\p{Pd}/.]${YEAR}`),
+  dateShape(`${YEAR}\\s*[\\p{Pd}/]\\s*${YEAR}`),
+  dateShape(`${YEAR}(?:\\s*,\\s*${YEAR})+`),
 ];
 
-const STREET_WORDS = ['street', 'road', 'avenue', 'crescent', 'highway', 'terrace', 'parade'];
-// Short or everyday words: only counted as a street type after a capitalised name ("7 Banksia Cres").
-const STREET_SHORT = ['st', 'rd', 'ave', 'dr', 'drive', 'ct', 'court', 'pl', 'place', 'cres', 'lane', 'way', 'hwy', 'tce', 'pde'];
-const ADDRESS = new RegExp(`\\b\\d{1,5}[A-Za-z]?,?\\s+((?:[A-Za-z][A-Za-z']*\\s+){1,2})(${[...STREET_WORDS, ...STREET_SHORT].join('|')})\\b`, 'gi');
+const STREET_WORDS = ['street', 'road', 'avenue', 'crescent', 'highway', 'terrace', 'parade', 'boulevard', 'esplanade'];
+// Short or everyday words: only counted as a street type after a capitalised name ("7 Banksia Cres"),
+// or when the words before say it is where the person lives ("I live at 12 smith st").
+const STREET_SHORT = ['st', 'rd', 'ave', 'dr', 'drive', 'ct', 'court', 'pl', 'place', 'cres', 'lane', 'way', 'hwy', 'tce', 'pde', 'bvd', 'blvd', 'close', 'circuit', 'grove'];
+const ADDRESS = new RegExp(`\\b\\d{1,5}[A-Za-z]?,?\\s+((?:[A-Za-z][A-Za-z'’-]*\\s+){1,2})(${[...STREET_WORDS, ...STREET_SHORT].join('|')})\\b`, 'gi');
 const NOT_A_STREET_NAME = new Set([
   'a', 'an', 'the', 'on', 'in', 'at', 'of', 'to', 'for', 'and', 'or', 'from', 'by', 'up', 'down', 'my', 'our', 'this', 'that', 'per', 'each', 'every',
   'year', 'years', 'month', 'months', 'week', 'weeks', 'day', 'days', 'hour', 'hours', 'minute', 'minutes', 'time', 'times',
 ]);
+// Before the number: "I live at" or "address" nearby, or a unit number right up against it ("unit 3/").
+const HOME_CLUE = /\b(?:(?:i\s+live\s+(?:at|on|in)|address)\b[^.\n]{0,30}|unit\s*\d+[a-z]?\s*[/,]\s*)$/i;
+// "12 The Esplanade": streets that are named with "The".
+const THE_STREETS = new Set(['esplanade', 'boulevard', 'parade', 'avenue', 'crescent', 'terrace']);
 
 function hasUrl(text) {
   return URL_PATTERNS.some((re) => {
@@ -78,12 +91,16 @@ function hasBirthDate(text) {
   return FULL_DATES.some((re) => [...text.matchAll(re)].some((m) => Number(m[1]) < BIRTH_YEAR_BEFORE));
 }
 
+// Characters that show nothing: format controls (zero-width, bidi, soft hyphen), combining marks,
+// and the Hangul and Mongolian fillers. Dropped for checking only; see stored() for what is kept.
+const INVISIBLE = /[\p{Cf}\p{M}\u115F\u1160\u3164\u180E]/gu;
+
 // Make look-alike text plain before checking it: full-width and other compatibility forms become
 // ASCII, invisible characters are dropped, and digits of any script become 0-9.
 function plain(text) {
   return text
     .normalize('NFKC')
-    .replace(/[­​-‏⁠-⁤﻿]/g, '')
+    .replace(INVISIBLE, '')
     .replace(/[^\x00-\x7F]/gu, (ch) => {
       if (!/\p{Nd}/u.test(ch)) return ch;
       // Every script's digits are ten code points in a row, starting at its zero.
@@ -99,7 +116,7 @@ function digitKind(text, { skipPhone = false } = {}) {
     const raw = DATE_SHAPES.reduce((left, re) => left.replace(re, ' '), m[0]).trim();
     const digits = raw.replace(/\D/g, '');
     if (digits.length < 8) continue;
-    const phoneLike = m[0].startsWith('+') || AU_NUMBER.test(digits) || GROUPED.test(raw);
+    const phoneLike = m[0].startsWith('+') || AU_NUMBER.test(digits) || MOBILE_INSIDE.test(digits) || GROUPED.test(raw);
     if (!phoneLike) return 'gov_id';
     if (!skipPhone) return 'phone';
   }
@@ -109,9 +126,12 @@ function digitKind(text, { skipPhone = false } = {}) {
 function hasAddress(text) {
   for (const m of text.matchAll(ADDRESS)) {
     const names = m[1].trim().split(/\s+/);
+    const type = m[2].toLowerCase();
+    if (names.length === 1 && names[0].toLowerCase() === 'the' && THE_STREETS.has(type)) return true;
     if (names.some((w) => NOT_A_STREET_NAME.has(w.toLowerCase()))) continue;
-    if (STREET_WORDS.includes(m[2].toLowerCase())) return true;
+    if (STREET_WORDS.includes(type)) return true;
     if (names.every((w) => /^[A-Z]/.test(w))) return true;
+    if (HOME_CLUE.test(text.slice(0, m.index))) return true;
   }
   return false;
 }
@@ -163,37 +183,71 @@ function looksLikeGovId(digits) {
 const LINK_ID = /(?<=(?:^|\D)[/_-])\d{8,}(?=\/?$)/;
 
 // The path with a trailing ad id taken off, when there is one and it does not look like a phone
-// or government number. Everything left is checked in full.
+// or government number. Everything left is checked in full. This is the strict rule, for any host.
 function pathWithoutLinkId(path) {
   const id = LINK_ID.exec(path);
-  if (!id || AU_NUMBER.test(id[0]) || looksLikeGovId(id[0])) return path;
+  if (!id || AU_NUMBER.test(id[0]) || MOBILE_INSIDE.test(id[0]) || looksLikeGovId(id[0])) return path;
   return path.slice(0, id.index);
+}
+
+// Job boards whose ids we know the shape of. On these hosts an id of that shape, in that place, is
+// taken off before the rest of the link is checked, whatever its length. `path` is (before)(id)(after)
+// over the whole path; `param` is a query value that is the id. An id that holds a mobile number
+// is never taken off.
+const JOB_BOARDS = [
+  { host: 'seek.com.au', path: /^(\/job\/)(\d{6,10})(\/?)$/ },
+  { host: 'linkedin.com', path: /^(\/jobs\/view\/(?:[a-z0-9-]*[a-z]-)?)(\d{8,12})(\/?)$/i },
+  { host: 'linkedin.com', path: /^(\/in\/(?:[^/]*\D-)?)([0-9a-f]{1,12})(\/?)$/i }, // a profile slug's ending
+  { host: 'indeed.com', param: ['jk', 'vjk'], id: /^[0-9a-f]{16}$/i },
+  { host: 'jora.com', path: /^(\/job\/(?:[^/]*\D-)?)([0-9a-f]{32})(\/?)$/i },
+  { host: 'ethicaljobs.com.au', path: /^(\/(?:members\/[^/]+|jobs?)\/(?:[^/]*\D-)?)(\d{1,10})(\/?)$/i },
+];
+const onHost = (hostname, host) => hostname === host || hostname.endsWith(`.${host}`);
+
+// The link's path and its query-and-fragment, as text to check, with a known board's id taken off.
+function linkParts(url) {
+  const hostname = url.hostname.toLowerCase();
+  const path = decoded(url.pathname);
+  const boards = JOB_BOARDS.filter((b) => onHost(hostname, b.host));
+  for (const board of boards.filter((b) => b.path)) {
+    const m = board.path.exec(path);
+    if (m && !MOBILE_INSIDE.test(m[2])) return { path: m[1] + m[3], tail: decoded(url.search + url.hash) };
+  }
+  const query = new URLSearchParams(url.search);
+  for (const board of boards.filter((b) => b.param)) {
+    for (const name of board.param) {
+      const values = query.getAll(name);
+      if (values.length === 1 && board.id.test(values[0]) && !MOBILE_INSIDE.test(values[0])) query.delete(name);
+    }
+  }
+  return { path: pathWithoutLinkId(path), tail: decoded(`?${query}${url.hash}`) };
 }
 
 // A link is allowed in a few fields, but it may not carry an identifier: its host, path, query and
 // fragment are checked like any other text, the path as one piece so a number split across its
-// segments is still one number. The one allowance is a trailing ad id (see LINK_ID).
+// segments is still one number. The one allowance is the ad's own id (see JOB_BOARDS and LINK_ID).
 function identifierInUrl(raw) {
   const href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   if (!URL.canParse(href)) return identifierIn(raw);
   const url = new URL(href);
-  const path = decoded(url.pathname);
-  const tail = decoded(url.search + url.hash);
+  const whole = decoded(url.pathname);
+  const { path, tail } = linkParts(url);
   const words = (s) => s.replace(/[-_]/g, ' ');
-  if (EMAIL_IN_TEXT.test(`${path} ${tail}`) || url.username) return 'email';
-  if ([path, tail, words(path), words(tail)].some(hasBirthDate)) return 'birth_date';
-  const digits = digitKind(url.hostname) ?? digitKind(tail) ?? digitKind(pathWithoutLinkId(path));
+  if (EMAIL_IN_TEXT.test(`${whole} ${tail}`) || url.username) return 'email';
+  if ([whole, tail, words(whole), words(tail)].some(hasBirthDate)) return 'birth_date';
+  const digits = digitKind(url.hostname) ?? digitKind(tail) ?? digitKind(path);
   if (digits) return digits;
-  return hasAddress(words(path)) || hasAddress(words(tail)) ? 'address' : null;
+  return hasAddress(words(whole)) || hasAddress(words(tail)) ? 'address' : null;
 }
 
 // Returns the kind of personal identifier found in the text, or null. `field` names the field being
 // written ("phone", or "roles_shared.link" for a record key) so a field may hold its own kind.
-export function denyCheck(input, { field } = {}) {
+// `links: true` allows a link in this text, as those two fields do; what the link holds is still checked.
+export function denyCheck(input, { field, links: allowLinks = false } = {}) {
   if (typeof input !== 'string' || input === '') return null;
   const text = plain(input);
   if (field !== 'email' && EMAIL_IN_TEXT.test(text)) return 'email';
-  if (!URL_ALLOWED_IN.has(field)) return hasUrl(text) ? 'url' : identifierIn(text, { field });
+  if (!allowLinks && !URL_ALLOWED_IN.has(field)) return hasUrl(text) ? 'url' : identifierIn(text, { field });
   const links = [];
   const rest = URL_PATTERNS.reduce((left, re) => left.replace(re, (link) => {
     links.push(link);
@@ -208,18 +262,25 @@ export function denyCheck(input, { field } = {}) {
 
 // ---------- Values, by type ----------
 
-const FIRST_NAME = /^\p{L}[\p{L}' -]{0,23}$/u;
+// A letter first; then letters, their combining marks, apostrophes, hyphens and spaces.
+const FIRST_NAME = /^\p{L}[\p{L}\p{M}' -]{0,23}$/u;
 const LINKEDIN_URL = /^https:\/\/(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9\-_%]+\/?$/;
 const AU_MOBILE = /^(?:\+?61|0)4\d{8}$/;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const DATE_TIME = /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
+const REGION_SHORT = { nsw: 'New South Wales', vic: 'Victoria', qld: 'Queensland', sa: 'South Australia', wa: 'Western Australia', tas: 'Tasmania', nt: 'Northern Territory', act: 'Australian Capital Territory' };
 const REGIONS = ['New South Wales', 'Victoria', 'Queensland', 'South Australia', 'Western Australia', 'Tasmania', 'Northern Territory', 'Australian Capital Territory'];
+
+// Text as it is stored: composed form (NFC), so one word typed two ways is one value; no bidi
+// controls, which can make text read differently from what it holds. Combining marks are kept.
+const BIDI = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+const stored = (value) => value.normalize('NFC').replace(BIDI, '').trim();
 
 function freeText(value, max, where) {
   if (typeof value !== 'string') return no('bad_type');
   if (value.length > max * 2 + OVERSIZE_SLACK) return no('too_long'); // far too long: refuse before reading it
-  const text = value.trim();
+  const text = stored(value);
   if (text === '' || CONTROL.test(text)) return no('bad_type');
   if (lengthOf(text) > max) return no('too_long');
   const denied = denyCheck(text, { field: where });
@@ -236,7 +297,8 @@ function checkText(def, value, where) {
 // One choice: a listed value, or (when the field takes "other") the person's own short words.
 function checkOne(def, value, where) {
   if (typeof value !== 'string') return no('bad_type');
-  const text = value.trim();
+  if (value.length > (def.maxLength ?? DEFAULT_ITEM_MAX) * 2 + OVERSIZE_SLACK) return (def.values ?? []).includes(value.trim()) ? ok(value.trim()) : no('too_long');
+  const text = stored(value);
   if (text === '') return no('bad_type');
   if ((def.values ?? []).includes(text)) return ok(text);
   const own = def.allowOther || (def.type === 'list' && !def.values);
@@ -296,14 +358,17 @@ function checkUrl(def, value) {
     const denied = denyCheck(text, { field: def.name });
     return denied ? no(`denied:${denied}`) : ok(text);
   }
-  return URL.canParse(text) && new URL(text).protocol === 'https:' ? ok(text) : no('not_allowed_value');
+  if (!URL.canParse(text) || new URL(text).protocol !== 'https:') return no('not_allowed_value');
+  const denied = denyCheck(text, { field: def.name, links: true });
+  return denied ? no(`denied:${denied}`) : ok(text);
 }
 
 function checkPostcode(value) {
   if (typeof value !== 'string') return no('bad_type');
   const text = value.trim();
   if (/^\d{4}$/.test(text)) return ok(text);
-  const region = REGIONS.find((r) => r.toLowerCase() === text.toLowerCase());
+  const lower = text.toLowerCase();
+  const region = Object.hasOwn(REGION_SHORT, lower) ? REGION_SHORT[lower] : REGIONS.find((r) => r.toLowerCase() === lower);
   return region ? ok(region) : no('not_allowed_value');
 }
 
@@ -329,12 +394,8 @@ function checkShape(value, shape, required) {
   return required.every((key) => Object.hasOwn(out, key)) ? ok(out) : no('bad_type');
 }
 
-const shortString = (max) => (v) => {
-  if (typeof v !== 'string') return no('bad_type');
-  const text = v.trim();
-  if (text === '' || CONTROL.test(text)) return no('bad_type');
-  return lengthOf(text) > max ? no('too_long') : ok(text);
-};
+// A short piece of text inside a consent or a file value. It is free text like any other.
+const shortString = (max) => (v) => freeText(v, max);
 
 function checkConsent(def, value) {
   const allowed = (v) => (typeof v !== 'string' ? no('bad_type') : (def.values ?? []).includes(v.trim()) ? ok(v.trim()) : no('not_allowed_value'));
@@ -414,7 +475,11 @@ export function validateRecord(type, data) {
     if (!result.ok) return result;
     out[key] = result.value;
   }
-  return Object.keys(out).length === 0 ? no('bad_type') : ok(out);
+  if (Object.keys(out).length === 0) return no('bad_type');
+  const has = (key) => Object.hasOwn(out, key);
+  if (!(record.required ?? []).every(has)) return no('missing_key');
+  if (record.requiredAny && !record.requiredAny.some(has)) return no('missing_key');
+  return ok(out);
 }
 
 // ---------- The consent gate ----------
@@ -442,8 +507,9 @@ export function allowedForSummary(consents, { only } = {}) {
   const allowed = new Set();
   if (consentValue(consents?.ai) !== 'Yes') return allowed;
   const partsWork = consentValue(consents?.parts_work) === 'Yes';
-  for (const { name } of schema.fields) {
+  for (const { name, record } of schema.fields) {
     if (FORM_ONLY.has(name) || SAFETY.has(name)) continue;
+    if (record) continue; // a sub-field of a record ("part_voice") is written only inside that record
     if (PARTS_GATED.has(name) && !partsWork) continue;
     if (only && !only.includes(name)) continue;
     allowed.add(name);
