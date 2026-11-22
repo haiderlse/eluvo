@@ -5,6 +5,10 @@ import crypto from 'node:crypto';
 
 const SUMMARY_STATUSES = new Set(['pending', 'done', 'failed']);
 const MAX_SUMMARY_ATTEMPTS = 3;
+// Wrong passwords: this many inside the window lock the account for the lock time.
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_LOCK_MS = 15 * 60 * 1000;
 
 const noUser = () => new Error('no_user');
 const isConstraint = (error, kind) => error?.code === 'ERR_SQLITE_ERROR' && String(error.message).includes(`${kind} constraint failed`);
@@ -115,6 +119,35 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   function setStage(id, n) {
     mustChange(sql('UPDATE users SET stage = ? WHERE id = ?').run(n, id));
   }
+  // ---------- Wrong passwords (per account; an email with no account keeps no state at all) ----------
+
+  // The time (ISO) this account's lock ends, or null when it is not locked at `at` (milliseconds).
+  function loginLock(userId, at) {
+    const until = sql('SELECT locked_until FROM users WHERE id = ?').get(userId)?.locked_until ?? null;
+    return until !== null && Date.parse(until) > at ? until : null;
+  }
+  // Counts one wrong password. Returns the time the lock ends when the account is, or has just
+  // become, locked; otherwise null. A failure during a lock changes nothing.
+  function recordLoginFailure(userId, at) {
+    return transaction(() => {
+      const row = sql('SELECT failed_count, first_failed_at, locked_until FROM users WHERE id = ?').get(userId);
+      if (!row) return null;
+      if (row.locked_until !== null && Date.parse(row.locked_until) > at) return row.locked_until;
+      const inWindow = row.first_failed_at !== null && at - Date.parse(row.first_failed_at) < LOGIN_WINDOW_MS;
+      const count = inWindow ? row.failed_count + 1 : 1;
+      if (count < LOGIN_MAX_FAILS) {
+        sql('UPDATE users SET failed_count = ?, first_failed_at = ?, locked_until = NULL WHERE id = ?').run(count, inWindow ? row.first_failed_at : new Date(at).toISOString(), userId);
+        return null;
+      }
+      const until = new Date(at + LOGIN_LOCK_MS).toISOString();
+      sql('UPDATE users SET failed_count = 0, first_failed_at = NULL, locked_until = ? WHERE id = ?').run(until, userId);
+      return until;
+    });
+  }
+  function clearLoginFailures(userId) {
+    sql('UPDATE users SET failed_count = 0, first_failed_at = NULL, locked_until = NULL WHERE id = ?').run(userId);
+  }
+
   function ownerExists() {
     return Boolean(sql("SELECT 1 AS yes FROM users WHERE role = 'owner' LIMIT 1").get());
   }
@@ -345,6 +378,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   return {
     transaction,
     createUser, userById, userByEmail, passwordHashOf, setPassword, touchUser, setStage, listUsers, ownerExists,
+    loginLock, recordLoginFailure, clearLoginFailures,
     setConsent, consentsOf,
     getFields, setField, clearField,
     addRecord, updateRecord, deleteRecord, recordsOf,

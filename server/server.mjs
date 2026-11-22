@@ -19,7 +19,7 @@ import { openDb } from "./profile/db.mjs";
 import { createStore } from "./profile/store.mjs";
 import { createAuthRoutes } from "./auth/routes.mjs";
 import { createSessions } from "./auth/tokens.mjs";
-import { createLoginGuard } from "./auth/http.mjs";
+import { createAddressGuard } from "./auth/http.mjs";
 import { normalizeEmail, emailOk } from "./auth/password.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -188,7 +188,7 @@ function openAccounts() {
   return createAuthRoutes({
     store,
     sessions: createSessions(store),
-    loginGuard: createLoginGuard(),
+    loginGuard: createAddressGuard(), // failed logins per address; the lock on an account is in the database
     ownerEmail: OWNER_EMAIL,
     ownerSetupToken: env.OWNER_SETUP_TOKEN || "", // never printed
     HttpError,

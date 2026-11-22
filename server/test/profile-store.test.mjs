@@ -34,13 +34,13 @@ test('openDb makes the file 0600 and the folder 0700, and migrates once', (t) =>
   assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
   assert.equal(db.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
   assert.equal(db.prepare('PRAGMA busy_timeout').get().timeout, 2000);
-  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version), [1]);
+  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version), [1, 2]);
   const store = createStore(db);
   const u = person(store);
   db.close();
 
   const again = openDb(file); // a second open keeps the data and does not run the migration again
-  assert.deepEqual(again.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version), [1]);
+  assert.deepEqual(again.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version), [1, 2]);
   assert.equal(createStore(again).userById(u.id).email, 'sam@example.com');
   for (const name of fs.readdirSync(dir)) assert.equal(fs.statSync(path.join(dir, name)).mode & 0o077, 0, `${name} is private`);
   again.close();
@@ -475,4 +475,71 @@ test('openDb makes an existing data folder private too', (t) => {
   fs.chmodSync(dir, 0o755);
   openDb(path.join(dir, 'cquest.db')).close();
   assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+});
+
+const MINUTE = 60_000;
+
+test('five wrong passwords lock an account for 15 minutes; a right one clears the count', () => {
+  const { store } = fresh();
+  const u = person(store);
+  const other = person(store, 'li@example.com');
+  let t = Date.parse('2026-11-20T10:00:00.000Z');
+  assert.equal(store.loginLock(u.id, t), null);
+  for (let i = 0; i < 4; i += 1) assert.equal(store.recordLoginFailure(u.id, t + i), null);
+  assert.equal(store.loginLock(u.id, t), null);
+  const until = store.recordLoginFailure(u.id, t + 5);
+  assert.equal(until, new Date(t + 5 + 15 * MINUTE).toISOString()); // the fifth locks, and says until when
+  assert.equal(store.loginLock(u.id, t + 6), until);
+  assert.equal(store.loginLock(other.id, t + 6), null); // nobody else is affected
+  assert.equal(store.recordLoginFailure(u.id, t + 10 * MINUTE), until); // more failures while locked do not extend it
+  assert.equal(store.loginLock(u.id, t + 5 + 15 * MINUTE - 1), until);
+  assert.equal(store.loginLock(u.id, t + 5 + 15 * MINUTE), null); // over on time
+
+  t += 60 * MINUTE; // after the lock the count starts again from nothing
+  for (let i = 0; i < 4; i += 1) store.recordLoginFailure(u.id, t + i);
+  store.clearLoginFailures(u.id);
+  for (let i = 0; i < 4; i += 1) assert.equal(store.recordLoginFailure(u.id, t + 10 + i), null);
+  assert.equal(store.loginLock(u.id, t + 20), null); // the right password wiped the earlier four
+
+  // failures spread over more than the window do not add up
+  store.clearLoginFailures(u.id);
+  for (let i = 0; i < 12; i += 1) assert.equal(store.recordLoginFailure(u.id, t + i * 4 * MINUTE), null, `failure ${i}`);
+  // clearing also ends a lock (a password reset by the owner)
+  store.clearLoginFailures(other.id);
+  for (let i = 0; i < 5; i += 1) store.recordLoginFailure(other.id, t);
+  assert.ok(store.loginLock(other.id, t));
+  store.clearLoginFailures(other.id);
+  assert.equal(store.loginLock(other.id, t), null);
+
+  // an account that is not there: nothing is kept, nothing throws
+  assert.equal(store.recordLoginFailure('nobody', t), null);
+  assert.equal(store.loginLock('nobody', t), null);
+  store.clearLoginFailures('nobody');
+  // none of this is part of what the person, or the page, is shown
+  assert.deepEqual(Object.keys(store.userById(u.id)).sort(), ['createdAt', 'email', 'id', 'lastActiveAt', 'role', 'stage']);
+});
+
+test('a lock is kept in the database: it survives a restart, and goes with the account', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cquest-db-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const file = path.join(tmp, 'cquest.db');
+  const at = Date.parse('2026-11-20T10:00:00.000Z');
+  const db = openDb(file);
+  const store = createStore(db);
+  const u = person(store);
+  for (let i = 0; i < 3; i += 1) store.recordLoginFailure(u.id, at);
+  db.close();
+
+  const again = openDb(file); // the server starts again
+  const restarted = createStore(again);
+  assert.equal(restarted.loginLock(u.id, at + 1), null);
+  restarted.recordLoginFailure(u.id, at + 1);
+  const until = restarted.recordLoginFailure(u.id, at + 2); // the three from before still count
+  assert.ok(until);
+  again.close();
+  const third = openDb(file);
+  assert.equal(createStore(third).loginLock(u.id, at + 3), until);
+  createStore(third).deleteUser(u.id);
+  assert.equal(createStore(third).loginLock(u.id, at + 3), null);
+  third.close();
 });

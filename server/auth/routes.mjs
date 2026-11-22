@@ -146,15 +146,19 @@ export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, owne
     const data = await body(req);
     const email = normalizeEmail(data.email);
     const ip = visitor(req);
-    if (loginGuard.check(email, { ip }) === 'locked') throw new HttpError(429, 'rate_limited', 'Too many tries. Wait 15 minutes, then try again.');
+    const tooMany = () => new HttpError(429, 'rate_limited', 'Too many tries. Wait 15 minutes, then try again.');
+    if (loginGuard.blocked(ip)) throw tooMany();
     const user = email ? store.userByEmail(email) : null;
+    // Five wrong passwords lock a real account for a while. An email with no account keeps no state.
+    if (user && store.loginLock(user.id, Date.now())) throw tooMany();
     // One check of the same cost and one answer, whether the email is unknown or the password is wrong.
     const right = await verifyPassword(data.password, user ? store.passwordHashOf(user.id) : null);
     if (!user || !right) {
-      loginGuard.fail(email, { ip });
+      loginGuard.fail(ip);
+      if (user) store.recordLoginFailure(user.id, Date.now());
       throw new HttpError(401, 'bad_login', 'That email or password is not right.');
     }
-    loginGuard.succeed(email);
+    store.clearLoginFailures(user.id);
     signIn(req, res, user, 200);
   }
 
@@ -180,8 +184,8 @@ export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, owne
     store.transaction(() => {
       store.setPassword(user.id, passwordHash);
       store.deleteTokensOf(user.id); // the link itself, and every sign-in made with the old password
+      store.clearLoginFailures(user.id);
     });
-    loginGuard.succeed(user.email);
     signIn(req, res, user, 200);
   }
 

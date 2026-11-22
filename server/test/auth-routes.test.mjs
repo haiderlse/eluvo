@@ -8,6 +8,7 @@ import { startServer, api, signUp, goodSignup, cookieOf } from './helpers/spawn-
 import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
 import { newToken } from '../auth/tokens.mjs';
+import { createAddressGuard } from '../auth/http.mjs';
 import { backendFor, canTalk, isOwner } from '../profile/backend.mjs';
 import { CONSENT_VERSIONS, legalText } from '../profile/legal.mjs';
 
@@ -478,4 +479,25 @@ test('an account whose email later becomes OWNER_EMAIL is not the owner: the sto
   assert.equal(again.status, 409);
   const store = storeOf(second);
   assert.deepEqual(store.listUsers().map((u) => [u.email, u.role]), [['sam@example.com', 'user']]);
+});
+
+test('an email with no account keeps no state and is never locked; a flood of them changes nothing for a real account', async () => {
+  const s = await server();
+  await signUp(s.base);
+  const store = storeOf(s);
+  const before = JSON.stringify(store.listUsers());
+  const tries = [];
+  for (let i = 0; i < 7; i += 1) tries.push((await post(s.base, '/api/auth/login', { email: 'nobody@example.com', password: `wrong password ${i}` })).status);
+  assert.deepEqual(tries, [401, 401, 401, 401, 401, 401, 401]); // seven tries, never "locked": there is nothing to lock
+  assert.equal(JSON.stringify(store.listUsers()), before);
+  assert.equal(store.userByEmail('nobody@example.com'), null);
+  assert.equal((await post(s.base, '/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' })).status, 200); // sam is untouched
+
+  // the lock itself lives with the account: 10,000 made-up emails from 10,000 addresses cannot touch it
+  const sam = store.userByEmail('sam@example.com');
+  const now = Date.now();
+  for (let i = 0; i < 5; i += 1) store.recordLoginFailure(sam.id, now);
+  const guard = createAddressGuard();
+  for (let i = 0; i < 10_000; i += 1) guard.fail(`10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`);
+  assert.ok(store.loginLock(sam.id, Date.now()));
 });

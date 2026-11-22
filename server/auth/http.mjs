@@ -1,15 +1,11 @@
-// Request guards for accounts: the sign-in cookie, the same-site check, and the login lockout.
-import crypto from 'node:crypto';
-import { normalizeEmail } from './password.mjs';
+// Request guards for accounts: the sign-in cookie, the same-site check, and the per-address login limit.
 
 const COOKIE = 'eluvo_sid';
 const MAX_AGE_S = 30 * 24 * 60 * 60;
 const MINUTE_MS = 60 * 1000;
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-const MAX_GUARDED_EMAILS = 10_000;
 const MAX_GUARDED_IPS = 10_000;
-const OVERFLOW_BUCKETS = 65_536;
 
 // The Cookie header as a map. The first value of a name wins; a name with no value is skipped.
 export function parseCookies(header) {
@@ -112,122 +108,30 @@ export function ipGroup(ip) {
   return `${groups.slice(0, 4).map((g) => g.toString(16)).join(':')}::/64`;
 }
 
-// Too many wrong passwords for one email locks that email for a while, wherever the tries come from.
-// One address may also only fail so many times in the window, whatever emails it tries.
-//
-// Everything here is bounded in memory, and none of it is walked on each call:
-// - The email table holds exact counts. An entry is only ever dropped when it no longer matters:
-//   its lock is over, or its last failure is outside the window. A locked email, or one with a
-//   failure inside the window, is never dropped, so walking other emails through the table cannot
-//   reset a count.
-// - When there is no room for an email, its failures are counted in a fixed table of buckets, by a
-//   hash of the email that is salted per process. Such an email is still locked after maxFails
-//   failures in a window (emails that share a bucket share the count, so it can lock sooner, never
-//   later). The guard never stops counting, and never answers 'locked' for everyone at once.
-// - The address table drops its least recently used entry when it is over its bound.
-export function createLoginGuard({
-  maxFails = 5, windowMs = 15 * MINUTE_MS, lockMs = 15 * MINUTE_MS, now = Date.now,
-  maxEntries = MAX_GUARDED_EMAILS, maxFailsPerIp = 20, maxIps = MAX_GUARDED_IPS, buckets = OVERFLOW_BUCKETS,
-} = {}) {
-  const open = new Map(); // email -> failure times; not locked; least recently failed first
-  const locked = new Map(); // email -> the time its lock ends
-  const addresses = new Map(); // address group -> failure times; least recently used first
-  const overflowCount = new Uint32Array(buckets); // failures of emails there was no room for
-  const overflowStart = new Float64Array(buckets).fill(-Infinity); // when each bucket's window began
-  const salt = crypto.randomBytes(16);
-  let nextLockEnd = Infinity; // no lock ends before this
-  let walked = 0; // entries looked at while making room (for tests: it must stay small)
+// One address may only fail so many logins in the window, whatever emails it tries. This is the
+// only thing that slows a flood down; the lock on an account lives with the account, in the
+// database (store.recordLoginFailure). The table is hard-bounded: when it is over its bound the
+// least recently used address goes, in one step, and it is never walked.
+export function createAddressGuard({ maxFails = 20, windowMs = 15 * MINUTE_MS, maxEntries = MAX_GUARDED_IPS, now = Date.now } = {}) {
+  const addresses = new Map(); // address group -> failure times inside the window; least recently used first
 
-  const recent = (times, t) => times.filter((at) => at > t - windowMs);
-  const bucketOf = (key) => crypto.createHash('sha256').update(salt).update(key).digest().readUInt32BE(0) % buckets;
-  const overflowFails = (key, t) => {
-    const b = bucketOf(key);
-    return t - overflowStart[b] < windowMs ? overflowCount[b] : 0;
-  };
-  function countOverflow(key, t) {
-    const b = bucketOf(key);
-    if (!(t - overflowStart[b] < windowMs)) {
-      overflowStart[b] = t;
-      overflowCount[b] = 0;
-    }
-    if (overflowCount[b] < 0xffffffff) overflowCount[b] += 1;
+  const recent = (key, t) => (addresses.get(key) ?? []).filter((at) => at > t - windowMs);
+
+  function blocked(ip) {
+    const key = ipGroup(ip);
+    return key !== '' && recent(key, now()).length >= maxFails;
   }
 
-  function dropEndedLocks(t) {
-    if (t < nextLockEnd) return;
-    nextLockEnd = Infinity;
-    for (const [email, until] of locked) {
-      walked += 1;
-      if (until <= t) locked.delete(email);
-      else nextLockEnd = Math.min(nextLockEnd, until);
-    }
-  }
-  // Room for one more email, or false. Only entries that no longer matter are dropped for it.
-  function makeRoom(t) {
-    if (open.size + locked.size < maxEntries) return true;
-    dropEndedLocks(t);
-    if (open.size + locked.size < maxEntries) return true;
-    const oldest = open.entries().next().value; // the least recently failed: the only one that can have aged out
-    if (!oldest || oldest[1].at(-1) > t - windowMs) return false;
-    open.delete(oldest[0]);
-    return true;
-  }
-
-  function ipBlocked(key, t) {
-    const times = addresses.get(key);
-    return Boolean(times) && recent(times, t).length >= maxFailsPerIp;
-  }
-  function countIp(key, t) {
-    const times = [...recent(addresses.get(key) ?? [], t), t];
+  function fail(ip) {
+    const key = ipGroup(ip);
+    if (key === '') return;
+    const t = now();
+    const times = recent(key, t);
+    if (times.length >= maxFails) return; // already blocked: it adds nothing, and the block is not extended
     addresses.delete(key); // delete, then set: the map's order follows recent use
-    addresses.set(key, times);
-    if (addresses.size > maxIps) addresses.delete(addresses.keys().next().value);
+    addresses.set(key, [...times, t]);
+    if (addresses.size > maxEntries) addresses.delete(addresses.keys().next().value);
   }
 
-  function check(email, { ip } = {}) {
-    const t = now();
-    const address = ipGroup(ip);
-    if (address && ipBlocked(address, t)) return 'locked';
-    const key = normalizeEmail(email);
-    if (!key) return 'ok';
-    if (locked.has(key)) return locked.get(key) > t ? 'locked' : 'ok';
-    if (open.has(key)) return 'ok';
-    return overflowFails(key, t) >= maxFails ? 'locked' : 'ok';
-  }
-
-  function fail(email, { ip } = {}) {
-    const t = now();
-    const address = ipGroup(ip);
-    if (address) {
-      if (ipBlocked(address, t)) return; // already refused: it adds nothing more
-      countIp(address, t);
-    }
-    const key = normalizeEmail(email);
-    if (!key) return;
-    if (locked.has(key)) {
-      if (locked.get(key) > t) return;
-      locked.delete(key);
-    }
-    if (!open.has(key) && !makeRoom(t)) {
-      countOverflow(key, t);
-      return;
-    }
-    const fails = [...recent(open.get(key) ?? [], t), t];
-    open.delete(key);
-    // Failures counted while there was no room for this email still count.
-    if (fails.length + overflowFails(key, t) < maxFails) {
-      open.set(key, fails);
-      return;
-    }
-    locked.set(key, t + lockMs);
-    nextLockEnd = Math.min(nextLockEnd, t + lockMs);
-  }
-
-  function succeed(email) {
-    const key = normalizeEmail(email);
-    open.delete(key);
-    locked.delete(key);
-  }
-
-  return { check, fail, succeed, size: () => open.size + locked.size, ips: () => addresses.size, work: () => walked };
+  return { blocked, fail, size: () => addresses.size };
 }
