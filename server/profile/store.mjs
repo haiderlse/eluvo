@@ -155,6 +155,10 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   function ownerExists() {
     return Boolean(sql("SELECT 1 AS yes FROM users WHERE role = 'owner' LIMIT 1").get());
   }
+  // How many accounts were made at or after this time (ISO).
+  function usersCreatedSince(since) {
+    return sql('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?').get(since).n;
+  }
   function listUsers() {
     return sql('SELECT * FROM users ORDER BY created_at, rowid').all().map(toUser);
   }
@@ -381,7 +385,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
 
   return {
     transaction,
-    createUser, userById, userByEmail, passwordHashOf, setPassword, touchUser, setStage, listUsers, ownerExists,
+    createUser, userById, userByEmail, passwordHashOf, setPassword, touchUser, setStage, listUsers, ownerExists, usersCreatedSince,
     loginLock, recordLoginFailure, clearLoginFailures,
     setConsent, consentsOf,
     getFields, setField, clearField,

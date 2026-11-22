@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { normalizeEmail, emailOk, passwordProblem, hashPassword, verifyPassword } from '../auth/password.mjs';
 import { newToken, createSessions } from '../auth/tokens.mjs';
 import { parseCookies, sessionCookie, clearCookie, sessionTokenOf, isHttps, originOk, createAddressGuard, ipGroup } from '../auth/http.mjs';
+import { readLimit, createWorkGate } from '../auth/limits.mjs';
 import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
 
@@ -215,21 +216,21 @@ test('passwordProblem refuses a password of only spaces, and one over 200 charac
   assert.equal(passwordProblem('x'.repeat(5_000_000), 'sam@example.com'), 'too_long');
 });
 
-test('addresses are grouped: IPv6 by its /64, and an IPv4 address written as IPv6 is that address', () => {
+test('addresses are grouped: IPv6 by its /48, and an IPv4 address written as IPv6 is that address', () => {
   assert.equal(ipGroup('203.0.113.9'), '203.0.113.9');
   assert.equal(ipGroup('::ffff:203.0.113.9'), '203.0.113.9');
-  assert.equal(ipGroup('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2::/64');
-  assert.equal(ipGroup('2001:0DB8:0001:0002::1'), '2001:db8:1:2::/64');
-  assert.equal(ipGroup('2001:db8::1'), '2001:db8:0:0::/64');
-  assert.equal(ipGroup('::1'), '0:0:0:0::/64');
-  assert.equal(ipGroup('fe80::1%eth0'), 'fe80:0:0:0::/64');
+  assert.equal(ipGroup('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1::/48');
+  assert.equal(ipGroup('2001:0DB8:0001:0002::1'), '2001:db8:1::/48');
+  assert.equal(ipGroup('2001:db8::1'), '2001:db8:0::/48');
+  assert.equal(ipGroup('::1'), '0:0:0::/48');
+  assert.equal(ipGroup('fe80::1%eth0'), 'fe80:0:0::/48');
   // forms the same address can arrive in
   assert.equal(ipGroup('203.0.113.9:54321'), '203.0.113.9'); // host:port
   assert.equal(ipGroup('::ffff:cb00:7109'), '203.0.113.9'); // IPv4 written as IPv6, in hex
   assert.equal(ipGroup('0:0:0:0:0:ffff:cb00:7109'), '203.0.113.9');
   assert.equal(ipGroup('[::ffff:203.0.113.9]:443'), '203.0.113.9');
-  assert.equal(ipGroup('[2001:db8:1:2::9]:443'), '2001:db8:1:2::/64');
-  assert.equal(ipGroup('[2001:db8:1:2::9]'), '2001:db8:1:2::/64');
+  assert.equal(ipGroup('[2001:db8:1:2::9]:443'), '2001:db8:1::/48');
+  assert.equal(ipGroup('[2001:db8:1:2::9]'), '2001:db8:1::/48');
   assert.equal(ipGroup(' 203.000.113.009 '), '203.0.113.9');
   // an address that cannot be read is still counted, under its own text
   assert.equal(ipGroup('Not An Address'), 'raw:not an address');
@@ -241,10 +242,10 @@ test('addresses are grouped: IPv6 by its /64, and an IPv4 address written as IPv
 
   let t = 0;
   const guard = createAddressGuard({ now: () => t, maxFails: 3 });
-  for (let i = 0; i < 3; i += 1) guard.fail(`2001:db8:1:2::${i + 1}`); // one network, three addresses
+  for (let i = 0; i < 3; i += 1) guard.fail(`2001:db8:1:${i + 1}::${i + 1}`); // one site's /48, three of its /64s
   assert.equal(guard.size(), 1);
-  assert.equal(guard.blocked('2001:db8:1:2:ffff::9'), true);
-  assert.equal(guard.blocked('2001:db8:1:3::1'), false); // the network next door
+  assert.equal(guard.blocked('2001:db8:1:ffff:ffff::9'), true);
+  assert.equal(guard.blocked('2001:db8:2:1::1'), false); // the site next door
 });
 
 test('one address can only fail so many logins in the window, and nobody else is affected', () => {
@@ -332,4 +333,69 @@ test('the address table is bounded: the oldest entry goes first, and it is never
   assert.equal(large.iterators, 20_000 - 10_000);
   assert.equal(small.steps, small.iterators); // each read exactly once: the oldest key, nothing more
   assert.equal(large.steps, large.iterators);
+});
+
+test('a limit from the settings must be a whole number inside its bounds; with none, the default', () => {
+  const opts = { def: 10, min: 1, max: 1000 };
+  assert.equal(readLimit({}, 'LOGIN_PER_WINDOW', opts), 10);
+  assert.equal(readLimit({ LOGIN_PER_WINDOW: '' }, 'LOGIN_PER_WINDOW', opts), 10);
+  assert.equal(readLimit({ LOGIN_PER_WINDOW: '  ' }, 'LOGIN_PER_WINDOW', opts), 10);
+  assert.equal(readLimit({ LOGIN_PER_WINDOW: '25' }, 'LOGIN_PER_WINDOW', opts), 25);
+  assert.equal(readLimit({ LOGIN_PER_WINDOW: ' 1 ' }, 'LOGIN_PER_WINDOW', opts), 1);
+  assert.equal(readLimit({ LOGIN_PER_WINDOW: '1000' }, 'LOGIN_PER_WINDOW', opts), 1000);
+  for (const bad of ['0', '1001', '-5', '2.5', '1e2', 'ten', '0x10', '10 20', 'Infinity', 'NaN', '99999999999999999999']) {
+    assert.throws(() => readLimit({ LOGIN_PER_WINDOW: bad }, 'LOGIN_PER_WINDOW', opts), /^Error: LOGIN_PER_WINDOW must be a whole number from 1 to 1000\.$/, bad);
+  }
+});
+
+test('only a few password checks run at once; the rest wait in a short queue, and past that are refused', async () => {
+  const gate = createWorkGate({ max: 2, queue: 3 });
+  const release = [];
+  let running = 0;
+  let most = 0;
+  const job = () => gate.run(() => new Promise((resolve) => {
+    running += 1;
+    most = Math.max(most, running);
+    release.push(() => { running -= 1; resolve('done'); });
+  }));
+  const jobs = [job(), job(), job(), job(), job()]; // two running, three waiting
+  await Promise.resolve();
+  assert.equal(running, 2);
+  assert.deepEqual([gate.running(), gate.waiting()], [2, 3]);
+  await assert.rejects(job(), (e) => e.code === 'busy'); // the queue is full: refused at once, nothing started
+  assert.equal(release.length, 2);
+  release.shift()();
+  await jobs[0];
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(running, 2); // the next one in line took the place
+  while (release.length) { release.shift()(); await new Promise((resolve) => setImmediate(resolve)); }
+  assert.deepEqual(await Promise.all(jobs), ['done', 'done', 'done', 'done', 'done']);
+  assert.equal(most, 2);
+  assert.deepEqual([gate.running(), gate.waiting()], [0, 0]);
+  // a job that fails gives its place up too
+  await assert.rejects(gate.run(() => Promise.reject(new Error('boom'))), /boom/);
+  await assert.rejects(gate.run(() => { throw new Error('sync boom'); }), /sync boom/);
+  assert.equal(await gate.run(() => 'still works'), 'still works');
+  assert.deepEqual([gate.running(), gate.waiting()], [0, 0]);
+});
+
+test('password hashing goes through the gate: 4 at a time, 32 waiting, then busy', async () => {
+  const stored = await hashPassword('correct horse battery');
+  const open = [];
+  let running = 0;
+  let most = 0;
+  const kdf = (pw, salt, keyLength) => new Promise((resolve) => {
+    running += 1;
+    most = Math.max(most, running);
+    open.push(() => { running -= 1; resolve(Buffer.alloc(keyLength, 1)); });
+  });
+  const checks = Array.from({ length: 36 }, () => verifyPassword('x', stored, { kdf }));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(running, 4);
+  await assert.rejects(verifyPassword('x', stored, { kdf }), (e) => e.code === 'busy');
+  await assert.rejects(hashPassword('another password'), (e) => e.code === 'busy'); // one gate for both
+  while (open.length) { open.shift()(); await new Promise((resolve) => setImmediate(resolve)); }
+  assert.deepEqual(await Promise.all(checks), Array(36).fill(false));
+  assert.equal(most, 4);
+  assert.equal(await verifyPassword('correct horse battery', stored), true); // and it is free again
 });

@@ -36,8 +36,27 @@ class Refusal extends Error {
 }
 const badAnswer = (field, reason, message = 'Check this answer and try again.') => new Refusal(400, { error: 'bad_request', message, field, reason });
 
-export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, ownerSetupToken = '', HttpError, readJson, limit, requireAccess, origins, send, visitor = () => '', verifyPassword: verify = verifyPassword }) {
+export function createAuthRoutes({
+  store, sessions, loginGuard, ownerEmail, ownerSetupToken = '', HttpError, readJson, limit, requireAccess, origins, send, visitor = () => '',
+  signupsPerDay = 200, now = Date.now, verifyPassword: verify = verifyPassword, hashPassword: makeHash = hashPassword,
+}) {
   const owner = normalizeEmail(ownerEmail);
+
+  // Password work is gated (auth/password.mjs). When the gate is full the answer is "try again":
+  // nobody's password was checked, so nothing is counted against an account or an address.
+  async function hashing(work) {
+    try {
+      return await work();
+    } catch (error) {
+      if (error?.code === 'busy') throw new HttpError(503, 'busy', 'The server is busy. Try again in a moment.');
+      throw error;
+    }
+  }
+  // A cap on new accounts per day (UTC), so a flood of sign-ups cannot fill the database.
+  function daySignupsLeft() {
+    const today = `${new Date(now()).toISOString().slice(0, 10)}T00:00:00.000Z`;
+    return store.usersCreatedSince(today) < signupsPerDay;
+  }
 
   // The owner's account can be made once, and only by someone who holds OWNER_SETUP_TOKEN from the
   // server's settings. With no token set (or a short one), it cannot be made at all.
@@ -127,7 +146,9 @@ export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, owne
     // The owner's email without the setup token gets the answer a taken email gets: nothing more.
     const asOwner = email === owner;
     if (asOwner && !mayBecomeOwner(data.setup_token)) throw taken();
-    const passwordHash = await hashPassword(password);
+    // The owner, holding the setup token, is never counted out by other people's sign-ups.
+    if (!asOwner && !daySignupsLeft()) throw new HttpError(429, 'rate_limited', 'No more accounts can be made today. Try again tomorrow.');
+    const passwordHash = await hashing(() => makeHash(password));
     let user;
     try {
       user = store.transaction(() => {
@@ -158,7 +179,7 @@ export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, owne
     const user = email ? store.userByEmail(email) : null;
     // One check of the same cost and one answer, whether the email is unknown, the password is wrong,
     // or the account is locked (five wrong passwords lock it; then even the right one is refused).
-    const right = await verify(data.password, user ? store.passwordHashOf(user.id) : null);
+    const right = await hashing(() => verify(data.password, user ? store.passwordHashOf(user.id) : null));
     const locked = Boolean(user) && store.loginLock(user.id, Date.now()) !== null;
     if (!user || !right || locked) {
       loginGuard.fail(ip);
@@ -187,7 +208,7 @@ export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, owne
     if (!user) throw badToken();
     const weak = passwordProblem(data.password, user.email);
     if (weak) throw badAnswer('password', weak, 'Choose a different password.');
-    const passwordHash = await hashPassword(data.password);
+    const passwordHash = await hashing(() => makeHash(data.password));
     store.transaction(() => {
       store.setPassword(user.id, passwordHash);
       store.deleteTokensOf(user.id); // the link itself, and every sign-in made with the old password

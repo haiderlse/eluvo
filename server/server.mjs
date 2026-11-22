@@ -21,6 +21,7 @@ import { createAuthRoutes } from "./auth/routes.mjs";
 import { createSessions } from "./auth/tokens.mjs";
 import { createAddressGuard } from "./auth/http.mjs";
 import { normalizeEmail, emailOk } from "./auth/password.mjs";
+import { readLimit } from "./auth/limits.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.resolve(here, "..");
@@ -125,8 +126,23 @@ async function readJson(req, limit = 200_000) {
 }
 
 // ---------- limits: per visitor and for the whole day ----------
+// The account limits can be set in server/.env. A value that is not a whole number in range stops the server.
+function accountLimits() {
+  try {
+    return {
+      login: readLimit(env, "LOGIN_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // sign-in tries per visitor per window
+      signup: readLimit(env, "SIGNUP_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // accounts per visitor per window
+      addressFails: readLimit(env, "ADDRESS_MAX_FAILS", { def: 20, min: 1, max: 10000 }), // wrong sign-ins per address in 15 minutes
+      signupsPerDay: readLimit(env, "SIGNUPS_PER_DAY", { def: 200, min: 1, max: 100000 }), // new accounts per day, everyone together
+    };
+  } catch (err) {
+    console.error(`\n${err.message} Fix it in server/.env, or remove the line to use the default.\n`);
+    process.exit(1);
+  }
+}
+const ACCOUNT_LIMITS = accountLimits();
 const WINDOW_MS = 5 * 60 * 1000;
-const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, login: 10, signup: 10 };
+const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup };
 const hits = new Map();
 let day = "";
 let dayCount = 0;
@@ -179,28 +195,41 @@ function requireAccess(req) {
 }
 
 // ---------- accounts (only when OWNER_EMAIL is set) ----------
-function openAccounts() {
+const OWNER_SETUP_TOKEN = env.OWNER_SETUP_TOKEN || ""; // never printed
+const MIN_SETUP_TOKEN = 24; // as auth/routes.mjs requires
+function openStore() {
   if (!emailOk(OWNER_EMAIL)) {
     console.error("\nOWNER_EMAIL in server/.env is not an email address. Fix it, or remove the line to run without accounts.\n");
     process.exit(1);
   }
-  const store = createStore(openDb(path.join(DATA_DIR, "cquest.db")));
-  return createAuthRoutes({
-    store,
-    sessions: createSessions(store),
-    loginGuard: createAddressGuard(), // failed logins per address; the lock on an account is in the database
-    ownerEmail: OWNER_EMAIL,
-    ownerSetupToken: env.OWNER_SETUP_TOKEN || "", // never printed
-    HttpError,
-    readJson,
-    limit,
-    requireAccess,
-    origins: ORIGINS,
-    send,
-    visitor, // the address failed logins are counted under: the socket's peer, or what TRUST_PROXY allows
-  });
+  return createStore(openDb(path.join(DATA_DIR, "cquest.db")));
 }
-const accounts = ACCOUNTS ? openAccounts() : null;
+const store = ACCOUNTS ? openStore() : null;
+const accounts = ACCOUNTS
+  ? createAuthRoutes({
+      store,
+      sessions: createSessions(store),
+      loginGuard: createAddressGuard({ maxFails: ACCOUNT_LIMITS.addressFails }), // failed logins per address; the lock on an account is in the database
+      ownerEmail: OWNER_EMAIL,
+      ownerSetupToken: OWNER_SETUP_TOKEN,
+      signupsPerDay: ACCOUNT_LIMITS.signupsPerDay,
+      HttpError,
+      readJson,
+      limit,
+      requireAccess,
+      origins: ORIGINS,
+      send,
+      visitor, // the address failed logins are counted under: the socket's peer, or what TRUST_PROXY allows
+    })
+  : null;
+// What to say at start-up while there is no owner account yet. The token itself is never printed.
+function ownerAccountLine() {
+  if (!store || store.ownerExists()) return "";
+  if (OWNER_SETUP_TOKEN.length < MIN_SETUP_TOKEN) {
+    return `  Owner account: not made yet, and OWNER_SETUP_TOKEN is missing or shorter than ${MIN_SETUP_TOKEN} characters. Set it in server/.env, then start again.`;
+  }
+  return "  Owner account: not made yet. Open account/signup.html?setup=1 and enter your setup code.";
+}
 // "o***@example.com": enough to recognise in the start-up line, without printing the address.
 const maskEmail = (email) => email.replace(/^(.)[^@]*/, "$1***");
 
@@ -518,6 +547,8 @@ export const started = new Promise((resolve) => {
     console.log(`  Ali's ears   (${STT_PROVIDER || "none"}):${" ".repeat(Math.max(1, 16 - (STT_PROVIDER || "none").length))}${hasStt ? "ready" : "off: set ELEVENLABS_API_KEY or OPENAI_API_KEY"}`);
     console.log(`  Access code: ${ACCESS_CODE ? "on" : "off"}   Allowed sites: ${ORIGINS.join(", ")}   Reachable from: ${HOST === "127.0.0.1" || HOST === "localhost" ? "this computer only" : "any computer that can reach this one"}`);
     console.log(`  Ali's face   (Live):           ${LIVE ? `on (liveBrain: ${LIVE_BRAIN})` : LIVE_REFUSED ? "off: needs an access code" : "off"}`);
+    const ownerLine = ownerAccountLine();
+    if (ownerLine) console.log(ownerLine);
     console.log(`  Accounts:    ${ACCOUNTS ? `on (owner ${maskEmail(OWNER_EMAIL)})` : "off"}`);
     if (LIVE_REFUSED) console.log("Live needs an access code when other computers can reach this server. Set ACCESS_CODE in server/.env.");
     resolve(port);

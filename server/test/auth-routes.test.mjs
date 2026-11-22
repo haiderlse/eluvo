@@ -554,7 +554,7 @@ test('an email with no account keeps no state and is never locked; a flood of th
 });
 
 // The routes in this process, on a throwaway server, so a test can hand them a counting verifier and a clock.
-async function inProcess({ verifyPassword, loginGuard = { blocked: () => false, fail() {} } } = {}) {
+async function inProcess({ verifyPassword, hashPassword, visitor = () => '203.0.113.9', loginGuard = { blocked: () => false, fail() {} } } = {}) {
   class HttpError extends Error {
     constructor(status, code, message) { super(message); this.status = status; this.code = code; }
   }
@@ -571,7 +571,7 @@ async function inProcess({ verifyPassword, loginGuard = { blocked: () => false, 
   const store = createStore(db);
   const routes = createAuthRoutes({
     store, sessions: createSessions(store), loginGuard, ownerEmail: 'owner@example.com', HttpError, readJson, send,
-    limit() {}, requireAccess() {}, origins: [], visitor: () => '203.0.113.9', verifyPassword,
+    limit() {}, requireAccess() {}, origins: [], visitor, verifyPassword, hashPassword,
   });
   const http = await import('node:http');
   const srv = http.createServer(async (req, res) => {
@@ -632,4 +632,93 @@ test('login: unknown email, wrong password and locked account each cost one hash
   assert.deepEqual([good.status, good.checks], [200, ['real']]);
   for (let i = 0; i < 4; i += 1) await login('sam@example.com', 'not the password');
   assert.equal(store.loginLock(user.id, Date.now()), null);
+});
+
+test('the login, sign-up and address limits can be set in the settings, and a bad value stops the server', async () => {
+  const s = await server({ ...OWNER, LOGIN_PER_WINDOW: '3', SIGNUP_PER_WINDOW: '2', ADDRESS_MAX_FAILS: '50' });
+  const login = () => post(s.base, '/api/auth/login', { email: 'nobody@example.com', password: 'wrong password here' });
+  for (let i = 0; i < 3; i += 1) assert.equal((await login()).status, 401);
+  const limited = await login();
+  assert.deepEqual([limited.status, (await limited.json()).error], [429, 'rate_limited']);
+  assert.equal((await post(s.base, '/api/auth/signup', goodSignup())).status, 201);
+  assert.equal((await post(s.base, '/api/auth/signup', goodSignup({ email: 'li@example.com' }))).status, 201);
+  assert.equal((await post(s.base, '/api/auth/signup', goodSignup({ email: 'kai@example.com' }))).status, 429);
+
+  // the address limit: after two failures this address waits 15 minutes, and is told so
+  const strict = await server({ ...OWNER, ADDRESS_MAX_FAILS: '2' });
+  const fail = () => post(strict.base, '/api/auth/login', { email: 'nobody@example.com', password: 'wrong password here' });
+  assert.equal((await fail()).status, 401);
+  assert.equal((await fail()).status, 401);
+  const blocked = await fail();
+  assert.equal(blocked.status, 429);
+  assert.match((await blocked.json()).message, /15 minutes/);
+
+  for (const [name, value] of [['LOGIN_PER_WINDOW', '0'], ['SIGNUP_PER_WINDOW', 'lots'], ['ADDRESS_MAX_FAILS', '2.5'], ['SIGNUPS_PER_DAY', '-1'], ['LOGIN_PER_WINDOW', '100000']]) {
+    await assert.rejects(startServer({ ...OWNER, [name]: value }), new RegExp(`${name} must be a whole number from`), `${name}=${value}`);
+  }
+  const example = fs.readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
+  for (const key of ['# LOGIN_PER_WINDOW=10', '# SIGNUP_PER_WINDOW=10', '# ADDRESS_MAX_FAILS=20', '# SIGNUPS_PER_DAY=200']) assert.ok(example.split('\n').includes(key), key);
+});
+
+test('only so many accounts can be made in a day; the owner\'s own account is not counted out', async () => {
+  const s = await server({ ...OWNER, SIGNUPS_PER_DAY: '2', SIGNUP_PER_WINDOW: '50' });
+  assert.equal((await post(s.base, '/api/auth/signup', goodSignup())).status, 201);
+  assert.equal((await post(s.base, '/api/auth/signup', goodSignup({ email: 'li@example.com' }))).status, 201);
+  const full = await post(s.base, '/api/auth/signup', goodSignup({ email: 'kai@example.com' }));
+  assert.equal(full.status, 429);
+  assert.deepEqual(await full.json(), { error: 'rate_limited', message: 'No more accounts can be made today. Try again tomorrow.' });
+  const store = storeOf(s);
+  assert.equal(store.userByEmail('kai@example.com'), null);
+  // an answer that is wrong is still told so first, and a taken email still says taken: the cap says nothing new
+  assert.equal((await post(s.base, '/api/auth/signup', goodSignup({ email: 'kai@example.com', world: 'Mining' }))).status, 400);
+  assert.equal((await post(s.base, '/api/auth/signup', goodSignup())).status, 409);
+  // the owner, with the setup token, can still make the owner account
+  assert.equal((await post(s.base, '/api/auth/signup', goodSignup({ email: 'owner@example.com', setup_token: SETUP }))).status, 201);
+  // signing in is not affected
+  assert.equal((await post(s.base, '/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' })).status, 200);
+  // yesterday's accounts do not count against today
+  const db = openDb(path.join(s.dataDir, 'cquest.db'));
+  db.prepare("UPDATE users SET created_at = '2020-01-01T00:00:00.000Z'").run();
+  db.close();
+  assert.equal((await post(s.base, '/api/auth/signup', goodSignup({ email: 'kai@example.com' }))).status, 201);
+});
+
+test('when password checks are backed up, sign-in and sign-up answer 503 busy and nothing is counted against anyone', async () => {
+  const busy = async () => { throw Object.assign(new Error('busy'), { code: 'busy' }); };
+  const fails = [];
+  const { base, store } = await inProcess({ verifyPassword: busy, hashPassword: busy, loginGuard: { blocked: () => false, fail: (ip) => fails.push(ip) } });
+  const user = store.createUser({ email: 'sam@example.com', passwordHash: 'scrypt$stored', role: 'user' });
+  for (const [p, body] of [['/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' }], ['/api/auth/login', { email: 'nobody@example.com', password: 'x' }],
+    ['/api/auth/signup', goodSignup({ email: 'li@example.com' })]]) {
+    const r = await post(base, p, body);
+    assert.equal(r.status, 503, p);
+    assert.deepEqual(await r.json(), { error: 'busy', message: 'The server is busy. Try again in a moment.' });
+  }
+  assert.deepEqual(fails, []); // not a wrong password: no address is counted
+  assert.equal(store.loginLock(user.id, Date.now()), null);
+  assert.equal(store.userByEmail('li@example.com'), null);
+});
+
+test('start-up says when the owner account cannot be made yet, and never prints the token', async () => {
+  const line = /Owner account: not made yet, and OWNER_SETUP_TOKEN is missing or shorter than 24 characters\. Set it in server\/\.env/;
+  for (const env of [{ OWNER_EMAIL: 'owner@example.com' }, { OWNER_EMAIL: 'owner@example.com', OWNER_SETUP_TOKEN: 'too-short-secret' }]) {
+    const s = await server(env);
+    assert.match(s.output(), line, JSON.stringify(Object.keys(env)));
+    assert.ok(!s.output().includes('too-short-secret') && !s.errors().includes('too-short-secret'));
+  }
+  // a good token: the line says how to make the account, and still not the token
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-owner-line-'));
+  cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const first = await startServer({ ...OWNER, DATA_DIR: dataDir });
+  assert.ok(!line.test(first.output()));
+  assert.match(first.output(), /Owner account: not made yet\. Open account\/signup\.html\?setup=1 and enter your setup code\./);
+  assert.ok(!first.output().includes(SETUP));
+  assert.equal((await post(first.base, '/api/auth/signup', goodSignup({ email: 'owner@example.com', setup_token: SETUP }))).status, 201);
+  await new Promise((resolve) => { first.child.once('exit', resolve); first.child.kill(); });
+  // once the owner exists nothing is said, token or no token
+  const second = await startServer({ OWNER_EMAIL: 'owner@example.com', DATA_DIR: dataDir });
+  cleanups.push(second.stop);
+  assert.ok(!/Owner account:/.test(second.output()));
+  // and with accounts off, nothing either
+  assert.ok(!/Owner account:/.test((await server({})).output()));
 });

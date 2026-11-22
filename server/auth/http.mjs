@@ -66,7 +66,7 @@ export function originOk(req, allowedOrigins = []) {
 
 // The key failed logins are counted under for one address: an IPv4 address as it is (also when
 // written as IPv6, "::ffff:1.2.3.4" or "::ffff:cb00:7109", or with a port), and an IPv6 address
-// by its /64, since one visitor usually holds a whole /64. Text that is not an address is still
+// by its /48, since one visitor can hold a whole /48 (65,536 /64s) and walk through it. Text that is not an address is still
 // counted, under 'raw:' and the text itself. '' only for nothing at all. Pass the address the server
 // trusts (the socket's peer, or what its trusted-proxy rule gives), never a header the visitor chose.
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
@@ -114,7 +114,7 @@ export function ipGroup(ip) {
   if (!groups) return fallback;
   const mapped = groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff; // an IPv4 address inside IPv6
   if (mapped) return `${groups[6] >> 8}.${groups[6] & 255}.${groups[7] >> 8}.${groups[7] & 255}`;
-  return `${groups.slice(0, 4).map((g) => g.toString(16)).join(':')}::/64`;
+  return `${groups.slice(0, 3).map((g) => g.toString(16)).join(':')}::/48`;
 }
 
 // One address may only fail so many logins in the window, whatever emails it tries. This is the

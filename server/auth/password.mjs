@@ -2,8 +2,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { promisify } from 'node:util';
+import { createWorkGate } from './limits.mjs';
 
 const scrypt = promisify(crypto.scrypt);
+// One scrypt takes about 32 MB and a tenth of a second of a core. Every hash and every check in this
+// process goes through this gate: four at a time, 32 waiting, and after that an error with code 'busy'.
+const work = createWorkGate({ max: 4, queue: 32 });
 
 const MIN_PASSWORD = 10;
 const MAX_PASSWORD = 200;
@@ -52,7 +56,7 @@ export function passwordProblem(pw, email) {
 
 export async function hashPassword(pw) {
   const salt = crypto.randomBytes(SALT_BYTES);
-  const key = await scrypt(pw, salt, KEY_BYTES, { N, r: R, p: P, maxmem: MAXMEM });
+  const key = await work.run(() => scrypt(pw, salt, KEY_BYTES, { N, r: R, p: P, maxmem: MAXMEM }));
   return `scrypt$${N}$${R}$${P}$${salt.toString('base64')}$${key.toString('base64')}`;
 }
 
@@ -74,7 +78,7 @@ export async function verifyPassword(pw, stored, { kdf = scrypt } = {}) {
   const real = parseHash(stored);
   const target = real ?? parseHash(DUMMY_HASH);
   const attempt = typeof pw === 'string' ? pw : '';
-  const key = await kdf(attempt, target.salt, target.key.length, { N: target.n, r: target.r, p: target.p, maxmem: MAXMEM });
+  const key = await work.run(() => kdf(attempt, target.salt, target.key.length, { N: target.n, r: target.r, p: target.p, maxmem: MAXMEM }));
   const same = crypto.timingSafeEqual(key, target.key);
   return Boolean(real) && typeof pw === 'string' && same;
 }
