@@ -8,6 +8,7 @@
 // Rejections carry err.code: 'brain_failed', 'brain_timeout' or 'aborted'.
 // opts.persona ('ali' or 'kim') and opts.mode ('quest' or 'free') pick the rules: server/rules-<persona>-<mode>.txt,
 // built from the page by tools/build-site.mjs. The default is Ali in C-Quest.
+// opts.profile: the signed-in person's PROFILE: line; both brains put it before every message they send.
 
 import { fileURLToPath } from 'node:url';
 import { createClaudeCodeBrain } from './brain-claude-code.mjs';

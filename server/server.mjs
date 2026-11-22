@@ -28,6 +28,7 @@ import { readLimit } from "./auth/limits.mjs";
 import { createSummarizer } from "./profile/summary.mjs";
 import { createSummaryWorker } from "./profile/worker.mjs";
 import { modelForUser } from "./profile/model.mjs";
+import { profileLine } from "./profile/profile-line.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.resolve(here, "..");
@@ -269,6 +270,9 @@ const accounts = ACCOUNTS
 const WHO = { ownerEmail: OWNER_EMAIL };
 const brainEnvFor = (user) => backendFor(user, env, WHO).env;
 const mayTalk = (user) => canTalk(user, store, env, WHO);
+// A brain for one person: their backend, and their sign-up basics as a PROFILE: line before every message.
+// The line is read when the brain is made (the start of a call, a mode switch, each typed message). Never logged.
+const brainForUser = (user, { persona, mode }) => createBrain(brainEnvFor(user), { persona, mode, profile: profileLine(store.getFields(user.id)) });
 // Whether typing can work for whoever asks /api/health. With accounts on it depends on the person: a signed-in
 // person needs a brain of their own; before sign-in the page is told yes if anyone at all could be answered.
 function chatFor(req) {
@@ -399,7 +403,7 @@ async function userChat(req, user) {
   const state = cleanState(body.state);
   // The model's work is done first. No session is opened until it has answered; saving is one short step afterwards.
   let rawReply = "";
-  const brain = createBrain(brainEnvFor(user), { persona: CHAT_PERSONA, mode: CHAT_MODE });
+  const brain = brainForUser(user, { persona: CHAT_PERSONA, mode: CHAT_MODE });
   try {
     for await (const delta of brain.reply({ state, history: turns.slice(0, -1), text })) rawReply += delta;
   } catch (err) {
@@ -654,7 +658,7 @@ if (LIVE) {
     cleanState,
     cleanHistory,
     transcribe,
-    createBrain: ({ persona, mode, user } = {}) => createBrain(user ? brainEnvFor(user) : env, { persona, mode }),
+    createBrain: ({ persona, mode, user } = {}) => (user ? brainForUser(user, { persona, mode }) : createBrain(env, { persona, mode })),
     ...(accounts
       ? {
           // With accounts on, a call is for a signed-in person on this site's own page, and it is saved as it happens.

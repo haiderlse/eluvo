@@ -16,7 +16,7 @@ async function makeClient(env) {
 // The API needs a list that starts with the person and alternates. A live call's history can start with
 // Ali's greeting, and a cut turn can leave two person turns in a row, so: drop leading assistant turns,
 // merge neighbours with the same role, and fold a trailing person turn into the new message.
-export function buildMessages(history, { state, text, frame }) {
+export function buildMessages(history, { state, text, frame, profile }) {
   const turns = [];
   for (const t of history) {
     const last = turns[turns.length - 1];
@@ -27,11 +27,12 @@ export function buildMessages(history, { state, text, frame }) {
   const tail = turns[turns.length - 1];
   const earlier = tail?.role === 'user' ? turns.slice(0, -1) : turns;
   const ownText = tail?.role === 'user' ? tail.content + '\n' + text : text;
-  return [...earlier, { role: 'user', content: userContent({ state, text: ownText, frame }) }];
+  return [...earlier, { role: 'user', content: userContent({ state, text: ownText, frame, profile }) }];
 }
 
 // rulesPath: the system text for this brain's persona and mode.
-export function createAnthropicBrain(env, { anthropicClient, rulesPath = RULES_PATH } = {}) {
+// profile: the person's PROFILE: line, put before every new message (never logged).
+export function createAnthropicBrain(env, { anthropicClient, rulesPath = RULES_PATH, profile = '' } = {}) {
   const model = env.ANTHROPIC_MODEL || 'claude-opus-5-5';
   const effort = env.ANTHROPIC_EFFORT || 'low';
   let rules = null;
@@ -62,7 +63,7 @@ export function createAnthropicBrain(env, { anthropicClient, rulesPath = RULES_P
     try {
       rules ??= fs.readFileSync(rulesPath, 'utf8');
       client ??= await makeClient(env);
-      const messages = buildMessages(history, { state, text, frame });
+      const messages = buildMessages(history, { state, text, frame, profile });
       arm();
       const stream = client.messages.stream(
         { model, max_tokens: 1200, system: rules, output_config: { effort }, messages },
