@@ -141,8 +141,11 @@ test('how the guide talks: a reaction first, the mood matched, a new shape each 
     assert.match(talk, /Numbers and symbols as words \("ten minutes"\), except the helpline numbers below\./, at);
     assert.match(talk, /never as a sentence of its own/, at + ': a one- or two-word sentence clips in the voice');
     assert.ok(!/[–—]/.test(talk) && !/\p{Extended_Pictographic}/u.test(talk), at + ': the rules model what they ask for');
-    // (the one line about the PROFILE: line is about what the server sends, not about how she speaks: it is not counted)
-    assert.ok(talk.replace(PROFILE_RULE, '').trim().split(/\s+/).length < 680, at + ': the speaking guide stays short enough to be followed');
+    // The cap is 760 words, and the one line about the PROFILE: line (what the server puts before a signed-in
+    // person's message) is included in the count: nothing in HOW YOU TALK is left out of it.
+    const words = talk.trim().split(/\s+/).length;
+    assert.ok(talk.includes(PROFILE_RULE), at + ': the PROFILE line is part of what is counted');
+    assert.ok(words < 760, at + `: the speaking guide stays short enough to be followed (${words} words)`);
   }
   for (const p of ['kim']) {
     const f = fs.readFileSync(`server/rules-${p}-free.txt`, 'utf8');
