@@ -477,9 +477,9 @@ export function createLiveSession({
       nudged = true;
       return run({ turnId, text: NUDGE_TEXT, nudge: true, state, history });
     }),
-    // A clip the page did not send (too_short, ignored_noise, paused): counted, nothing else.
+    // A clip the page did not send (too_short, ignored_noise, paused, background): counted, nothing else.
     dropped: guard((reason) => {
-      if (['too_short', 'ignored_noise', 'paused'].includes(reason)) noReply(null, reason);
+      if (['too_short', 'ignored_noise', 'paused', 'background'].includes(reason)) noReply(null, reason);
     }),
     counts: () => ({ ...calls, turnOverVoice: { ...calls.turnOverVoice }, noReply: { ...calls.noReply } }),
     // whether a nudge now would go to the brain (else nudge() refuses it): the ws layer counts only those

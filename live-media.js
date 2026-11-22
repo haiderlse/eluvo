@@ -58,16 +58,17 @@
   // Barge-in: speech that lasts bargeMs makes the segment real speech, which stops Ali. A segment can now stay open for
   // 1.6 s of quiet (REDEMPTION_MS), so the count starts again after resetMs of quiet (the plain 0.7 s pause): short
   // sounds far apart ("mm" … "right") never add up. Silence and speech are counted as the detector counts them.
-  // frame(p) gives true once, on the frame that makes it real.
+  // frame(p) gives true once, on the frame that makes it real. o.person(): optional, whether the segment so far counts
+  // as the person (isPerson); until it does, the segment is not real, and each later speech frame asks again.
   function createBarge(o) {
-    var frameMs = o.frameMs, bargeMs = o.bargeMs, resetMs = o.resetMs, voiced = 0, silent = 0, real = false;
+    var frameMs = o.frameMs, bargeMs = o.bargeMs, resetMs = o.resetMs, person = o.person, voiced = 0, silent = 0, real = false;
     return {
       start: function () { voiced = 0; silent = 0; real = false; },
       frame: function (p) {
         if (real) return false;
         if (p >= BARGE_P) {
           silent = 0; voiced += frameMs;
-          if (voiced >= bargeMs) { real = true; return true; }
+          if (voiced >= bargeMs && (!person || person())) { real = true; return true; }
         } else if (p < SILENT_P) {
           silent += frameMs;
           if (silent >= resetMs) voiced = 0;
@@ -130,6 +131,118 @@
       reset: function () { ring.fill(0); total = 0; lastLen = 0; start = -1; }
     };
   }
+  // Only the person in front of the screen counts (bug-background-report.md). A webcam microphone also hears a TV or
+  // people nearby, and the detector takes their voices for speech. The person sits close, so their voice is clearly
+  // louder than the room. Each 16 kHz frame's level (frameDb) is kept, as numbers in memory only, for about LEVEL.bgMs.
+  // The background is LEVEL.bgPct of those frames, leaving out the person's own turns (segments sent as turns) and the
+  // segment being decided, except what of it played under her voice (the echo canceller leaves the room under it, and
+  // the person rarely talks over her): voices further away are part of it. A continuous background keeps the detector's
+  // segment open, so an answer can sit inside a long segment of the TV: a segment's level is its loudest LEVEL.winMs
+  // (power mean). isPerson: a segment counts as the person only when it is LEVEL.margin dB or more above the background;
+  // and, while other voices are about (LEVEL.bgSpeech of the background frames are speech), not more than
+  // LEVEL.belowPerson dB below the person's own level, learned from their last LEVEL.personKeep transcribed turns
+  // (personLevel).
+  // In a quiet room the background is the room's hiss, so a faint answer still passes.
+  var LEVEL = { bgMs: 12000, bgPct: 0.8, minBgMs: 1000, winMs: 500, longMs: 4000, margin: 8, belowPerson: 10, bgSpeech: 0.25, personKeep: 5 };
+  function frameDb(samples) {
+    var s = 0, n = samples.length;
+    for (var i = 0; i < n; i++) s += samples[i] * samples[i];
+    return 10 * Math.log10((n ? s / n : 0) + 1e-12);
+  }
+  // the person's own level: the second loudest of their last transcribed turns (the loudest alone while there is one).
+  // A turn of the room that slipped through (sent before the background was known, and transcribed) is quieter than
+  // the person, so it cannot pull the level down; one odd loud turn cannot push it up.
+  function personLevel(xs) {
+    if (!xs.length) return null;
+    var a = xs.slice().sort(function (x, y) { return y - x; });
+    return a.length > 1 ? a[1] : a[0];
+  }
+  function round1(v) { return v === null ? null : Math.round(v * 10) / 10; }
+  // o.frameMs; o.audible(): her voice plays now. frame(samples, p): every frame the detector scored, in order. start():
+  // a segment begins (the frame just given is its first); end(): it ended, and its level; settle(kept): kept, it was
+  // sent as the person's turn (its frames leave the background, and its level waits for heard()), or else it is the
+  // room's. heard(): the person's last sent turn came back with words. reset(): forget a segment half-way (mute, pause).
+  // level(): {db: the segment so far, or null; bg; bgSpeech; person}, levels in dBFS, or null while not known.
+  var OUT = -1;   // a frame that is not the room's: the person's turn, or a segment forgotten half-way
+  function createLevels(o) {
+    var cap = Math.round(LEVEL.bgMs / o.frameMs), minBg = Math.round(LEVEL.minBgMs / o.frameMs), win = Math.max(1, Math.round(LEVEL.winMs / o.frameMs));
+    var audible = o.audible || function () { return false; };
+    var dbs = new Float32Array(cap), sp = new Uint8Array(cap), aud = new Uint8Array(cap), tag = new Int32Array(cap), pos = new Int32Array(cap), count = 0, at = 0;
+    var longF = Math.round(LEVEL.longMs / o.frameMs);
+    var seg = null, ids = 0, pending = null, person = [], held = null;
+    function bgLevel() {
+      var a = [], n = 0, cur = seg && !seg.ended ? seg.id : null;
+      for (var i = 0; i < count; i++) {
+        // the segment being decided is left out, except what played under her voice and what is older than longMs: a
+        // voice that has gone on that long without a pause is the room's (an answer is shorter)
+        if (tag[i] === OUT || (tag[i] === cur && !aud[i] && pos[i] >= seg.pw.length - longF)) continue;
+        a.push(dbs[i]); n += sp[i];
+      }
+      if (a.length < minBg) return held || { bg: null, speech: false };   // the person talked for most of it: the last known
+      a.sort(function (x, y) { return x - y; });
+      held = { bg: a[Math.min(a.length - 1, Math.floor(a.length * LEVEL.bgPct))], speech: n >= a.length * LEVEL.bgSpeech };
+      return held;
+    }
+    function segDb() {   // the loudest win frames in a row (all of it, when shorter)
+      if (!seg || !seg.pw.length) return null;
+      var w = Math.min(win, seg.pw.length), sum = 0, best = 0;
+      for (var i = 0; i < seg.pw.length; i++) {
+        sum += seg.pw[i];
+        if (i >= w) sum -= seg.pw[i - w];
+        if (i >= w - 1 && sum > best) best = sum;
+      }
+      return 10 * Math.log10(best / w + 1e-12);
+    }
+    function level() {
+      var b = bgLevel();
+      return { db: round1(segDb()), bg: round1(b.bg), bgSpeech: b.speech, person: round1(personLevel(person)) };
+    }
+    function drop(id) { for (var i = 0; i < count; i++) if (tag[i] === id) tag[i] = OUT; }
+    function settle(kept) {
+      if (!seg) return;
+      // only a segment judged the person against a known background leaves it (one sent before anything was known may
+      // well be the room)
+      if (kept) { pending = segDb(); if (seg.bgKnown) drop(seg.id); }
+      seg = null;
+    }
+    var lastAt = -1;
+    return {
+      frame: function (samples, p) {
+        var db = frameDb(samples);
+        dbs[at] = db; sp[at] = p >= 0.5 ? 1 : 0; aud[at] = audible() ? 1 : 0; tag[at] = seg && !seg.ended ? seg.id : 0; pos[at] = seg && !seg.ended ? seg.pw.length : 0;
+        if (seg && !seg.ended) seg.pw.push(Math.pow(10, db / 10));
+        lastAt = at; at = (at + 1) % cap; if (count < cap) count++;
+      },
+      start: function () {
+        if (seg) settle(false);   // one that was never settled is the room's
+        seg = { id: ++ids, pw: [], ended: false };
+        if (lastAt >= 0 && tag[lastAt] === 0) { tag[lastAt] = seg.id; pos[lastAt] = 0; seg.pw.push(Math.pow(10, dbs[lastAt] / 10)); }   // the frame that started it
+        lastAt = -1;
+      },
+      end: function () { if (!seg) return null; var lv = level(); seg.ended = true; seg.bgKnown = lv.bg !== null; return lv; },
+      settle: settle,
+      heard: function () {
+        if (pending !== null) { person.push(pending); if (person.length > LEVEL.personKeep) person.shift(); }
+        pending = null;
+      },
+      reset: function () { if (seg) drop(seg.id); seg = null; lastAt = -1; },
+      level: level
+    };
+  }
+  function isPerson(lv) {
+    if (!lv || typeof lv.db !== 'number' || typeof lv.bg !== 'number') return true;   // nothing measured: as before
+    if (lv.db < lv.bg + LEVEL.margin) return false;
+    if (lv.bgSpeech && typeof lv.person === 'number' && lv.db < lv.person - LEVEL.belowPerson) return false;
+    return true;
+  }
+  // Why an ended segment is not sent, or null to send it: a voice further away (background), a backchannel or a noise
+  // over the guide (ignored_noise), or under 0.2 s (too_short). o: {wanted: shouldSendClip(), samples: its length, level}.
+  function dropReason(o) {
+    if (!isPerson(o.level)) return 'background';
+    if (!o.wanted) return 'ignored_noise';
+    if (o.samples < 3200) return 'too_short';
+    return null;
+  }
   var FRAME_MAX = 512, FRAME_QUALITY = 0.6;   // the camera picture: at most this wide, at this JPEG quality
   function scaleSize(w, h, max) {
     max = max || FRAME_MAX;
@@ -190,14 +303,17 @@
   var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers,
     joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS, createBarge: createBarge, createVoiced: createVoiced, createSegStats: createSegStats, PRE_SPEECH_MS: PRE_SPEECH_MS,
     POSITIVE_P: POSITIVE_P, NEGATIVE_P: NEGATIVE_P, BARGE_P: BARGE_P, RESCUE: RESCUE, rescuable: rescuable, createClipRing: createClipRing,
+    LEVEL: LEVEL, frameDb: frameDb, createLevels: createLevels, isPerson: isPerson, dropReason: dropReason,
     TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, TURN_TIMEOUT_MS: TURN_TIMEOUT_MS, MIN_SPEECH_MS: MIN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;
   root.LiveHelpers = helpers;
 
   // ---------- camera and microphone (only ever called from the Start live click) ----------
+  // No automatic gain (bug-background-report.md): it raises the gain whenever only the room is heard, so a TV's loud
+  // moments reached the person's own level (-17 against -8 dBFS measured), and only the person counts by being louder.
   function getMedia() {
-    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: { width: 1280 } });
+    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }, video: { width: 1280 } });
   }
   var canvas = null;
   function clearFrame() { if (canvas) { canvas.width = 0; canvas.height = 0; canvas = null; } }   // forget the last picture
@@ -270,9 +386,11 @@
     };
   }
 
-  // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array, {speechMs, stats}),
-  // onMisfire?(stats, clip, {speechMs}), onPause. stats: the segment's numbers (createSegStats), for the reason line of a
-  // segment that is not sent, and to decide a rescue (rescuable). clip(): the misfire's audio from our own ring (pad
+  // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array, {speechMs, stats, level}),
+  // onMisfire?(stats, clip, {speechMs, level}), onPause, levels? (createLevels: fed every frame and every segment here;
+  // the caller settles each ended segment), person?() (whether the segment so far counts as the person: until it does,
+  // it is not real speech and stops nothing). stats: the segment's numbers (createSegStats), for the reason line of a
+  // segment that is not sent, and to decide a rescue (rescuable). level: its level and the background's (levels.end()). clip(): the misfire's audio from our own ring (pad
   // included), or null; it is read only when a rescue is decided, and is never kept beyond that turn.
   // The detector it gives back has resetSpeech(): call it when pausing the detector (mute, pause), which fires no
   // callback, so a half-counted segment cannot later fire a false real start.
@@ -290,7 +408,8 @@
     return loadVad().then(function () {
       if (cb.ended()) return Promise.reject(ended);
       var speaking = false, silent = 0, paused = false, b = base(), det = null, turn = null;
-      var barge = createBarge({ frameMs: FRAME_MS, bargeMs: BARGE_MS, resetMs: PLAIN_REDEMPTION_MS });
+      var barge = createBarge({ frameMs: FRAME_MS, bargeMs: BARGE_MS, resetMs: PLAIN_REDEMPTION_MS, person: cb.person });
+      var levels = cb.levels || null;
       var voiced = createVoiced({ frameMs: FRAME_MS }), stats = createSegStats({ frameMs: FRAME_MS }), lastP = 0;
       var preFrames = Math.floor(PRE_SPEECH_MS / FRAME_MS), spare = null;   // spare: the clip ring while Smart Turn is off
       function ownRing() { return !turn || !turn.alive(); }
@@ -311,7 +430,7 @@
           onError: function (e) { plain((e && e.message) || 'the model failed'); }
         });
       }
-      function resetSpeech() { speaking = false; silent = 0; paused = false; barge.start(); if (turn) turn.reset(); if (spare) spare.reset(); }
+      function resetSpeech() { speaking = false; silent = 0; paused = false; barge.start(); if (turn) turn.reset(); if (spare) spare.reset(); if (levels) levels.reset(); }
       function useTurn(v) {   // the model is loaded while the call starts; until then (and without it) the plain pause
         if (!turn) return;
         if (!v.frameProcessor || typeof v.frameProcessor.endSegment !== 'function' || typeof v.handleFrameProcessorEvent !== 'function') {
@@ -332,6 +451,7 @@
         resumeStream: function (st) { return Promise.resolve(st); },
         onSpeechStart: function () {
           speaking = true; silent = 0; paused = false; barge.start(); voiced.start(lastP); stats.start(lastP);
+          if (levels) levels.start();
           if (turn) turn.speechStart();
           if (spare) spare.start();
           cb.onSpeechStart();
@@ -339,16 +459,19 @@
         onVADMisfire: function () {   // rescued clips skip Smart Turn: the segment has already ended
           speaking = false;
           if (turn) turn.misfire();
-          if (cb.onMisfire) cb.onMisfire(stats.info(), misfireClip, { speechMs: voiced.ms() });
+          var level = levels ? levels.end() : null;
+          if (cb.onMisfire) cb.onMisfire(stats.info(), misfireClip, { speechMs: voiced.ms(), level: level });
+          else if (levels) levels.settle(false);
         },
         onSpeechEnd: function (audio) {
           speaking = false;
           if (turn && !turn.speechEnd()) return;   // the end-of-turn check already ended this segment
-          cb.onSpeechEnd(audio, { speechMs: voiced.ms(), stats: stats.info() });
+          cb.onSpeechEnd(audio, { speechMs: voiced.ms(), stats: stats.info(), level: levels ? levels.end() : null });
         },
         onFrameProcessed: function (p, frame) {   // a short silence inside a segment tells the server the person may be done
           if (turn && frame) turn.frame(p.isSpeech, frame);
           if (frame && ownRing()) { spare = spare || createClipRing({ seconds: 8, preFrames: preFrames }); spare.push(frame); }
+          if (frame && levels) levels.frame(frame, p.isSpeech);   // before the barge count, which asks levels about this frame
           lastP = p.isSpeech;
           if (!speaking) return;
           voiced.frame(p.isSpeech); stats.frame(p.isSpeech);

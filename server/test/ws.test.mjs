@@ -1243,6 +1243,29 @@ test('a dropped clip logs its numbers with its reason (path, length, frame count
   assert.deepEqual(s.noReply, { too_short: 3, ignored_noise: 1 });
 });
 
+test('a segment dropped as background (a voice further away) is counted, in the stats and the call line, with its level and the background\'s', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'dropped', reason: 'background', diag: { path: 'level', lenMs: 2400, n50: 60, n35: 70, peak: 0.98, guide: 'quiet', db: -27.4, bg: -26.6 } });
+  c.send({ type: 'dropped', reason: 'too_short', diag: { path: 'misfire', lenMs: 1696, n50: 5, n35: 31, peak: 0.71, guide: 'quiet', db: -21, bg: -48 } });
+  // levels out of range, or not numbers, are left out
+  c.send({ type: 'dropped', reason: 'background', diag: { db: 5, bg: 'loud' } });
+  c.send({ type: 'dropped', reason: 'background', diag: { db: -130, bg: NaN } });
+  await untilLine(server, '[live] turn no_reply=', 4);
+  assert.deepEqual(liveLines(server, '[live] turn no_reply='), [
+    '[live] turn no_reply=background path=level len_ms=2400 n50=60 n35=70 peak=0.98 guide=quiet db=-27 bg=-27',
+    '[live] turn no_reply=too_short path=misfire len_ms=1696 n50=5 n35=31 peak=0.71 guide=quiet db=-21 bg=-48',
+    '[live] turn no_reply=background',
+    '[live] turn no_reply=background',
+  ]);
+  const s = await (await fetch(server.http + '/api/live/stats')).json();
+  assert.deepEqual(s.noReply, { background: 3, too_short: 1 });
+  c.ws.close();
+  const [call] = await untilLine(server, '[live] call');
+  assert.match(call, / no_reply=background:3,too_short:1$/);
+});
+
 test('interrupt and dropped take only known reasons', async () => {
   const { server } = await liveStack();
   const { c, sid } = await openCall(server);
