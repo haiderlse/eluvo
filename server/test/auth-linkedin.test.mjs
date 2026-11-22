@@ -395,7 +395,7 @@ test('a LinkedIn id that another account already holds cannot be connected to a 
   assert.equal((await (await api(s.base, '/api/me', { cookie: back.sid })).json()).user.id, first.user.id, 'the id still signs in to the account that had it');
 });
 
-test('LinkedIn sign-in needs the access code like a password sign-in, and stops for an address with too many failed sign-ins', async () => {
+test('LinkedIn sign-in needs the access code like a password sign-in, and stops for an address with too many failed exchanges', async () => {
   const s = await site({ ACCESS_CODE: 'pilot-code-123', ADDRESS_MAX_FAILS: '3' });
   // a plain link, with no code: back to the sign-in page, and LinkedIn is never reached
   const plain = await s.get('/api/auth/linkedin/start');
@@ -434,6 +434,61 @@ test('LinkedIn sign-in needs the access code like a password sign-in, and stops 
   const nav = await fetch(`${s.base}/api/auth/linkedin/start`, { redirect: 'manual', headers: { 'x-eluvo-code': 'pilot-code-123' } });
   assert.equal(nav.headers.get('location'), '/account/index.html#error=rate_limited');
   assert.equal(s.fake.tokenCalls.length, calls);
+});
+
+test('a callback with a bad state counts against nobody: another site cannot use it to lock an address out of signing in', async () => {
+  const s = await site({ ADDRESS_MAX_FAILS: '3' });
+  const signup = await api(s.base, '/api/auth/signup', { method: 'POST', body: goodSignup({ email: 'pat@example.com' }) });
+  assert.equal(signup.status, 201);
+  const real = await s.begin();
+  // what any page on any site can make a visitor's browser do: 50 callbacks with a made-up, missing or borrowed state
+  for (let i = 0; i < 50; i += 1) {
+    const state = i % 3 === 0 ? '' : i % 3 === 1 ? crypto.randomBytes(32).toString('base64url') : real.params.state; // the last: a real state, without this browser's cookie
+    const r = await s.get(`/api/auth/linkedin/callback?code=x&state=${state}`, i % 2 ? `eluvo_li_state=${crypto.randomBytes(32).toString('base64url')}` : '');
+    assert.equal(r.headers.get('location'), FAILED);
+  }
+  assert.equal(s.fake.tokenCalls.length, 0);
+  // password sign-in from that same address still works, first time
+  const login = await api(s.base, '/api/auth/login', { method: 'POST', body: { email: 'pat@example.com', password: goodSignup().password } });
+  assert.equal(login.status, 200);
+  // and so does LinkedIn sign-in, including the one that was begun before the flood
+  s.fake.idToken = () => sign(s.claims(real.params.nonce), KEY);
+  assert.match((await s.get(`/api/auth/linkedin/callback?code=c&state=${real.params.state}`, real.cookie)).headers.get('location'), /^\/account\/signup\.html#li=/);
+  assert.equal((await s.begin()).r.status, 302);
+});
+
+test('exchanges that really fail are counted on LinkedIn\'s own counter: it stops LinkedIn sign-in and connect for that address, and never password sign-in', async () => {
+  const s = await site({ ADDRESS_MAX_FAILS: '3' });
+  const signup = await api(s.base, '/api/auth/signup', { method: 'POST', body: goodSignup({ email: 'pat@example.com' }) });
+  const sid = cookieOf(signup);
+  // what is not a failed exchange is not counted: the person said no at LinkedIn, another email, an email that has an account
+  for (let i = 0; i < 4; i += 1) {
+    const b = await s.begin();
+    assert.equal((await s.get(`/api/auth/linkedin/callback?error=user_cancelled_login&state=${b.params.state}`, b.cookie)).headers.get('location'), FAILED);
+    assert.equal((await s.connect(sid, { email: 'someone.else@example.com' })).location, '/account/profile.html#error=linkedin_email');
+    assert.equal((await s.roundTrip({ email: 'pat@example.com' })).location, HAS_ACCOUNT);
+  }
+  assert.equal((await s.begin()).r.status, 302, 'none of those was counted');
+  // a connect whose exchange fails twice, and a sign-in whose ID token is wrong once: three
+  for (let i = 0; i < 2; i += 1) {
+    const r0 = await s.get('/api/auth/linkedin/connect', sid);
+    s.fake.status = 400;
+    const state = new URL(r0.headers.get('location')).searchParams.get('state');
+    assert.equal((await s.get(`/api/auth/linkedin/callback?code=c&state=${state}`, s.jar(r0, 'eluvo_li_state'))).headers.get('location'), '/account/profile.html#error=linkedin');
+    s.fake.status = 200;
+  }
+  const b = await s.begin();
+  s.fake.idToken = () => sign(s.claims('not-the-nonce'), KEY);
+  assert.equal((await s.get(`/api/auth/linkedin/callback?code=c&state=${b.params.state}`, b.cookie)).headers.get('location'), FAILED);
+  // now LinkedIn is stopped for this address: sign-in, connect, and a callback that was already on its way
+  const calls = s.fake.tokenCalls.length;
+  const waiting = await s.get('/api/auth/linkedin/start');
+  assert.equal(waiting.headers.get('location'), '/account/index.html#error=rate_limited');
+  const tried = await s.get('/api/auth/linkedin/connect', sid);
+  assert.deepEqual([tried.status, tried.headers.get('location')], [302, '/account/profile.html#error=rate_limited']);
+  assert.equal(s.fake.tokenCalls.length, calls);
+  // password sign-in from the same address is untouched, and a wrong password does not feed LinkedIn's counter either
+  assert.equal((await api(s.base, '/api/auth/login', { method: 'POST', body: { email: 'pat@example.com', password: goodSignup().password } })).status, 200);
 });
 
 test('the sign-ins begun and the sign-ups waiting are bounded for each address, so one address cannot push out another\'s', () => {

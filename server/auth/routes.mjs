@@ -48,6 +48,7 @@ export function createAuthRoutes({
   store, sessions, loginGuard, ownerEmail, ownerSetupToken = '', HttpError, readJson, limit, requireAccess, publicHosts = [], send, visitor = () => '',
   signupsPerDay = 200, now = Date.now, legalFacts = {}, onSignedOut = () => {}, verifyPassword: verify = verifyPassword, hashPassword: makeHash = hashPassword,
   linkedin: linkedinSettings = null, // auth/linkedin.mjs linkedinSettings(env); null: sign-in with LinkedIn is off
+  linkedinGuard, // failed LinkedIn exchanges per address: a guard of its own, never loginGuard
 }) {
   const owner = normalizeEmail(ownerEmail);
   // The SHA-256 of the exact notice text this server is serving now: kept with each consent, so it
@@ -117,7 +118,7 @@ export function createAuthRoutes({
     res.writeHead(302, { location, 'cache-control': 'no-store', 'set-cookie': [...cookies, sessionCookie(token, { secure: isHttps(req) })] });
     res.end();
   }
-  const linkedin = linkedinSettings ? createLinkedIn({ settings: linkedinSettings, store, ownerEmail: owner, signIn: signInRedirect, limit, requireAccess, loginGuard, visitor, HttpError, now }) : null;
+  const linkedin = linkedinSettings ? createLinkedIn({ settings: linkedinSettings, store, ownerEmail: owner, signIn: signInRedirect, limit, requireAccess, guard: linkedinGuard, visitor, HttpError, now }) : null;
   async function body(req) {
     const data = await readJson(req, BODY_LIMIT);
     if (!isObject(data)) throw new HttpError(400, 'bad_request', 'Send the answers as one JSON object.');

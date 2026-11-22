@@ -10,12 +10,13 @@
 //   - An email that already has an account here is never signed in to: the person signs in with
 //     their password and connects LinkedIn from Your profile.
 //   - The owner account can never be made, entered or connected this way.
-//   - The access code and the per-address limit on failed sign-ins hold here as for a password.
+//   - The access code holds here as for a password. Failed exchanges are limited per address on a
+//     counter of LinkedIn's own; a callback with a bad state is refused and counts against nobody.
 //   - Every request to LinkedIn goes through the one small client below, with a time limit.
 // Nothing here logs an email, a code, a token or the secret.
 import crypto from 'node:crypto';
 import { normalizeEmail, emailOk } from './password.mjs';
-import { parseCookies, isHttps, ipGroup } from './http.mjs';
+import { parseCookies, isHttps, ipGroup, createAddressGuard } from './http.mjs';
 import { validateField } from '../profile/validate.mjs';
 
 const HOME = '/quest.html';
@@ -246,12 +247,14 @@ export function createHeld({ ttlMs, now = Date.now, max = MAX_HELD, perOwner = M
 // { start, connect, callback, pendingFor, usePending, clearPending }
 //   signIn(req, res, user, location, cookies): ends the sign-in this browser had, starts a new one,
 //   and sends the browser on (auth/routes.mjs). ownerEmail: the account that can never come this way.
-//   requireAccess(req): the site's access code, as for a password sign-in. loginGuard, visitor: the
-//   per-address count of failed sign-ins (auth/http.mjs), shared with password sign-in.
+//   requireAccess(req): the site's access code, as for a password sign-in. guard: LinkedIn's own
+//   per-address count of failed exchanges (auth/http.mjs createAddressGuard; bounded). It is never
+//   the guard password sign-in uses, and nothing here touches that one: a callback can be caused by
+//   any page on any site, so it must not be able to lock an address out of its password.
 // An account is found by the hash of LinkedIn's id for the person (`sub`), and by nothing else. An
 // email LinkedIn gives never opens an account that already exists: that person signs in with their
 // password and connects LinkedIn from Your profile (connect, below).
-export function createLinkedIn({ settings, store, ownerEmail, signIn, limit, requireAccess = () => {}, loginGuard = { blocked: () => false, fail() {} }, visitor = () => '', HttpError = Error, client = createLinkedInClient(settings), now = Date.now }) {
+export function createLinkedIn({ settings, store, ownerEmail, signIn, limit, requireAccess = () => {}, guard = createAddressGuard(), visitor = () => '', HttpError = Error, client = createLinkedInClient(settings), now = Date.now }) {
   const owner = normalizeEmail(ownerEmail);
   const states = createHeld({ ttlMs: settings.stateTtlMs, now });
   const pendings = createHeld({ ttlMs: PENDING_TTL_MS, now });
@@ -276,7 +279,7 @@ export function createLinkedIn({ settings, store, ownerEmail, signIn, limit, req
     limit(req, 'login', { daily: false });
     const json = query.get('json') === '1';
     const back = connectTo ? PROFILE : SIGNIN;
-    if (loginGuard.blocked(visitor(req))) {
+    if (guard.blocked(visitor(req))) {
       if (json) throw new HttpError(429, 'rate_limited', 'Too many tries. Wait 15 minutes, then try again.');
       return redirect(res, `${back}#error=rate_limited`);
     }
@@ -319,13 +322,11 @@ export function createLinkedIn({ settings, store, ownerEmail, signIn, limit, req
     const begun = RANDOM.test(state ?? '') && sameText(state, mine) ? states.take(state) : null;
     const back = begun?.connectTo ? PROFILE : SIGNIN;
     const to = (hash) => redirect(res, `${back}#${hash}`, done);
-    // A sign-in that failed is counted against the address, as a wrong password is.
-    const failed = () => {
-      loginGuard.fail(ip);
-      return to('error=linkedin');
-    };
+    const failed = () => to('error=linkedin');
+    // A state that is not this browser's own, or not ours, or used: refused, and nothing is counted.
+    // Any site can send a visitor's browser here with a made-up state.
     if (!begun) return failed();
-    if (loginGuard.blocked(ip)) return to('error=rate_limited');
+    if (guard.blocked(ip)) return to('error=rate_limited');
     const code = query.get('code');
     if (query.get('error') || typeof code !== 'string' || code === '' || code.length > 2000) return failed();
     let claims;
@@ -333,6 +334,9 @@ export function createLinkedIn({ settings, store, ownerEmail, signIn, limit, req
       const token = await client.token({ code, redirectUri: settings.redirectUri, clientId: settings.clientId, clientSecret: settings.clientSecret, codeVerifier: begun.verifier });
       claims = await verifyIdToken(token, { keyFor: jwks.keyFor, issuer: settings.issuer, audience: settings.clientId, nonce: begun.nonce, now });
     } catch {
+      // Only this is counted: a sign-in this browser really began, whose code LinkedIn would not
+      // exchange or whose ID token did not check out.
+      guard.fail(ip);
       return failed();
     }
     // Only these four claims are ever read. LinkedIn's id for the person is hashed at once and only the

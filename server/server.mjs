@@ -279,6 +279,7 @@ const LINKEDIN = ACCOUNTS ? linkedinOrExit() : null;
 const accounts = ACCOUNTS
   ? createAuthRoutes({
       linkedin: LINKEDIN,
+      linkedinGuard: createAddressGuard({ maxFails: ACCOUNT_LIMITS.addressFails }), // failed LinkedIn exchanges per address: its own count, which never blocks a password sign-in
       store,
       sessions: createSessions(store),
       loginGuard: createAddressGuard({ maxFails: ACCOUNT_LIMITS.addressFails }), // failed logins per address; the lock on an account is in the database
