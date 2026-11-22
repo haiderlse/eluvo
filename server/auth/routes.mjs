@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { normalizeEmail, emailOk, passwordProblem, hashPassword, verifyPassword } from './password.mjs';
 import { hashToken } from './tokens.mjs';
 import { sessionCookie, clearCookie, sessionTokenOf, isHttps, sameSite } from './http.mjs';
+import { createLinkedIn } from './linkedin.mjs';
 
 const BODY_LIMIT = 20_000;
 const REQUIRED_ANSWERS = ['first_name', 'age_band', 'start_option', 'situation', 'experience_level', 'world'];
@@ -46,6 +47,7 @@ const badAnswer = (field, reason, message = 'Check this answer and try again.') 
 export function createAuthRoutes({
   store, sessions, loginGuard, ownerEmail, ownerSetupToken = '', HttpError, readJson, limit, requireAccess, publicHosts = [], send, visitor = () => '',
   signupsPerDay = 200, now = Date.now, legalFacts = {}, onSignedOut = () => {}, verifyPassword: verify = verifyPassword, hashPassword: makeHash = hashPassword,
+  linkedin: linkedinSettings = null, // auth/linkedin.mjs linkedinSettings(env); null: sign-in with LinkedIn is off
 }) {
   const owner = normalizeEmail(ownerEmail);
   // The SHA-256 of the exact notice text this server is serving now: kept with each consent, so it
@@ -104,6 +106,15 @@ export function createAuthRoutes({
     store.touchUser(user.id);
     send(res, status, { user: publicUser(user) }, { 'set-cookie': sessionCookie(token, { secure: isHttps(req) }) });
   }
+  // The same, for a sign-in that ends in a redirect (LinkedIn): the old token ends, a new one starts.
+  function signInRedirect(req, res, user, location, cookies = []) {
+    sessions.end(tokenOf(req));
+    const token = sessions.start(user.id);
+    store.touchUser(user.id);
+    res.writeHead(302, { location, 'cache-control': 'no-store', 'set-cookie': [...cookies, sessionCookie(token, { secure: isHttps(req) })] });
+    res.end();
+  }
+  const linkedin = linkedinSettings ? createLinkedIn({ settings: linkedinSettings, store, ownerEmail: owner, signIn: signInRedirect, limit, now }) : null;
   async function body(req) {
     const data = await readJson(req, BODY_LIMIT);
     if (!isObject(data)) throw new HttpError(400, 'bad_request', 'Send the answers as one JSON object.');
@@ -111,10 +122,13 @@ export function createAuthRoutes({
   }
 
   // Every answer checked, in the order the form asks them. Throws on the first one that is wrong.
-  function checkSignup(data) {
-    const email = normalizeEmail(data.email);
+  // viaLinkedIn: the email is the verified one LinkedIn gave (a sign-up waiting for this browser);
+  // there is no password, and nothing the page sends can change the email.
+  function checkSignup(data, viaLinkedIn = null) {
+    const email = viaLinkedIn ? viaLinkedIn.email : normalizeEmail(data.email);
+    if (viaLinkedIn && (data.email !== undefined || data.password !== undefined)) throw badAnswer('email', 'not_allowed_value', 'Sign up with LinkedIn, or with an email and password, not both.');
     if (!emailOk(email)) throw badAnswer('email', 'not_allowed_value', 'That email address does not look right.');
-    const weak = passwordProblem(data.password, email);
+    const weak = viaLinkedIn ? null : passwordProblem(data.password, email);
     if (weak) throw badAnswer('password', weak, PASSWORD_MESSAGES[weak] ?? 'Choose a different password.');
 
     const answers = {};
@@ -146,21 +160,27 @@ export function createAuthRoutes({
       if (!checked.ok) throw new Refusal(400, { error: 'need_guardian', message: 'A parent or guardian needs to give their name and agree.', field: 'guardian_consent' });
       guardian = { name: checked.value.name };
     }
-    return { email, password: data.password, answers, partsWork: partsWork.value, guardian };
+    return { email, password: viaLinkedIn ? null : data.password, answers, partsWork: partsWork.value, guardian };
   }
 
   async function signup(req, res) {
     const data = await body(req);
-    const { email, password, answers, partsWork, guardian } = checkSignup(data);
+    let viaLinkedIn = null;
+    if (data.linkedinPending !== undefined) {
+      viaLinkedIn = linkedin?.pendingFor(req, data.linkedinPending) ?? null;
+      if (!viaLinkedIn) throw badAnswer('linkedinPending', 'expired', 'That LinkedIn sign-up is no longer waiting. Start again from Sign in with LinkedIn.');
+    }
+    const { email, password, answers, partsWork, guardian } = checkSignup(data, viaLinkedIn);
     limit(req, 'signup', { daily: false }); // counted once the answers are good: from here on it costs a hash and a row
     const taken = () => new Refusal(409, { error: 'email_taken', message: 'There is already an account for that email. Sign in instead.' });
     if (store.userByEmail(email)) throw taken();
     // The owner's email without the setup token gets the answer a taken email gets: nothing more.
     const asOwner = email === owner;
-    if (asOwner && !mayBecomeOwner(data.setup_token)) throw taken();
+    if (asOwner && (viaLinkedIn || !mayBecomeOwner(data.setup_token))) throw taken(); // never through LinkedIn
     // The owner, holding the setup token, is never counted out by other people's sign-ups.
     if (!asOwner && !daySignupsLeft()) throw new HttpError(429, 'rate_limited', 'No more accounts can be made today. Try again tomorrow.');
-    const passwordHash = await hashing(() => makeHash(password));
+    // A LinkedIn sign-up has no password: that account signs in with LinkedIn until a reset link sets one.
+    const passwordHash = viaLinkedIn ? null : await hashing(() => makeHash(password));
     let user;
     try {
       user = store.transaction(() => {
@@ -178,6 +198,7 @@ export function createAuthRoutes({
       if (error?.message === 'email_taken') throw taken();
       throw error;
     }
+    if (viaLinkedIn) linkedin.usePending(data.linkedinPending); // once only
     signIn(req, res, user, 201);
   }
 
@@ -248,6 +269,16 @@ export function createAuthRoutes({
       if (pathname === '/api/auth/signup' || pathname === '/api/auth/login') requireAccess(req);
       return POSTS[pathname](req, res);
     }
+    if (linkedin && pathname.startsWith('/api/auth/linkedin/')) {
+      if (req.method !== 'GET') return send(res, 405, { error: 'method_not_allowed' });
+      const query = new URL(req.url, 'http://localhost').searchParams;
+      if (pathname === '/api/auth/linkedin/start') return linkedin.start(req, res, query);
+      if (pathname === '/api/auth/linkedin/callback') return linkedin.callback(req, res, query);
+      if (pathname === '/api/auth/linkedin/pending') {
+        const waiting = linkedin.pendingFor(req, query.get('id'));
+        return waiting ? send(res, 200, waiting) : send(res, 404, { error: 'not_found' });
+      }
+    }
     if (pathname.startsWith('/api/auth/')) return send(res, 404, { error: 'not_found' });
     if (req.method !== 'GET') return send(res, 405, { error: 'method_not_allowed' });
     if (pathname === '/api/me') return me(req, res);
@@ -268,5 +299,5 @@ export function createAuthRoutes({
     return true;
   }
 
-  return { route, userOf, requireUser, requireOrigin };
+  return { route, userOf, requireUser, requireOrigin, linkedin: Boolean(linkedin) };
 }

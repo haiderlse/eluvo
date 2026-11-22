@@ -390,15 +390,16 @@ export const ACCOUNT_ROUTES = [
   ['GET', '/api/admin/users'], ['GET', '/api/admin/users/abc'], ['GET', '/api/admin/sessions/abc/turns'], ['GET', '/api/admin/access-log'], ['POST', '/api/admin/sessions/abc/resummarize', {}],
   ['PUT', '/api/admin/records/abc/status', { status: 'closed' }], ['POST', '/api/admin/users/abc/reset-link', {}],
   ['POST', '/api/files?kind=cv', {}], ['GET', '/api/files/abc'], ['DELETE', '/api/files/abc'], ['PUT', '/api/files/abc', {}],
+  ['GET', '/api/auth/linkedin/start'], ['GET', '/api/auth/linkedin/callback?code=x&state=y'], ['GET', '/api/auth/linkedin/pending?id=x'],
   ['GET', '/account/index.html'], ['GET', '/account/signup.html'], ['GET', '/account/legal.html'], ['GET', '/account/account.js'],
 ];
 
 test('nothing in the accounts area may be kept by a browser or a proxy: every answer, signed in or not, says no-store', async () => {
-  const s = await server();
+  const s = await server({ LINKEDIN_CLIENT_ID: 'id', LINKEDIN_CLIENT_SECRET: 'secret', PUBLIC_URL: 'http://localhost:8787', LINKEDIN_BASE_URL: 'http://127.0.0.1:9', FILES_KEY: 'ab'.repeat(32) });
   const sam = await s.join();
   for (const [method, pathname, body] of ACCOUNT_ROUTES) {
     for (const cookie of [sam.cookie, undefined]) {
-      const r = await api(s.base, pathname, { method, body, cookie });
+      const r = await fetch(s.base + pathname, { method, redirect: 'manual', headers: { origin: s.base, ...(cookie ? { cookie } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
       await r.arrayBuffer();
       assert.equal(r.headers.get('cache-control'), 'no-store', `${method} ${pathname} ${cookie ? 'signed in' : 'signed out'} (${r.status})`);
     }

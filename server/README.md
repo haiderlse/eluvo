@@ -76,6 +76,22 @@ The instructions are built from the page (`artifact/c-quest.html`) by `node tool
 | `OWNER_EMAIL` | none | Turns accounts on: people sign up and sign in before they talk, and this email is the owner. Needs `OWNER_SETUP_TOKEN` (24 characters or more) to make the owner account. |
 | `PUBLIC_HOST` | none | The name people reach the site by when it is not this computer, such as `quest.example.com` (several: separate with commas). With accounts on, sign-in is refused from any other name, so set it for a tunnel or a host. |
 
+| `DATA_DIR` | `server/data` | Where accounts, profiles and uploaded files are kept: a SQLite file (`cquest.db`) and a `files` folder, readable only by you. Never served. Back-ups are your job: copy this folder, and keep `FILES_KEY` with it. |
+| `PROFILE_MODEL` | `claude-haiku-5-5` | The model that turns a finished session, or an uploaded CV, into profile fields. |
+| `FILES_KEY` | none | 64 hex characters (`openssl rand -hex 32`; `tools/start.mjs` makes one). Uploaded files are encrypted with it. Without it uploads are off. |
+| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `PUBLIC_URL` | none | Turn on "Sign in with LinkedIn" when all three are set. |
+| `LINKEDIN_PKCE` | off | `1` also sends PKCE. |
+
+## Accounts
+
+With `OWNER_EMAIL` set, people sign up and sign in before they talk to Kim, and what they say is saved to their profile.
+
+- **The owner only on your subscription.** The owner is the account made with `OWNER_SETUP_TOKEN` whose email is `OWNER_EMAIL`. Only that account's replies and summaries may use your Claude subscription (`LLM_BACKEND=claude-code`). Everyone else is answered, and summarised, with `ANTHROPIC_API_KEY`; with no key they cannot start a session and their summaries wait.
+- **Summaries.** When a session ends, one model call fills the profile from what the person said. Each value is checked against the data dictionary before it is saved. A failed summary is tried three times, then left for you.
+- **Uploads.** A CV (PDF or Word, up to 5 MB) is kept encrypted in `DATA_DIR/files`. Reading a PDF's text needs the `pdftotext` tool (`sudo apt install poppler-utils`, or `brew install poppler`); Word files need nothing.
+- **Sign in with LinkedIn.** Create a free app at https://www.linkedin.com/developers/apps, add the product "Sign In with LinkedIn using OpenID Connect", put its Client ID and Client Secret in `server/.env`, set `PUBLIC_URL` to the site's address, and register the redirect address `<PUBLIC_URL>/api/auth/linkedin/callback` on the app, exactly. A LinkedIn email that matches an account signs in to it; a new one goes through the sign-up questions first. The owner account never signs in this way, and the LinkedIn picture is never kept.
+- **Back-ups** are yours to make: stop the server, copy `DATA_DIR`, and keep `FILES_KEY` somewhere safe.
+
 If a safety check declines a request, the Anthropic API retries it once on a fallback model (the `fallbacks: "default"` option). This applies to the default model and is skipped for models that do not support it.
 
 ## Changing what Ali says

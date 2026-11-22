@@ -20,6 +20,7 @@ import { createStore } from "./profile/store.mjs";
 import { createAuthRoutes } from "./auth/routes.mjs";
 import { createSessions } from "./auth/tokens.mjs";
 import { createAddressGuard, parsePublicHosts } from "./auth/http.mjs";
+import { linkedinSettings } from "./auth/linkedin.mjs";
 import { backendFor, canTalk } from "./profile/backend.mjs";
 import { createRecorder } from "./profile/recorder.mjs";
 import { createTextSessions } from "./profile/text-sessions.mjs";
@@ -262,8 +263,19 @@ const LEGAL_FACTS = {
   voice: hasTts ? "ElevenLabs" : null,
   live: !LIVE ? null : onThisMachine(AVATAR_URL) ? "local" : "remote",
 };
+// Sign in with LinkedIn is on when its client id, its secret and this site's public address are all set.
+function linkedinOrExit() {
+  try {
+    return linkedinSettings(env);
+  } catch (err) {
+    console.error(`\n${err.message} Fix it in server/.env.\n`);
+    process.exit(1);
+  }
+}
+const LINKEDIN = ACCOUNTS ? linkedinOrExit() : null;
 const accounts = ACCOUNTS
   ? createAuthRoutes({
+      linkedin: LINKEDIN,
       store,
       sessions: createSessions(store),
       loginGuard: createAddressGuard({ maxFails: ACCOUNT_LIMITS.addressFails }), // failed logins per address; the lock on an account is in the database
@@ -648,7 +660,7 @@ const server = http.createServer(async (req, res) => {
       const live = LIVE && liveAllowed(req) && (await proxy.healthy());
       // the guides a live call can have: on the avatar service, and with rules here
       const avatars = live ? (await proxy.avatars()).filter((a) => isPersona(a.id)).map((a) => ({ id: a.id, name: PERSONAS[a.id].name, image: THUMBS[a.id] ? `live/thumbs/${a.id}.jpg` : "" })) : undefined;
-      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, avatars, accounts: ACCOUNTS });
+      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, avatars, accounts: ACCOUNTS, linkedin: Boolean(LINKEDIN) });
     }
     // Sign-up, sign-in, /api/me and the legal texts answer for themselves.
     if (accounts && (await accounts.route(req, res, pathname))) return;
