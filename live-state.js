@@ -545,6 +545,9 @@
       barged: function () { return s.barged; },
       // for the reason line of a dropped segment: her voice plays now, or more is owed, or all is quiet
       guide: function () { return s.audible ? 'audible' : aliTalking() ? 'owed' : 'quiet'; },   // ask before speechEnded(), as shouldSendClip
+      // for the pill: she is speaking until every piece of her reply has ended, the short pauses between pieces
+      // included (the server says listening as soon as the reply is complete, before the avatar has said it all)
+      speaking: function () { return !s.ended && aliTalking(); },
       setNudgeMs: function (ms) { s.nudgeMs = typeof ms === 'number' && ms > 0 ? ms : 0; },
       setMuted: function (on) { s.muted = !!on; if (s.muted) unNudge(); },
       chipTapped: chipTapped,

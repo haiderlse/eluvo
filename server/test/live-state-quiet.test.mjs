@@ -326,3 +326,45 @@ test('guide() says whether her voice plays now, is still owed, or all is quiet',
   r.st.onAvatar({ type: 'utterance_end' });
   assert.equal(r.st.guide(), 'quiet');
 });
+
+// ---------- the pill: she is speaking until her whole reply has been said ----------
+// Measured (bug-background-report.md): the avatar pauses ~0.4-0.6 s between a reply's pieces, and the server says
+// listening as soon as the reply is complete, so in that gap the pill said Listening while her next piece was still to
+// come. An answer then started a moment before her next piece, and was (rightly) a barge-in over it.
+test('speaking() holds between her pieces, and ends only when every piece has ended', () => {
+  const r = rig();
+  r.st.helloSent(); r.st.listenReady();
+  assert.equal(r.st.speaking(), false);
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  assert.equal(r.st.speaking(), false);   // thinking is not speaking
+  r.st.onServer({ type: 'state', state: 'speaking' });
+  r.st.onServer({ type: 'reply_delta', text: 'Alpha.', piece: 1 });
+  r.st.onServer({ type: 'reply_delta', text: 'Beta.', piece: 2 });
+  r.st.onAvatar({ type: 'utterance_start', text: 'Alpha.' });
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });   // the reply is complete on the server
+  assert.equal(r.st.speaking(), true);
+  r.st.onAvatar({ type: 'utterance_end' });   // the pause between her pieces
+  assert.equal(r.st.s.audible, false);
+  assert.equal(r.st.s.srv, 'listening');
+  assert.equal(r.st.speaking(), true, 'her second piece is still to come');
+  r.st.onAvatar({ type: 'utterance_start', text: 'Beta.' });
+  r.st.onAvatar({ type: 'utterance_end' });
+  assert.equal(r.st.speaking(), false);
+});
+
+test('an answer after her whole reply has ended is a normal turn, not a barge-in', () => {
+  const r = rig();
+  r.st.helloSent(); r.st.listenReady();
+  r.st.onServer({ type: 'state', state: 'speaking' });
+  r.st.onServer({ type: 'reply_delta', text: 'Alpha.', piece: 1 });
+  r.st.onServer({ type: 'reply_delta', text: 'Beta.', piece: 2 });
+  r.st.onAvatar({ type: 'utterance_start', text: 'Alpha.' });
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  r.st.onAvatar({ type: 'utterance_end' });
+  r.st.onAvatar({ type: 'utterance_start', text: 'Beta.' });
+  r.st.onAvatar({ type: 'utterance_end' });
+  r.st.onSpeechStart(); r.st.onSpeechRealStart();
+  assert.deepEqual(r.of('interrupt'), []);
+  assert.equal(r.st.barged(), false);
+  assert.equal(r.st.shouldSendClip(), true);
+});

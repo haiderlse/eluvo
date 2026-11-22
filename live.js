@@ -72,8 +72,8 @@
   function send(c, msg) { if (!c.ended && c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)); }
   function check(c) { if (c.ended) throw ENDED; }
 
-  function show(c) {   // the pill: what Ali is doing right now, or the mode a switch is going to (it is aria-live)
-    var s = c.st.s.paused ? 'paused' : c.muted ? 'muted' : c.st.s.audible ? 'speaking' : c.st.s.srv;
+  function show(c) {   // the pill: what Ali is doing right now (speaking until his whole reply is said), or the mode a switch is going to (it is aria-live)
+    var s = c.st.s.paused ? 'paused' : c.muted ? 'muted' : c.st.speaking() ? 'speaking' : c.st.s.srv;
     pill.textContent = c.st.s.switching ? 'Switching to ' + TXT.mode[c.st.s.mode] + '…' : (TXT.pill[s] || TXT.pill.listening).replace('{name}', guide.name);
     stage.dataset.mood = MOOD[s] || 'idle';
   }
