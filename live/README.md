@@ -95,7 +95,7 @@ and lost the whole step. So:
 ```bash
 export AVATAR_API_TOKEN=$(openssl rand -hex 24)    # keep it; the server needs the same value. Never commit it.
 docker-compose -f live/docker-compose.live.yml up -d kokoro whisper
-docker-compose -f live/docker-compose.live.yml up -d avatar      # needs live/models/avatars/ali.png (and kiran.png)
+docker-compose -f live/docker-compose.live.yml up -d avatar      # needs live/models/avatars/ali.png (and kim.png)
 curl -s 127.0.0.1:4040/health                                     # wait for "status": "ready"
 ```
 
