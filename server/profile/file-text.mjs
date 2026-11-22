@@ -1,0 +1,184 @@
+// Reading the text out of an uploaded file. This runs in a worker thread (file-worker.mjs), never
+// on the server's own thread, and under a hard time limit (files.mjs extractText). Even so, every
+// step here is one pass over its input with fixed caps: a crafted file must not be able to make it
+// slow. No pattern here can run back over the same text (no unbounded repeat followed by something
+// that may fail to match). The text is never written to disk and never logged.
+import { spawn } from 'node:child_process';
+import { listZip, readZipEntry } from './zip.mjs';
+
+const DOCX_ENTRIES = 2000; // a Word file has a few dozen parts
+const DOCX_TOTAL_BYTES = 100 * 1024 * 1024;
+const DOCUMENT_XML_BYTES = 10 * 1024 * 1024;
+const PDF_PAGES = 30;
+const PDF_OUTPUT_BYTES = 1_000_000;
+export const MAX_PARAGRAPHS = 400;
+export const MAX_PARAGRAPH_CHARS = 2500;
+const MIN_LETTERS = 80; // fewer than this in the whole file: a scan, or nothing worth reading
+// The Word XML scan: how many tags it looks at, how many paragraphs it starts, how long one
+// paragraph and one run of text may be, and how much text it takes out in all.
+const MAX_TAGS = 400_000;
+const MAX_BLOCKS = 20_000;
+const MAX_BLOCK_CHARS = 20_000;
+const MAX_RUN_CHARS = 20_000;
+const MAX_TOTAL_CHARS = MAX_PARAGRAPHS * MAX_PARAGRAPH_CHARS;
+const NAME_CHARS = 8; // "w:tab" and friends are short; a longer name is not one of ours
+
+const badFile = () => Object.assign(new Error('bad_file'), { code: 'bad_file' });
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+// Every repeat in this pattern has a fixed upper bound, so it is one pass.
+function decodeXml(text) {
+  return text.replace(/&(#x[0-9a-fA-F]{1,6}|#\d{1,7}|[a-z]{2,4});/g, (whole, body) => {
+    if (body[0] !== '#') return Object.hasOwn(ENTITIES, body) ? ENTITIES[body] : whole;
+    const code = body[1] === 'x' ? parseInt(body.slice(2), 16) : Number(body.slice(1));
+    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : '';
+  });
+}
+// Single character classes with one repeat each: one pass.
+const tidy = (text) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+
+// At most MAX_PARAGRAPHS pieces: when there are more lines than that, neighbours are joined.
+export function bounded(pieces) {
+  const kept = pieces.map(tidy).filter(Boolean);
+  const per = Math.ceil(kept.length / MAX_PARAGRAPHS) || 1;
+  const out = [];
+  for (let i = 0; i < kept.length; i += per) out.push(kept.slice(i, i + per).join(' ').slice(0, MAX_PARAGRAPH_CHARS));
+  return out;
+}
+export function readable(paragraphs) {
+  let letters = 0;
+  for (const p of paragraphs) {
+    letters += p.match(/\p{L}/gu)?.length ?? 0;
+    if (letters >= MIN_LETTERS) return { paragraphs };
+  }
+  return { unreadable: true };
+}
+
+// The name of the tag that starts at `lt` and ends at `gt`: "w:t", "/w:p", ... ('' when it is long).
+function tagName(xml, lt, gt) {
+  const stop = Math.min(gt, lt + 2 + NAME_CHARS);
+  let end = lt + 1;
+  if (xml.charCodeAt(end) === 47) end += 1; // "/"
+  while (end < stop) {
+    const c = xml.charCodeAt(end);
+    if (c === 32 || c === 9 || c === 10 || c === 13 || c === 47) break; // white space or "/"
+    end += 1;
+  }
+  const next = xml.charCodeAt(end);
+  return end === gt || next === 32 || next === 9 || next === 10 || next === 13 || next === 47 ? xml.slice(lt + 1, end) : '';
+}
+
+// The paragraphs of a Word document's XML, as text. One walk from tag to tag with indexOf; every
+// position is looked at a bounded number of times, whatever the XML looks like:
+//   - a tag runs from "<" to the next ">" and never reaches across another "<" (so an attribute
+//     part cannot swallow later tags);
+//   - a text run is <w:t ...> up to the very next "<", and counts only when that is its </w:t>;
+//   - <w:p> starts a paragraph and </w:p> ends it; <w:tab/>, <w:br/> and <w:cr/> are a space.
+// It stops at its caps (tags, paragraphs, characters) and gives back what it has by then.
+export function docxParagraphsOf(xml) {
+  const out = [];
+  let current = null; // the paragraph being read; null between paragraphs
+  let total = 0;
+  let tags = 0;
+  let at = 0;
+  let gt = -2; // where the next ">" is, once looked for (kept while it is still ahead); -1: there is none
+  const close = () => {
+    if (current !== null) out.push(current);
+    current = null;
+  };
+  const add = (text) => {
+    const room = Math.min(MAX_BLOCK_CHARS - (current?.length ?? 0), MAX_TOTAL_CHARS - total);
+    if (room <= 0) return;
+    const piece = text.length > room ? text.slice(0, room) : text;
+    current = (current ?? '') + piece;
+    total += piece.length;
+  };
+  while (tags < MAX_TAGS && out.length < MAX_BLOCKS && total < MAX_TOTAL_CHARS) {
+    const lt = xml.indexOf('<', at);
+    if (lt < 0) break;
+    if (gt !== -1 && gt < lt) gt = xml.indexOf('>', lt + 1);
+    if (gt === -1) break; // no tag is ever closed from here on
+    const nextLt = xml.indexOf('<', lt + 1);
+    if (nextLt !== -1 && nextLt < gt) { // not a tag: another one starts inside it
+      at = nextLt;
+      continue;
+    }
+    tags += 1;
+    at = gt + 1;
+    const name = tagName(xml, lt, gt);
+    const selfClosing = xml.charCodeAt(gt - 1) === 47;
+    if (name === 'w:p' && !selfClosing) {
+      close();
+      current = '';
+    } else if (name === '/w:p') {
+      close();
+    } else if (name === 'w:tab' || name === 'w:br' || name === 'w:cr') {
+      add(' ');
+    } else if (name === 'w:t' && !selfClosing && nextLt !== -1 && xml.startsWith('</w:t>', nextLt)) {
+      add(decodeXml(xml.slice(gt + 1, Math.min(nextLt, gt + 1 + MAX_RUN_CHARS))));
+    }
+  }
+  close();
+  return bounded(out);
+}
+
+function docxParagraphs(buf) {
+  listZip(buf, { maxEntries: DOCX_ENTRIES, maxTotalBytes: DOCX_TOTAL_BYTES });
+  const xml = readZipEntry(buf, 'word/document.xml', { maxBytes: DOCUMENT_XML_BYTES });
+  if (!xml) throw badFile();
+  return docxParagraphsOf(xml.toString('utf8'));
+}
+
+// pdftotext, given the bytes on stdin; text comes back on stdout. Fixed arguments: quiet, UTF-8, the
+// first PDF_PAGES pages only. No shell, and nothing of the person's on the command line. Resolves
+// with { text }, or { missing: true } when the tool is not installed. The tool is always stopped
+// here, at its own time limit, before the worker's.
+function pdfText(buf, { pdftotext, timeoutMs }) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(pdftotext, ['-q', '-enc', 'UTF-8', '-l', String(PDF_PAGES), '-', '-'], { stdio: ['pipe', 'pipe', 'ignore'], env: { PATH: process.env.PATH ?? '' }, shell: false });
+    } catch {
+      return resolve({ missing: true });
+    }
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    const finish = (fn, value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (child.exitCode === null && !child.signalCode) child.kill('SIGKILL');
+      fn(value);
+    };
+    const timer = setTimeout(() => finish(reject, badFile()), timeoutMs);
+    child.on('error', (error) => {
+      const missing = error?.code === 'ENOENT' || error?.code === 'EACCES';
+      finish(missing ? resolve : reject, missing ? { missing: true } : badFile());
+    });
+    child.stdout.on('data', (chunk) => {
+      size += chunk.length;
+      chunks.push(chunk);
+      if (size > PDF_OUTPUT_BYTES) finish(resolve, { text: Buffer.concat(chunks).subarray(0, PDF_OUTPUT_BYTES).toString('utf8') }); // enough: the rest is not read
+    });
+    child.stdin.on('error', () => {}); // the tool stopped reading: its exit says why
+    child.on('close', (code) => finish(code === 0 ? resolve : reject, code === 0 ? { text: Buffer.concat(chunks).toString('utf8') } : badFile()));
+    child.stdin.end(buf);
+    return undefined;
+  });
+}
+
+// { paragraphs: string[] } | { unreadable: true } | { noPdfTool: true }. Never throws.
+export async function readText(buf, kind, { pdftotext = 'pdftotext', toolTimeoutMs = 20_000 } = {}) {
+  try {
+    if (kind === 'docx') return readable(docxParagraphs(buf));
+    if (kind === 'pdf') {
+      const got = await pdfText(buf, { pdftotext, timeoutMs: toolTimeoutMs });
+      if (got.missing) return { noPdfTool: true };
+      return readable(bounded(got.text.split(/[\r\n\f]+/))); // one character class, one repeat: one pass
+    }
+  } catch {
+    // not a file we can read
+  }
+  return { unreadable: true };
+}

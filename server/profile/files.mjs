@@ -3,14 +3,17 @@
 //     encrypted (AES-256-GCM, key FILES_KEY from the settings), readable only by the server's user.
 //   - What kind of file it is comes from its first bytes (sniff), never from its name or from what
 //     the browser said it was.
-//   - The text is read in memory: Word XML by our own bounded zip reader, PDF by the pdftotext tool
-//     given the bytes on stdin and fixed arguments (no shell, nothing of the person's on the command
-//     line). The text is never written to disk and never logged. Nothing in this file logs anything.
+//   - The text is read in memory, in a worker thread with a hard time limit (file-worker.mjs,
+//     file-text.mjs): Word XML by our own bounded zip reader and a one-pass scan, PDF by the
+//     pdftotext tool given the bytes on stdin and fixed arguments (no shell, nothing of the person's
+//     on the command line). A read that runs over its time is stopped and the file is unreadable;
+//     the server's own thread never waits on a file. The text is never written to disk and never
+//     logged. Nothing in this file logs anything.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn as nodeSpawn } from 'node:child_process';
-import { listZip, readZipEntry } from './zip.mjs';
+import { Worker } from 'node:worker_threads';
+import { listZip } from './zip.mjs';
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_FILES_PER_USER = 5;
@@ -22,13 +25,6 @@ const USER_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const STORED = /^([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/([0-9a-f]{32}\.bin)$/;
 const DOCX_ENTRIES = 2000; // a Word file has a few dozen parts
 const DOCX_TOTAL_BYTES = 100 * 1024 * 1024;
-const DOCUMENT_XML_BYTES = 10 * 1024 * 1024;
-const PDF_PAGES = 30;
-const PDF_TIMEOUT_MS = 20_000;
-const PDF_OUTPUT_BYTES = 1_000_000;
-const MAX_PARAGRAPHS = 400;
-const MAX_PARAGRAPH_CHARS = 2500;
-const MIN_LETTERS = 80; // fewer than this in the whole file: a scan, or nothing worth reading
 
 const badFile = () => Object.assign(new Error('bad_file'), { code: 'bad_file' });
 
@@ -110,91 +106,46 @@ export function sniff(buf) {
   }
 }
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-function decodeXml(text) {
-  return text.replace(/&(#x[0-9a-fA-F]{1,6}|#\d{1,7}|[a-z]{2,4});/g, (whole, body) => {
-    if (body[0] !== '#') return Object.hasOwn(ENTITIES, body) ? ENTITIES[body] : whole;
-    const code = body[1] === 'x' ? parseInt(body.slice(2), 16) : Number(body.slice(1));
-    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : '';
-  });
-}
-const tidy = (text) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+const PARSE_TIMEOUT_MS = 25_000;
+const WORKER = new URL('./file-worker.mjs', import.meta.url);
+const UNREADABLE = Object.freeze({ unreadable: true });
 
-// At most MAX_PARAGRAPHS pieces: when there are more lines than that, neighbours are joined.
-function bounded(pieces) {
-  const kept = pieces.map(tidy).filter(Boolean);
-  const per = Math.ceil(kept.length / MAX_PARAGRAPHS) || 1;
-  const out = [];
-  for (let i = 0; i < kept.length; i += per) out.push(kept.slice(i, i + per).join(' ').slice(0, MAX_PARAGRAPH_CHARS));
-  return out;
-}
-function readable(paragraphs) {
-  const letters = paragraphs.join('').match(/\p{L}/gu)?.length ?? 0;
-  return letters >= MIN_LETTERS ? { paragraphs } : { unreadable: true };
-}
-
-function docxParagraphs(buf) {
-  listZip(buf, { maxEntries: DOCX_ENTRIES, maxTotalBytes: DOCX_TOTAL_BYTES });
-  const xml = readZipEntry(buf, 'word/document.xml', { maxBytes: DOCUMENT_XML_BYTES });
-  if (!xml) throw badFile();
-  const out = [];
-  for (const block of xml.toString('utf8').split('</w:p>')) {
-    const start = block.search(/<w:p[\s>]/);
-    if (start < 0) continue;
-    let text = '';
-    for (const m of block.slice(start).matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:(?:tab|br|cr)(?:\s[^>]*)?\/>/g)) text += m[1] === undefined ? ' ' : decodeXml(m[1]);
-    out.push(text);
-  }
-  return out;
-}
-
-// pdftotext, given the bytes on stdin; text comes back on stdout. Fixed arguments: quiet, UTF-8, the
-// first PDF_PAGES pages only. Resolves with the text, or { missing: true } when the tool is not installed.
-function pdfText(buf, { pdftotext, spawn, timeoutMs }) {
-  return new Promise((resolve, reject) => {
-    let child;
-    try {
-      child = spawn(pdftotext, ['-q', '-enc', 'UTF-8', '-l', String(PDF_PAGES), '-', '-'], { stdio: ['pipe', 'pipe', 'ignore'], env: { PATH: process.env.PATH ?? '' }, shell: false });
-    } catch {
-      return resolve({ missing: true });
-    }
-    const chunks = [];
-    let size = 0;
-    let done = false;
-    const finish = (fn, value) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (child.exitCode === null && !child.signalCode) child.kill('SIGKILL');
-      fn(value);
-    };
-    const timer = setTimeout(() => finish(reject, badFile()), timeoutMs);
-    timer.unref?.();
-    child.on('error', (error) => finish(error?.code === 'ENOENT' || error?.code === 'EACCES' ? resolve : reject, error?.code === 'ENOENT' || error?.code === 'EACCES' ? { missing: true } : badFile()));
-    child.stdout.on('data', (chunk) => {
-      size += chunk.length;
-      chunks.push(chunk);
-      if (size > PDF_OUTPUT_BYTES) finish(resolve, { text: Buffer.concat(chunks).subarray(0, PDF_OUTPUT_BYTES).toString('utf8') }); // enough: the rest is not read
-    });
-    child.stdin.on('error', () => {}); // the tool stopped reading: its exit says why
-    child.on('close', (code) => finish(code === 0 ? resolve : reject, code === 0 ? { text: Buffer.concat(chunks).toString('utf8') } : badFile()));
-    child.stdin.end(buf);
-    return undefined;
-  });
+// What a reader may answer: exactly one of the three shapes, with a bounded list of strings.
+function checked(result) {
+  if (result?.noPdfTool === true) return { noPdfTool: true };
+  const list = result?.paragraphs;
+  if (!Array.isArray(list) || list.length === 0 || list.length > 400 || !list.every((p) => typeof p === 'string' && p.length <= 2500)) return { ...UNREADABLE };
+  return { paragraphs: list };
 }
 
 // kind: what sniff said. { paragraphs: string[] } | { unreadable: true } | { noPdfTool: true }.
-// Never throws: a file that cannot be read is unreadable.
-export async function extractText(buf, kind, { pdftotext = 'pdftotext', spawn = nodeSpawn, timeoutMs = PDF_TIMEOUT_MS } = {}) {
-  try {
-    if (kind === 'docx') return readable(bounded(docxParagraphs(buf)));
-    if (kind === 'pdf') {
-      const got = await pdfText(buf, { pdftotext, spawn, timeoutMs });
-      if (got.missing) return { noPdfTool: true };
-      return readable(bounded(got.text.split(/[\r\n\f]+/)));
+// The file is read in a worker thread of its own, so nothing it does can hold up the server. When
+// timeoutMs passes the worker is stopped for good and the file is unreadable. Never throws.
+// workerFile is for tests.
+export function extractText(buf, kind, { pdftotext = 'pdftotext', timeoutMs = PARSE_TIMEOUT_MS, workerFile = WORKER } = {}) {
+  return new Promise((resolve) => {
+    if (!Buffer.isBuffer(buf) || (kind !== 'pdf' && kind !== 'docx')) return resolve({ ...UNREADABLE });
+    let worker;
+    let timer = null;
+    let done = false;
+    const finish = (result) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      worker?.terminate().catch(() => {});
+      resolve(result);
+    };
+    try {
+      // The tool that reads a PDF is stopped by the worker itself, a little before the worker's own limit.
+      const toolTimeoutMs = Math.max(100, Math.floor(timeoutMs * 0.8));
+      worker = new Worker(workerFile, { workerData: { bytes: new Uint8Array(buf), kind, pdftotext, toolTimeoutMs }, stdout: true, stderr: true, resourceLimits: { maxOldGenerationSizeMb: 256 } });
+    } catch {
+      return resolve({ ...UNREADABLE });
     }
-  } catch {
-    // not a file we can read
-  }
-  return { unreadable: true };
+    timer = setTimeout(() => finish({ ...UNREADABLE }), timeoutMs);
+    worker.once('message', (result) => finish(checked(result)));
+    worker.once('error', () => finish({ ...UNREADABLE }));
+    worker.once('exit', () => finish({ ...UNREADABLE }));
+    return undefined;
+  });
 }

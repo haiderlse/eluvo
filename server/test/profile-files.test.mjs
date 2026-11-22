@@ -13,6 +13,7 @@ import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
 import { readZipEntry, listZip } from '../profile/zip.mjs';
 import { createFileStore, parseFilesKey, sniff, extractText, MAX_FILE_BYTES, MAX_FILES_PER_USER } from '../profile/files.mjs';
+import { docxParagraphsOf } from '../profile/file-text.mjs';
 import { fieldOf } from '../profile/schema.mjs';
 
 const FAKE_CLI = fileURLToPath(new URL('./fakes/fake-claude-profile.mjs', import.meta.url));
@@ -333,4 +334,62 @@ test('a FILES_KEY that is not 64 hex characters stops the server at start-up, wi
     assert.ok(!error.message.includes('not-a-real-key-1234'));
     return true;
   });
+});
+
+test('crafted Word XML cannot stall the reader: the scan is one pass, whatever the tags look like, and what it takes out is capped', async () => {
+  const MB2 = 2 * 1024 * 1024;
+  const fill = (piece) => piece.repeat(Math.ceil(MB2 / piece.length)).slice(0, MB2);
+  const crafted = {
+    'text tags that never close their bracket': fill('<w:t '),
+    'text tags that never end': `<w:p>${fill('<w:t>')}`,
+    'attributes that run on': `<w:p>${fill('<w:t a="b" ')}`,
+    'paragraphs that never end': fill('<w:p><w:t>x'),
+    'brackets only': fill('<'),
+    'closers only': fill('</w:t>'),
+    'breaks that never close': fill('<w:br '),
+    'entities without end': `<w:p><w:t>${fill('&#x')}</w:t></w:p>`,
+  };
+  for (const [why, xml] of Object.entries(crafted)) {
+    const t = process.hrtime.bigint();
+    const out = docxParagraphsOf(xml); // on this thread, so the time is the scan's own and no timeout is hiding it
+    const ms = Number(process.hrtime.bigint() - t) / 1e6;
+    assert.ok(ms < 2000, `${why}: ${Math.round(ms)} ms`);
+    assert.ok(Array.isArray(out) && out.length <= 400 && out.join('').length <= 400 * 2500, why);
+  }
+  // twice the input, about twice the work: not four times
+  const time = (xml) => { const t = process.hrtime.bigint(); docxParagraphsOf(xml); return Number(process.hrtime.bigint() - t) / 1e6; };
+  const one = Math.max(1, time(fill('<w:t ')));
+  assert.ok(time(fill('<w:t ') + fill('<w:t ')) < one * 8 + 50, 'linear, with room for noise');
+  // the caps: a huge honest document is cut, an attribute never reaches across a tag, and real text still comes out right
+  const many = docxParagraphsOf('<w:p><w:r><w:t>word</w:t></w:r></w:p>'.repeat(200_000));
+  assert.ok(many.length <= 400);
+  assert.deepEqual(docxParagraphsOf('<w:p><w:t <w:t>kept</w:t></w:p><w:p><w:t xml:space="preserve"> a &amp; b </w:t><w:tab/><w:t>c</w:t><w:t/><w:tbl><w:t>d</w:t></w:tbl></w:p><w:pPr><w:t>e</w:t></w:pPr>'), ['kept', 'a & b cd', 'e']);
+  // through the whole reader, as an uploaded file
+  const t = Date.now();
+  assert.deepEqual(await extractText(writeZip({ 'word/document.xml': crafted['text tags that never close their bracket'] }, { deflate: true }), 'docx'), { unreadable: true });
+  assert.ok(Date.now() - t < 2000);
+});
+
+test('a file is read off the main thread: a read that takes too long is stopped and is unreadable, and nothing else waits for it', async () => {
+  const dir = tmpDir('eluvo-spin-');
+  const spinner = path.join(dir, 'spin.mjs');
+  fs.writeFileSync(spinner, 'for (;;) {} // a reader that never comes back\n');
+  let ticks = 0;
+  const ticking = setInterval(() => { ticks += 1; }, 10);
+  const t = Date.now();
+  const stuck = extractText(makeDocx(CV), 'docx', { timeoutMs: 400, workerFile: spinner });
+  // meanwhile this thread is free: timers run, and another file is read and answered
+  const other = await extractText(makeDocx(CV), 'docx');
+  assert.deepEqual(other.paragraphs, CV);
+  assert.ok(Date.now() - t < 350, 'the second read did not wait for the stuck one');
+  assert.deepEqual(await stuck, { unreadable: true });
+  clearInterval(ticking);
+  const took = Date.now() - t;
+  assert.ok(took >= 380 && took < 3000, `stopped at its time limit (${took} ms)`);
+  assert.ok(ticks >= 15, `the main thread kept running while the reader was stuck (${ticks} ticks)`);
+  // a reader that dies, or answers nonsense, is unreadable too
+  fs.writeFileSync(spinner, 'throw new Error("boom");\n');
+  assert.deepEqual(await extractText(makeDocx(CV), 'docx', { workerFile: spinner }), { unreadable: true });
+  fs.writeFileSync(spinner, 'import { parentPort } from "node:worker_threads"; parentPort.postMessage({ paragraphs: "not a list" });\n');
+  assert.deepEqual(await extractText(makeDocx(CV), 'docx', { workerFile: spinner }), { unreadable: true });
 });
