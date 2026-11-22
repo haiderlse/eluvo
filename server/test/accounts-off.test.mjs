@@ -98,3 +98,18 @@ test('a test server that exits early leaves no data folder behind in the temp fo
   await assert.rejects(startServer({ OWNER_EMAIL: 'not an email', DATA_DIR: mine }));
   assert.ok(fs.existsSync(mine));
 });
+
+test('README: the settings table is one table with OWNER_SETUP_TOKEN and TRUST_PROXY in it, and "Turning accounts on" is a 12-step list', () => {
+  const readme = fs.readFileSync(path.join(serverDir, 'README.md'), 'utf8');
+  const settings = readme.slice(readme.indexOf('\n## Settings\n'), readme.indexOf('\n## Accounts\n'));
+  const rows = settings.split('\n').filter((l) => l.startsWith('|'));
+  assert.equal(settings.trim().split('\n').slice(2).filter((l) => l.trim() === '').length, 0, 'no blank line cuts the table in two');
+  for (const name of ['OWNER_EMAIL', 'OWNER_SETUP_TOKEN', 'PUBLIC_HOST', 'TRUST_PROXY', 'DATA_DIR', 'FILES_KEY']) assert.equal(rows.filter((r) => r.startsWith(`| \`${name}\``)).length, 1, name);
+  const list = readme.slice(readme.indexOf('\n### Turning accounts on\n'), readme.indexOf('\n### How accounts work\n'));
+  const steps = [...list.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
+  assert.deepEqual(steps, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  for (const words of ['Node.js 22.13', "server's own address", '`OWNER_EMAIL`', '`OWNER_SETUP_TOKEN`', '/account/signup.html?setup=1', '`PUBLIC_HOST`', '`TRUST_PROXY=cloudflare`', '`ALLOWED_ORIGINS`', '`ACCESS_CODE`',
+    '`ANTHROPIC_API_KEY`', '/api/auth/linkedin/callback', '`FILES_KEY`', 'poppler-utils', '`prlimit`', '`DATA_DIR`', 'node tools/profile/unlock.mjs <email>', 'legal review']) {
+    assert.ok(list.includes(words), words);
+  }
+});
