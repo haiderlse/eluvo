@@ -240,7 +240,8 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
   const currentOf = (offered, fields) => Object.fromEntries(offered.filter((name) => fields[name]).map((name) => [name, fields[name].value]));
 
   // The merge. Runs inside one transaction. source: 'session' or 'upload'.
-  function merger({ userId, sessionId, source, citable, allowed }) {
+  // fileId: the uploaded file the values are read from (source 'upload'), kept with each one.
+  function merger({ userId, sessionId, source, citable, allowed, fileId = null }) {
     const dropped = noDrops();
     let saved = 0;
     let stage = 0;
@@ -269,7 +270,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
       // typed, edited or uploaded by the person, or set by the system: never replaced by a summary. A summary replaces
       // an earlier summary's value; a new upload also replaces an earlier upload's.
       if (row && KEPT_SOURCES.has(row.source) && !(source === 'upload' && row.source === 'upload')) return drop('protected');
-      store.setField(userId, item.name, checked.value, { source, sessionId });
+      store.setField(userId, item.name, checked.value, { source, sessionId, fileId });
       fields[item.name] = { value: checked.value, source, sessionId };
       saved += 1;
       if (cited && def.quote) stage = Math.max(stage, def.stage ?? 0); // only words found in the person's own line move the stage
@@ -300,12 +301,12 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
         // the same record again: only what it does not have yet is added, and only to one a summary made
         const merged = { ...checked.value, ...twin.data };
         if (!same(merged, twin.data) && !kept(twin)) {
-          store.updateRecord(userId, twin.id, merged, { source, sessionId });
+          store.updateRecord(userId, twin.id, merged, { source, sessionId, fileId });
           saved += 1;
         }
         return twin.id;
       }
-      const id = store.addRecord(userId, item.type, checked.value, { source, sessionId });
+      const id = store.addRecord(userId, item.type, checked.value, { source, sessionId, fileId });
       saved += 1;
       if (cited && Object.keys(checked.value).some((key) => defs[key].quote)) stage = Math.max(stage, fieldOf(item.type)?.stage ?? 0);
       return id;
@@ -417,7 +418,9 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
   // An uploaded document (a CV): its paragraphs are read as the person's own lines. only: the fields
   // it may fill. fixed: values set directly (still checked). Saved with the source `upload`.
   // onModel(): told once, just before the model is asked (the caller counts readings: see file-routes.mjs).
-  async function summarizeDocument({ userId, paragraphs, only, fixed = {}, onModel = () => {} }) {
+  // fileId: the file's own id (kept with every value read from it).
+  async function summarizeDocument({ userId, fileId = null, paragraphs, only, fixed = {}, onModel = () => {} }) {
+    const from = typeof fileId === 'string' && fileId !== '' ? fileId : null;
     const user = store.userById(userId);
     if (!user) return done();
     const before = allowedForSummary(store.consentsOf(userId), { only });
@@ -437,13 +440,13 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
       return store.transaction(() => {
         if (!store.userById(userId)) return done();
         const allowed = allowedForSummary(store.consentsOf(userId), { only });
-        const merge = merger({ userId, sessionId: null, source: 'upload', citable, allowed });
+        const merge = merger({ userId, sessionId: null, source: 'upload', citable, allowed, fileId: from });
         if (output) {
           for (const item of output.fields) merge.field(item, { cited: true });
           for (const item of output.records) merge.record(item, { cited: true });
         }
         const fixedAllowed = new Set([...allowed, ...Object.keys(isObject(fixed) ? fixed : {}).filter((name) => !FORM_ONLY.has(name) && !SAFETY.has(name) && !PARTS_GATED.has(name))]);
-        const direct = merger({ userId, sessionId: null, source: 'upload', citable, allowed: fixedAllowed });
+        const direct = merger({ userId, sessionId: null, source: 'upload', citable, allowed: fixedAllowed, fileId: from });
         for (const [name, value] of Object.entries(isObject(fixed) ? fixed : {})) direct.field({ name, value }, { cited: false });
         return plus(merge.finish(), direct.finish());
       });

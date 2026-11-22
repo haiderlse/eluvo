@@ -218,11 +218,26 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     }
     return out;
   }
-  function setField(userId, name, value, { source, sessionId = null }) {
+  // fileId: the uploaded file the value was read from (source 'upload').
+  function setField(userId, name, value, { source, sessionId = null, fileId = null }) {
     write(() => sql(
-      `INSERT INTO profile_fields (user_id, field, value, source, session_id, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, field) DO UPDATE SET value = excluded.value, source = excluded.source, session_id = excluded.session_id, updated_at = excluded.updated_at`,
-    ).run(userId, name, json(value), source, sessionId, iso()));
+      `INSERT INTO profile_fields (user_id, field, value, source, session_id, file_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, field) DO UPDATE SET value = excluded.value, source = excluded.source, session_id = excluded.session_id, file_id = excluded.file_id, updated_at = excluded.updated_at`,
+    ).run(userId, name, json(value), source, sessionId, fileId, iso()));
+  }
+  // What was read from one uploaded file: how much there is, and removing it. Only values and records
+  // still marked as coming from that file (a later edit by the person makes them the person's own).
+  function valuesFromFile(userId, fileId) {
+    return {
+      fields: sql("SELECT COUNT(*) AS n FROM profile_fields WHERE user_id = ? AND source = 'upload' AND file_id = ?").get(userId, fileId).n,
+      records: sql("SELECT COUNT(*) AS n FROM profile_records WHERE user_id = ? AND source = 'upload' AND file_id = ?").get(userId, fileId).n,
+    };
+  }
+  function removeValuesFromFile(userId, fileId) {
+    return transaction(() => ({
+      fields: Number(sql("DELETE FROM profile_fields WHERE user_id = ? AND source = 'upload' AND file_id = ?").run(userId, fileId).changes),
+      records: Number(sql("DELETE FROM profile_records WHERE user_id = ? AND source = 'upload' AND file_id = ?").run(userId, fileId).changes),
+    }));
   }
   function clearField(userId, name) {
     sql('DELETE FROM profile_fields WHERE user_id = ? AND field = ?').run(userId, name);
@@ -230,17 +245,18 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
 
   // ---------- Profile records ----------
 
-  function addRecord(userId, type, data, { source, sessionId = null }) {
+  function addRecord(userId, type, data, { source, sessionId = null, fileId = null }) {
     const id = uuid();
     const at = iso();
-    write(() => sql('INSERT INTO profile_records (id, user_id, type, data, source, session_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, userId, type, json(data), source, sessionId, at, at));
+    write(() => sql('INSERT INTO profile_records (id, user_id, type, data, source, session_id, file_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, userId, type, json(data), source, sessionId, fileId, at, at));
     return id;
   }
   // Replaces the record's data. False when this person has no such record.
-  function updateRecord(userId, id, data, { source, sessionId }) {
+  // The file a record was read from stays only while its source is still 'upload' with that file.
+  function updateRecord(userId, id, data, { source, sessionId, fileId = null }) {
     const result = sessionId === undefined
-      ? sql('UPDATE profile_records SET data = ?, source = ?, updated_at = ? WHERE id = ? AND user_id = ?').run(json(data), source, iso(), id, userId)
-      : sql('UPDATE profile_records SET data = ?, source = ?, session_id = ?, updated_at = ? WHERE id = ? AND user_id = ?').run(json(data), source, sessionId, iso(), id, userId);
+      ? sql('UPDATE profile_records SET data = ?, source = ?, file_id = ?, updated_at = ? WHERE id = ? AND user_id = ?').run(json(data), source, fileId, iso(), id, userId)
+      : sql('UPDATE profile_records SET data = ?, source = ?, session_id = ?, file_id = ?, updated_at = ? WHERE id = ? AND user_id = ?').run(json(data), source, sessionId, fileId, iso(), id, userId);
     return result.changes > 0;
   }
   function deleteRecord(userId, id) {
@@ -529,7 +545,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     createUser, userById, userByEmail, userByLinkedinSub, linkedinConnected, setLinkedinSub, clearLinkedinSub, passwordHashOf, setPassword, touchUser, setStage, listUsers, usersPage, countUsers, ownerExists, usersCreatedSince,
     loginLock, recordLoginFailure, clearLoginFailures,
     setConsent, consentsOf, consentHistory,
-    getFields, setField, clearField, suppress, unsuppress, suppressedOf,
+    getFields, setField, clearField, valuesFromFile, removeValuesFromFile, suppress, unsuppress, suppressedOf,
     addRecord, updateRecord, deleteRecord, recordsOf, recordById, recordsPage, countRecords, openFlagsOf,
     currentStory, saveStoryState, closeStory,
     openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, sessionsPage, countSessions, turnsPage, countTurns, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, summaryStranded, beginSummary, markSummary,

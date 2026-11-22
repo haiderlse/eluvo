@@ -12,7 +12,7 @@ import { writeZip } from './helpers/zip-writer.mjs';
 import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
 import { readZipEntry, listZip } from '../profile/zip.mjs';
-import { createFileStore, parseFilesKey, sniff, extractText, detectSandbox, MAX_FILE_BYTES, MAX_FILES_PER_USER } from '../profile/files.mjs';
+import { createFileStore, parseFilesKey, sniff, docxProblem, extractText, detectSandbox, MAX_FILE_BYTES, MAX_FILES_PER_USER } from '../profile/files.mjs';
 import { pdfCommand } from '../profile/file-text.mjs';
 import { createFileRoutes } from '../profile/file-routes.mjs';
 import { createWorkGate } from '../auth/limits.mjs';
@@ -614,4 +614,149 @@ test('M-2: at most two files are read at a time; a few wait their turn; one more
   await tick();
   gates[3]();
   assert.equal((await fifth).res.status, 201, 'and the line is open again');
+});
+
+// The file routes on their own, over a real store and a real file store, with the rest stood in for.
+function direct(opts = {}) {
+  const db = openDb(':memory:');
+  cleanups.push(() => db.close());
+  const store = createStore(db);
+  const dir = path.join(tmpDir('eluvo-direct-'), 'files');
+  const files = createFileStore({ dir, key: parseFilesKey(KEY) });
+  class HttpError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
+  const routes = createFileRoutes({
+    store, files, summarizer: {}, worker: { documentFor: () => false }, HttpError, readBody: async (req) => req.body ?? Buffer.alloc(0), limit() {}, requireUser: (req) => req.user, requireOrigin() {}, ownerEmail: 'owner@example.com',
+    send: (res, status, body) => { res.status = status; res.body = body; }, extract: async () => ({ unreadable: true }), ...opts,
+  });
+  const call = async (method, pathname, user, { body, query = '' } = {}) => {
+    const res = {};
+    try {
+      await routes.route({ method, headers: {}, user, body }, res, pathname, new URLSearchParams(query));
+    } catch (error) {
+      res.status = error.status ?? 500;
+      res.body = { error: error.code ?? String(error.message), message: error.message };
+    }
+    return res;
+  };
+  return { db, store, files, dir, call };
+}
+
+test('Low 4: a stored file is bound to its own name: moved or copied to another person\'s folder, or to another name, it does not open', () => {
+  const dir = path.join(tmpDir('eluvo-aad-'), 'files');
+  const files = createFileStore({ dir, key: parseFilesKey(KEY) });
+  const body = Buffer.from(CV.join('\n'));
+  const a = files.save('user-1', body);
+  const b = files.save('user-2', Buffer.from('another person\'s file'));
+  assert.deepEqual(files.read(a), body);
+  // someone who can write in the folder (not the key) swaps the two files' bytes: neither opens as the other
+  const [bytesA, bytesB] = [fs.readFileSync(path.join(dir, a)), fs.readFileSync(path.join(dir, b))];
+  fs.writeFileSync(path.join(dir, b), bytesA);
+  assert.throws(() => files.read(b), /bad_file/, 'user-1\'s file does not open under user-2\'s name');
+  fs.writeFileSync(path.join(dir, b), bytesB);
+  assert.equal(files.read(b).toString(), 'another person\'s file');
+  const renamed = `user-1/${'0'.repeat(32)}.bin`;
+  fs.copyFileSync(path.join(dir, a), path.join(dir, renamed));
+  assert.throws(() => files.read(renamed), /bad_file/, 'nor under another name of the same person');
+  // the owner is told what the key is for, and tools/start.mjs keeps the file that holds it private
+  const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.match(readme, /FILES_KEY.*does not protect/s);
+  const start = fs.readFileSync(new URL('../../tools/start.mjs', import.meta.url), 'utf8');
+  assert.match(start, /fs\.chmodSync\(envFile, 0o600\)/);
+});
+
+test('Low 5: removing a CV says that what was read from it is kept, and removeValues: true clears the values that came from that file, and only those', async () => {
+  const d = direct();
+  const sam = d.store.createUser({ email: 'sam@example.com', role: 'user' });
+  const li = d.store.createUser({ email: 'li@example.com', role: 'user' });
+  const upload = async (user, kind = 'cv') => (await d.call('POST', '/api/files', user, { body: kind === 'cv' ? makeDocx(CV) : makePdf(CV), query: `kind=${kind}` })).body.fileId;
+  const seed = (user, fileId) => {
+    d.store.setField(user.id, 'field_of_study', 'Hospitality', { source: 'upload', fileId });
+    d.store.setField(user.id, 'has_resume', fieldOf('has_resume').values[0], { source: 'upload', fileId });
+    d.store.addRecord(user.id, 'work_history', { role: 'Barista' }, { source: 'upload', fileId });
+  };
+  const first = await upload(sam);
+  const second = await upload(sam);
+  const theirs = await upload(li);
+  seed(sam, first);
+  d.store.setField(sam.id, 'tickets_licences', ['RSA'], { source: 'upload', fileId: second });
+  d.store.addRecord(sam.id, 'work_history', { role: 'Waiter' }, { source: 'upload', fileId: second });
+  d.store.addRecord(sam.id, 'work_history', { role: 'Cleaner' }, { source: 'person' });
+  d.store.setField(sam.id, 'target_industry', 'Retail', { source: 'session' });
+  seed(li, theirs);
+  const state = (user) => [Object.entries(d.store.getFields(user.id)).filter(([, v]) => v.source !== 'upload' || !['resume_file'].includes('')).map(([k]) => k).sort(), d.store.recordsOf(user.id, 'work_history').map((r) => r.data.role).sort()];
+
+  // removed without asking for more: the values stay, and the answer says so and how to remove them
+  const kept = await d.call('DELETE', `/api/files/${second}`, sam);
+  assert.equal(kept.status, 200);
+  assert.deepEqual([kept.body.ok, kept.body.valuesKept, kept.body.fromThisFile, kept.body.files.map((f) => f.id)], [true, true, { fields: 1, records: 1 }, [first]]);
+  assert.match(kept.body.message, /still in your profile/);
+  assert.match(kept.body.message, /removeValues/);
+  assert.deepEqual(state(sam)[1], ['Barista', 'Cleaner', 'Waiter']);
+  assert.ok(d.store.getFields(sam.id).tickets_licences);
+
+  // removed with removeValues: what was read from THAT file goes; another file's, the person's own, a session's and another person's all stay
+  for (const bad of [{ removeValues: 'yes' }, { removeValues: 1 }, [true]]) {
+    const r = await d.call('DELETE', `/api/files/${first}`, sam, { body: Buffer.from(JSON.stringify(bad)) });
+    assert.deepEqual([r.status, r.body.error], [400, 'bad_request'], JSON.stringify(bad));
+  }
+  assert.equal((await d.call('DELETE', `/api/files/${first}`, li, { body: Buffer.from('{"removeValues":true}') })).status, 404, 'only the person whose file it is');
+  const cleared = await d.call('DELETE', `/api/files/${first}`, sam, { body: Buffer.from(JSON.stringify({ removeValues: true })) });
+  assert.deepEqual([cleared.status, cleared.body.valuesKept, cleared.body.removed, cleared.body.files], [200, false, { fields: 2, records: 1 }, []]);
+  const fields = d.store.getFields(sam.id);
+  assert.deepEqual([fields.field_of_study, fields.has_resume, fields.resume_file, fields.tickets_licences?.value, fields.target_industry?.value], [undefined, undefined, undefined, ['RSA'], 'Retail']);
+  assert.deepEqual(state(sam)[1], ['Cleaner', 'Waiter']);
+  assert.deepEqual([d.store.getFields(li.id).field_of_study?.value, state(li)[1]], ['Hospitality', ['Barista']]);
+  assert.equal(d.db.prepare('SELECT COUNT(*) AS n FROM suppressed').get().n, 0, 'a new CV may fill them in again: nothing is marked as cleared');
+  // a LinkedIn PDF: "has LinkedIn" came from that file, and goes with its values
+  const pdf = await upload(sam, 'linkedin');
+  assert.equal(d.store.getFields(sam.id).has_linkedin.value, 'Yes');
+  const gone = await d.call('DELETE', `/api/files/${pdf}`, sam, { query: 'removeValues=true' });
+  assert.deepEqual([gone.body.removed, d.store.getFields(sam.id).has_linkedin], [{ fields: 1, records: 0 }, undefined]);
+});
+
+test('Low 6: a Word file with macros, or one that reaches outside itself (a remote template, an outside picture or object), is refused; an ordinary link in a CV is fine', async () => {
+  const rels = (inner) => `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${inner}</Relationships>`;
+  const TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const plain = makeDocx(CV, { 'word/_rels/document.xml.rels': rels(`<Relationship Id="rId1" Type="${TYPE}/styles" Target="styles.xml"/>`) });
+  const linked = makeDocx(CV, { 'word/_rels/document.xml.rels': rels(`<Relationship Id="rId2" Type="${TYPE}/hyperlink" Target="https://www.linkedin.com/in/sam-example" TargetMode="External"/>`) });
+  const macros = makeDocx(CV, { 'word/vbaProject.bin': 'not really a macro' });
+  const macrosElsewhere = makeDocx(CV, { 'word/extra/VBAPROJECT.BIN': 'x' });
+  const template = makeDocx(CV, { 'word/_rels/settings.xml.rels': rels(`<Relationship Id="rId1" Type="${TYPE}/attachedTemplate" Target="https://evil.example/t.dotm" TargetMode="External"/>`) });
+  const picture = makeDocx(CV, { 'word/_rels/document.xml.rels': rels(`<Relationship Id="rId9" Type="${TYPE}/image" Target="https://evil.example/pixel.png" TargetMode = 'External' />`) });
+  const mixed = makeDocx(CV, { 'word/_rels/document.xml.rels': rels(`<Relationship Id="rId2" Type="${TYPE}/hyperlink" Target="https://example.com" TargetMode="External"/><Relationship TargetMode="External" Id="rId3" Target="file://///evil.example/share/x" Type="${TYPE}/oleObject"/>`) });
+  const untyped = makeDocx(CV, { 'word/_rels/document.xml.rels': rels('<Relationship Id="rId3" Target="https://evil.example/x" TargetMode="External"/>') });
+  assert.deepEqual([docxProblem(plain), docxProblem(linked), docxProblem(makeDocx(CV))], [null, null, null]);
+  assert.deepEqual([docxProblem(macros), docxProblem(macrosElsewhere)], ['macros', 'macros']);
+  assert.deepEqual([docxProblem(template), docxProblem(picture), docxProblem(mixed), docxProblem(untyped)], ['outside_content', 'outside_content', 'outside_content', 'outside_content']);
+  // at the door: 415, nothing kept
+  const d = direct();
+  const sam = d.store.createUser({ email: 'sam@example.com', role: 'user' });
+  for (const [bytes, why] of [[macros, 'macros'], [template, 'a remote template'], [picture, 'an outside picture']]) {
+    const r = await d.call('POST', '/api/files', sam, { body: bytes, query: 'kind=cv' });
+    assert.deepEqual([r.status, r.body.error], [415, 'bad_file'], why);
+    assert.match(r.body.message, /macros or content from outside/);
+  }
+  assert.deepEqual([d.store.filesOf(sam.id), allFilesIn(d.dir)], [[], []]);
+  for (const bytes of [plain, linked]) assert.equal((await d.call('POST', '/api/files', sam, { body: bytes, query: 'kind=cv' })).status, 201);
+});
+
+test('Low 8: an upload that arrives as its account is being deleted is answered 401 and leaves no folder behind', async () => {
+  const d = direct();
+  const sam = d.store.createUser({ email: 'sam@example.com', role: 'user' });
+  const li = d.store.createUser({ email: 'li@example.com', role: 'user' });
+  assert.equal((await d.call('POST', '/api/files', li, { body: makeDocx(CV), query: 'kind=cv' })).status, 201);
+  d.store.deleteUser(sam.id); // the account went after the request was let in
+  const r = await d.call('POST', '/api/files', sam, { body: makeDocx(CV), query: 'kind=cv' });
+  assert.deepEqual([r.status, r.body.error], [401, 'need_signin']);
+  assert.equal(fs.existsSync(path.join(d.dir, sam.id)), false, 'no folder of a person who is gone');
+  assert.equal(allFilesIn(d.dir).length, 1, 'and the other person\'s file is untouched');
+  // the same when the account goes while the file's text is being read: the answer is still a sign-in, never a saved value
+  const pat = d.store.createUser({ email: 'pat@example.com', role: 'user' });
+  const slow = direct({ extract: async () => { slow.store.deleteUser(pat2.id); slow.files.removeUser(pat2.id); return { paragraphs: CV }; }, summarizer: { summarizeDocument: async () => { throw new Error('no_user'); } }, worker: { documentFor: () => false, run: (fn) => fn() } });
+  const pat2 = slow.store.createUser({ email: 'pat@example.com', role: 'user' });
+  slow.store.setConsent(pat2.id, { kind: 'ai', value: 'Yes' });
+  const late = await slow.call('POST', '/api/files', pat2, { body: makeDocx(CV), query: 'kind=cv' });
+  assert.deepEqual([late.status, late.body.error], [401, 'need_signin']);
+  assert.equal(fs.existsSync(path.join(slow.dir, pat2.id)), false);
+  void pat;
 });

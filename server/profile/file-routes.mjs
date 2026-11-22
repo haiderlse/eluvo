@@ -1,7 +1,7 @@
 // Uploading a CV or a LinkedIn "Save to PDF", having it back, and removing it.
 //   POST   /api/files?kind=cv|linkedin   the raw bytes as the body
 //   GET    /api/files/:id                the person whose file it is, or the site owner (logged)
-//   DELETE /api/files/:id                the person whose file it is
+//   DELETE /api/files/:id                the person whose file it is; { "removeValues": true } also clears what was read from it
 // The file's text is data, never instructions: it goes through the same summary step as a session
 // (summary.mjs summarizeDocument), limited to the CV fields, with the uploader's own model, and
 // every value it proposes is checked like any other. Nothing of a file is logged: not its name, not
@@ -9,7 +9,7 @@
 import { validateField } from './validate.mjs';
 import { fieldOf } from './schema.mjs';
 import { isOwner } from './backend.mjs';
-import { sniff, extractText, MIME, MAX_FILE_BYTES, MAX_FILES_PER_USER } from './files.mjs';
+import { sniff, docxProblem, extractText, MIME, MAX_FILE_BYTES, MAX_FILES_PER_USER } from './files.mjs';
 import { createWorkGate } from '../auth/limits.mjs';
 
 const KINDS = new Set(['cv', 'linkedin']);
@@ -23,6 +23,9 @@ const REASON_MESSAGES = {
   already_processing: 'Your file is saved, but we are still reading the one before it. Upload it again when that is done.',
 };
 const STILL_READING = 'We are still reading the file you sent a moment ago. Wait for that to finish, then send this one.';
+const NOT_PLAIN = 'This Word file has macros or content from outside the file, so we cannot take it. Save it as a plain .docx or as a PDF and try again.';
+const KEPT = 'The file is removed. What we read from it is still in your profile. To remove that as well, remove the file with removeValues: true, or clear the values in Your profile.';
+const CLEARED = 'The file is removed, and so is what we read from it.';
 const TOO_BUSY = 'The server is busy reading other files. Try again in a moment.';
 const MAX_READS = 2; // files whose text is being read at one time (each is a worker thread, and for a PDF a tool)
 const MAX_READS_WAITING = 4; // and how many more may wait their turn; one more is answered 503
@@ -35,6 +38,12 @@ export function createFileRoutes({
   reads = createWorkGate({ max: MAX_READS, queue: MAX_READS_WAITING }), // how many files have their text read at once
 }) {
   const notFound = () => new HttpError(404, 'not_found', 'That was not found.');
+  // The account is gone (deleted while an upload was on its way): its folder, which the upload may
+  // have made again after the deletion emptied it, goes too. The answer is "sign in".
+  const gone = (user) => {
+    try { files?.removeUser(user.id); } catch { /* nothing of theirs is left to remove */ }
+    return new HttpError(401, 'need_signin', 'Sign in first.');
+  };
   const shown = ({ id, kind, name, mime, size, createdAt }) => ({ id, kind, name, mime, size, createdAt });
 
   // One try at reading a file with a model, counted in the database for this person and this day
@@ -90,6 +99,7 @@ export function createFileRoutes({
     const bytes = await readBody(req, MAX_FILE_BYTES);
     const type = sniff(bytes); // by its bytes: its name and what the browser called it decide nothing
     if (!type || (kind === 'linkedin' && type !== 'pdf')) throw new HttpError(415, 'bad_file', kind === 'linkedin' ? "Upload LinkedIn's own Save to PDF file." : 'Upload a PDF or a Word (.docx) file.');
+    if (type === 'docx' && docxProblem(bytes)) throw new HttpError(415, 'bad_file', NOT_PLAIN);
     if (store.filesOf(user.id).length >= MAX_FILES_PER_USER) throw new HttpError(409, 'too_many_files', 'You have the most files you can keep. Remove one first.');
 
     const name = `${kind}.${type}`; // a name of ours: the person's own file name is never kept
@@ -102,13 +112,13 @@ export function createFileRoutes({
           const value = validateField('resume_file', { fileId: id, name, uploadedAt: new Date(now()).toISOString() });
           if (value.ok) store.setField(user.id, 'resume_file', value.value, { source: 'upload' });
         } else {
-          store.setField(user.id, 'has_linkedin', 'Yes', { source: 'upload' });
+          store.setField(user.id, 'has_linkedin', 'Yes', { source: 'upload', fileId: id });
         }
         return id;
       });
     } catch (error) {
       files.remove(stored); // no row for it: no file either
-      if (error?.message === 'no_user') throw new HttpError(401, 'need_signin', 'Sign in first.');
+      if (error?.message === 'no_user') throw gone(user); // the account was deleted while this was on its way
       throw error;
     }
 
@@ -121,8 +131,10 @@ export function createFileRoutes({
       return send(res, 201, { fileId, ...failedAs('busy'), saved: linked }); // the last place went meanwhile: the file is kept, unread
     }
     if (text.noPdfTool) log('[profile] a PDF could not be read: pdftotext is not installed');
+    if (!store.userById(user.id)) throw gone(user); // the account went while the text was being read
     if (!text.paragraphs) return send(res, 201, { fileId, saved: linked, unreadable: true, message: UNREADABLE });
     const read = await readInto(user, kind, fileId, text.paragraphs);
+    if (!store.userById(user.id)) throw gone(user);
     return send(res, 201, { fileId, ...read, saved: read.saved === null ? null : read.saved + linked });
   }
 
@@ -145,15 +157,38 @@ export function createFileRoutes({
     return res.end(bytes);
   }
 
-  function remove(req, res, user, id) {
+  // Whether the person also wants what was read from the file removed: { "removeValues": true } as
+  // the body, or ?removeValues=true. Anything else that is sent must be a JSON object with a boolean.
+  async function wantsValuesRemoved(req, query) {
+    const raw = await readBody(req, 2000);
+    if (!raw?.length) return query.get('removeValues') === 'true';
+    let data;
+    try {
+      data = JSON.parse(raw.toString('utf8'));
+    } catch {
+      data = undefined;
+    }
+    const plain = data !== null && typeof data === 'object' && !Array.isArray(data);
+    if (!plain || (data.removeValues !== undefined && typeof data.removeValues !== 'boolean')) throw new HttpError(400, 'bad_request', 'Send { "removeValues": true } or nothing.');
+    return data.removeValues === true;
+  }
+
+  // Removing a file removes the file. The values that were read from it are the person's profile
+  // now and stay, unless they ask for them to go too (removeValues): then every value and record
+  // still marked as read from this file is removed, and nothing else. (Each one carries its file's
+  // id; one the person has since edited is theirs and stays.) Nothing is marked as "cleared": a new
+  // CV may fill those fields again.
+  async function remove(req, res, user, id, query) {
     const file = FILE_ID.test(id) ? store.fileById(id) : null;
     if (!file || file.userId !== user.id) throw notFound();
+    const removeValues = await wantsValuesRemoved(req, query);
     try { files?.remove(file.path); } catch { /* not one of ours: the row still goes */ }
-    store.transaction(() => {
+    const result = store.transaction(() => {
       store.deleteFile(file.id);
       if (store.getFields(user.id).resume_file?.value?.fileId === file.id) store.clearField(user.id, 'resume_file');
+      return removeValues ? { removed: store.removeValuesFromFile(user.id, file.id) } : { fromThisFile: store.valuesFromFile(user.id, file.id) };
     });
-    return send(res, 200, { ok: true, files: store.filesOf(user.id).map(shown) });
+    return send(res, 200, { ok: true, files: store.filesOf(user.id).map(shown), valuesKept: !removeValues, ...result, message: removeValues ? CLEARED : KEPT });
   }
 
   // True when the path is one of ours (and it has been answered); false for every other path.
@@ -168,7 +203,7 @@ export function createFileRoutes({
     }
     const id = pathname.slice('/api/files/'.length);
     if (req.method === 'GET') download(req, res, user, id);
-    else if (req.method === 'DELETE') remove(req, res, user, id);
+    else if (req.method === 'DELETE') await remove(req, res, user, id, query);
     else send(res, 405, { error: 'method_not_allowed' });
     return true;
   }

@@ -1,6 +1,12 @@
 // Uploaded files (a CV, a LinkedIn "Save to PDF"): how they are kept, and how their text is read.
 //   - Kept under DATA_DIR/files/<user id>/, which is never served, under a random name of our own,
 //     encrypted (AES-256-GCM, key FILES_KEY from the settings), readable only by the server's user.
+//     What FILES_KEY protects: the files as they lie on disk and in a back-up of DATA_DIR taken
+//     without server/.env. Such a copy cannot be read, and a file that was changed, swapped with
+//     another or moved to another name does not open. What it does not protect: the key sits in
+//     server/.env on the same machine, so anyone who can read that file, or who gets into the
+//     running server, can read every upload; and it does not cover the database (profiles and
+//     transcripts are not encrypted by it). Lose the key and the files cannot be read again.
 //   - What kind of file it is comes from its first bytes (sniff), never from its name or from what
 //     the browser said it was.
 //   - The text is read in memory, in a worker thread with a hard time limit (file-worker.mjs,
@@ -15,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { spawnSync } from 'node:child_process';
-import { listZip } from './zip.mjs';
+import { listZip, readZipEntry } from './zip.mjs';
 import { pdfText } from './file-text.mjs';
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -57,6 +63,11 @@ export function createFileStore({ dir, key }) {
     return file;
   };
 
+  // The file's own stored name is bound into its encryption (AES-GCM associated data): the bytes
+  // only open under the name they were saved as. Someone who can write in the folder but does not
+  // have the key cannot swap one person's file for another's, or move one to a new name.
+  const boundTo = (stored) => Buffer.from(`eluvo-file:${stored}`, 'utf8');
+
   function save(userId, buf) {
     const folder = folderOf(userId);
     if (!Buffer.isBuffer(buf)) throw badFile();
@@ -67,6 +78,7 @@ export function createFileStore({ dir, key }) {
     const name = `${crypto.randomBytes(16).toString('hex')}.bin`;
     const iv = crypto.randomBytes(IV_BYTES);
     const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    cipher.setAAD(boundTo(`${userId}/${name}`));
     const sealed = Buffer.concat([cipher.update(buf), cipher.final()]);
     fs.writeFileSync(path.join(folder, name), Buffer.concat([iv, cipher.getAuthTag(), sealed]), { mode: 0o600, flag: 'wx' });
     return `${userId}/${name}`;
@@ -83,10 +95,11 @@ export function createFileStore({ dir, key }) {
     if (raw.length < IV_BYTES + TAG_BYTES) throw badFile();
     try {
       const decipher = crypto.createDecipheriv('aes-256-gcm', key, raw.subarray(0, IV_BYTES));
+      decipher.setAAD(boundTo(stored));
       decipher.setAuthTag(raw.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
       return Buffer.concat([decipher.update(raw.subarray(IV_BYTES + TAG_BYTES)), decipher.final()]);
     } catch {
-      throw badFile(); // the wrong key, or the file was changed
+      throw badFile(); // the wrong key, the file was changed, or it is not under the name it was saved as
     }
   }
 
@@ -107,6 +120,43 @@ export function sniff(buf) {
   } catch {
     return null;
   }
+}
+
+// Why a Word file is not taken although it is one; null when it is fine.
+//   'macros'          it carries a macro project (vbaProject.bin): a .docm under a .docx's name;
+//   'outside_content' one of its relationships points outside the file (TargetMode="External"): a
+//                     remote template, picture, frame or object, which Word would fetch on opening.
+// An ordinary hyperlink (the link to a LinkedIn page in a CV) is also stored as an outside
+// relationship; it is fetched only if someone clicks it, and is allowed. A relationship part that
+// cannot be read is treated as outside content. One pass over each part, with caps.
+const RELS_PARTS = 60;
+const RELS_BYTES = 512 * 1024;
+export function docxProblem(buf) {
+  let entries;
+  try {
+    entries = listZip(buf, { maxEntries: DOCX_ENTRIES, maxTotalBytes: DOCX_TOTAL_BYTES });
+  } catch {
+    return null; // not a zip we take at all: sniff says so
+  }
+  if (entries.some((e) => e.name.toLowerCase().endsWith('vbaproject.bin'))) return 'macros';
+  const rels = entries.filter((e) => e.name.toLowerCase().endsWith('.rels'));
+  if (rels.length > RELS_PARTS) return 'outside_content';
+  for (const entry of rels) {
+    let xml;
+    try {
+      xml = readZipEntry(buf, entry.name, { maxBytes: RELS_BYTES })?.toString('utf8') ?? '';
+    } catch {
+      return 'outside_content';
+    }
+    for (let at = xml.indexOf('<Relationship'); at !== -1; at = xml.indexOf('<Relationship', at + 1)) {
+      const end = xml.indexOf('>', at);
+      const tag = end === -1 ? xml.slice(at, at + 4000) : xml.slice(at, Math.min(end, at + 4000));
+      if (tag.startsWith('<Relationships')) continue;
+      if (!/TargetMode\s{0,20}=\s{0,20}["']External["']/i.test(tag)) continue;
+      if (!/Type\s{0,20}=\s{0,20}["'][^"']{0,300}\/hyperlink["']/.test(tag)) return 'outside_content';
+    }
+  }
+  return null;
 }
 
 const PARSE_TIMEOUT_MS = 25_000;

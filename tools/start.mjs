@@ -129,6 +129,7 @@ if (saved.OWNER_EMAIL && !(saved.FILES_KEY || "").trim() && !process.env.FILES_K
 }
 if (firstRun || envText !== fs.readFileSync(envFile, "utf8")) {
   fs.writeFileSync(envFile, envText, { mode: 0o600 });
+  fs.chmodSync(envFile, 0o600); // the mode above only counts when the file is new: one that was already there is made private too (it holds the keys, FILES_KEY among them)
   console.log("Keys are kept in " + envFile + "\nThat file stays on this computer. To change a key later, edit it or start with --keys.\n");
 }
 
