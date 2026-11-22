@@ -58,6 +58,11 @@ export function parseNudgeMs(v) {
 }
 const BUSY_MESSAGE = 'Kim is with someone right now. Try again in a few minutes.';
 
+// What a person typed or tapped, as plain text: control characters (C0, C1) and line or paragraph separators become
+// spaces before it is used, so a message can never start a line of its own ("\nKim: ...") in what the brain reads.
+const NOT_PLAIN = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
+export const plainText = (s) => String(s).replace(NOT_PLAIN, ' ');
+
 const logError = (err) => console.error('[live] handler error:', err?.name, err?.code || '');
 
 class BadRequest extends Error {}
@@ -178,7 +183,8 @@ export function attachLive(server, deps) {
       const out = {
         frame: b64(msg.frame, { required: false }),
         state: deps.cleanState(msg.state),
-        history: deps.cleanHistory(msg.history),
+        // the history is the page's word for what was said: the same plain text, and nothing that is empty once cleaned
+        history: deps.cleanHistory(msg.history).map((t) => ({ ...t, content: plainText(t.content).trim() })).filter((t) => t.content),
       };
       if (audio) {
         if (msg.speechMs !== undefined && (typeof msg.speechMs !== 'number' || !Number.isFinite(msg.speechMs))) throw bad('speechMs');
@@ -317,7 +323,7 @@ export function attachLive(server, deps) {
     // transcription (and so no stt_done mark).
     function turnText(msg) {
       const arrival = Date.now();
-      const text = typeof msg.text === 'string' ? msg.text.trim() : '';
+      const text = typeof msg.text === 'string' ? plainText(msg.text).trim() : '';
       const p = parsed(() => {
         if (msg.typed !== undefined && typeof msg.typed !== 'boolean') throw bad('flags');
         if (!text || text.length > (msg.typed === true ? MAX_TYPED : MAX_TEXT)) throw bad('text');
