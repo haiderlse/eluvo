@@ -15,20 +15,29 @@ const KINDS = new Set(['cv', 'linkedin']);
 const FILE_ID = /^[0-9a-f-]{36}$/;
 const CV_FIELDS = ['work_history', 'highest_qualification', 'field_of_study', 'tickets_licences'];
 const UNREADABLE = "We couldn't read this file. You can still add your work history by hand.";
+const QUIET_REASONS = new Set(['not_configured', 'daily_limit', 'busy']); // not faults: nothing to log
+const REASON_MESSAGES = {
+  daily_limit: 'Your file is saved. We have read as many files as we can for you today. Upload it again tomorrow and we will fill in your profile from it.',
+  busy: 'Your file is saved, but we are too busy to read it right now. Upload it again in a little while.',
+};
 const WAIT_MS = 120_000; // how long an upload waits for its text to be read before it answers
 
 export function createFileRoutes({
   store, files, summarizer, worker, HttpError, readBody, send, limit, requireUser, requireOrigin, ownerEmail, now = Date.now,
-  extract = extractText, waitMs = WAIT_MS, log = console.error,
+  extract = extractText, waitMs = WAIT_MS, log = console.error, extractionsPerDay = 5,
 }) {
   const notFound = () => new HttpError(404, 'not_found', 'That was not found.');
   const shown = ({ id, kind, name, mime, size, createdAt }) => ({ id, kind, name, mime, size, createdAt });
 
-  // The CV fields are read out of the text, on the same line as every other model job, with the
-  // uploader's own model. { saved } | { saved: 0, extracted: false, reason } | { saved: null, pending: true }.
+  // One try at reading a file with a model, counted in the database for this person and this day
+  // (UTC). Removing a file does not give it back.
+  const claim = (userId) => store.claimExtraction(userId, { since: `${new Date(now()).toISOString().slice(0, 10)}T00:00:00.000Z`, max: extractionsPerDay });
+
+  // The CV fields are read out of the text, on the worker's line for documents (behind every
+  // summary), with the uploader's own model. { saved } | { saved: 0, extracted: false, reason } | { saved: null, pending: true }.
   async function readInto(user, kind, fileId, paragraphs) {
     const fixed = kind === 'cv' ? { has_resume: fieldOf('has_resume').values[0] } : {};
-    const job = worker.run(() => summarizer.summarizeDocument({ userId: user.id, fileId, paragraphs, only: CV_FIELDS, fixed }));
+    const job = worker.run(() => summarizer.summarizeDocument({ userId: user.id, fileId, paragraphs, only: CV_FIELDS, fixed, claim: () => claim(user.id) }));
     job.catch(() => {}); // answered below, or late: never an unhandled rejection
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(() => resolve('late'), waitMs); timer.unref?.(); });
@@ -38,15 +47,15 @@ export function createFileRoutes({
       return { saved: result.saved };
     } catch (error) {
       const code = typeof error?.code === 'string' && /^[a-z_]{1,40}$/.test(error.code) ? error.code : 'error';
-      if (code !== 'not_configured') log(`[profile] a file could not be read into the profile: ${code}`);
-      return { saved: 0, extracted: false, reason: code };
+      if (!QUIET_REASONS.has(code)) log(`[profile] a file could not be read into the profile: ${code}`);
+      return { saved: 0, extracted: false, reason: code, ...(REASON_MESSAGES[code] ? { message: REASON_MESSAGES[code] } : {}) };
     } finally {
       clearTimeout(timer);
     }
   }
 
   async function upload(req, res, user, query) {
-    limit(req, 'upload', { daily: false });
+    limit(req, 'upload', { daily: true }); // an upload can cost a model call: it counts toward the day's total, like a message
     if (!files) throw new HttpError(503, 'not_configured', 'File upload is not set up on this server yet.');
     const kind = query.get('kind');
     if (!KINDS.has(kind)) throw new HttpError(400, 'bad_request', 'Say what the file is: a CV, or a LinkedIn PDF.');

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
 import { fieldOf } from '../profile/schema.mjs';
-import { createSummarizer, OUTPUT_SCHEMA } from '../profile/summary.mjs';
+import { capDocument, DOCUMENT_CHARS, createSummarizer, OUTPUT_SCHEMA } from '../profile/summary.mjs';
 import { createProfileModel, modelForUser, clientOptions, PROFILE_MODEL } from '../profile/model.mjs';
 import { backendFor } from '../profile/backend.mjs';
 import { stateToUpdates } from '../profile/state-map.mjs';
@@ -508,4 +508,26 @@ test('a document goes through the same checks: only the fields asked for, saved 
   assert.equal((await f.summarizer.summarizeDocument({ userId: f.user.id, fileId: 'f', paragraphs: ['x'], only: ['work_history'] })).saved, 0);
   assert.equal((await f.summarizer.summarizeDocument({ userId: 'nobody', fileId: 'f', paragraphs: ['x'], only: ['work_history'] })).saved, 0);
   assert.equal(f.calls.length, 1);
+});
+
+test('H-2: a long document is cut to 30,000 characters before the model sees it: mostly its start, whole lines only, and a line that was cut away cannot be cited', async () => {
+  const f = fresh();
+  const paragraphs = Array.from({ length: 400 }, (_, i) => `Line ${i}: ${'worked the till and the floor '.repeat(7)}end${i}.`); // about 200 characters each, 80,000 in all
+  f.answer = out({ records: [{ type: 'work_history', data: [{ key: 'role', value: 'Barista' }], turn: 200 }] });
+  const kept = capDocument(paragraphs.map((text, index) => ({ index, text })));
+  const total = kept.reduce((n, t) => n + t.text.length, 0);
+  assert.ok(total <= DOCUMENT_CHARS && total > DOCUMENT_CHARS - 500, String(total));
+  assert.equal(DOCUMENT_CHARS, 30_000);
+  assert.ok(kept.every((t) => t.text === paragraphs[t.index]), 'whole lines, never a piece of one');
+  const head = kept.filter((t, i) => t.index === i).length;
+  assert.ok(head > kept.length * 0.7 && head < kept.length, 'mostly the start, and the last lines too');
+  assert.equal(kept.at(-1).index, 399);
+  assert.deepEqual(capDocument([{ index: 0, text: 'short' }]), [{ index: 0, text: 'short' }], 'a short document is left alone');
+  // through the summary: the model is sent no more than that, and line 200 (cut away) cannot be cited
+  paragraphs[200] = 'Barista at the Corner Cafe for two years, on the till and the floor.';
+  const result = await f.summarizer.summarizeDocument({ userId: f.user.id, fileId: 'f', paragraphs, only: ['work_history'] });
+  const sent = f.calls[0].user.split('\n\nCURRENT VALUES')[0];
+  assert.ok(sent.length < DOCUMENT_CHARS + 400 * 20, String(sent.length));
+  assert.ok(sent.includes('[0] Person: "Line 0:') && sent.includes('[399] Person: "Line 399:') && !sent.includes('[200] Person:'));
+  assert.deepEqual([result.saved, result.dropped.citation], [0, 1]);
 });

@@ -147,6 +147,7 @@ function accountLimits() {
       upload: readLimit(env, "UPLOAD_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // file uploads per visitor per window
       addressFails: readLimit(env, "ADDRESS_MAX_FAILS", { def: 20, min: 1, max: 10000 }), // wrong sign-ins per address in 15 minutes
       signupsPerDay: readLimit(env, "SIGNUPS_PER_DAY", { def: 200, min: 1, max: 100000 }), // new accounts per day, everyone together
+      extractionsPerDay: readLimit(env, "EXTRACTIONS_PER_DAY", { def: 5, min: 1, max: 1000 }), // files read by a model per person per day
     };
   } catch (err) {
     console.error(`\n${err.message} Fix it in server/.env, or remove the line to use the default.\n`);
@@ -351,7 +352,7 @@ const profileRoutes = accounts
   : null;
 // A file's text is read into the profile on the summary worker's own line, with the uploader's own model.
 const fileRoutes = accounts
-  ? createFileRoutes({ store, files, summarizer, worker: summaryWorker, HttpError, readBody, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL })
+  ? createFileRoutes({ store, files, summarizer, worker: summaryWorker, HttpError, readBody, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL, extractionsPerDay: ACCOUNT_LIMITS.extractionsPerDay })
   : null;
 // The owner's page (profile/admin-routes.mjs): the owner only, every look logged, every list paged.
 const adminRoutes = accounts

@@ -393,3 +393,50 @@ test('a file is read off the main thread: a read that takes too long is stopped 
   fs.writeFileSync(spinner, 'import { parentPort } from "node:worker_threads"; parentPort.postMessage({ paragraphs: "not a list" });\n');
   assert.deepEqual(await extractText(makeDocx(CV), 'docx', { workerFile: spinner }), { unreadable: true });
 });
+
+test('H-2: a person\'s files are read by the model at most EXTRACTIONS_PER_DAY times a day, counted in the database so removing a file gives nothing back; uploads count toward the day\'s total', async () => {
+  const anthropic = await startFakeAnthropic({ reply: () => JSON.stringify({ fields: [], records: [], safety: { out_of_scope: false, support_reason: null } }) });
+  cleanups.push(() => anthropic.close());
+  const s = await server({ ANTHROPIC_API_KEY: 'sk-ant-fake', ANTHROPIC_BASE_URL: anthropic.url, EXTRACTIONS_PER_DAY: '2' });
+  const sam = await s.join();
+  const li = await s.join({ email: 'li@example.com', first_name: 'Li' });
+  const docx = makeDocx(CV);
+  const ids = [];
+  for (let i = 0; i < 2; i += 1) {
+    const r = await s.upload(sam, docx);
+    assert.deepEqual([r.status, r.json.saved, r.json.extracted], [201, i === 0 ? 1 : 0, undefined], JSON.stringify(r.json)); // has_resume is new the first time only
+    ids.push(r.json.fileId);
+  }
+  assert.equal(anthropic.calls.length, 2);
+  const third = await s.upload(sam, docx);
+  assert.deepEqual([third.status, third.json.saved, third.json.extracted, third.json.reason], [201, 0, false, 'daily_limit'], 'the file is kept; it is just not read today');
+  assert.match(third.json.message, /tomorrow/);
+  assert.equal(anthropic.calls.length, 2, 'the model was not asked');
+  // removing files does not give the tries back
+  for (const id of [...ids, third.json.fileId]) assert.equal((await s.call(`/api/files/${id}`, { cookie: sam.cookie, method: 'DELETE' })).status, 200);
+  assert.equal((await s.upload(sam, docx)).json.reason, 'daily_limit');
+  assert.equal(anthropic.calls.length, 2);
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM extractions WHERE user_id = ?').get(sam.id).n, 2);
+  // it is each person's own count, and yesterday's do not count today
+  assert.equal((await s.upload(li, docx)).json.extracted, undefined);
+  assert.equal(anthropic.calls.length, 3);
+  s.db.prepare("UPDATE extractions SET at = '2020-01-01T00:00:00.000Z' WHERE user_id = ?").run(sam.id);
+  assert.equal((await s.upload(sam, docx)).json.extracted, undefined);
+  assert.equal(anthropic.calls.length, 4);
+  // a file with no words in it costs no try
+  const before = s.db.prepare('SELECT COUNT(*) AS n FROM extractions').get().n;
+  assert.equal((await s.upload(li, makeDocx(['x']))).json.unreadable, true);
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM extractions').get().n, before);
+  // the default is 5, and a value that is not a number stops the server
+  assert.match(fs.readFileSync(new URL('../.env.example', import.meta.url), 'utf8'), /# EXTRACTIONS_PER_DAY=5/);
+  await assert.rejects(startServer({ OWNER_EMAIL: 'owner@example.com', EXTRACTIONS_PER_DAY: 'lots' }), /EXTRACTIONS_PER_DAY must be a whole number/);
+
+  // uploads are counted in the day's total for the whole site, like chat
+  const tight = await server({ DAILY_LIMIT: '2' });
+  const pat = await tight.join();
+  assert.equal((await tight.upload(pat, docx)).status, 201);
+  assert.equal((await tight.upload(pat, docx)).status, 201);
+  const over = await tight.upload(pat, docx);
+  assert.deepEqual([over.status, over.json.error], [429, 'rate_limited']);
+  assert.equal(tight.store.filesOf(pat.id).length, 2);
+});

@@ -1,20 +1,22 @@
 // When summaries run. One at a time, in a line: an ended session is summarised once; a failure is
 // tried again later, a bounded number of times, with longer and longer waits; a restart ends what
-// was left open and picks up everything still waiting. Any other model job (a CV) can share the
-// line through run(). Every database step here is one small statement: nothing is held open while
+// was left open and picks up everything still waiting. Reading an uploaded document (run()) waits
+// on a second, bounded line that only moves when no summary is waiting: a summary is never queued
+// behind an upload. Still one model job at a time in all. Every database step here is one small statement: nothing is held open while
 // the model works. The only log line has a code and a count, never content.
 
 const BACKOFF_MS = [60_000, 300_000]; // the wait after the first failed try, and after the second; the third is the last
 const codeOf = (error) => (typeof error?.code === 'string' && /^[a-z_]{1,40}$/.test(error.code) ? error.code : 'error');
 
-export function createSummaryWorker({ store, summarizer, now = Date.now, setTimer = setTimeout, backoffMs = BACKOFF_MS, maxAttempts = 3, idleMs = 30 * 60_000, log = console.error }) {
-  const line = []; // jobs waiting: { id } for a summary, { fn, resolve, reject } for other work
+export function createSummaryWorker({ store, summarizer, now = Date.now, setTimer = setTimeout, backoffMs = BACKOFF_MS, maxAttempts = 3, idleMs = 30 * 60_000, maxDocuments = 20, log = console.error }) {
+  const line = []; // summaries waiting: { id }
+  const documents = []; // other model work waiting (an uploaded file): { fn, resolve, reject }; lower priority
   const known = new Set(); // session ids waiting in the line, running, or waiting for their next try
   let running = false;
   let waiters = [];
 
   function settle() {
-    if (running || line.length) return;
+    if (running || line.length || documents.length) return;
     const all = waiters;
     waiters = [];
     for (const resolve of all) resolve();
@@ -63,8 +65,8 @@ export function createSummaryWorker({ store, summarizer, now = Date.now, setTime
   async function pump() {
     if (running) return;
     running = true;
-    while (line.length) {
-      const job = line.shift();
+    while (line.length || documents.length) {
+      const job = line.length ? line.shift() : documents.shift(); // every summary first
       if (job.fn) {
         try {
           job.resolve(await job.fn());
@@ -146,8 +148,13 @@ export function createSummaryWorker({ store, summarizer, now = Date.now, setTime
     sessionStarting: (userId) => { queueFor(userId); },
     sweepAtStartup,
     sweepLive,
-    // Other model work on the same line, one job at a time. Resolves with what fn gives.
-    run: (fn) => new Promise((resolve, reject) => { line.push({ fn, resolve, reject }); pump(); }),
+    // Other model work (reading an uploaded file), behind every summary, one job at a time. Resolves
+    // with what fn gives. When maxDocuments are already waiting it is refused at once (code busy).
+    run: (fn) => new Promise((resolve, reject) => {
+      if (documents.length >= maxDocuments) return reject(Object.assign(new Error('busy'), { code: 'busy' }));
+      documents.push({ fn, resolve, reject });
+      return pump();
+    }),
     // Resolves when nothing is waiting or running (a try booked for later does not count).
     idle: () => new Promise((resolve) => { waiters.push(resolve); settle(); }),
   };

@@ -73,8 +73,8 @@ test('an ended session is summarised once; a second enqueue of the same id is ig
   assert.deepEqual(f.timers, []);
 });
 
-test('summaries run one at a time, in order, and other model work shares the same line', async () => {
-  const f = fresh();
+test('summaries run one at a time, in order; documents wait on a line of their own behind every summary, so a summary is never queued behind an upload', async () => {
+  const f = fresh({ worker: { maxDocuments: 3 } });
   const ids = [f.session(), f.session(), f.session()];
   let running = 0;
   let most = 0;
@@ -83,13 +83,28 @@ test('summaries run one at a time, in order, and other model work shares the sam
   f.behave = (id) => work(ids.indexOf(id))().then(() => DONE);
   f.worker.enqueue(ids[0]);
   const cv = f.worker.run(work('cv'));
+  const cv2 = f.worker.run(work('cv2'));
   f.worker.enqueue(ids[1]);
   const broken = f.worker.run(async () => { throw new Error('the upload failed'); });
   f.worker.enqueue(ids[2]);
+  // the documents' line is bounded: one more than it holds is refused at once, and nothing is run for it
+  let ran = false;
+  await assert.rejects(f.worker.run(async () => { ran = true; }), (e) => e.code === 'busy');
   assert.equal(await cv, 'cv');
+  assert.equal(await cv2, 'cv2');
   await assert.rejects(broken, /the upload failed/);
   await f.worker.idle();
-  assert.deepEqual([most, order], [1, [0, 'cv', 1, 2]]);
+  assert.deepEqual([most, order, ran], [1, [0, 1, 2, 'cv', 'cv2'], false], 'one job at a time, and every summary before any document');
+  // a summary that ends while a document is being read goes before the next document
+  const late = f.session();
+  ids.push(late);
+  const first = f.worker.run(work('doc-a'));
+  const second = f.worker.run(work('doc-b'));
+  await new Promise((r) => setTimeout(r, 1));
+  f.worker.enqueue(late);
+  await Promise.all([first, second]);
+  await f.worker.idle();
+  assert.deepEqual(order.slice(5), ['doc-a', 3, 'doc-b']);
   await f.worker.idle(); // nothing waiting: answers at once
 });
 

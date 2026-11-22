@@ -56,6 +56,30 @@ export const OUTPUT_SCHEMA = Object.freeze({
 });
 
 const fail = (code) => Object.assign(new Error(code), { code });
+
+// How much of an uploaded document a model is sent: a cap on what one upload can cost. A longer
+// document keeps mostly its start (a CV leads with what matters) and its last lines, and loses the
+// middle. Whole lines only: a line is in or out, never cut, so every line kept can still be cited.
+export const DOCUMENT_CHARS = 30_000;
+const DOCUMENT_HEAD = 0.8;
+// turns: [{ index, text }]. The ones kept, in order, with their own index.
+export function capDocument(turns) {
+  if (turns.reduce((n, t) => n + t.text.length, 0) <= DOCUMENT_CHARS) return turns;
+  const head = [];
+  let used = 0;
+  let i = 0;
+  while (i < turns.length && used + turns[i].text.length <= DOCUMENT_CHARS * DOCUMENT_HEAD) {
+    used += turns[i].text.length;
+    head.push(turns[i]);
+    i += 1;
+  }
+  const tail = [];
+  for (let j = turns.length - 1; j >= i && used + turns[j].text.length <= DOCUMENT_CHARS; j -= 1) {
+    used += turns[j].text.length;
+    tail.unshift(turns[j]);
+  }
+  return [...head, ...tail];
+}
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const wordsOf = (text) => String(text ?? '').toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
@@ -367,19 +391,23 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
 
   // An uploaded document (a CV): its paragraphs are read as the person's own lines. only: the fields
   // it may fill. fixed: values set directly (still checked). Saved with the source `upload`.
-  async function summarizeDocument({ userId, paragraphs, only, fixed = {} }) {
+  // claim(): asked once, just before the model is (so only a real model call is counted); false means
+  // this person has used up today's readings, and the error has the code daily_limit.
+  async function summarizeDocument({ userId, paragraphs, only, fixed = {}, claim = () => true }) {
     const user = store.userById(userId);
     if (!user) return done();
     const before = allowedForSummary(store.consentsOf(userId), { only });
     if (before.size === 0) return done();
-    const turns = (Array.isArray(paragraphs) ? paragraphs : []).filter((p) => typeof p === 'string' && p.trim()).map((text, index) => ({ index, role: 'user', text }));
-    const lines = turns.map((t) => `[${t.index}] Person: ${JSON.stringify(t.text.slice(0, MAX_TURN_CHARS))}`);
-    const citable = new Map(turns.map((t) => [t.index, fold(t.text.slice(0, MAX_TURN_CHARS))]));
+    const turns = capDocument((Array.isArray(paragraphs) ? paragraphs : []).filter((p) => typeof p === 'string' && p.trim()).map((text, index) => ({ index, role: 'user', text: text.slice(0, MAX_TURN_CHARS) })));
+    const lines = turns.map((t) => `[${t.index}] Person: ${JSON.stringify(t.text)}`);
+    const citable = new Map(turns.map((t) => [t.index, fold(t.text)]));
     let output = null;
     if (turns.length) {
       const fields = store.getFields(userId);
       const offered = offeredOf(before, fields);
-      output = checkOutput(await modelFor(user).json({ system: systemPrompt(), user: userMessage({ lines, offered, current: currentOf(offered, fields), what: 'DOCUMENT' }), schema: OUTPUT_SCHEMA }));
+      const model = modelFor(user); // throws not_configured before anything is counted
+      if (claim() !== true) throw fail('daily_limit');
+      output = checkOutput(await model.json({ system: systemPrompt(), user: userMessage({ lines, offered, current: currentOf(offered, fields), what: 'DOCUMENT' }), schema: OUTPUT_SCHEMA }));
     }
     try {
       return store.transaction(() => {
