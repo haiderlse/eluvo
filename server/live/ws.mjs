@@ -77,7 +77,8 @@ function b64(value, { required }) {
 // Optional, for accounts (absent: exactly as above):
 //   originOk?(req) -> boolean   replaces the origin rule below at the upgrade (a missing Origin can be refused);
 //   userOf?(req) -> user | null the signed-in person, asked after the origin check; null is refused with 401;
-//   canTalk?(user) -> null | { code, message }   asked in start before anything is claimed; a refusal ends the call;
+//   canTalk?(user) -> null | { code, message }   asked in start: a refusal ends the call, and closes and releases the
+//     video session that was made for it;
 //   createBrain({ persona, mode, user })   also gets the person;
 //   record?({ user, mode, persona }) -> { observe(msg), mergeStop?(), merge?(), cancelMerge?(), end(reason) }   made in
 //     start after the brain: it sees every message the session sends, after the page has been sent it, is told when the page stops the guide for a
@@ -238,7 +239,12 @@ export function attachLive(server, deps) {
       const made = deps.avatarOf?.(msg.avatarSessionId);
       if (made !== undefined && made !== who) throw bad('avatar');
       const refusal = user && deps.canTalk ? deps.canTalk(user) : null;
-      if (refusal) { // this person may not talk (no consent to AI replies, or no brain for them): nothing is claimed
+      if (refusal) { // this person may not talk (no consent to AI replies, or no brain for them)
+        // the video session made for this call is closed and forgotten now, not when its time runs out
+        if (typeof msg.avatarSessionId === 'string' && deps.claimSession(msg.avatarSessionId)) {
+          deps.avatar.close(msg.avatarSessionId).catch(() => {});
+          deps.releaseSession(msg.avatarSessionId);
+        }
         fail(refusal.code, refusal.message);
         ws.close(1000, 'refused');
         return;

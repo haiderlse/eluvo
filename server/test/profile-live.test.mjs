@@ -484,24 +484,37 @@ test('ws: with userOf, an upgrade with no user is refused 401; without userOf no
   assert.equal(asked, 1);
 });
 
-test('ws: canTalk refusal sends its code and holds no slot', async () => {
+test('ws: canTalk refusal sends its code, and the video session is closed and released at once (I-5)', async () => {
   const user = { id: 'u1' };
   let allow = false;
   const made = [];
+  const closed = [];
+  const quiet = async () => {};
   const stack = await inProcess({
     userOf: () => user,
     canTalk: (u) => { assert.equal(u, user); return allow ? null : { code: 'no_ai_consent', message: 'You turned off AI replies.' }; },
     createBrain: (opts) => { made.push(opts); return standInBrain(); },
+    avatar: { say: async () => ({}), stop: quiet, state: quiet, close: async (id) => { closed.push(id); } },
   });
   const c = await begin(stack);
   assert.deepEqual(await c.next(ofType('error')), { type: 'error', code: 'no_ai_consent', message: 'You turned off AI replies.' });
   assert.equal(await c.closed, 1000);
-  assert.deepEqual([stack.slots.claimed, made.length], [0, 0], 'no video session was claimed and no brain was made');
+  assert.equal(made.length, 0, 'no brain was made');
+  assert.deepEqual([closed, stack.slots.claimed, stack.slots.released], [['v1'], 1, 1], 'the video session does not wait for its time-out: it is closed and forgotten now');
   allow = true;
   const ok = await begin(stack); // the one live slot is free
   ok.send({ type: 'hello', state: {}, history: [] });
   await ok.next(finished);
-  assert.equal(stack.slots.claimed, 1);
+  assert.equal(stack.slots.claimed, 2);
+
+  // a video session that is not this server's own is never closed for a refusal
+  allow = false;
+  const other = await inProcess({ userOf: () => user, canTalk: () => ({ code: 'not_configured', message: 'x' }), claimSession: () => false,
+    avatar: { say: async () => ({}), stop: quiet, state: quiet, close: async (id) => { closed.push(`other:${id}`); } } });
+  const d = await begin(other);
+  assert.equal((await d.next(ofType('error'))).code, 'not_configured');
+  assert.equal(await d.closed, 1000);
+  assert.deepEqual(closed, ['v1']);
 });
 
 test('ws: createBrain receives the user, at the start and at a mode switch', async () => {
@@ -702,7 +715,7 @@ async function liveAccounts(env = {}) {
   const db = openDb(path.join(s.dataDir, 'cquest.db'));
   cleanups.push(() => db.close());
   const join = async (overrides) => cookieOf(await api(s.base, '/api/auth/signup', { method: 'POST', body: goodSignup(overrides) }));
-  return { ...s, ws: `ws://127.0.0.1:${s.port}/api/live`, store: createStore(db), join };
+  return { ...s, ws: `ws://127.0.0.1:${s.port}/api/live`, store: createStore(db), join, avatar };
 }
 
 test('with accounts on, the video routes and the live socket need a signed-in person and this site\'s own Origin', async () => {
@@ -748,18 +761,30 @@ test('with accounts on, the video routes and the live socket need a signed-in pe
   assert.ok(!s.output().includes('I feel stuck') && !s.errors().includes('I feel stuck'), 'turn text is never logged');
   assert.ok(!s.output().includes('Nice to see you') && !s.errors().includes('Nice to see you'));
 
-  // someone who is not the owner never reaches the subscription: with no API key they are told so, and nothing is claimed
+  // someone who is not the owner never reaches the subscription: with no API key no video session is even made for them
   const sam = await s.join();
+  const before = s.avatar.calls.filter((call) => call.method === 'POST' && call.path === '/v1/sessions').length;
   const theirs = await api(s.base, '/avatar/sessions', { method: 'POST', body: {}, cookie: sam });
-  const samSid = (await theirs.json()).session_id;
-  const d = connect(s.ws, { headers: { cookie: sam }, origin: s.base });
+  assert.deepEqual([theirs.status, (await theirs.json()).error], [503, 'not_configured']);
+  assert.equal(s.avatar.calls.filter((call) => call.method === 'POST' && call.path === '/v1/sessions').length, before);
+  assert.deepEqual(s.store.sessionsOf(s.store.userByEmail('sam@example.com').id), []);
+
+  // AI replies turned off after the video session was made: the start is refused, and the video session is closed at once
+  const mine = await (await api(s.base, '/avatar/sessions', { method: 'POST', body: {}, cookie: owner })).json();
+  s.store.setConsent(ownerId, { kind: 'ai', value: 'No' });
+  const off = await api(s.base, '/avatar/sessions', { method: 'POST', body: {}, cookie: owner });
+  assert.deepEqual([off.status, (await off.json()).error], [403, 'no_ai_consent']);
+  const d = connect(s.ws, { headers: { cookie: owner }, origin: s.base });
   assert.equal(await d.opened, 'open');
   d.send({ type: 'auth', code: '' });
   await d.next(ofType('ready'));
-  d.send({ type: 'start', avatarSessionId: samSid });
-  assert.equal((await d.next(ofType('error'))).code, 'not_configured');
+  d.send({ type: 'start', avatarSessionId: mine.session_id });
+  assert.equal((await d.next(ofType('error'))).code, 'no_ai_consent');
   assert.equal(await d.closed, 1000);
-  assert.deepEqual(s.store.sessionsOf(s.store.userByEmail('sam@example.com').id), []);
+  await until(() => s.avatar.calls.some((call) => call.method === 'DELETE' && call.path === `/v1/sessions/${mine.session_id}`));
+  assert.equal(s.store.sessionsOf(ownerId).length, 1, 'nothing new was saved');
+  // ending a video session is still allowed (the page tidies up), and the released one is gone
+  assert.equal((await api(s.base, `/avatar/sessions/${mine.session_id}`, { method: 'DELETE', cookie: owner })).status, 404);
 });
 
 test('with no OWNER_EMAIL the live socket and the video routes are as before', async () => {

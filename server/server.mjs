@@ -548,8 +548,13 @@ const server = http.createServer(async (req, res) => {
       if (!liveAllowed(req)) throw new HttpError(401, "need_code", "Live needs an access code when other computers can reach this server.");
       if (accounts) {
         // A video session is only made or ended for a signed-in person, by this site's own page.
-        accounts.requireUser(req);
+        const caller = accounts.requireUser(req);
         accounts.requireOrigin(req);
+        if (req.method === "POST") {
+          // No video session is made or set up for someone who may not talk (AI replies off, or no brain for them).
+          const refusal = mayTalk(caller);
+          if (refusal) throw new HttpError(refusal.code === "not_configured" ? 503 : 403, refusal.code, refusal.message);
+        }
       }
       return send(res, 200, await proxy.route(req, pathname));
     }
