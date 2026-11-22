@@ -20,6 +20,7 @@ const MAX_TEXT = 300; // a tapped reply
 const MAX_TYPED = 1000; // a typed message: turn_text with typed: true
 const PACES = new Set(['slow', 'normal']);
 const DEFAULT_PERSONA = 'kim'; // the site has one AI professional
+const REVOKE_MS = 250; // a revoked socket that has not closed by then is cut off
 const SWITCH_GAP_MS = 5000; // a mode switch at most once in this long, per call
 const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'turn_text', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking',
   'repeat', 'pace', 'pause_call', 'resume_call', 'mode', 'nudge', 'dropped']);
@@ -150,7 +151,8 @@ export function attachLive(server, deps) {
   });
 
   function onConnection(ws, req, user) {
-    const send = (msg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
+    let revoked = false; // this socket was shut from the server's side: nothing more is sent, and nothing it sends is handled
+    const send = (msg) => { if (!revoked && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
     const fail = (code, message) => send({ type: 'error', code, message });
     let authed = false;
     let session = null;
@@ -164,8 +166,21 @@ export function attachLive(server, deps) {
     let lastSwitch = -Infinity;
     let recorder = null; // saves the call for the signed-in person (deps.record)
     let endReason = null; // why the server itself closed the call: cap or heartbeat
-    // Closes this socket from outside the call: the page is told to sign in, and the call is saved with the reason.
-    const entry = { end(why) { endReason = why; fail('need_signin', SIGNED_OUT_MESSAGE); ws.close(1000, 'signed_out'); } };
+    // Shuts this socket now, for good: the page is told why, and from that moment nothing it sends is handled. The work
+    // in progress is stopped and the live slot, the video session and the saving are let go at once, without waiting
+    // for the page to answer the close. A page that never answers is cut off after a moment.
+    function revoke(why, code, message, last) {
+      if (revoked) return;
+      endReason = why;
+      fail(code, message);
+      if (last) send(last);
+      revoked = true;
+      release(1000);
+      ws.close(1000, why === 'refused' ? 'refused' : 'signed_out');
+      setTimeout(() => { if (ws.readyState !== ws.CLOSED) ws.terminate(); }, deps.revokeMs ?? REVOKE_MS).unref();
+    }
+    // Closes this socket from outside the call (closeUser): the call is saved with the reason.
+    const entry = { end(why) { revoke(why, 'need_signin', SIGNED_OUT_MESSAGE); } };
     if (user?.id !== undefined) {
       if (!socketsOf.has(user.id)) socketsOf.set(user.id, new Set());
       socketsOf.get(user.id).add(entry);
@@ -257,8 +272,7 @@ export function attachLive(server, deps) {
           deps.avatar.close(msg.avatarSessionId).catch(() => {});
           deps.releaseSession(msg.avatarSessionId);
         }
-        fail(refusal.code, refusal.message);
-        ws.close(1000, 'refused');
+        revoke('refused', refusal.code, refusal.message); // nothing this socket sends after it is handled
         return;
       }
       if (active) {
@@ -420,10 +434,7 @@ export function attachLive(server, deps) {
       // Whether this person may still talk is asked again here: AI replies turned off during the call end it.
       const refusal = user && deps.canTalk ? deps.canTalk(user) : null;
       if (refusal) {
-        endReason = 'refused';
-        fail(refusal.code, refusal.message);
-        send({ type: 'mode', value: mode, ok: false });
-        ws.close(1000, 'refused');
+        revoke('refused', refusal.code, refusal.message, { type: 'mode', value: mode, ok: false });
         return undefined;
       }
       const at = Date.now();
@@ -515,6 +526,7 @@ export function attachLive(server, deps) {
     }
 
     ws.on('message', (raw, isBinary) => {
+      if (revoked || ws.readyState !== ws.OPEN) return; // shut, or closing: whatever was still on its way is dropped
       try {
         handle(parse(raw, isBinary));
       } catch (err) {
@@ -523,7 +535,11 @@ export function attachLive(server, deps) {
       }
     });
     ws.on('error', () => {});
-    ws.on('close', async (code) => {
+    // Lets go of everything this socket holds. Once only: at the close, or sooner when the socket is revoked.
+    let released = false;
+    function release(code) {
+      if (released) return;
+      released = true;
       const mine = user?.id !== undefined ? socketsOf.get(user.id) : null;
       if (mine) {
         mine.delete(entry);
@@ -541,10 +557,10 @@ export function attachLive(server, deps) {
       if (holding) active = false;
       holding = false;
       if (sessionId) deps.releaseSession(sessionId);
-      try {
-        if (session) await session.close();
-      } catch { /* already closing */ }
-    });
+      // stops the reply in progress, closes the brain and the video session
+      if (session) Promise.resolve().then(() => session.close()).catch(() => { /* already closing */ });
+    }
+    ws.on('close', (code) => release(code));
   }
 
   // Closes every live socket of one person. why: the reason their call is saved with (signed_out, account_deleted,
@@ -555,5 +571,5 @@ export function attachLive(server, deps) {
     return mine.length;
   }
 
-  return { close: () => wss.close(), closeUser };
+  return { close: () => wss.close(), closeUser, clients: () => wss.clients.size };
 }

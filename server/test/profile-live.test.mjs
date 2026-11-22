@@ -600,6 +600,73 @@ test('ws: canTalk is asked again at a mode switch; a refusal there ends the call
   assert.deepEqual(reasons, ['refused']);
 });
 
+test('ws: a revoked socket is shut at once: later messages are dropped, no brain call starts, and the slot is free without waiting for the close', async () => {
+  const sam = { id: 'sam' };
+  const li = { id: 'li' };
+  let allow = true;
+  let replies = 0;
+  const made = [];
+  const reasons = [];
+  const closedVideo = [];
+  const quiet = async () => {};
+  const stack = await inProcess({
+    userOf: (req) => (req.headers.cookie === 'who=li' ? li : sam),
+    canTalk: (u) => (allow || u === li ? null : { code: 'no_ai_consent', message: 'You turned off AI replies.' }),
+    createBrain: (opts) => { made.push(opts.mode); return { async *reply() { replies += 1; yield '@@EMO neutral\nHi.\n@@STATE {}'; }, close() {} }; },
+    record: () => ({ observe() {}, end: (reason) => reasons.push(reason) }),
+    avatar: { say: async () => ({}), stop: quiet, state: quiet, close: async (id) => { closedVideo.push(id); } },
+  });
+  const c = await begin(stack, { headers: { cookie: 'who=sam' } });
+  c.send({ type: 'hello', state: {}, history: [] });
+  await c.next(finished);
+  assert.equal(replies, 1);
+
+  // signed out (or the account deleted): everything is let go in the same step, before the page has answered the close
+  assert.equal(stack.live.closeUser('sam', 'signed_out'), 1);
+  assert.deepEqual([stack.slots.released, reasons], [1, ['signed_out']], 'the slot and the saving are released in the same step');
+  await until(() => closedVideo.includes('v1')); // the video session is closed as soon as the reply in progress has stopped
+  c.send({ type: 'turn_text', text: 'still here', state: {}, history: [] }); // sent before the page has seen the close
+  c.send({ type: 'turn', audio: AUDIO, state: {}, history: [] });
+  c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  const other = await begin(stack, { headers: { cookie: 'who=li' } }, { avatarSessionId: 'v2' }); // the one live slot is free already
+  other.send({ type: 'hello', state: {}, history: [] });
+  await other.next(finished);
+  assert.equal((await c.next(ofType('error'))).code, 'need_signin');
+  await c.closed;
+  assert.deepEqual([replies, made], [2, ['quest', 'quest']], 'the revoked socket\'s turns never reached a brain');
+  assert.deepEqual(reasons, ['signed_out'], 'and the call was ended once');
+  other.ws.close(1000);
+  await other.closed;
+  await until(() => reasons.length === 2);
+
+  // the same when the refusal comes at a mode switch: what follows the switch in the same breath is dropped
+  const d = await begin(stack, { headers: { cookie: 'who=sam' } }, { avatarSessionId: 'v3' });
+  d.send({ type: 'hello', state: {}, history: [] });
+  await d.next(finished);
+  const before = replies;
+  allow = false;
+  await new Promise((r) => setTimeout(r, 5));
+  d.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  d.send({ type: 'turn_text', text: 'and another thing', state: {}, history: [] });
+  assert.equal((await d.next(ofType('error'))).code, 'no_ai_consent');
+  await d.closed;
+  assert.equal(replies, before);
+  assert.equal(reasons.at(-1), 'refused');
+  assert.ok(closedVideo.includes('v3'));
+});
+
+test('ws: a revoked socket whose page never answers the close is cut off after a moment', async () => {
+  const stack = await inProcess({ userOf: () => ({ id: 'sam' }), revokeMs: 30 });
+  const c = await begin(stack);
+  c.send({ type: 'hello', state: {}, history: [] });
+  await c.next(finished);
+  c.ws._socket.pause(); // a page that has stopped reading: the close handshake never finishes
+  const t = Date.now();
+  stack.live.closeUser('sam', 'account_deleted');
+  await until(() => stack.live.clients() === 0, 2000);
+  assert.ok(Date.now() - t < 1500);
+});
+
 // A stack whose calls are recorded in a real store.
 async function recorded(deps = {}) {
   const f = fresh();
