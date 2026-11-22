@@ -551,6 +551,10 @@ test('the example settings and the start tool know about accounts', () => {
   for (const key of ['OWNER_EMAIL=', 'OWNER_SETUP_TOKEN=', '# DATA_DIR=', '# PROFILE_MODEL=claude-haiku-5-5']) assert.ok(example.split('\n').includes(key), key);
   const start = fs.readFileSync(new URL('../../tools/start.mjs', import.meta.url), 'utf8');
   assert.match(start, /askPlain\(rl, "OWNER_EMAIL"/); // asked on the first run and with --keys, and shown as typed
+  // uploads: the key is in the example (empty), and the start tool makes one, 32 random bytes, without showing it
+  assert.ok(example.split('\n').includes('FILES_KEY='));
+  assert.match(start, /saved\.FILES_KEY = crypto\.randomBytes\(32\)\.toString\("hex"\)/);
+  assert.ok(!/console\.log\([^)]*saved\.FILES_KEY/.test(start), 'the key is never printed');
 });
 
 test('the owner account can only be made with the setup token, and only once', async () => {

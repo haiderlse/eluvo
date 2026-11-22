@@ -389,6 +389,7 @@ export const ACCOUNT_ROUTES = [
   ['GET', '/api/profile/nothing'], ['POST', '/api/profile', {}],
   ['GET', '/api/admin/users'], ['GET', '/api/admin/users/abc'], ['GET', '/api/admin/sessions/abc/turns'], ['GET', '/api/admin/access-log'], ['POST', '/api/admin/sessions/abc/resummarize', {}],
   ['PUT', '/api/admin/records/abc/status', { status: 'closed' }], ['POST', '/api/admin/users/abc/reset-link', {}],
+  ['POST', '/api/files?kind=cv', {}], ['GET', '/api/files/abc'], ['DELETE', '/api/files/abc'], ['PUT', '/api/files/abc', {}],
   ['GET', '/account/index.html'], ['GET', '/account/signup.html'], ['GET', '/account/legal.html'], ['GET', '/account/account.js'],
 ];
 

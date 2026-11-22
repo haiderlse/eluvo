@@ -31,6 +31,8 @@ import { modelForUser } from "./profile/model.mjs";
 import { profileLine } from "./profile/profile-line.mjs";
 import { createProfileRoutes } from "./profile/routes.mjs";
 import { createAdminRoutes } from "./profile/admin-routes.mjs";
+import { createFileRoutes } from "./profile/file-routes.mjs";
+import { createFileStore, parseFilesKey } from "./profile/files.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.resolve(here, "..");
@@ -141,6 +143,7 @@ function accountLimits() {
     return {
       login: readLimit(env, "LOGIN_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // sign-in tries per visitor per window
       signup: readLimit(env, "SIGNUP_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // accounts per visitor per window
+      upload: readLimit(env, "UPLOAD_PER_WINDOW", { def: 10, min: 1, max: 1000 }), // file uploads per visitor per window
       addressFails: readLimit(env, "ADDRESS_MAX_FAILS", { def: 20, min: 1, max: 10000 }), // wrong sign-ins per address in 15 minutes
       signupsPerDay: readLimit(env, "SIGNUPS_PER_DAY", { def: 200, min: 1, max: 100000 }), // new accounts per day, everyone together
     };
@@ -151,7 +154,7 @@ function accountLimits() {
 }
 const ACCOUNT_LIMITS = accountLimits();
 const WINDOW_MS = 5 * 60 * 1000;
-const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, end: 30, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup, profile: 240, export: 10, upload: 10, admin: 600 };
+const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, end: 30, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup, profile: 240, export: 10, upload: ACCOUNT_LIMITS.upload, admin: 600 };
 const hits = new Map();
 let day = "";
 let dayCount = 0;
@@ -297,9 +300,8 @@ function chatFor(req) {
 // Told when a saved session starts and ends: the summary worker (profile/worker.mjs) turns each ended session into
 // profile values, one at a time. Whose model writes a summary follows the same rule as their replies: the owner's
 // subscription for the owner only, the API key for everyone else, and with no key their summaries wait.
-const summaryWorker = ACCOUNTS
-  ? createSummaryWorker({ store, summarizer: createSummarizer({ store, modelFor: (user) => modelForUser(user, env, WHO) }) })
-  : null;
+const summarizer = ACCOUNTS ? createSummarizer({ store, modelFor: (user) => modelForUser(user, env, WHO) }) : null;
+const summaryWorker = ACCOUNTS ? createSummaryWorker({ store, summarizer }) : null;
 const profileHooks = summaryWorker ?? { sessionStarting() {}, sessionEnded() {} };
 // Typed chat is saved as text sessions: one ends after 30 minutes with no message, or when the page closes.
 const textSessions = ACCOUNTS
@@ -314,12 +316,28 @@ if (textSessions) {
     }
   }, 60 * 1000).unref();
 }
+// Uploaded files (a CV, a LinkedIn PDF) are kept encrypted under DATA_DIR/files, which is never served. Without
+// FILES_KEY (64 hex characters) uploads are off and everything else works.
+function fileStore() {
+  try {
+    const key = parseFilesKey(env.FILES_KEY);
+    return key ? createFileStore({ dir: path.join(DATA_DIR, "files"), key }) : null;
+  } catch (err) {
+    console.error(`\n${err.message} Fix it in server/.env, or remove the line to run without file uploads.\n`);
+    process.exit(1);
+  }
+}
+const files = ACCOUNTS ? fileStore() : null;
 // Your profile: what a signed-in person can see, change, download and delete (profile/routes.mjs).
 const profileRoutes = accounts
   ? createProfileRoutes({
       store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin,
-      dataDir: DATA_DIR, legalFacts: LEGAL_FACTS, endLiveFor, textSessions,
+      dataDir: DATA_DIR, legalFacts: LEGAL_FACTS, endLiveFor, textSessions, files,
     })
+  : null;
+// A file's text is read into the profile on the summary worker's own line, with the uploader's own model.
+const fileRoutes = accounts
+  ? createFileRoutes({ store, files, summarizer, worker: summaryWorker, HttpError, readBody, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL })
   : null;
 // The owner's page (profile/admin-routes.mjs): the owner only, every look logged, every list paged.
 const adminRoutes = accounts
@@ -636,6 +654,7 @@ const server = http.createServer(async (req, res) => {
     if (accounts && (await accounts.route(req, res, pathname))) return;
     if (profileRoutes && (await profileRoutes.route(req, res, pathname))) return;
     if (adminRoutes && (await adminRoutes.route(req, res, pathname, searchParams))) return;
+    if (fileRoutes && (await fileRoutes.route(req, res, pathname, searchParams))) return;
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
     if (pathname === "/api/unlock") {
       const body = await readJson(req, 2000);

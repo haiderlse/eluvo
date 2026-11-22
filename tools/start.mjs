@@ -121,6 +121,12 @@ if (process.stdin.isTTY && (askAll || !has("ANTHROPIC_API_KEY"))) {
   rl.close();
   console.log("");
 }
+// Uploaded files (a CV) are kept encrypted. With accounts on and no key yet, one is made here, once. It is not shown.
+if (saved.OWNER_EMAIL && !(saved.FILES_KEY || "").trim() && !process.env.FILES_KEY) {
+  saved.FILES_KEY = crypto.randomBytes(32).toString("hex");
+  envText = setEnv(envText, "FILES_KEY", saved.FILES_KEY);
+  console.log("A key for uploaded files was saved as FILES_KEY in server/.env. Keep it with your back-ups: without it the files cannot be read.\n");
+}
 if (firstRun || envText !== fs.readFileSync(envFile, "utf8")) {
   fs.writeFileSync(envFile, envText, { mode: 0o600 });
   console.log("Keys are kept in " + envFile + "\nThat file stays on this computer. To change a key later, edit it or start with --keys.\n");
