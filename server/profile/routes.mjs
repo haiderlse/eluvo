@@ -8,7 +8,7 @@ import path from 'node:path';
 import { loadSchema, fieldOf, recordOf } from './schema.mjs';
 import { validateField, validateRecord, PARTS_GATED, SAFETY } from './validate.mjs';
 import { CONSENT_VERSIONS, noticeHash } from './legal.mjs';
-import { recordKey } from './summary.mjs';
+import { recordKey, RECORD_KEY_VERSION } from './record-key.mjs';
 import { clearCookie, isHttps } from '../auth/http.mjs';
 
 const BODY_LIMIT = 20_000;
@@ -48,6 +48,18 @@ export function createProfileRoutes({
   const iso = () => new Date(now()).toISOString();
   const refuse = (field, reason, message = 'Check this answer and try again.') => Object.assign(new HttpError(400, 'bad_request', message), { extra: { field, reason } });
   const notFound = () => new HttpError(404, 'not_found', 'That was not found.');
+  // A record the person removed is remembered by a key (record-key.mjs), made with the version in
+  // use now and stored with that version. When they add it again, the mark goes whichever version made it.
+  const markRemoved = (userId, type, data) => {
+    const key = recordKey(type, data);
+    if (key) store.suppress(userId, 'record', type, key, RECORD_KEY_VERSION);
+  };
+  const unmarkRemoved = (userId, type, data) => {
+    for (const version of store.suppressedVersions(userId, type)) {
+      const key = recordKey(type, data, version);
+      if (key) store.unsuppress(userId, 'record', type, key, version);
+    }
+  };
 
   // "from sign-up", "from your session on 20 Nov", "you changed this", "from your CV".
   function sourceText(row) {
@@ -159,7 +171,7 @@ export function createProfileRoutes({
     const value = checkedRecord(user, data.type, data.data);
     if (store.recordsOf(user.id, data.type).length >= MAX_RECORDS_PER_TYPE) throw new HttpError(409, 'too_many', 'There are too many of these already. Remove one first.');
     const id = store.transaction(() => {
-      store.unsuppress(user.id, 'record', data.type, recordKey(data.type, value)); // added again by the person
+      unmarkRemoved(user.id, data.type, value); // added again by the person
       return store.addRecord(user.id, data.type, value, { source: 'person' });
     });
     return send(res, 201, { ok: true, record: shownRecord(store.recordsOf(user.id, data.type).find((r) => r.id === id)) });
@@ -169,7 +181,7 @@ export function createProfileRoutes({
     const data = await bodyOf(req);
     const value = checkedRecord(user, found.type, data.data);
     const saved = store.transaction(() => {
-      store.unsuppress(user.id, 'record', found.type, recordKey(found.type, value));
+      unmarkRemoved(user.id, found.type, value);
       return store.updateRecord(user.id, id, value, { source: 'person' });
     });
     if (!saved) throw notFound();
@@ -179,7 +191,7 @@ export function createProfileRoutes({
     const found = ownRecord(user, id);
     const removed = store.transaction(() => {
       if (!store.deleteRecord(user.id, id)) return false;
-      store.suppress(user.id, 'record', found.type, recordKey(found.type, found.data)); // it stays gone
+      markRemoved(user.id, found.type, found.data); // it stays gone
       return true;
     });
     if (!removed) throw notFound();
@@ -222,7 +234,7 @@ export function createProfileRoutes({
       for (const r of store.recordsOf(user.id)) {
         if (!PARTS_GATED.has(r.type) || SAFETY.has(r.type)) continue;
         if (!store.deleteRecord(user.id, r.id)) continue;
-        store.suppress(user.id, 'record', r.type, recordKey(r.type, r.data));
+        markRemoved(user.id, r.type, r.data);
         records += 1;
       }
       return { fields, records };

@@ -9,10 +9,10 @@
 // transaction. Everything in a transcript, and everything the model sends back, is data: a field
 // that is not on the list is dropped, whatever it says. Nothing here logs anything.
 import fs from 'node:fs';
-import crypto from 'node:crypto';
 import { loadSchema, fieldOf, recordOf } from './schema.mjs';
 import { validateField, validateRecord, allowedForSummary, FORM_ONLY, PARTS_GATED, SAFETY } from './validate.mjs';
 import { stateToUpdates } from './state-map.mjs';
+import { recordKey } from './record-key.mjs';
 
 const PROMPT_FILE = new URL('./summary-prompt.txt', import.meta.url);
 const GUIDE = 'Kim';
@@ -90,18 +90,6 @@ const APOSTROPHES = /[\u2018\u2019\u201A\u201B\u2032\u02BC\u02B9\u0060\u00B4\uFF
 const wordsOf = (text) => String(text ?? '').replace(APOSTROPHES, "'").toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 // Case, spacing and punctuation folded, for "are these words in that line".
 const fold = (text) => wordsOf(text).join(' ');
-// What identifies a record of this type, as a hash: its type and its required values (or, for a
-// type that needs one of several, the first of those it has), with case, spacing and punctuation
-// folded. Kept when the person removes a record (store.suppress), and looked up before a summary
-// or an upload saves one: the same thing said again, with other details, stays gone. Only the hash
-// is kept, never the words.
-export function recordKey(type, data) {
-  const record = recordOf(type);
-  if (!record || !isObject(data)) return '';
-  const names = record.required?.length ? record.required : (record.requiredAny ?? []).filter((name) => fold(data[name]) !== '').slice(0, 1);
-  const parts = (names.length ? names : Object.keys(data).sort()).map((name) => [name, fold(typeof data[name] === 'string' ? data[name] : JSON.stringify(data[name] ?? ''))]);
-  return crypto.createHash('sha256').update(JSON.stringify([type, parts]), 'utf8').digest('hex');
-}
 const stringsIn = (value) => (typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(stringsIn) : isObject(value) ? Object.values(value).flatMap(stringsIn) : []);
 
 let systemText = null;
@@ -247,6 +235,9 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
     let stage = 0;
     const fields = store.getFields(userId);
     const cleared = store.suppressedOf(userId); // what the person cleared or removed: it stays gone
+    // Whether the person removed this record: each mark is compared with a key made the way that
+    // mark's own version makes it (record-key.mjs), so an old mark keeps matching.
+    const removed = (type, value) => cleared.records.some((mark) => mark.name === type && mark.key !== '' && mark.key === recordKey(type, value, mark.version));
     const drop = (why) => { dropped[why] += 1; };
     // The quoted words must be whole words of the line, in order: padded with spaces on both sides,
     // like isEcho, so "art" is not found inside "start".
@@ -292,7 +283,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
       if (cited && !Object.keys(checked.value).every((key) => quoted(defs[key], checked.value[key], item.turn))) return drop('citation'), null;
       // A link to a task is only ever the server's own, and only to a task of this same person.
       if (Object.hasOwn(checked.value, 'task_id') && !store.recordsOf(userId, 'tasks').some((r) => r.id === checked.value.task_id)) return drop('invalid'), null;
-      if (cleared.records.has(`${item.type} ${recordKey(item.type, checked.value)}`)) return drop('protected'), null; // the person removed it
+      if (removed(item.type, checked.value)) return drop('protected'), null; // the person removed it
       const existing = store.recordsOf(userId, item.type);
       const twin = match
         ? existing.find((r) => fold(r.data?.[match]) !== '' && fold(r.data?.[match]) === fold(checked.value[match]))

@@ -287,23 +287,32 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   // ---------- What the person cleared: a summary or an upload never fills it in again ----------
 
   // kind: 'field' (name: the field) or 'record' (name: the record type; key: a hash of what
-  // identified it, see summary.mjs recordKey). Marking the same thing twice keeps one row.
-  function suppress(userId, kind, name, key = '') {
-    write(() => sql('INSERT INTO suppressed (user_id, kind, name, key, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, kind, name, key) DO UPDATE SET at = excluded.at').run(userId, kind, name, key, iso()));
+  // identified it, and keyVersion: which version of record-key.mjs made that hash). Marking the
+  // same thing twice keeps one row.
+  function suppress(userId, kind, name, key = '', keyVersion = 0) {
+    write(() => sql(
+      `INSERT INTO suppressed (user_id, kind, name, key, at, key_version) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, kind, name, key) DO UPDATE SET at = excluded.at, key_version = excluded.key_version`,
+    ).run(userId, kind, name, key, iso(), keyVersion));
   }
-  // The person set it again: the mark goes. With no key, every mark of that kind and name.
-  function unsuppress(userId, kind, name, key) {
+  // The person set it again: the mark goes. With no key, every mark of that kind and name; with a
+  // key, the mark with that key made by that version.
+  function unsuppress(userId, kind, name, key, keyVersion = 0) {
     if (key === undefined) sql('DELETE FROM suppressed WHERE user_id = ? AND kind = ? AND name = ?').run(userId, kind, name);
-    else sql('DELETE FROM suppressed WHERE user_id = ? AND kind = ? AND name = ? AND key = ?').run(userId, kind, name, key);
+    else sql('DELETE FROM suppressed WHERE user_id = ? AND kind = ? AND name = ? AND key = ? AND key_version = ?').run(userId, kind, name, key, keyVersion);
   }
-  // { fields: Set of names, records: Set of "type key" }
+  // { fields: Set of names, records: [{ name (the record type), key, version }] }
   function suppressedOf(userId) {
-    const out = { fields: new Set(), records: new Set() };
-    for (const r of sql('SELECT kind, name, key FROM suppressed WHERE user_id = ?').all(userId)) {
+    const out = { fields: new Set(), records: [] };
+    for (const r of sql('SELECT kind, name, key, key_version FROM suppressed WHERE user_id = ?').all(userId)) {
       if (r.kind === 'field') out.fields.add(r.name);
-      else out.records.add(`${r.name} ${r.key}`);
+      else out.records.push({ name: r.name, key: r.key, version: r.key_version });
     }
     return out;
+  }
+  // The versions of the record key this person's marks of one record type were made with.
+  function suppressedVersions(userId, name) {
+    return sql("SELECT DISTINCT key_version AS v FROM suppressed WHERE user_id = ? AND kind = 'record' AND name = ?").all(userId, name).map((r) => r.v);
   }
 
   // ---------- Stories ----------
@@ -545,7 +554,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     createUser, userById, userByEmail, userByLinkedinSub, linkedinConnected, setLinkedinSub, clearLinkedinSub, passwordHashOf, setPassword, touchUser, setStage, listUsers, usersPage, countUsers, ownerExists, usersCreatedSince,
     loginLock, recordLoginFailure, clearLoginFailures,
     setConsent, consentsOf, consentHistory,
-    getFields, setField, clearField, valuesFromFile, removeValuesFromFile, suppress, unsuppress, suppressedOf,
+    getFields, setField, clearField, valuesFromFile, removeValuesFromFile, suppress, unsuppress, suppressedOf, suppressedVersions,
     addRecord, updateRecord, deleteRecord, recordsOf, recordById, recordsPage, countRecords, openFlagsOf,
     currentStory, saveStoryState, closeStory,
     openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, sessionsPage, countSessions, turnsPage, countTurns, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, summaryStranded, beginSummary, markSummary,
