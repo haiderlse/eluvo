@@ -77,6 +77,7 @@
   function label(t) { if (btnTxt) btnTxt.textContent = t; }   // the Call button: Call Kim, Starting…, or Try the call again
   function send(c, msg) { if (!c.ended && c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)); }
   function check(c) { if (c.ended) throw ENDED; }
+  function focusIn(el) { try { el.focus({ preventScroll: true }); } catch (e) {} }   // where a keyboard or a screen reader is now
 
   function show(c) {   // the pill: what Kim is doing right now (speaking until his whole reply is said), or the mode a switch is going to (it is aria-live)
     var s = c.st.s.paused ? 'paused' : c.muted ? 'muted' : c.st.speaking() ? 'speaking' : c.st.s.srv;
@@ -327,6 +328,7 @@
   }
   function end(c, message, needCode) {   // safe to call twice, and at any point of the set-up
     if (!c || c.ended) return;
+    var inCall = stage.contains(document.activeElement);   // asked before the stage is hidden
     c.st.end();   // marks the call ended, and saves what Kim had started to say
     c.ended = true;
     forget(c);   // the last turn's audio is let go
@@ -349,6 +351,8 @@
     drawClear();
     note(message || '');
     label(message ? TXT.retry : TXT.call);   // after a problem, the Call button is the way to try again
+    // the stage is gone: focus goes back to Call (or the page, with no Call button), unless the person is elsewhere
+    if (inCall || !document.activeElement || document.activeElement === document.body) focusIn(btn.hidden ? $('main') : btn);
     if (needCode) Q.needCode();
   }
   function begin(mode) {   // mode: 'quest' (C-Quest) or 'free' (Free chat)
@@ -375,7 +379,8 @@
       if (c.ended) { stream.getTracks().forEach(function (t) { t.stop(); }); throw ENDED; }   // ended during the permission prompt: release it now
       selfView.srcObject = stream; selfView.play().catch(function () {});
       label(TXT.call);
-      Q.setLiveActive(true); show(c); Q.setSubtitle('Connecting to ' + c.guide.name + '…', '');
+      Q.setLiveActive(true); show(c); focusIn(stage);   // the call is on screen: focus goes to it ("Video call with Kim")
+      Q.setSubtitle('Connecting to ' + c.guide.name + '…', '');
       return postJson('/avatar/sessions', c.guide.id ? { avatar: c.guide.id } : {});
     }).then(function (sess) {
       c.sess = sess;

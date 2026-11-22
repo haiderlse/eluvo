@@ -54,7 +54,6 @@ The setup, settings, privacy rules, how to show it to someone else, and what has
 - `server/` – the server that holds the API keys (Anthropic, ElevenLabs, optionally OpenAI Whisper). See `server/README.md`.
 - `start.bat`, `start.command`, `tools/start.mjs` – start the site on your own computer (see above).
 - `config.js` – where the website looks for that server.
-- `quest-preview.html` – an older scripted C-Quest preview with no AI, no longer linked from the app: voices quiz, Leader skills kit, one retail scene per voice, small real action, debrief and profile.
 - `coaches.html` – the Professionals tab: Kim Ali's profile and booking link, then the pitch for coaches (how the AI coach is trained, what coaches keep, waitlist).
 - `providers.html` – pitch page for employment providers and universities, with an example cohort dashboard (under More).
 - `brand-guide.html` – brand guide v2: logo, colours, type, tagline, voice.

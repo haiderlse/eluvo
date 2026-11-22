@@ -65,7 +65,7 @@ test('the tab bar is four real links, the AI professional first, with inline ico
 });
 
 // app.js run against a small stand-in for the page: { top, tabs, win, body, ready() }
-function shell(page, { sub = false, caches, loading = false } = {}) {
+function shell(page, { sub = false, caches, loading = false, ua = 'x' } = {}) {
   const node = (tag, attrs = {}) => ({ tag, attrs: { ...attrs }, kids: [], className: '', textContent: '', classList: { add() {}, remove() {}, toggle() {} },
     setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; }, hasAttribute(k) { return k in this.attrs; },
     appendChild(c) { this.kids.push(c); return c; }, insertBefore(c) { this.kids.push(c); return c; }, addEventListener() {}, querySelector() { return null; } });
@@ -75,14 +75,15 @@ function shell(page, { sub = false, caches, loading = false } = {}) {
   top.querySelector = (q) => (q === '.app-title' ? title : null);
   const tabs = ['ai', 'home', 'pros', 'more'].map((t) => node('a', { 'data-tab': t }));
   const on = {};
-  const win = { navigator: { userAgent: 'x' }, location: { protocol: 'file:' }, addEventListener() {}, matchMedia: () => ({ matches: false }) };
+  const win = { navigator: { userAgent: ua }, location: { protocol: 'file:' }, addEventListener() {}, matchMedia: () => ({ matches: false }) };
   if (caches) win.caches = caches;
+  const steps = [node('details')];
   const doc = { body, documentElement: node('html'), readyState: loading ? 'loading' : 'interactive',
     createElement: (t) => node(t), createElementNS: (ns, t) => Object.assign(node(t), { ns }),
     addEventListener: (t, f) => { on[t] = f; }, querySelector: (q) => (q === '.app-top' ? top : null),
-    querySelectorAll: (q) => (q === '.app-tab' ? (loading && !doc.parsed ? [] : tabs) : []) };
+    querySelectorAll: (q) => (loading && !doc.parsed ? [] : q === '.app-tab' ? tabs : q === '[data-install-steps]' ? steps : []) };
   vm.runInNewContext(read('app.js'), { window: win, document: doc, Promise });
-  return { body, top, title, tabs, win, ready() { doc.parsed = true; on.DOMContentLoaded(); } };
+  return { body, top, title, tabs, steps, win, ready() { doc.parsed = true; on.DOMContentLoaded(); } };
 }
 const current = (r) => r.tabs.map((t) => t.attrs['aria-current']);
 
@@ -124,6 +125,44 @@ test('EluvoApp.action adds a button to the top bar (the call page\'s Help), its 
   assert.match(read('artifact/c-quest.html'), /window\.EluvoApp\.action\('Need a hand\? Open support',\[\['circle',\{cx:12,cy:12,r:8\.5\}\],\['path',\{d:'[^']+'\}\]\],openHelp\)\.id='helpBtn'/);
 });
 
+// ---------- no dead ends in the installed app, and the small fixes to the pages ----------
+test('the installed app has no dead ends: no link to the brand guide from Home or More, and the old scripted preview is gone', () => {
+  for (const f of ['index.html', 'more.html']) assert.ok(!/brand-guide|Brand guide/.test(read(f)), f + ': no Brand guide link (it has no way back)');
+  assert.ok(fs.existsSync(path.join(ROOT, 'brand-guide.html')), 'the brand guide itself stays');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'quest-preview.html')));
+  for (const f of [...Object.keys(PAGES), 'README.md', 'brand-guide.html', 'sw.js', 'app.js', 'manifest.webmanifest']) assert.ok(!read(f).includes('quest-preview'), f);
+});
+
+test('Home gives the iPhone steps once; on an iPhone the script opens them (the Install button is hidden there)', () => {
+  const h = read('index.html');
+  assert.equal(h.split('class="steps-ios"').length - 1, 1, 'one list of steps');
+  assert.equal(h.split('Choose “Add to Home Screen”').length - 1, 1);
+  assert.match(h, /<\/div>\s*<details data-install-steps>\s*<summary>On iPhone or iPad<\/summary>\s*<ol class="steps-ios">/, 'outside the part an iPhone hides');
+  assert.ok(!h.includes('data-install-ios>'), 'no second copy for iPhones');
+  const phone = shell('home', { ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' });
+  assert.deepEqual(phone.steps.map((d) => d.open), [true]);
+  assert.deepEqual(shell('home').steps.map((d) => d.open), [undefined], 'closed elsewhere: the button is the way');
+});
+
+test('the providers page: the cohort table keeps its table roles where the styles make it a block, and says what is true about the app', () => {
+  const h = read('providers.html');
+  const table = /<table[\s\S]*?<\/table>/.exec(h)[0];
+  assert.match(h, /table\{[^}]*display:block/, 'the styles do make it a block');
+  assert.match(table, /^<table role="table">/);
+  assert.match(table, /<thead role="rowgroup"><tr role="row">(<th role="columnheader">[^<]+<\/th>){5}<\/tr><\/thead>/);
+  assert.match(table, /<tbody role="rowgroup">/);
+  assert.equal(table.split('<tr').length - 1, table.split('<tr role="row">').length - 1, 'every row');
+  assert.equal(table.split('<td').length - 1, table.split('<td role="cell" ').length - 1, 'every cell');
+  assert.ok(table.split('<td role="cell" ').length - 1 >= 20);
+  assert.ok(!h.includes('No app to install'), 'there is an app now');
+  assert.ok(h.includes('<li>Nothing to set up: it runs in the browser, and installs as an app if you want. No IT project.</li>'));
+});
+
+test('the share picture is 1200 by 630 and under 300 KB', () => {
+  assert.deepEqual(pngSize('og.png'), [1200, 630]);
+  assert.ok(fs.statSync(path.join(ROOT, 'og.png')).size < 300_000);
+});
+
 test('app.css: a 430 px column, 44 px targets, safe areas, a phone frame on wide screens, and reduced motion', () => {
   const css = read('app.css');
   assert.match(css, /--app-w:430px/);
@@ -139,7 +178,7 @@ test('app.css: a 430 px column, 44 px targets, safe areas, a phone frame on wide
 });
 
 // ---------- the manifest ----------
-const pngSize = (f) => { const b = fs.readFileSync(path.join(ROOT, f)); assert.equal(b.toString('latin1', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+function pngSize(f) { const b = fs.readFileSync(path.join(ROOT, f)); assert.equal(b.toString('latin1', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; }
 
 test('the manifest makes the site installable, and the installed app opens on Kim\'s screen', () => {
   const m = JSON.parse(read('manifest.webmanifest'));

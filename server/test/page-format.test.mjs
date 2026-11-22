@@ -400,3 +400,23 @@ test('Kim\'s picture before a call is the server\'s small thumbnail when there i
   assert.match(fs.readFileSync('.gitignore', 'utf8'), /^live\/thumbs\/$/m);
   assert.match(html, /<img class="face" id="kimFace" src="kim-avatar\.jpg" width="120" height="120" alt="">/);
 });
+
+test('"Start over" removes the story, and the one an older page may have left under the old key', () => {
+  assert.match(html, /var KEY='cquest-session-kim-v1',OLD_KEY='cquest-session-v1';/);
+  assert.match(html, /\n  function wipe\(\)\{try\{localStorage\.removeItem\(KEY\);localStorage\.removeItem\(OLD_KEY\)\}catch\(e\)\{\}\}/);
+});
+
+test('focus follows the call: to the stage when it starts, and back to the Call button when it ends', () => {
+  const live = fs.readFileSync('live.js', 'utf8');
+  assert.match(liveStage(), /^<section class="stage livestage" id="liveStage" tabindex="-1"/, 'the stage can take focus');
+  // the stage is shown (setLiveActive), then focused: a screen reader says "Video call with Kim"
+  assert.match(live, /Q\.setLiveActive\(true\); show\(c\); focusIn\(stage\);/);
+  assert.match(live, /function focusIn\(el\) \{ try \{ el\.focus\(\{ preventScroll: true \}\); \} catch \(e\) \{\} \}/);
+  // when it ends the stage is hidden, so focus would fall to the top of the page: it goes to Call (or the page, when
+  // there is no Call button to show). Not when the person is somewhere else, like the open transcript.
+  const end = /function end\(c, message, needCode\) \{[\s\S]*?\n  \}/.exec(live)[0];
+  assert.match(end, /var inCall = stage\.contains\(document\.activeElement\);/);
+  assert.ok(end.indexOf('var inCall') < end.indexOf('Q.setLiveActive(false)'), 'asked before the stage is hidden');
+  assert.match(end, /if \(inCall \|\| !document\.activeElement \|\| document\.activeElement === document\.body\) focusIn\(btn\.hidden \? \$\('main'\) : btn\);/);
+  assert.ok(end.indexOf('focusIn(') > end.indexOf('btn.disabled = false'), 'after the button works again');
+});

@@ -55,6 +55,7 @@
 
   /* the call: her video fills the column */
   .livestage{flex:1;min-height:320px;position:relative;overflow:hidden;background:#0F0A23;container-type:size}
+  .livestage:focus,.livestage:focus-visible{outline:none;border-radius:0}   /* it takes focus when a call starts: no ring round the whole video */
   #liveVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;background:#0F0A23}
   .stagetop{position:absolute;top:10px;left:10px;right:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;z-index:2}
   .nametag,.modetag{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:700;font-size:14.5px;line-height:1.3}
@@ -153,7 +154,7 @@
     </div>
   </section>
 
-  <section class="stage livestage" id="liveStage" data-mood="idle" aria-label="Video call with Kim, your AI professional" hidden>
+  <section class="stage livestage" id="liveStage" tabindex="-1" data-mood="idle" aria-label="Video call with Kim, your AI professional" hidden>
     <video id="liveVideo" autoplay playsinline muted></video>
     <audio id="liveAudio" autoplay></audio>
     <div class="stagetop">
@@ -324,7 +325,7 @@
   var S={started:false,turns:[],state:blank(),chips:[]};
   function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.turns)&&v.state)return v}catch(e){}return null}
   function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-  function wipe(){try{localStorage.removeItem(KEY)}catch(e){}}
+  function wipe(){try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY)}catch(e){}}
   // A free chat is kept apart from the story: its own text turns and a small state.
   var FREE_KEY='cquest-free-v1',MODE='quest';
   function blankFree(){return {turns:[],state:{emo:'neutral',support:false}}}

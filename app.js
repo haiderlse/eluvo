@@ -48,7 +48,10 @@
       if (page && a.getAttribute('data-tab') === page) a.setAttribute('aria-current', body.hasAttribute('data-subpage') ? 'true' : 'page');
     });
   }
-  if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', markTab); else markTab();
+  // On an iPhone there is no Install button (it is hidden): the steps for Safari are opened in its place.
+  function openSteps() { if (ios) Array.prototype.forEach.call(d.querySelectorAll('[data-install-steps]'), function (x) { x.open = true; }); }
+  function parsed() { markTab(); openSteps(); }
+  if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', parsed); else parsed();
 
   // ---------- install ----------
   var deferred = null;
