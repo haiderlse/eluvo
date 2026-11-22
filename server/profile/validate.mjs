@@ -11,6 +11,8 @@ const DEFAULT_TEXT_MAX = 500;
 const DEFAULT_ITEM_MAX = 120;
 const DEFAULT_MAX_ITEMS = 12;
 const EMAIL_MAX = 254;
+const REPEAT_ALLOWANCE = 4;
+const OVERSIZE_SLACK = 256;
 
 const isPlainObject = (v) => {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
@@ -42,11 +44,18 @@ const FULL_DATES = [
 // A full date this far back is taken to be a date of birth: nobody using this was born after it.
 const BIRTH_YEAR_BEFORE = 2012;
 
-// A run of 8 or more digits, alone or in groups split by spaces, dashes or brackets.
-const DIGIT_RUN = /\+?\(?\d(?:[ ()-]{0,3}\d){7,}/g;
+// A run of 8 or more digits, alone or in groups. Groups are split by spaces, dashes or brackets, or
+// by a single dot, underscore or slash sitting directly between two digits.
+const DIGIT_RUN = /\+?\(?\d(?:(?:[ ()-]{0,3}|[._/])\d){7,}/g;
+const GROUPED = /\d(?:[ ()-]+|[._/])\d/;
 const AU_NUMBER = /^(?:61|0)[2-478]\d{8}$/;
-const YEAR_RANGE = /^(?:19|20)\d\d\s*-\s*(?:19|20)\d\d$/;
-const DASHED_DATE = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}-\d{1,2}-\d{4})$/;
+// Shapes that are dates, not numbers to ring: "03/2019 - 08/2021", "2026-11-28", "28/11/2026",
+// "2019-2021". Each must stand alone, not sit inside a longer run of digit groups.
+const DATE_SHAPES = [
+  /(?<![\d._/-])\d{1,2}[/.](?:19|20)\d\d\s*-\s*\d{1,2}[/.](?:19|20)\d\d(?![\d._/-])/g,
+  /(?<![\d._/-])(?:(?:19|20)\d\d[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.](?:19|20)\d\d)(?![\d._/-])/g,
+  /(?<![\d._/-])(?:19|20)\d\d\s*[-/]\s*(?:19|20)\d\d(?![\d._/-])/g,
+];
 
 const STREET_WORDS = ['street', 'road', 'avenue', 'crescent', 'highway', 'terrace', 'parade'];
 // Short or everyday words: only counted as a street type after a capitalised name ("7 Banksia Cres").
@@ -69,15 +78,33 @@ function hasBirthDate(text) {
   return FULL_DATES.some((re) => [...text.matchAll(re)].some((m) => Number(m[1]) < BIRTH_YEAR_BEFORE));
 }
 
-// 'phone', 'gov_id' or null for the digit runs in the text.
-function digitKind(text, { skipPhone }) {
+// Make look-alike text plain before checking it: full-width and other compatibility forms become
+// ASCII, invisible characters are dropped, and digits of any script become 0-9.
+function plain(text) {
+  return text
+    .normalize('NFKC')
+    .replace(/[­​-‏⁠-⁤﻿]/g, '')
+    .replace(/[^\x00-\x7F]/gu, (ch) => {
+      if (!/\p{Nd}/u.test(ch)) return ch;
+      // Every script's digits are ten code points in a row, starting at its zero.
+      let zero = ch.codePointAt(0);
+      for (let i = 0; i < 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1)); i += 1) zero -= 1;
+      return String(ch.codePointAt(0) - zero);
+    });
+}
+
+// 'phone', 'gov_id' or null for the digit runs in the text. With `pathIds`, a plain ungrouped number
+// that is not shaped like a phone number is let through: in a link's path it is the page's own id.
+function digitKind(text, { skipPhone = false, pathIds = false } = {}) {
   for (const m of text.matchAll(DIGIT_RUN)) {
-    const raw = m[0].trim();
+    const raw = DATE_SHAPES.reduce((left, re) => left.replace(re, ' '), m[0]).trim();
     const digits = raw.replace(/\D/g, '');
-    const grouped = /\d[ ()-]+\d/.test(raw);
-    if (grouped && (YEAR_RANGE.test(raw) || DASHED_DATE.test(raw))) continue;
-    const phoneLike = raw.startsWith('+') || AU_NUMBER.test(digits) || grouped;
-    if (!phoneLike) return 'gov_id';
+    if (digits.length < 8) continue;
+    const phoneLike = m[0].startsWith('+') || AU_NUMBER.test(digits) || GROUPED.test(raw);
+    if (!phoneLike) {
+      if (pathIds) continue;
+      return 'gov_id';
+    }
     if (!skipPhone) return 'phone';
   }
   return null;
@@ -95,23 +122,63 @@ function hasAddress(text) {
 
 const URL_ALLOWED_IN = new Set(['linkedin_url', 'roles_shared.link']);
 
+// Everything except links: the kind of identifier in the text, or null.
+function identifierIn(text, { field } = {}) {
+  if (field !== 'email' && EMAIL_IN_TEXT.test(text)) return 'email';
+  if (hasBirthDate(text)) return 'birth_date';
+  const digits = digitKind(text, { skipPhone: field === 'phone' });
+  if (digits) return digits;
+  return hasAddress(text) ? 'address' : null;
+}
+
+function decoded(part) {
+  let out = part.replace(/\+/g, ' ');
+  for (let i = 0; i < 3; i += 1) {
+    let next;
+    try {
+      next = decodeURIComponent(out);
+    } catch {
+      break;
+    }
+    if (next === out) break;
+    out = next;
+  }
+  return plain(out);
+}
+
+// A link is allowed in a few fields, but it may not carry an identifier: its host, path, query and
+// fragment are checked like any other text. The one allowance is a plain number in the path.
+function identifierInUrl(raw) {
+  const href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  if (!URL.canParse(href)) return identifierIn(raw);
+  const url = new URL(href);
+  const path = decoded(url.pathname);
+  const tail = decoded(url.search + url.hash);
+  const words = (s) => s.replace(/[-_]/g, ' ');
+  if (EMAIL_IN_TEXT.test(`${path} ${tail}`) || url.username) return 'email';
+  if ([path, tail, words(path), words(tail)].some(hasBirthDate)) return 'birth_date';
+  const digits = digitKind(url.hostname) ?? digitKind(tail) ?? path.split('/').map((seg) => digitKind(seg, { pathIds: true })).find(Boolean);
+  if (digits) return digits;
+  return hasAddress(words(path)) || hasAddress(words(tail)) ? 'address' : null;
+}
+
 // Returns the kind of personal identifier found in the text, or null. `field` names the field being
 // written ("phone", or "roles_shared.link" for a record key) so a field may hold its own kind.
-export function denyCheck(text, { field } = {}) {
-  if (typeof text !== 'string' || text === '') return null;
+export function denyCheck(input, { field } = {}) {
+  if (typeof input !== 'string' || input === '') return null;
+  const text = plain(input);
   if (field !== 'email' && EMAIL_IN_TEXT.test(text)) return 'email';
-  let rest = text;
-  if (URL_ALLOWED_IN.has(field)) {
-    // A job-ad link often ends in a long number. That is part of the link, not an identifier.
-    for (const re of URL_PATTERNS) rest = rest.replace(re, ' ');
-  } else if (hasUrl(text)) {
-    return 'url';
+  if (!URL_ALLOWED_IN.has(field)) return hasUrl(text) ? 'url' : identifierIn(text, { field });
+  const links = [];
+  const rest = URL_PATTERNS.reduce((left, re) => left.replace(re, (link) => {
+    links.push(link);
+    return ' ';
+  }), text);
+  for (const link of links) {
+    const kind = identifierInUrl(link);
+    if (kind) return kind;
   }
-  if (hasBirthDate(rest)) return 'birth_date';
-  const digits = digitKind(rest, { skipPhone: field === 'phone' });
-  if (digits) return digits;
-  if (hasAddress(rest)) return 'address';
-  return null;
+  return identifierIn(rest, { field });
 }
 
 // ---------- Values, by type ----------
@@ -126,6 +193,7 @@ const REGIONS = ['New South Wales', 'Victoria', 'Queensland', 'South Australia',
 
 function freeText(value, max, where) {
   if (typeof value !== 'string') return no('bad_type');
+  if (value.length > max * 2 + OVERSIZE_SLACK) return no('too_long'); // far too long: refuse before reading it
   const text = value.trim();
   if (text === '' || CONTROL.test(text)) return no('bad_type');
   if (lengthOf(text) > max) return no('too_long');
@@ -153,14 +221,16 @@ function checkOne(def, value, where) {
 
 function checkMany(def, value, where) {
   if (!Array.isArray(value) || value.length === 0) return no('bad_type');
-  const out = [];
+  const max = def.maxItems ?? DEFAULT_MAX_ITEMS;
+  // Repeats are folded below, so a few extra items are fine. Far too many are refused unread.
+  if (value.length > max * REPEAT_ALLOWANCE) return no('too_many');
+  const out = new Set();
   for (const item of value) {
     const result = checkOne(def, item, where);
     if (!result.ok) return result;
-    if (!out.includes(result.value)) out.push(result.value);
+    out.add(result.value);
   }
-  if (out.length > (def.maxItems ?? DEFAULT_MAX_ITEMS)) return no('too_many');
-  return ok(out);
+  return out.size > max ? no('too_many') : ok([...out]);
 }
 
 function checkNumber(def, value) {
@@ -196,7 +266,11 @@ function checkUrl(def, value) {
   if (typeof value !== 'string') return no('bad_type');
   const text = value.trim();
   if (text.length > (def.maxLength ?? 200)) return no('too_long');
-  if (def.host === 'linkedin.com') return LINKEDIN_URL.test(text) ? ok(text) : no('not_allowed_value');
+  if (def.host === 'linkedin.com') {
+    if (!LINKEDIN_URL.test(text)) return no('not_allowed_value');
+    const denied = denyCheck(text, { field: def.name });
+    return denied ? no(`denied:${denied}`) : ok(text);
+  }
   return URL.canParse(text) && new URL(text).protocol === 'https:' ? ok(text) : no('not_allowed_value');
 }
 
@@ -251,6 +325,7 @@ function checkFile(value) {
 // A map is one value per key ("Values: Drafted"). The summary sends it as [{ key, value }] pairs.
 function checkMap(def, value, where) {
   let entries;
+  if (Array.isArray(value) && value.length > (def.keys ?? []).length * REPEAT_ALLOWANCE) return no('too_many');
   if (Array.isArray(value)) {
     if (!value.every((pair) => isPlainObject(pair) && typeof pair.key === 'string' && Object.keys(pair).every((k) => k === 'key' || k === 'value'))) return no('bad_type');
     entries = value.map((pair) => [pair.key, pair.value]);

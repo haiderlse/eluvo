@@ -208,3 +208,65 @@ test('allowedForSummary follows the consent map', () => {
   assert.ok(!noParts.has('resume_file') && !noParts.has('support_flags') && !noParts.has('out_of_scope_flag'));
   assert.equal(allowedForSummary({ ai: 'Yes' }, { only: [] }).size, 0);
 });
+
+test('an identifier hidden inside a link is still refused, even where links are allowed', () => {
+  const link = { field: 'roles_shared.link' };
+  const hidden = {
+    'https://x.example.com/call/0412345678': 'phone',
+    'https://x.example.com/a/0412-345-678': 'phone',
+    'https://x.example.com/ad?tel=0412%20345%20678': 'phone',
+    'https://x.example.com/ad?tel=0412+345+678': 'phone',
+    'https://x.example.com/ad#0412345678': 'phone',
+    'https://x.example.com/%30%34%31%32%33%34%35%36%37%38': 'phone',
+    'https://x.example.com/%2530%2534%2531%2532%2533%2534%2535%2536%2537%2538': 'phone', // encoded twice
+    'https://x.example.com/ad?crn=123456789': 'gov_id',
+    'https://x.example.com/ad?e=sam%40example.com': 'email',
+    'https://x.example.com/born-on-3-4-2005': 'birth_date',
+    'https://x.example.com/ad?d=2005-04-03': 'birth_date',
+    'https://x.example.com/12-smith-street': 'address',
+    'www.example.com/0412345678': 'phone',
+    'https://0412345678.example.com/ad': 'phone',
+  };
+  for (const [text, kind] of Object.entries(hidden)) {
+    assert.equal(denyCheck(text, link), kind, text);
+    assert.equal(validateRecord('roles_shared', { link: text }).reason, `denied:${kind}`, text);
+  }
+  // ordinary job-ad links still pass: a plain number in the path is the ad's own id
+  for (const text of ['https://www.seek.com.au/job/78912345', 'https://jobs.example.com/barista-78912345?type=casual', 'https://jobs.example.com/2026/11/28/barista']) {
+    assert.equal(denyCheck(text, link), null, text);
+  }
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0412345678').reason, 'denied:phone');
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0412-345-678').reason, 'denied:phone');
+  assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-123456789').ok); // LinkedIn's own slug number
+});
+
+test('digits split by dots, underscores or slashes, or written in other scripts, are still caught', () => {
+  for (const text of ['0412.345.678', '0412_345_678', '0412/345/678', '04.12.34.56.78', '123.456.789', '+61.412.345.678',
+    '０４１２ ３４５ ６７８', '0412​345​678', '04­12 345 678', '٠٤١٢٣٤٥٦٧٨']) {
+    assert.equal(denyCheck(`ring ${text} ok`), 'phone', JSON.stringify(text));
+    assert.equal(validateField('part_job', `ring ${text} ok`).reason, 'denied:phone', JSON.stringify(text));
+  }
+  assert.equal(denyCheck('my CRN is １２３４５６７８９'), 'gov_id');
+  assert.equal(denyCheck('ｓａｍ＠ｅｘａｍｐｌｅ．ｃｏｍ'), 'email'); // full-width sam@example.com
+  assert.equal(denyCheck('sam​@example.com'), 'email');
+  assert.equal(denyCheck('born on ３/４/２００５'), 'birth_date');
+  for (const text of ['due 28/11/2026', 'interview 28/11/2026 10am', 'due 2026-11-28 9am', 'worked 03/2019 - 08/2021', 'season 2019/2021', 'on 28.11.2026',
+    'version 2.5', 'scored 98.5 out of 100', '3/4 of the shift', 'aisle 12/14']) {
+    assert.equal(denyCheck(text), null, text);
+  }
+  assert.equal(denyCheck('0412-2019-2021'), 'phone'); // a year range inside a longer number does not excuse it
+});
+
+test('an over-long list or text is refused before any of it is checked', () => {
+  const bad = 'call 0412 345 678';
+  assert.equal(validateField('values', Array.from({ length: 13 }, () => bad)).reason, 'too_many'); // not denied:phone: no item was looked at
+  assert.equal(validateField('values', ['a', 'b', 'c', 'd']).reason, 'too_many');
+  assert.deepEqual(validateField('values', ['a', 'a', 'a', 'b', 'b', 'a']), { ok: true, value: ['a', 'b'] }); // repeats are folded, within reason
+  assert.equal(validateField('tickets_licences', Array.from({ length: 1000 }, (_, i) => `ticket ${i}`)).reason, 'too_many');
+  assert.equal(validateRecord('parts', { part_says: Array.from({ length: 1000 }, () => bad) }).reason, 'too_many');
+  const started = process.hrtime.bigint();
+  assert.equal(validateField('values', Array.from({ length: 300_000 }, (_, i) => `value ${i}`)).reason, 'too_many');
+  assert.equal(validateField('c_level', Array.from({ length: 300_000 }, () => ({ key: 'Calm', value: 1 }))).reason, 'too_many');
+  assert.equal(validateField('purpose', `${'x'.repeat(2_000_000)} 0412 345 678`).reason, 'too_long');
+  assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 500, 'refused without walking the input');
+});
