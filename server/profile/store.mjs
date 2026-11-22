@@ -162,6 +162,13 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   function listUsers() {
     return sql('SELECT * FROM users ORDER BY created_at, rowid').all().map(toUser);
   }
+  // One page of the accounts, oldest first, for the owner's list. Never the whole table.
+  function usersPage({ limit, offset = 0 }) {
+    return sql('SELECT * FROM users ORDER BY created_at, rowid LIMIT ? OFFSET ?').all(limit, offset).map(toUser);
+  }
+  function countUsers() {
+    return sql('SELECT COUNT(*) AS n FROM users').get().n;
+  }
 
   // ---------- Consents ----------
 
@@ -215,6 +222,21 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   }
   function deleteRecord(userId, id) {
     return sql('DELETE FROM profile_records WHERE id = ? AND user_id = ?').run(id, userId).changes > 0;
+  }
+  // Any person's record by its id alone: only for the owner's routes, which check who is asking first.
+  function recordById(id) {
+    const r = sql('SELECT * FROM profile_records WHERE id = ?').get(id);
+    return r ? { ...toRecord(r), userId: r.user_id } : null;
+  }
+  function recordsPage(userId, { limit, offset = 0 }) {
+    return sql('SELECT * FROM profile_records WHERE user_id = ? ORDER BY created_at, rowid LIMIT ? OFFSET ?').all(userId, limit, offset).map(toRecord);
+  }
+  function countRecords(userId) {
+    return sql('SELECT COUNT(*) AS n FROM profile_records WHERE user_id = ?').get(userId).n;
+  }
+  // How many support flags of this person are still open.
+  function openFlagsOf(userId) {
+    return sql("SELECT COUNT(*) AS n FROM profile_records WHERE user_id = ? AND type = 'support_flags' AND json_extract(data, '$.status') = 'open'").get(userId).n;
   }
   function recordsOf(userId, type) {
     const rows = type === undefined
@@ -294,6 +316,19 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   }
   function sessionsOf(userId) {
     return sql('SELECT * FROM sessions WHERE user_id = ? ORDER BY started_at, rowid').all(userId).map(toSession);
+  }
+  // One page of a person's sessions, newest first; and of a session's turns, in order.
+  function sessionsPage(userId, { limit, offset = 0 }) {
+    return sql('SELECT * FROM sessions WHERE user_id = ? ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?').all(userId, limit, offset).map(toSession);
+  }
+  function countSessions(userId) {
+    return sql('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?').get(userId).n;
+  }
+  function turnsPage(sessionId, { limit, offset = 0 }) {
+    return sql('SELECT * FROM turns WHERE session_id = ? ORDER BY idx LIMIT ? OFFSET ?').all(sessionId, limit, offset).map(toTurn);
+  }
+  function countTurns(sessionId) {
+    return sql('SELECT COUNT(*) AS n FROM turns WHERE session_id = ?').get(sessionId).n;
   }
   function openSessions({ channel } = {}) {
     const rows = channel === undefined
@@ -390,6 +425,13 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     return sql('SELECT * FROM access_log ORDER BY id DESC LIMIT ?').all(limit)
       .map((r) => ({ actorId: r.actor_id, action: r.action, targetUserId: r.target_user_id, sessionId: r.session_id, at: r.at }));
   }
+  function accessLogPage({ limit, offset = 0 }) {
+    return sql('SELECT * FROM access_log ORDER BY id DESC LIMIT ? OFFSET ?').all(limit, offset)
+      .map((r) => ({ actorId: r.actor_id, action: r.action, targetUserId: r.target_user_id, sessionId: r.session_id, at: r.at }));
+  }
+  function countAccessLog() {
+    return sql('SELECT COUNT(*) AS n FROM access_log').get().n;
+  }
   function logDeletion() {
     sql('INSERT INTO deletions (at) VALUES (?)').run(iso());
   }
@@ -419,16 +461,16 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
 
   return {
     transaction,
-    createUser, userById, userByEmail, passwordHashOf, setPassword, touchUser, setStage, listUsers, ownerExists, usersCreatedSince,
+    createUser, userById, userByEmail, passwordHashOf, setPassword, touchUser, setStage, listUsers, usersPage, countUsers, ownerExists, usersCreatedSince,
     loginLock, recordLoginFailure, clearLoginFailures,
     setConsent, consentsOf, consentHistory,
     getFields, setField, clearField,
-    addRecord, updateRecord, deleteRecord, recordsOf,
+    addRecord, updateRecord, deleteRecord, recordsOf, recordById, recordsPage, countRecords, openFlagsOf,
     currentStory, saveStoryState, closeStory,
-    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, summaryStranded, beginSummary, markSummary,
+    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, sessionsPage, countSessions, turnsPage, countTurns, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, summaryStranded, beginSummary, markSummary,
     addToken, tokenByHash, extendToken, deleteToken, deleteTokensOf,
     addFile, filesOf, fileById, deleteFile,
-    logAccess, accessLog, logDeletion,
+    logAccess, accessLog, accessLogPage, countAccessLog, logDeletion,
     exportUser, deleteUser,
   };
 }

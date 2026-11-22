@@ -30,6 +30,7 @@ import { createSummaryWorker } from "./profile/worker.mjs";
 import { modelForUser } from "./profile/model.mjs";
 import { profileLine } from "./profile/profile-line.mjs";
 import { createProfileRoutes } from "./profile/routes.mjs";
+import { createAdminRoutes } from "./profile/admin-routes.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.resolve(here, "..");
@@ -320,6 +321,10 @@ const profileRoutes = accounts
       dataDir: DATA_DIR, legalFacts: LEGAL_FACTS, endLiveFor, textSessions,
     })
   : null;
+// The owner's page (profile/admin-routes.mjs): the owner only, every look logged, every list paged.
+const adminRoutes = accounts
+  ? createAdminRoutes({ store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL, worker: summaryWorker })
+  : null;
 // A live call still open in the database whose person has no live socket any more is ended and summarised
 // (profile/worker.mjs sweepLive). The socket registry knows who is connected.
 if (summaryWorker) {
@@ -579,8 +584,9 @@ function cors(req, res) {
 }
 const server = http.createServer(async (req, res) => {
   let pathname;
+  let searchParams;
   try {
-    ({ pathname } = new URL(req.url, "http://localhost"));
+    ({ pathname, searchParams } = new URL(req.url, "http://localhost"));
   } catch {
     return send(res, 400, { error: "bad_request", message: "That address is not valid." });
   }
@@ -629,6 +635,7 @@ const server = http.createServer(async (req, res) => {
     // Sign-up, sign-in, /api/me and the legal texts answer for themselves.
     if (accounts && (await accounts.route(req, res, pathname))) return;
     if (profileRoutes && (await profileRoutes.route(req, res, pathname))) return;
+    if (adminRoutes && (await adminRoutes.route(req, res, pathname, searchParams))) return;
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
     if (pathname === "/api/unlock") {
       const body = await readJson(req, 2000);

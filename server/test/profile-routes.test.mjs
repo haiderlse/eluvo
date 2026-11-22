@@ -387,6 +387,8 @@ export const ACCOUNT_ROUTES = [
   ['PUT', '/api/consents', { kind: 'share_with_coach', value: 'Nothing' }], ['POST', '/api/profile/delete-parts-data', {}],
   ['POST', '/api/session/end', { sessionId: '00000000-0000-4000-8000-000000000000' }], ['POST', '/api/auth/login', { email: 'sam@example.com', password: 'wrong password here' }],
   ['GET', '/api/profile/nothing'], ['POST', '/api/profile', {}],
+  ['GET', '/api/admin/users'], ['GET', '/api/admin/users/abc'], ['GET', '/api/admin/sessions/abc/turns'], ['GET', '/api/admin/access-log'], ['POST', '/api/admin/sessions/abc/resummarize', {}],
+  ['PUT', '/api/admin/records/abc/status', { status: 'closed' }], ['POST', '/api/admin/users/abc/reset-link', {}],
   ['GET', '/account/index.html'], ['GET', '/account/signup.html'], ['GET', '/account/legal.html'], ['GET', '/account/account.js'],
 ];
 

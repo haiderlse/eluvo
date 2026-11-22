@@ -77,8 +77,10 @@ export function createSummaryWorker({ store, summarizer, now = Date.now, setTime
     settle();
   }
 
-  function enqueue(id) {
-    if (typeof id !== 'string' || known.has(id)) return;
+  // force: the owner's "run again": it does not wait behind a try that is booked for later.
+  function enqueue(id, { force = false } = {}) {
+    if (typeof id !== 'string' || (known.has(id) && !force)) return;
+    if (line.some((job) => job.id === id)) return; // already in the line
     known.add(id);
     line.push({ id });
     pump();
