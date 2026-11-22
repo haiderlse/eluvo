@@ -84,9 +84,9 @@ function b64(value, { required }) {
 //   canTalk?(user) -> null | { code, message }   asked in start: a refusal ends the call, and closes and releases the
 //     video session that was made for it; asked again at a mode switch, where a refusal also ends the call;
 //   createBrain({ persona, mode, user })   also gets the person;
-//   record?({ user, mode, persona }) -> { observe(msg), mergeStop?(), merge?(), cancelMerge?(), end(reason) }   made in
+//   record?({ user, mode, persona }) -> { observe(msg), mergeStop?(), merge?(), typed?(), cancelMerge?(), end(reason) }   made in
 //     start after the brain: it sees every message the session sends, after the page has been sent it, is told when the page stops the guide for a
-//     merge (mergeStop), when an accepted turn replaces the one before it (merge), and when a turn is refused before it
+//     merge (mergeStop), when an accepted turn replaces the one before it (merge) or was typed or tapped (typed), and when a turn is refused before it
 //     reached the session (cancelMerge), and is ended with the reason the call closed (cap, heartbeat, ended: the page
 //     closed it, or dropped).
 // start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'kim' (default) | 'ali' }. A call keeps its persona;
@@ -407,6 +407,7 @@ export function attachLive(server, deps) {
       if (!p) return;
       const turnId = newTurn(arrival);
       if (!turnId) return;
+      toRecorder(() => recorder?.typed?.()); // typed or tapped: no microphone had a part in this line
       run(session.turn({ text, frame: p.frame, state: p.state, history: p.history, turnId }));
     }
 

@@ -50,7 +50,7 @@ export function createTextSessions({ store, now = Date.now, idleMs = IDLE_MS, on
     const said = spokenText(rawReply);
     const next = parseState(rawReply);
     store.transaction(() => {
-      store.addTurn(session.id, 'user', userText);
+      store.addTurn(session.id, 'user', userText, { typed: true });
       if (said) store.addTurn(session.id, 'assistant', said);
       if (next) {
         const merged = mergeStoryState(story.state, next, session.mode);

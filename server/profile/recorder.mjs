@@ -12,14 +12,16 @@ const BUSY_TRIES = 5; // how often one message is tried again while another writ
 const BUSY_WAIT_MS = 20;
 const isBusy = (error) => error?.code === 'ERR_SQLITE_ERROR' && error.errcode === 5;
 
-// { observe(msg), mergeStop(), merge(), cancelMerge(), end(reason) }
+// { observe(msg), mergeStop(), merge(), typed(), cancelMerge(), end(reason) }
 //   observe:     every message the live session sends to the page.
 //   mergeStop:   the page stopped the guide because the person's sentence went on (interrupt, why:
 //                merge). The stop that follows drops the captions of the reply it cut: the person
 //                never heard them. It joins nothing.
 //   merge:       a turn marked merged was ACCEPTED: it takes the place of the turn before it. The
 //                next transcript replaces the line it joins, so the joined sentence is saved once.
-//   cancelMerge: a turn was refused before it reached the session: nothing is joined.
+//   typed:       the turn that was just accepted was typed or tapped, not spoken: its line is saved
+//                with that mark (a line the microphone never heard cannot be the guide's voice heard back).
+//   cancelMerge: a turn was refused before it reached the session: nothing is joined, and nothing is typed.
 //   end:         the call is over (ended | dropped | heartbeat | cap | signed_out | refused).
 // onEnded(sessionId) is called once for each session that ends (a mode switch ends one and opens another).
 // The story and the session are the store's own, found by the person's id; no id comes from the page.
@@ -38,15 +40,16 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
   let lastUser = null; // the index of the person's last line, while nothing of the guide's has been saved after it
   let stopping = false; // mergeStop: the next stop drops the cut reply's captions
   let joining = false; // merge: the next transcript replaces the person's last line
+  let typedNext = false; // typed: the next transcript was typed or tapped
   const inbox = []; // what is still to be handled, oldest first: { kind, ..., busy, failures }
   let closing = false; // end() was called: nothing more will come
   let failed = false; // the saving is over
   let working = false;
   let timer = null;
 
-  const snapshot = () => ({ current: current && { ...current }, pending: [...pending], lastUser, stopping, joining });
+  const snapshot = () => ({ current: current && { ...current }, pending: [...pending], lastUser, stopping, joining, typedNext });
   function restore(snap) {
-    ({ current, pending, lastUser, stopping, joining } = snap);
+    ({ current, pending, lastUser, stopping, joining, typedNext } = snap);
   }
   const tell = (id) => { try { onEnded(id); } catch { /* the summary's own problem */ } };
 
@@ -58,6 +61,7 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
     lastUser = null;
     stopping = false;
     joining = false;
+    typedNext = false;
   }
 
   // The guide's words so far become one turn.
@@ -79,15 +83,19 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
 
   function transcript(text) {
     const joins = joining && lastUser !== null;
+    const typed = typedNext;
     joining = false;
     stopping = false;
+    typedNext = false;
+    // A joined clip that came back as a mark (no words, or silence) joins nothing: the real line stays.
+    if (joins && MARKS.has(text)) return;
     if (joins) {
       pending = []; // captions of the reply the merge stopped: the person never heard them
       store.replaceTurn(current.id, lastUser, 'user', text);
       return;
     }
     flush();
-    const index = store.addTurn(current.id, 'user', text);
+    const index = store.addTurn(current.id, 'user', text, { typed });
     lastUser = MARKS.has(text) ? null : index;
   }
 
@@ -112,6 +120,7 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
       flush();
       if (typeof msg.canRepeat === 'boolean') { // a turn's own finish: nothing can join across it
         joining = false;
+        typedNext = false;
         lastUser = null;
       }
     } else if (msg.type === 'story') {
@@ -129,7 +138,8 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
     else if (ev.kind === 'msg') observe(ev.msg, ended);
     else if (ev.kind === 'mergeStop') stopping = Boolean(current);
     else if (ev.kind === 'merge') joining = Boolean(current);
-    else if (ev.kind === 'cancelMerge') { stopping = false; joining = false; }
+    else if (ev.kind === 'typed') typedNext = Boolean(current);
+    else if (ev.kind === 'cancelMerge') { stopping = false; joining = false; typedNext = false; }
     else if (ev.kind === 'end' && current) store.transaction(() => { ended.push(close(ev.reason)); });
   }
 
@@ -202,6 +212,7 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
     observe: (msg) => push({ kind: 'msg', msg }),
     mergeStop: () => push({ kind: 'mergeStop' }),
     merge: () => push({ kind: 'merge' }),
+    typed: () => push({ kind: 'typed' }),
     cancelMerge: () => push({ kind: 'cancelMerge' }),
     end: (reason) => push({ kind: 'end', reason }),
   };

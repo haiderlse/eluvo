@@ -22,6 +22,8 @@ function fresh() {
 const count = (db, table, where = '', ...args) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} ${where}`).get(...args).n;
 const person = (store, email = 'sam@example.com') => store.createUser({ email, passwordHash: 'scrypt$fake', role: 'user' });
 
+const MIGRATIONS = [1, 2, 3]; // every migration, in order
+
 test('openDb makes the file 0600 and the folder 0700, and migrates once', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cquest-db-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -34,13 +36,13 @@ test('openDb makes the file 0600 and the folder 0700, and migrates once', (t) =>
   assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
   assert.equal(db.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
   assert.equal(db.prepare('PRAGMA busy_timeout').get().timeout, 2000);
-  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version), [1, 2]);
+  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version), MIGRATIONS);
   const store = createStore(db);
   const u = person(store);
   db.close();
 
   const again = openDb(file); // a second open keeps the data and does not run the migration again
-  assert.deepEqual(again.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version), [1, 2]);
+  assert.deepEqual(again.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version), MIGRATIONS);
   assert.equal(createStore(again).userById(u.id).email, 'sam@example.com');
   for (const name of fs.readdirSync(dir)) assert.equal(fs.statSync(path.join(dir, name)).mode & 0o077, 0, `${name} is private`);
   again.close();
@@ -611,7 +613,7 @@ test('migration 002 brings a version-1 database with people in it up to date, an
   old.close();
 
   const db = openDb(file);
-  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version), [1, 2]);
+  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version), MIGRATIONS);
   const store = createStore(db);
   assert.deepEqual(store.listUsers().map((u) => [u.id, u.email, u.role, u.stage, u.createdAt]), [['u1', 'sam@example.com', 'user', 2, at], ['u2', 'owner@example.com', 'owner', 2, at]]);
   assert.deepEqual(db.prepare('SELECT id, failed_count, first_failed_at, locked_until FROM users ORDER BY id').all().map((r) => ({ ...r })), [
@@ -619,7 +621,7 @@ test('migration 002 brings a version-1 database with people in it up to date, an
   assert.equal(store.passwordHashOf('u1'), 'scrypt$fake');
   assert.equal(store.getFields('u1').first_name.value, 'Sam');
   assert.equal(store.consentsOf('u1').ai.value, 'Yes');
-  assert.deepEqual(store.turnsOf('s1').map((x) => x.text), ['hello']);
+  assert.deepEqual(store.turnsOf('s1').map((x) => [x.text, x.typed]), [['hello', false]], 'a line saved before migration 003 was not typed');
   assert.deepEqual(store.storyTurns('st1'), [{ role: 'user', content: 'hello' }]);
   assert.equal(store.tokenByHash('h1').userId, 'u1');
   assert.equal(store.ownerExists(), true);
@@ -631,7 +633,7 @@ test('migration 002 brings a version-1 database with people in it up to date, an
   // opening it again changes nothing
   db.close();
   const again = openDb(file);
-  assert.deepEqual(again.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version), [1, 2]);
+  assert.deepEqual(again.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version), MIGRATIONS);
   assert.ok(createStore(again).loginLock('u1', now));
   again.close();
 });

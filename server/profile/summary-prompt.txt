@@ -9,6 +9,7 @@ WHAT YOU MAY WRITE
 - For a field with listed values, use one of those values exactly as written. If none fits, leave the field out.
 - For free text, quote the person's own words from the line you cite. Do not tidy, translate or improve them.
 - For every field and every record give "turn": the number of the Person line it comes from. A line marked "(no words from the person)" can never be cited.
+- A line marked "Person (may be Kim heard back; do not cite)" may be the microphone picking up Kim's own voice. Never cite it and never fill a field from it alone. Do read it for the SAFETY part below: if it could be the person speaking, take it seriously.
 - A field that already has a value under CURRENT VALUES only needs writing again when the person clearly changed it.
 
 LEAVE IT EMPTY RATHER THAN GUESS

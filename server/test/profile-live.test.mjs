@@ -209,6 +209,37 @@ test('recorder: (quiet) and (inaudible) are saved as the history shows them, and
   assert.deepEqual(lines(f.store, session.id), ['user: (quiet)', 'assistant: Still with me?', 'user: (inaudible)', 'assistant: Sorry, I missed that. Say it again?', 'user: (inaudible)', 'user: I said yes']);
 });
 
+test('recorder: a merged turn whose transcript is a mark never overwrites the real line (I-3)', () => {
+  for (const mark of ['(inaudible)', '(quiet)']) {
+    const f = fresh();
+    const { rec, feed } = recorderFor(f);
+    const [session] = only(f.store, f.user);
+    feed(heard('I want to work in a cafe'), said('Nice,'));
+    rec.mergeStop();
+    feed(LISTENING);
+    rec.merge(); // the joined clip was accepted...
+    feed(heard(mark), said('Sorry, say that again?'), DONE); // ...but no words came back from it
+    assert.deepEqual(lines(f.store, session.id), ['user: I want to work in a cafe', 'assistant: Sorry, say that again?'], mark);
+    // the merge is over: the next line is a line of its own
+    feed(heard('in a cafe near home'), said('Lovely.'), DONE);
+    assert.deepEqual(lines(f.store, session.id).slice(2), ['user: in a cafe near home', 'assistant: Lovely.'], mark);
+  }
+});
+
+test('recorder: a typed or tapped line is saved with its typed mark, and only that line (I-2)', () => {
+  const f = fresh();
+  const { rec, feed } = recorderFor(f);
+  const [session] = only(f.store, f.user);
+  rec.typed();
+  feed(heard('I typed this'), said('Thanks.'), DONE, heard('I said this'), said('Good.'), DONE);
+  rec.typed(); // a typed turn that was refused before it had a line
+  rec.cancelMerge();
+  feed(heard('spoken after a refusal'));
+  rec.typed(); // one that ended with no line at all
+  feed(DONE, heard('spoken after an empty turn'));
+  assert.deepEqual(f.store.turnsOf(session.id).filter((t) => t.role === 'user').map((t) => [t.text, t.typed]), [['I typed this', true], ['I said this', false], ['spoken after a refusal', false], ['spoken after an empty turn', false]]);
+});
+
 test('recorder: an account deleted during the call stops the saving quietly, with one line that has only a code', () => {
   const f = fresh();
   const logged = [];
@@ -820,6 +851,10 @@ test('ws: a typed message (turn_text with typed: true) may be 1000 characters an
   await c.next(finished);
   const [session] = stack.store.sessionsOf(stack.user.id);
   assert.deepEqual(lines(stack.store, session.id), [`user: ${long.trim()}`, 'assistant: Hi.', `user: ${'x'.repeat(300)}`, 'assistant: Hi.']);
+  // typed and tapped lines carry the typed mark; a spoken line does not (I-2)
+  c.send({ type: 'turn', audio: AUDIO, state: {}, history: [] });
+  await c.next(finished);
+  assert.deepEqual(stack.store.turnsOf(session.id).filter((t) => t.role === 'user').map((t) => t.typed), [true, true, false]);
 });
 
 test('ws: a nudge is saved as (quiet) and the check-in that answers it', async () => {

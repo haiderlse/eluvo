@@ -23,7 +23,7 @@ const toSession = (r) => r && {
   id: r.id, userId: r.user_id, storyId: r.story_id, mode: r.mode, channel: r.channel, persona: r.persona, state: parse(r.state),
   startedAt: r.started_at, endedAt: r.ended_at, endReason: r.end_reason, summaryStatus: r.summary_status, attempts: r.attempts, lastError: r.last_error,
 };
-const toTurn = (r) => ({ index: r.idx, role: r.role, text: r.text, createdAt: r.created_at });
+const toTurn = (r) => ({ index: r.idx, role: r.role, text: r.text, typed: r.typed === 1, createdAt: r.created_at });
 const toFile = (r) => r && { id: r.id, userId: r.user_id, kind: r.kind, name: r.name, mime: r.mime, size: r.size, path: r.path, createdAt: r.created_at };
 
 export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {}) {
@@ -258,12 +258,13 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   function setSessionState(id, state) {
     mustChange(sql('UPDATE sessions SET state = ? WHERE id = ?').run(json(state), id));
   }
-  function addTurn(sessionId, role, text) {
+  // typed: the person typed or tapped the line (no microphone had a part in it).
+  function addTurn(sessionId, role, text, { typed = false } = {}) {
     return transaction(() => {
       const session = sql('SELECT user_id FROM sessions WHERE id = ?').get(sessionId);
       if (!session) throw noUser();
       const index = sql('SELECT COALESCE(MAX(idx), -1) + 1 AS next FROM turns WHERE session_id = ?').get(sessionId).next;
-      write(() => sql('INSERT INTO turns (session_id, idx, user_id, role, text, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(sessionId, index, session.user_id, role, text, iso()));
+      write(() => sql('INSERT INTO turns (session_id, idx, user_id, role, text, typed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(sessionId, index, session.user_id, role, text, typed === true ? 1 : 0, iso()));
       return index;
     });
   }

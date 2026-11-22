@@ -20,8 +20,8 @@ const OWN_CONSENT = new Set(['support_needs', 'demographics']); // each needs a 
 const KEPT_SOURCES = new Set(['form', 'person', 'upload', 'system']); // a summary never replaces these
 const NOT_OFFERED = new Set(['record', 'consent', 'file', 'id', 'email', 'phone', 'system']);
 const MAX_TURN_CHARS = 2500;
-const ECHO_WORDS = 3;
-const ECHO_SHARE = 0.8;
+const ECHO_WORDS = 5;
+const ECHO_MARK = 'Person (may be Kim heard back; do not cite)';
 
 const pair = { type: 'object', additionalProperties: false, required: ['key', 'value'], properties: { key: { type: 'string' }, value: { type: 'string' } } };
 export const OUTPUT_SCHEMA = Object.freeze({
@@ -72,33 +72,43 @@ function systemPrompt() {
   return systemText;
 }
 
-// A line of the person's that is really the guide's own voice heard back by the microphone: nearly
-// all of its words are words of the line the guide said just before it.
+// A spoken line that may be the guide's own voice heard back by the microphone: five words or more
+// that are, word for word and in order, a piece of the line the guide said just before it. Sharing
+// words with her question is not enough ("Do you want to work in hospitality?" / "I want to work in
+// hospitality" is an answer), and neither is a run of her words inside a sentence of the person's own
+// ("you do not want to be here" / "I do not want to be here").
 function isEcho(text, guideLine) {
   const words = wordsOf(text);
   if (words.length < ECHO_WORDS || !guideLine) return false;
-  const said = new Set(wordsOf(guideLine));
-  return words.filter((w) => said.has(w)).length / words.length >= ECHO_SHARE;
+  return ` ${fold(guideLine)} `.includes(` ${words.join(' ')} `);
 }
 
 // The numbered lines the model reads, and which of them can be cited as the person's own words.
-function transcriptOf(turns) {
+// Every line with words is shown: a possible echo is marked and cannot be cited, but it is never
+// hidden, so nothing the person may have said is kept from the reader. mic: the call had a
+// microphone (a live call); a typed chat has none, and neither has a typed or tapped line.
+function transcriptOf(turns, { mic = false } = {}) {
   const lines = [];
   const citable = new Map(); // index -> the line, folded
-  let guideLine = '';
+  let guideLine = ''; // what the guide said in the line just before this one
+  let words = 0; // lines of the person's that have words, citable or not
   for (const turn of turns) {
     const text = String(turn.text ?? '').slice(0, MAX_TURN_CHARS);
-    if (turn.role === 'user' && !MARKS.has(text.trim()) && !isEcho(text, guideLine)) {
-      citable.set(turn.index, fold(text));
-      lines.push(`[${turn.index}] Person: ${JSON.stringify(text)}`);
-    } else if (turn.role === 'user') {
-      lines.push(`[${turn.index}] (no words from the person)`);
-    } else {
+    if (turn.role !== 'user') {
       guideLine = text;
       lines.push(`[${turn.index}] ${GUIDE}: ${JSON.stringify(text)}`);
+      continue;
     }
+    if (MARKS.has(text.trim())) lines.push(`[${turn.index}] (no words from the person)`);
+    else if (mic && turn.typed !== true && isEcho(text, guideLine)) lines.push(`[${turn.index}] ${ECHO_MARK}: ${JSON.stringify(text)}`);
+    else {
+      citable.set(turn.index, fold(text));
+      lines.push(`[${turn.index}] Person: ${JSON.stringify(text)}`);
+    }
+    if (!MARKS.has(text.trim())) words += 1;
+    guideLine = '';
   }
-  return { lines, citable };
+  return { lines, citable, words };
 }
 
 function describe(def) {
@@ -164,12 +174,13 @@ function recordData(type, pairs) {
     if (!isObject(item) || typeof item.key !== 'string' || typeof item.value !== 'string') return null;
     if (!Object.hasOwn(record.fields, item.key)) return null;
     const kind = record.fields[item.key].type;
+    if (NOT_OFFERED.has(kind)) continue; // never the model's to give: an id (task_id) comes from the server's own link only
     if (kind === 'list' || kind === 'multi') out[item.key] = [...(out[item.key] ?? []), item.value];
     else if (Object.hasOwn(out, item.key)) return null;
     else if (kind === 'number' || kind === 'percent') out[item.key] = /^-?\d+(\.\d+)?$/.test(item.value.trim()) ? Number(item.value) : item.value;
     else out[item.key] = item.value;
   }
-  return out;
+  return Object.keys(out).length ? out : null;
 }
 
 export function createSummarizer({ store, modelFor, now = Date.now }) {
@@ -215,12 +226,12 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
       store.setField(userId, item.name, checked.value, { source, sessionId });
       fields[item.name] = { value: checked.value, source, sessionId };
       saved += 1;
-      stage = Math.max(stage, def.stage ?? 0);
+      if (cited && def.quote) stage = Math.max(stage, def.stage ?? 0); // only words found in the person's own line move the stage
       return undefined;
     }
 
     // Gives back the id of the record it saved or matched, or null.
-    function record(item, { cited, match, countsForStage = true }) {
+    function record(item, { cited, match }) {
       if (!isObject(item) || typeof item.type !== 'string' || (cited && !Number.isInteger(item.turn))) return drop('invalid'), null;
       if (!recordOf(item.type)) return drop('invalid'), null;
       const refusal = refusalOf(item.type, allowed);
@@ -230,10 +241,10 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
       if (cited && !citable.has(item.turn)) return drop('citation'), null;
       const checked = validateRecord(item.type, data);
       if (!checked.ok) return drop(String(checked.reason).startsWith('denied') ? 'denied' : 'invalid'), null;
-      if (cited) {
-        const defs = recordOf(item.type).fields;
-        if (!Object.keys(checked.value).every((key) => quoted(defs[key], checked.value[key], item.turn))) return drop('citation'), null;
-      }
+      const defs = recordOf(item.type).fields;
+      if (cited && !Object.keys(checked.value).every((key) => quoted(defs[key], checked.value[key], item.turn))) return drop('citation'), null;
+      // A link to a task is only ever the server's own, and only to a task of this same person.
+      if (Object.hasOwn(checked.value, 'task_id') && !store.recordsOf(userId, 'tasks').some((r) => r.id === checked.value.task_id)) return drop('invalid'), null;
       const existing = store.recordsOf(userId, item.type);
       const twin = match
         ? existing.find((r) => fold(r.data?.[match]) !== '' && fold(r.data?.[match]) === fold(checked.value[match]))
@@ -249,7 +260,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
       }
       const id = store.addRecord(userId, item.type, checked.value, { source, sessionId });
       saved += 1;
-      if (countsForStage) stage = Math.max(stage, fieldOf(item.type)?.stage ?? 0);
+      if (cited && Object.keys(checked.value).some((key) => defs[key].quote)) stage = Math.max(stage, fieldOf(item.type)?.stage ?? 0);
       return id;
     }
 
@@ -270,13 +281,19 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
     store.addRecord(userId, 'support_flags', checked.value, { source: 'system', sessionId });
     return 1;
   }
-  function safety(userId, sessionId, { state, output }) {
+  // What the guide's own story state says (support: true). No model is needed for it, so it is
+  // written before the model is asked, and stays whatever the model then does.
+  function stateSafety(userId, sessionId, state) {
+    if (state?.support !== true) return 0;
+    return flag(userId, sessionId, 'asked for support', store.userById(userId).stage);
+  }
+  // What the model read in the conversation.
+  function safety(userId, sessionId, output) {
     const user = store.userById(userId);
     let saved = 0;
     const reason = SUPPORT_REASONS.includes(output?.safety?.support_reason) ? output.safety.support_reason : null;
     const outOfScope = output?.safety?.out_of_scope === true;
     if (reason) saved += flag(userId, sessionId, reason, user.stage);
-    else if (state?.support === true) saved += flag(userId, sessionId, 'asked for support', user.stage);
     if (outOfScope) {
       const checked = validateField('out_of_scope_flag', { value: 'Yes', date: iso() });
       const row = store.getFields(userId).out_of_scope_flag;
@@ -289,47 +306,61 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
     return saved;
   }
 
+  const plus = (a, b) => done(a.saved + b.saved, Object.fromEntries(Object.keys(a.dropped).map((k) => [k, a.dropped[k] + b.dropped[k]])));
+
   async function summarizeSession(sessionId) {
     const session = store.sessionById(sessionId);
     const user = session ? store.userById(session.userId) : null;
     if (!user) return done();
     const turns = store.turnsOf(sessionId);
     if (!turns.some((t) => t.role === 'user')) return done(); // nothing of the person's: nothing to summarise
-    const { lines, citable } = transcriptOf(turns);
+    const { lines, citable, words } = transcriptOf(turns, { mic: session.channel === 'live' });
 
-    // The model first, with no transaction open. Only with consent to AI, and only when there are words to read.
-    let output = null;
-    const before = allowedForSummary(store.consentsOf(user.id));
-    if (before.size > 0 && citable.size > 0) {
-      const fields = store.getFields(user.id);
-      const offered = offeredOf(before, fields);
-      const model = modelFor(user); // throws not_configured when this person has no model: the summary waits
-      output = checkOutput(await model.json({ system: systemPrompt(), user: userMessage({ lines, offered, current: currentOf(offered, fields), what: 'TRANSCRIPT' }), schema: OUTPUT_SCHEMA }));
-    }
-
-    // Then one short transaction. The account, and the consents, are read again: either may have changed meanwhile.
+    // First, in a short transaction of its own, what needs no model: the support flag the story state
+    // asks for, and the story state's own values. A safety record is written when it is triggered,
+    // whether or not a model is set up, answers, or answers well. Running it again adds nothing twice.
+    let first;
     try {
-      return store.transaction(() => {
-        if (!store.userById(user.id) || !store.sessionById(sessionId)) return done();
-        const allowed = allowedForSummary(store.consentsOf(user.id));
-        const merge = merger({ userId: user.id, sessionId, source: 'session', citable, allowed });
+      first = store.transaction(() => {
+        if (!store.userById(user.id) || !store.sessionById(sessionId)) return null;
+        const merge = merger({ userId: user.id, sessionId, source: 'session', citable, allowed: allowedForSummary(store.consentsOf(user.id)) });
+        merge.add(stateSafety(user.id, sessionId, session.state));
         const fromState = stateToUpdates(session.state, { mode: session.mode });
         for (const item of fromState.fields) merge.field(item, { cited: false });
         const ids = {};
         for (const item of fromState.records) {
           const data = item.linkTo && ids[item.linkTo] ? { ...item.data, task_id: ids[item.linkTo] } : item.data;
-          const id = merge.record({ type: item.type, data }, { cited: false, match: item.match, countsForStage: item.type !== 'tasks' && item.type !== 'task_inner_log' });
+          const id = merge.record({ type: item.type, data }, { cited: false, match: item.match });
           if (item.key && id) ids[item.key] = id;
         }
-        if (output) {
-          for (const item of output.fields) merge.field(item, { cited: true });
-          for (const item of output.records) merge.record(item, { cited: true });
-        }
-        merge.add(safety(user.id, sessionId, { state: session.state, output }));
         return merge.finish();
       });
     } catch (error) {
       if (error?.message === 'no_user') return done(); // the account went while this was being saved
+      throw error;
+    }
+    if (!first) return done();
+
+    // Then the model, with no transaction open. Only with consent to AI, and only when there are words to read.
+    const before = allowedForSummary(store.consentsOf(user.id));
+    if (before.size === 0 || words === 0) return first; // a line that may be an echo is still read, for the safety part
+    const fields = store.getFields(user.id);
+    const offered = offeredOf(before, fields);
+    const model = modelFor(user); // throws not_configured when this person has no model: the rest of the summary waits
+    const output = checkOutput(await model.json({ system: systemPrompt(), user: userMessage({ lines, offered, current: currentOf(offered, fields), what: 'TRANSCRIPT' }), schema: OUTPUT_SCHEMA }));
+
+    // Then one more short transaction. The account, and the consents, are read again: either may have changed meanwhile.
+    try {
+      return store.transaction(() => {
+        if (!store.userById(user.id) || !store.sessionById(sessionId)) return done(); // gone, and every row with it
+        const merge = merger({ userId: user.id, sessionId, source: 'session', citable, allowed: allowedForSummary(store.consentsOf(user.id)) });
+        for (const item of output.fields) merge.field(item, { cited: true });
+        for (const item of output.records) merge.record(item, { cited: true });
+        merge.add(safety(user.id, sessionId, output));
+        return plus(first, merge.finish());
+      });
+    } catch (error) {
+      if (error?.message === 'no_user') return done();
       throw error;
     }
   }
@@ -362,9 +393,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
         const fixedAllowed = new Set([...allowed, ...Object.keys(isObject(fixed) ? fixed : {}).filter((name) => !FORM_ONLY.has(name) && !SAFETY.has(name) && !PARTS_GATED.has(name))]);
         const direct = merger({ userId, sessionId: null, source: 'upload', citable, allowed: fixedAllowed });
         for (const [name, value] of Object.entries(isObject(fixed) ? fixed : {})) direct.field({ name, value }, { cited: false });
-        const a = merge.finish();
-        const b = direct.finish();
-        return done(a.saved + b.saved, Object.fromEntries(Object.keys(a.dropped).map((k) => [k, a.dropped[k] + b.dropped[k]])));
+        return plus(merge.finish(), direct.finish());
       });
     } catch (error) {
       if (error?.message === 'no_user') return done();
