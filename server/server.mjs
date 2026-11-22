@@ -594,6 +594,11 @@ function serveThumb(req, res, pathname) {
 // ---------- the site's own files ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".wasm": "application/wasm", ".onnx": "application/octet-stream", ".mjs": "text/javascript; charset=utf-8" };
 const PRIVATE = new Set(["server", "tools", "node_modules"]);
+const ACCOUNT_PAGE_HEADERS = {
+  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  "referrer-policy": "no-referrer",
+  "x-content-type-options": "nosniff",
+};
 function serveFile(req, res, pathname) {
   let rel;
   try {
@@ -610,8 +615,12 @@ function serveFile(req, res, pathname) {
   const file = path.join(siteRoot, ...parts);
   const type = TYPES[path.extname(file).toLowerCase()];
   if (!type || !file.startsWith(siteRoot + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: "not_found" });
-  // The account pages (sign-in, your profile, the owner's page) are never kept by a browser or anything in between.
-  res.writeHead(200, { "content-type": type, "cache-control": parts[0].toLowerCase() === "account" ? "no-store" : "no-cache" });
+  // The account pages (sign-in, your profile, the owner's page) are never kept by a browser or anything in between,
+  // and are sent with a strict content policy: no script but this site's own files (none written in a page), styles
+  // from the page and the font service, fonts from the font service, pictures and requests to this site only, never
+  // inside a frame, and no address of theirs is passed on to another site (referrer-policy).
+  const account = parts[0].toLowerCase() === "account";
+  res.writeHead(200, { "content-type": type, "cache-control": account ? "no-store" : "no-cache", ...(account ? ACCOUNT_PAGE_HEADERS : {}) });
   if (req.method === "HEAD") return res.end();
   fs.createReadStream(file).pipe(res);
 }

@@ -60,22 +60,6 @@
   <div class="legal" id="privacyText">Loading…</div>
 </main>
 <script src="account.js"></script>
-<script>
-(function () {
-  'use strict';
-  ['terms', 'privacy'].forEach(function (kind) {
-    Account.api('/api/legal/' + kind).then(function (r) {
-      var box = document.getElementById(kind + 'Text');
-      if (!r.ok) {
-        box.textContent = 'This text could not be loaded. Try again in a moment.';
-        return;
-      }
-      box.textContent = r.body.text;
-      document.getElementById(kind + 'Version').textContent = '(' + r.body.version + ')';
-      if (location.hash === '#' + kind) document.getElementById(kind).scrollIntoView();
-    });
-  });
-})();
-</script>
+<script src="legal.page.js"></script>
 </body>
 </html>
