@@ -69,11 +69,12 @@ function parseHash(stored) {
   return { n, r, p, salt, key };
 }
 
-export async function verifyPassword(pw, stored) {
+// kdf: the key derivation, scrypt unless a test hands in one that counts its calls.
+export async function verifyPassword(pw, stored, { kdf = scrypt } = {}) {
   const real = parseHash(stored);
   const target = real ?? parseHash(DUMMY_HASH);
   const attempt = typeof pw === 'string' ? pw : '';
-  const key = await scrypt(attempt, target.salt, target.key.length, { N: target.n, r: target.r, p: target.p, maxmem: MAXMEM });
+  const key = await kdf(attempt, target.salt, target.key.length, { N: target.n, r: target.r, p: target.p, maxmem: MAXMEM });
   const same = crypto.timingSafeEqual(key, target.key);
   return Boolean(real) && typeof pw === 'string' && same;
 }

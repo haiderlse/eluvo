@@ -32,16 +32,22 @@ test('hashPassword and verifyPassword agree, and a wrong password fails', async 
 
 test('verifyPassword with no stored hash still takes a scrypt\'s time and returns false', async () => {
   const stored = await hashPassword('correct horse battery');
-  const time = async (fn) => {
-    const started = process.hrtime.bigint();
-    const result = await fn();
-    return { result, ms: Number(process.hrtime.bigint() - started) / 1e6 };
+  // Counted, not timed: the same one key derivation, with the same cost settings and key length,
+  // whether there is a stored hash or not.
+  const work = [];
+  const kdf = async (pw, salt, keyLength, options) => {
+    work.push({ salt: salt.length, keyLength, N: options.N, r: options.r, p: options.p });
+    return Buffer.alloc(keyLength, 1);
   };
-  const real = await time(() => verifyPassword('wrong password!', stored));
-  const none = await time(() => verifyPassword('wrong password!', null));
-  assert.equal(none.result, false);
-  assert.equal((await time(() => verifyPassword('wrong password!', undefined))).result, false);
-  assert.ok(none.ms > real.ms * 0.3, `no-hash check took ${none.ms} ms against ${real.ms} ms`);
+  assert.equal(await verifyPassword('wrong password!', stored, { kdf }), false);
+  assert.equal(await verifyPassword('wrong password!', null, { kdf }), false);
+  assert.equal(await verifyPassword('wrong password!', undefined, { kdf }), false);
+  assert.equal(await verifyPassword('wrong password!', 'not a hash', { kdf }), false);
+  assert.equal(work.length, 4);
+  for (const call of work) assert.deepEqual(call, { salt: 16, keyLength: 64, N: 32768, r: 8, p: 1 });
+  // and with the real scrypt the answers are the same
+  assert.equal(await verifyPassword('wrong password!', null), false);
+  assert.equal(await verifyPassword('correct horse battery', stored), true);
 });
 
 test('passwordProblem refuses short, common and same-as-email passwords', () => {
@@ -283,16 +289,38 @@ test('the address table is bounded: the oldest entry goes first, and it is never
   assert.equal(guard.blocked('10.0.0.1'), false, 'the oldest entry was dropped');
   assert.equal(guard.blocked('10.0.0.2'), true, 'a recently used one was kept');
 
-  // a flood of addresses costs one map operation each: time it against the same loop on a tiny table
+  // a flood of addresses costs a fixed number of map operations each, whatever the size of the table:
+  // counted, not timed. The table is never walked: the only iterator ever made is read once, to find
+  // the oldest entry to drop.
   const flood = (maxEntries) => {
+    const counts = { iterators: 0, steps: 0, walks: 0 };
+    const real = {};
+    for (const name of ['keys', 'values', 'entries', 'forEach', Symbol.iterator]) real[name] = Map.prototype[name];
     const g = createAddressGuard({ now: () => t, maxEntries });
-    const started = process.hrtime.bigint();
-    for (let i = 0; i < 100_000; i += 1) g.fail(`198.${i >> 16}.${(i >> 8) & 255}.${i & 255}`);
+    const addresses = Array.from({ length: 20_000 }, (_, i) => `198.${i >> 16}.${(i >> 8) & 255}.${i & 255}`);
+    Map.prototype.keys = function keys() {
+      counts.iterators += 1;
+      const it = real.keys.call(this);
+      return { next: () => { counts.steps += 1; return it.next(); }, [Symbol.iterator]() { return this; } };
+    };
+    for (const name of ['values', 'entries', 'forEach', Symbol.iterator]) {
+      Map.prototype[name] = function walked(...args) { counts.walks += 1; return real[name].apply(this, args); };
+    }
+    try {
+      for (const ip of addresses) g.fail(ip);
+      for (const ip of addresses.slice(0, 100)) g.blocked(ip);
+    } finally {
+      for (const name of ['keys', 'values', 'entries', 'forEach', Symbol.iterator]) Map.prototype[name] = real[name];
+    }
     assert.equal(g.size(), maxEntries);
-    return Number(process.hrtime.bigint() - started) / 1e6;
+    return counts;
   };
-  flood(10); // warm up
   const small = flood(10);
   const large = flood(10_000);
-  assert.ok(large < small * 8 + 200, `a table 1000 times bigger took ${large.toFixed(0)}ms against ${small.toFixed(0)}ms`);
+  assert.equal(small.walks, 0);
+  assert.equal(large.walks, 0);
+  assert.equal(small.iterators, 20_000 - 10); // one per entry dropped
+  assert.equal(large.iterators, 20_000 - 10_000);
+  assert.equal(small.steps, small.iterators); // each read exactly once: the oldest key, nothing more
+  assert.equal(large.steps, large.iterators);
 });
