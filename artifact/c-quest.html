@@ -494,8 +494,9 @@
       var a=node('a','btn btn-gold','Sign in');a.href='account/index.html?next=/quest.html';o.appendChild(a);
       var b=node('a','btn btn-line','Make an account');b.href='account/signup.html?next=/quest.html';o.appendChild(b);
     }
-    function signedIn(){   // a Sign out button in the top bar, once
+    function signedIn(){   // Your profile and a Sign out button in the top bar, once
       if($('signOutBtn')||!window.EluvoApp||!window.EluvoApp.action)return;
+      window.EluvoApp.action('Your profile',[['circle',{cx:12,cy:8.5,r:3.6}],['path',{d:'M4.5 20c.6-3.9 3.4-6 7.5-6s6.9 2.1 7.5 6'}]],function(){location.assign('account/profile.html')}).id='profileBtn';
       window.EluvoApp.action('Sign out',[['path',{d:'M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l4-4-4-4M14 12H4'}]],function(){
         // signing out also drops the kept copy of the app's shell (sw.js), then the page starts again as nobody
         var again=function(){location.reload()};

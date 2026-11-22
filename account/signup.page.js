@@ -108,6 +108,17 @@
     });
   });
 
+  // The account is made and signed in. One optional step before the call page: a CV, now or later.
+  function stepTwo(user) {
+    $('step1').hidden = true;
+    $('step2').hidden = false;
+    $('step2Go').href = next;
+    if (user && user.firstName) $('step2Lead').textContent = 'Welcome, ' + user.firstName + '. Your account is ready.';
+    $('uploads').appendChild(AccountUpload.box(document, Account, { kind: 'cv', onDone: function (o) { if (o.saved) $('step2Go').textContent = 'Continue'; } }));
+    document.title = "You're in · Eluvo";
+    $('step2H').focus();
+  }
+
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var data = read();
@@ -119,8 +130,7 @@
       return Account.api('/api/auth/signup', { body: data });
     }).then(function (r) {
       if (r.ok) {
-        if (window.SignupNext) window.SignupNext(r.body, next); // the optional step after the account is made (signup.next.js)
-        else location.assign(next);
+        stepTwo(r.body && r.body.user);
         return;
       }
       $('go').disabled = false;

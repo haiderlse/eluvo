@@ -53,7 +53,7 @@ function withShell(html, file, { deep = false } = {}) {
   return bare.replace(appJs, () => top + "\n" + appJs).replace("</main>", () => "</main>\n" + tabs);
 }
 const STATIC_PAGES = ["index.html", "coaches.html", "providers.html", "more.html", "offline.html"];   // written by hand
-const ACCOUNT_PAGES = ["account/index.html", "account/signup.html", "account/legal.html"];   // written by hand, one folder down
+const ACCOUNT_PAGES = ["account/index.html", "account/signup.html", "account/legal.html", "account/profile.html"];   // written by hand, one folder down
 for (const f of [...STATIC_PAGES, ...ACCOUNT_PAGES]) {
   const file = path.join(root, f), html = fs.readFileSync(file, "utf8"), next = withShell(html, f, { deep: ACCOUNT_PAGES.includes(f) });
   if (next !== html) fs.writeFileSync(file, next);

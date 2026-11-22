@@ -225,7 +225,7 @@ test('the call page asks for sign-in in one place: where it asks the server how 
     assert.ok(boot.includes('Sign in to call Kim'), file);
     assert.ok(boot.includes('account/index.html?next=/quest.html') && boot.includes('account/signup.html?next=/quest.html'), file); // both links keep the way back
     assert.ok(boot.includes('Sign out'), file);
-    assert.ok(!html.includes('account/profile.html') && !html.includes('Your profile'), `${file}: no link to a profile page that does not exist yet`);
+    assert.match(boot, /EluvoApp\.action\('Your profile',[^;]*location\.assign\('account\/profile\.html'\)/, `${file}: Your profile is in the top bar once signed in`);
     assert.match(boot, /\/api\/auth\/logout/);
     assert.match(boot, /EluvoApp\.forgetShell\(\)/, `${file}: signing out drops the kept shell`);
     // nothing about accounts anywhere else in the page: the sign-in gate is one place, where the page asks the server how it is set up
@@ -397,11 +397,11 @@ test('with an access code and accounts both on, a new visitor is asked for the c
     // the code is already known to this tab and the person is signed in: straight to the call page, with a Sign out button
     const known = bootWith(file, { health: { live: true, locked: true, unlocked: true, accounts: true }, me: 200, code: 'let-me-in' });
     await known.settle();
-    assert.deepEqual(known.did, ['fetch:/api/health', 'fetch:/api/me', 'action:Sign out', 'siteReady'], file);
+    assert.deepEqual(known.did, ['fetch:/api/health', 'fetch:/api/me', 'action:Your profile', 'action:Sign out', 'siteReady'], file);
     // the page is started again later (Try again, or the code box): one Sign out button, not two
     known.boot();
     await known.settle();
-    assert.deepEqual(known.did.slice(4), ['fetch:/api/health', 'fetch:/api/me', 'siteReady'], file);
+    assert.deepEqual(known.did.slice(5), ['fetch:/api/health', 'fetch:/api/me', 'siteReady'], file);
     // signing out: the server first, then the kept copy of the app's shell is dropped, then the page starts again
     known.did.length = 0;
     known.actions['Sign out']();
@@ -560,7 +560,7 @@ test('Low 7: the account pages are sent with a strict content policy and no refe
   const s = await startServer({ OWNER_EMAIL: 'owner@example.com' });
   try {
     const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
-    for (const p of ['/account/', '/account/index.html', '/account/signup.html', '/account/legal.html', '/account/account.css', '/account/account.js', '/account/index.page.js', '/account/signup.page.js', '/account/legal.page.js']) {
+    for (const p of ['/account/', '/account/index.html', '/account/signup.html', '/account/legal.html', '/account/account.css', '/account/account.js', '/account/profile.html', '/account/profile.page.js', '/account/upload.js', '/account/index.page.js', '/account/signup.page.js', '/account/legal.page.js']) {
       const r = await fetch(s.base + p);
       await r.arrayBuffer();
       assert.deepEqual([r.status, r.headers.get('content-security-policy'), r.headers.get('referrer-policy'), r.headers.get('x-content-type-options'), r.headers.get('cache-control')], [200, CSP, 'no-referrer', 'nosniff', 'no-store'], p);
@@ -572,8 +572,8 @@ test('Low 7: the account pages are sent with a strict content policy and no refe
     await s.stop();
   }
   // what the pages are made of, so the policy is not broken by the pages it protects
-  const EXTRA_SCRIPTS = {};
-  for (const name of ['index', 'signup', 'legal']) {
+  const EXTRA_SCRIPTS = { signup: ['upload.js'], profile: ['upload.js'] };
+  for (const name of ['index', 'signup', 'legal', 'profile']) {
     const html = fs.readFileSync(`account/${name}.html`, 'utf8');
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
     assert.deepEqual(scripts.map((m) => [m[1].trim(), m[2].trim()]), [['src="../app.js"', ''], ['src="account.js"', ''], ...(EXTRA_SCRIPTS[name] ?? []).map((f) => [`src="${f}"`, '']), [`src="${name}.page.js"`, '']], `${name}.html: every script is a file of this site`);

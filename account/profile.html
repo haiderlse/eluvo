@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#3B2E6B">
+<link rel="icon" type="image/png" href="../favicon.png">
+<title>Your profile · Eluvo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../app.css">
+<link rel="stylesheet" href="account.css">
+</head>
+<body class="app" data-page="more" data-title="Your profile" data-subpage>
+<!-- shell:top -->
+<a class="app-skip" href="#main">Skip to content</a>
+<header class="app-top"><a class="app-logo" href="../index.html" aria-label="Eluvo home"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#B9AEE6"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#FFFFFF"/></svg><span>eluvo</span></a><p class="app-title"></p></header>
+<!-- /shell:top -->
+<script src="../app.js"></script>
+<main class="app-main" id="main" tabindex="-1">
+  <div class="app-pad acct">
+    <h1 class="app-h1">Your profile</h1>
+    <p class="lead" id="hello">Everything Eluvo keeps about you.</p>
+    <p class="msg" id="notice" role="status" tabindex="-1" hidden></p>
+    <p class="state" id="saveState" role="status" aria-live="polite"></p>
+
+    <section class="app-card stack" id="gate" hidden>
+      <p id="gateText">Loading your profile…</p>
+      <a class="app-btn app-btn-gold" id="gateLink" href="index.html?next=/account/profile.html">Sign in</a>
+    </section>
+
+    <div class="stack" id="body" hidden>
+      <div class="stack" id="stages"></div>
+
+      <section class="stack" aria-labelledby="recordsH">
+        <h2 class="app-h2" id="recordsH">Your lists</h2>
+        <p class="hint">Things Kim noted from your calls, or that you added yourself. You can change or remove any of them.</p>
+        <div class="stack" id="records"></div>
+      </section>
+
+      <section class="app-card stack" aria-labelledby="consentsH">
+        <h2 class="app-h2" id="consentsH">What you have agreed to</h2>
+        <p class="hint">You can change these at any time. A change is saved as soon as you pick it.</p>
+        <div class="stack" id="consents"></div>
+      </section>
+
+      <section class="app-card stack" aria-labelledby="filesH">
+        <h2 class="app-h2" id="filesH">Your CV and LinkedIn</h2>
+        <p class="hint">LinkedIn doesn't let apps read your work history. Paste your profile link, or upload LinkedIn's Save to PDF of your profile.</p>
+        <p class="hint">We read your work history, study and tickets from a file. We never copy out your surname, address, phone number, date of birth or referees.</p>
+        <div class="stack" id="fileList"></div>
+        <div class="stack" id="uploads"></div>
+      </section>
+
+      <section class="app-card stack" aria-labelledby="waysH">
+        <h2 class="app-h2" id="waysH">How you sign in</h2>
+        <div class="stack" id="ways"></div>
+      </section>
+
+      <section class="app-card stack" aria-labelledby="dataH">
+        <h2 class="app-h2" id="dataH">Your data</h2>
+        <p class="hint">Download a copy of everything linked to you, or delete your account and all of it.</p>
+        <button class="app-btn app-btn-line app-wide" type="button" id="exportBtn">Download my data</button>
+        <button class="app-btn app-btn-line app-wide" type="button" id="deleteBtn">Delete my account</button>
+      </section>
+
+      <a class="app-btn app-btn-line app-wide" id="adminLink" href="admin.html" hidden>The owner's page</a>
+      <button class="app-btn app-btn-plum app-wide" type="button" id="signOutBtn">Sign out</button>
+    </div>
+  </div>
+</main>
+<!-- shell:tabs -->
+<nav class="app-tabs" aria-label="Sections">
+<a class="app-tab" href="../quest.html" data-tab="ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3z"/><path d="m16.5 10.5 4-2.5v8l-4-2.5"/></svg><span>AI professional</span></a>
+<a class="app-tab" href="../index.html" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 11.2 12 4l8 7.2"/><path d="M6.2 9.8V19a1 1 0 0 0 1 1h9.6a1 1 0 0 0 1-1V9.8"/><path d="M10 20v-5h4v5"/></svg><span>Home</span></a>
+<a class="app-tab" href="../coaches.html" data-tab="pros"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.4-3.3 2.8-5.2 6-5.2s5.6 1.9 6 5.2"/><circle cx="17" cy="9.5" r="2.5"/><path d="M17.2 14.3c2.2.2 3.6 1.7 3.9 4.2"/></svg><span>Professionals</span></a>
+<a class="app-tab" href="../more.html" data-tab="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></a>
+</nav>
+<!-- /shell:tabs -->
+
+<dialog class="acct-dlg" id="partsDlg" aria-labelledby="partsH">
+  <div class="stack">
+    <h2 id="partsH">Remove what is saved from that part?</h2>
+    <p>You have turned this off, so nothing new will be saved from it. Do you also want to remove what is already saved: your voices, your kind replies and your C's?</p>
+    <p class="msg" id="partsProblem" role="alert" hidden></p>
+    <div class="rowb"><button class="app-btn app-btn-gold" type="button" id="partsKeep">Keep it</button><button class="app-btn app-btn-line" type="button" id="partsRemove">Remove it</button></div>
+  </div>
+</dialog>
+
+<dialog class="acct-dlg" id="fileDlg" aria-labelledby="fileH">
+  <form id="fileForm" novalidate>
+    <h2 id="fileH">Remove this file?</h2>
+    <p id="fileDlgName"></p>
+    <div class="pick"><input type="checkbox" id="fileAlso"><label for="fileAlso">Also remove what was read from it</label></div>
+    <p class="msg" id="fileProblem" role="alert" hidden></p>
+    <div class="rowb"><button class="app-btn app-btn-gold" type="submit" id="fileGo">Remove the file</button><button class="app-btn app-btn-line" type="button" id="fileCancel">Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog class="acct-dlg" id="delDlg" aria-labelledby="delH">
+  <form id="delForm" novalidate>
+    <h2 id="delH">Delete your account?</h2>
+    <p id="delLine">This removes your profile, your conversations and your files, straight away. It cannot be undone.</p>
+    <div class="row"><label for="delWord">Type DELETE to confirm</label><input type="text" id="delWord" autocomplete="off" autocapitalize="characters" aria-describedby="delLine delProblem"></div>
+    <div class="row" id="delPassRow"><label for="delPass">Your password</label><input type="password" id="delPass" autocomplete="current-password" aria-describedby="delProblem"></div>
+    <p class="msg" id="delProblem" role="alert" hidden></p>
+    <div class="rowb"><button class="app-btn app-btn-line" type="submit" id="delGo">Delete my account</button><button class="app-btn app-btn-gold" type="button" id="delCancel">Keep my account</button></div>
+  </form>
+</dialog>
+<script src="account.js"></script>
+<script src="upload.js"></script>
+<script src="profile.page.js"></script>
+</body>
+</html>

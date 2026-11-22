@@ -232,6 +232,16 @@
       });
   }
 
+  // fetch with the sign-in cookie and this tab's access code, for what is not JSON both ways (a file going up, a
+  // download coming back). Gives the browser's own Response; it can reject when the server cannot be reached.
+  function raw(path, opts) {
+    var o = opts || {};
+    var headers = {};
+    Object.keys(o.headers || {}).forEach(function (k) { headers[k] = o.headers[k]; });
+    if (code()) headers['x-eluvo-code'] = code();
+    return fetch(path, { method: o.method || 'GET', credentials: 'same-origin', headers: headers, body: o.body });
+  }
+
   // A pilot may sit behind an access code. The server says whether it is right; a right one is kept
   // for this tab, and api() then sends it with every request.
   function unlock(code) {
@@ -352,5 +362,5 @@
     try { return new Date(t).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return String(iso).slice(0, 10); }
   }
 
-  return { el: el, code: code, takeHash: takeHash, say: say, problemText: problemText, signOut: signOut, day: day, unlock: unlock, sendWithCode: sendWithCode, codeProblem: codeProblem, showProblems: showProblems, nextUrl: nextUrl, signupProblems: signupProblems, signupForm: signupForm, api: api, PARTS_LINE: PARTS_LINE };
+  return { el: el, code: code, raw: raw, takeHash: takeHash, say: say, problemText: problemText, signOut: signOut, day: day, unlock: unlock, sendWithCode: sendWithCode, codeProblem: codeProblem, showProblems: showProblems, nextUrl: nextUrl, signupProblems: signupProblems, signupForm: signupForm, api: api, PARTS_LINE: PARTS_LINE };
 });

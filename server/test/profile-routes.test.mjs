@@ -542,3 +542,17 @@ test('Low 10: wrong passwords at "delete my account" are counted like wrong sign
   assert.equal((await del(li, { confirm: 'DELETE' })).status, 204);
   assert.equal(s.store.userById(li.id), null);
 });
+
+test('the profile says which consents the person can change, with the sheet\'s own labels and choices (the page never retypes them)', async () => {
+  const { join, call } = await server();
+  const me = await join({ email: 'choices@example.com' });
+  const { status, json } = await call('/api/profile', { cookie: me.cookie });
+  assert.equal(status, 200);
+  assert.deepEqual(json.consentChoices, [
+    { kind: 'ai', label: fieldOf('consent_ai').label, values: ['Yes', 'No'] },
+    { kind: 'parts_work', label: fieldOf('consent_parts_work').label, values: ['Yes', 'Not now'] },
+    { kind: 'share_with_coach', label: fieldOf('share_with_coach').label, values: ['Nothing', 'Career details only', 'Everything'] },
+  ]);
+  // each choice is one PUT /api/consents takes
+  for (const c of json.consentChoices) for (const value of c.values) assert.equal((await call('/api/consents', { cookie: me.cookie, method: 'PUT', body: { kind: c.kind, value } })).status, 200, `${c.kind}: ${value}`);
+});

@@ -56,6 +56,7 @@
 
     <nav class="sec" aria-label="More pages">
       <ul class="app-list">
+        <li id="profileRow" hidden><a class="app-row" id="profileLink" href="account/profile.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c.6-3.9 3.400-6 7.500-6s6.9 2.1 7.5 6"/></svg><span>Your profile<small>What Eluvo keeps about you, and your account</small></span><svg class="app-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"/></svg></a></li>
         <li><a class="app-row" href="providers.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20V7.5a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 13 7.5V20M13 11h5.5a1.5 1.5 0 0 1 1.5 1.5V20M3 20h18M7 10h3M7 13.5h3M7 17h3M16 14.5h1.5M16 17.5h1.5"/></svg><span>For providers<small>Employment providers and universities</small></span><svg class="app-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"/></svg></a></li>
         <li><a class="app-row" href="coaches.html#forcoaches"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.4-3.3 2.8-5.2 6-5.2s5.6 1.9 6 5.2"/><circle cx="17" cy="9.5" r="2.5"/><path d="M17.2 14.3c2.2.2 3.6 1.7 3.9 4.2"/></svg><span>For coaches<small>Train an AI on your method</small></span><svg class="app-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"/></svg></a></li>
         <li><a class="app-row" href="#privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg><span>Privacy notice</span><svg class="app-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"/></svg></a></li>
@@ -100,5 +101,18 @@
 <a class="app-tab" href="more.html" data-tab="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></a>
 </nav>
 <!-- /shell:tabs -->
+<script src="config.js"></script>
+<script>
+// "Your profile" shows only where accounts are switched on: the server says so (/api/health). It lives on the server.
+(function(){
+  var base=typeof window.ELUVO_API==='string'?window.ELUVO_API.replace(/\/+$/,''):null;
+  if(base===null||location.protocol==='file:')return;
+  fetch(base+'/api/health',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(h){
+    if(!h||h.accounts!==true)return;
+    if(base)document.getElementById('profileLink').href=base+'/account/profile.html';
+    document.getElementById('profileRow').hidden=false;
+  }).catch(function(){});
+})();
+</script>
 </body>
 </html>

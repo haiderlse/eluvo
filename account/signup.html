@@ -38,6 +38,17 @@
         <a class="app-btn app-btn-line app-wide" id="liBtn" href="/api/auth/linkedin/start"><svg class="li" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.75h4V21H3zM9.5 9.75h3.8v1.6h.06c.53-1 1.82-1.9 3.74-1.9 4 0 4.4 2.5 4.4 5.6V21h-4v-5.3c0-1.3-.03-2.9-1.8-2.9s-2.1 1.4-2.1 2.8V21h-4z"/></svg>Sign up with LinkedIn</a>
       </div>
     </section>
+    <section class="stack" id="step2" aria-labelledby="step2H" hidden>
+      <h1 class="app-h1" id="step2H" tabindex="-1">You're in</h1>
+      <p class="lead" id="step2Lead">Your account is ready.</p>
+      <section class="app-card stack" aria-labelledby="cvH">
+        <h2 class="app-h2" id="cvH">Add your CV <span class="opt">(optional)</span></h2>
+        <p class="hint">If you have a CV, Kim can start from your work history instead of asking for it. You can also do this later, in Your profile.</p>
+        <p class="hint">We never copy out your surname, address, phone number, date of birth or referees.</p>
+        <div class="stack" id="uploads"></div>
+      </section>
+      <a class="app-btn app-btn-gold app-wide" id="step2Go" href="../quest.html">Skip for now</a>
+    </section>
   </div>
 </main>
 <!-- shell:tabs -->
@@ -49,6 +60,7 @@
 </nav>
 <!-- /shell:tabs -->
 <script src="account.js"></script>
+<script src="upload.js"></script>
 <script src="signup.page.js"></script>
 </body>
 </html>

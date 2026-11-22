@@ -77,7 +77,8 @@
 .copy{display:flex;gap:8px;align-items:center}
 .copy input{flex:1}
 .drop{display:grid;gap:8px;padding:14px;border:2px dashed #CFC8E6;border-radius:14px;background:var(--app-cream)}
-.drop input[type=file]{max-width:100%;min-height:44px;font:inherit}
+.drop input[type=file]{width:100%;max-width:100%;min-width:0;min-height:44px;font:inherit}
+.acct>*,.stack>*,.drop>*,.app-card>*,.acct form>*{min-width:0}
 
 /* dialogs: no wider than the column */
 .acct-dlg{border:0;border-radius:18px;padding:20px;width:calc(min(430px,100%) - 32px);max-height:86%;background:#fff;color:var(--app-ink);box-shadow:0 18px 40px -26px rgba(31,26,58,.5)}

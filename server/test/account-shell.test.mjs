@@ -18,7 +18,7 @@ const up = (html) => html.replace(/\b(href|src)="(?![a-z]+:|#|\/|\.\.\/)([^"]+)"
 test('the account pages are the ones this test knows', () => {
   assert.deepEqual(PAGES, EXPECTED_PAGES);
 });
-const EXPECTED_PAGES = ['index.html', 'legal.html', 'signup.html'];
+const EXPECTED_PAGES = ['index.html', 'legal.html', 'profile.html', 'signup.html'];
 
 test('every account page is in the app shell: the identical top bar and tab bar from tools/shell.html, with the site\'s addresses one folder up', () => {
   const snippet = read('tools/shell.html');
@@ -121,4 +121,92 @@ test('problemText never shows a bare code: the server\'s sentence, or a plain on
   assert.equal(Account.problemText({ status: 401, body: { error: 'need_signin' } }), 'You are signed out. Sign in again to carry on.');
   assert.equal(Account.problemText({ status: 500, body: { error: 'server_error' } }, 'Could not save that.'), 'Could not save that.');
   assert.ok(!/[a-z]_[a-z]/.test(Account.problemText({ status: 429, body: { error: 'rate_limited' } })));
+});
+
+// ---------- the upload control ----------
+const Upload = createRequire(import.meta.url)('../../account/upload.js');
+
+test('upload: the quick look before sending is about size and type only, and never stands in for the server', () => {
+  const file = (name, size) => ({ name, size });
+  assert.equal(Upload.hint(file('cv.pdf', 2000), 'cv'), null);
+  assert.equal(Upload.hint(file('My CV.DOCX', 2000), 'cv'), null);
+  assert.match(Upload.hint(file('cv.pages', 2000), 'cv'), /PDF or a Word/);
+  assert.match(Upload.hint(file('profile.docx', 2000), 'linkedin'), /Save to PDF/);
+  assert.match(Upload.hint(file('cv.pdf', Upload.MAX_BYTES + 1), 'cv'), /bigger than 5 MB/);
+  assert.match(Upload.hint(file('cv.pdf', 0), 'cv'), /empty/);
+  assert.match(Upload.hint(null, 'cv'), /Choose a file/);
+  const js = read('account/upload.js');
+  assert.match(js, /raw\('\/api\/files\?kind=' \+ encodeURIComponent\(kind\), \{ method: 'POST', headers: \{ 'content-type': type, accept: 'application\/json' \}, body: file \}\)/, 'the file\'s own bytes are the body');
+  assert.ok(!/FormData/.test(js));
+});
+
+test('upload: every answer the server can give has plain words, and the server\'s own message is shown when it sent one', () => {
+  const said = (status, body) => Upload.outcome({ status, body });
+  assert.deepEqual(said(201, { fileId: 'f', saved: 3 }), { kind: 'ok', saved: true, text: 'Your file is saved. We added 3 things to your profile from it. Have a look and fix anything that is not right.' });
+  assert.match(said(201, { fileId: 'f', saved: 1 }).text, /added 1 thing to/);
+  assert.match(said(201, { fileId: 'f', saved: 0 }).text, /did not find anything new/);
+  assert.deepEqual(said(201, { fileId: 'f', saved: 0, unreadable: true, message: "We couldn't read this file. You can still add your work history by hand." }), { kind: 'info', saved: true, text: "We couldn't read this file. You can still add your work history by hand." });
+  assert.deepEqual(said(201, { fileId: 'f', saved: 0, extracted: false, reason: 'daily_limit', message: 'Your file is saved. We have read as many files as we can for you today.' }), { kind: 'info', saved: true, text: 'Your file is saved. We have read as many files as we can for you today.' });
+  const noWords = said(201, { fileId: 'f', saved: 0, extracted: false, reason: 'not_configured' });
+  assert.ok(noWords.saved && /saved, but we could not read it into your profile/.test(noWords.text) && !/not_configured/.test(noWords.text), 'a reason with no message still gets a sentence, never the code');
+  assert.match(said(201, { fileId: 'f', saved: null, pending: true }).text, /still reading it/);
+  for (const [status, error, message] of [[409, 'already_processing', 'We are still reading the file you sent a moment ago.'], [413, 'too_large', 'That file is too big. The limit is 5 MB.'], [415, 'bad_file', 'Upload a PDF or a Word (.docx) file.'], [429, 'rate_limited', 'Too many requests. Wait a few minutes.'], [503, 'busy', 'The server is busy reading other files. Try again in a moment.']]) {
+    assert.deepEqual(said(status, { error, message }), { kind: 'warn', saved: false, text: message }, String(status));
+    const own = said(status, { error });
+    assert.ok(own.text.length > 20 && !own.text.includes(error), `${status}: a sentence of the page's own, never the code`);
+  }
+  assert.match(said(0, {}).text, /Could not reach the server/);
+});
+
+// ---------- Your profile ----------
+test('Your profile: built from GET /api/profile, changed through the routes the server has, and it never shows a support note', () => {
+  const html = read('account/profile.html'), js = read('account/profile.page.js');
+  for (const call of ["A.api('/api/profile')", "A.api('/api/profile/field', { method: 'PUT', body: body })", "A.api('/api/profile/record', { body: { type: type, data: data } })",
+    "A.api('/api/profile/record/' + encodeURIComponent(record.id), { method: 'PUT', body: { data: data } })", "A.api('/api/profile/record/' + encodeURIComponent(rec.id), { method: 'DELETE' })",
+    "A.api('/api/consents', { method: 'PUT', body: { kind: c.kind, value: v } })", "A.api('/api/profile/delete-parts-data', { body: {} })",
+    "A.api('/api/files/' + encodeURIComponent(fileToRemove.id), { method: 'DELETE', body: { removeValues: also } })", "A.raw('/api/export', { method: 'POST'",
+    "A.api('/api/account/delete', { body: body })", "A.api('/api/auth/linkedin/disconnect', { body: {} })", "href: '/api/auth/linkedin/connect'", "href: '/api/files/' + encodeURIComponent(f.id), download: true"]) {
+    assert.ok(js.includes(call), call);
+  }
+  assert.match(js, /var body = \{ name: def\.name, value: value \};/, 'clearing sends value: null');
+  assert.match(js, /save\(null, null, clear\)/);
+  assert.match(js, /if \(r\.body\.offerDelete\) \{[^}]*\$\('partsDlg'\)\.showModal\(\)/, 'turning that part off offers to remove what is saved');
+  // the support notes are never asked for, named or drawn (the server does not send them to this page either)
+  assert.ok(!/support_flags|out_of_scope|supportNotes/.test(js + html));
+  // where a value came from, in plain words
+  for (const words of ['You told us at sign-up', 'You wrote or changed this', 'Read from your CV or LinkedIn PDF', "From Kim's summary of your call"]) assert.ok(js.includes(words), words);
+  // messages after coming back from LinkedIn
+  for (const key of ['linkedin=connected', 'error=linkedin_email', 'error=linkedin_in_use', 'error=linkedin_owner', 'error=linkedin', 'error=rate_limited']) assert.ok(js.includes(`'${key}': [`), key);
+  assert.match(js, /var hash = A\.takeHash\(window\);/);
+  // deleting: the word, and the password unless the account has none (made with LinkedIn); then the sign-in page
+  assert.match(js, /\$\('delPassRow'\)\.hidden = !\(ME && ME\.signIn && ME\.signIn\.password\);/);
+  assert.match(js, /var body = \{ confirm: 'DELETE' \};/);
+  assert.match(js, /var go = function \(\) \{ location\.assign\('index\.html'\); \};/);
+  // the owner's page is linked only for the owner
+  assert.match(html, /<a class="[^"]*" id="adminLink" href="admin\.html" hidden>/);
+  assert.match(js, /\$\('adminLink'\)\.hidden = ME\.user\.owner !== true;/);
+  // save states are announced, problems are alerts tied to their control, dialogs are real dialogs
+  assert.match(html, /<p class="state" id="saveState" role="status" aria-live="polite"><\/p>/);
+  assert.match(js, /target\.setAttribute\('aria-invalid', 'true'\); target\.setAttribute\('aria-describedby', box\.id\)/);
+  assert.equal((html.match(/<dialog class="acct-dlg" id="[a-zA-Z]+" aria-labelledby="[a-zA-Z]+">/g) ?? []).length, 3);
+  assert.ok(html.includes("LinkedIn doesn't let apps read your work history. Paste your profile link, or upload LinkedIn's Save to PDF of your profile."));
+  // reasons are words, never codes
+  assert.match(js, /if \(reason\.indexOf\('denied:'\) === 0\) return NO_IDS;/);
+});
+
+test('Your profile is linked from the More tab (only where the server has accounts on) and from the call page\'s top bar', () => {
+  const more = read('more.html');
+  assert.match(more, /<li id="profileRow" hidden><a class="app-row" id="profileLink" href="account\/profile\.html">/);
+  assert.match(more, /h\.accounts!==true\)return;[\s\S]*getElementById\('profileRow'\)\.hidden=false/);
+  for (const f of ['artifact/c-quest.html', 'quest.html']) assert.match(read(f), /EluvoApp\.action\('Your profile',/, f);
+});
+
+test('sign-up offers the CV upload as an optional step once the account is made', () => {
+  const html = read('account/signup.html'), js = read('account/signup.page.js');
+  assert.match(html, /<section class="stack" id="step2" aria-labelledby="step2H" hidden>/);
+  assert.match(html, /Add your CV <span class="opt">\(optional\)<\/span>/);
+  assert.match(html, /<a class="[^"]*" id="step2Go" href="\.\.\/quest\.html">Skip for now<\/a>/);
+  assert.match(js, /stepTwo\(r\.body && r\.body\.user\);/);
+  assert.match(js, /AccountUpload\.box\(document, Account, \{ kind: 'cv'/);
+  assert.match(js, /\$\('step2Go'\)\.href = next;/, 'the way on keeps where the person was going');
 });

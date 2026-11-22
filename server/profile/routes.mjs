@@ -107,7 +107,9 @@ export function createProfileRoutes({
         items: mine.filter((r) => r.type === type).map(shownRecord),
       };
     }
-    return { stages, records, consents: shownConsents(user.id), files: shownFiles(user.id) };
+    // The consents a person can change here, with the sheet's own label and choices, so the page never retypes them.
+    const consentChoices = Object.entries(CONSENT_FIELDS).map(([kind, name]) => ({ kind, label: fieldOf(name).label, values: fieldOf(name).values }));
+    return { stages, records, consents: shownConsents(user.id), consentChoices, files: shownFiles(user.id) };
   }
 
   async function bodyOf(req) {
