@@ -84,7 +84,7 @@ function b64(value, { required }) {
 //   canTalk?(user) -> null | { code, message }   asked in start: a refusal ends the call, and closes and releases the
 //     video session that was made for it; asked again at a mode switch, where a refusal also ends the call;
 //   createBrain({ persona, mode, user })   also gets the person;
-//   record?({ user, mode, persona }) -> { observe(msg), mergeStop?(), merge?(), typed?(), cancelMerge?(), end(reason) }   made in
+//   record?({ user, mode, persona }) -> { observe(msg), mergeStop?(), merge?(), typed?(), expect?(), cancelMerge?(), end(reason) }   made in
 //     start after the brain: it sees every message the session sends, after the page has been sent it, is told when the page stops the guide for a
 //     merge (mergeStop), when an accepted turn replaces the one before it (merge) or was typed or tapped (typed), and when a turn is refused before it
 //     reached the session (cancelMerge), and is ended with the reason the call closed (cap, heartbeat, ended: the page
@@ -363,6 +363,7 @@ export function attachLive(server, deps) {
       if (!turnId) return;
       if (typeof msg.vadMs === 'number') stats.mark(turnId, 'vad_end', arrival - Math.min(MAX_VAD_MS, Math.max(0, msg.vadMs)));
       const speechMs = typeof msg.speechMs === 'number' ? Math.min(60000, Math.max(0, msg.speechMs)) : undefined;
+      toRecorder(() => recorder?.expect?.()); // a spoken line is on its way: a hang-up waits a moment for it
       if (msg.merged === true) toRecorder(() => recorder?.merge?.()); // accepted: it takes the place of the turn before it
       run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId, speechMs, merged: msg.merged === true, barge: msg.barge === true, rescued: msg.rescued === true }));
     }
@@ -572,5 +573,8 @@ export function attachLive(server, deps) {
     return mine.length;
   }
 
-  return { close: () => wss.close(), closeUser, clients: () => wss.clients.size };
+  // Whether this person has a live socket open now (the sweep for calls left open in the database asks).
+  const hasUser = (userId) => (socketsOf.get(userId)?.size ?? 0) > 0;
+
+  return { close: () => wss.close(), closeUser, hasUser, clients: () => wss.clients.size };
 }

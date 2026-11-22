@@ -165,10 +165,11 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
 
   // ---------- Consents ----------
 
-  function setConsent(userId, { kind, value, version = null, detail = null }) {
-    write(() => sql('INSERT INTO consents (user_id, kind, value, version, detail, at) VALUES (?, ?, ?, ?, ?, ?)').run(userId, kind, value, version, detail === null ? null : json(detail), iso()));
+  // textSha256: the SHA-256 (hex) of the exact notice text that was being served when they agreed.
+  function setConsent(userId, { kind, value, version = null, detail = null, textSha256 = null }) {
+    write(() => sql('INSERT INTO consents (user_id, kind, value, version, detail, text_sha256, at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(userId, kind, value, version, detail === null ? null : json(detail), textSha256, iso()));
   }
-  const toConsent = (r) => ({ value: r.value, version: r.version, at: r.at, detail: parse(r.detail) });
+  const toConsent = (r) => ({ value: r.value, version: r.version, at: r.at, detail: parse(r.detail), textSha256: r.text_sha256 ?? null });
   function consentsOf(userId) {
     const latest = {};
     for (const r of sql('SELECT * FROM consents WHERE user_id = ? ORDER BY id').all(userId)) latest[r.kind] = toConsent(r);
@@ -307,27 +308,36 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
       : sql('SELECT * FROM sessions WHERE user_id = ? AND ended_at IS NULL AND channel = ? ORDER BY started_at, rowid').all(userId, channel);
     return rows.map(toSession);
   }
-  // Ended sessions still waiting for a summary: never tried, or failed fewer than three times.
+  // Ended sessions still waiting for a summary, with a try left: never tried, failed fewer than
+  // three times, or begun fewer than three times (a try is counted before the model is asked, so one
+  // that takes the server down with it every time is still bounded).
   function summaryQueue() {
     return sql(
-      `SELECT id FROM sessions WHERE ended_at IS NOT NULL
-         AND (summary_status = 'pending' OR (summary_status = 'failed' AND attempts < ?))
+      `SELECT id FROM sessions WHERE ended_at IS NOT NULL AND summary_status IN ('pending', 'failed') AND attempts < ?
        ORDER BY ended_at, rowid`,
     ).all(MAX_SUMMARY_ATTEMPTS).map((r) => r.id);
+  }
+  // Ended sessions whose every try was used up while they were still pending: each one stopped with the server.
+  function summaryStranded() {
+    return sql("SELECT id FROM sessions WHERE ended_at IS NOT NULL AND summary_status = 'pending' AND attempts >= ? ORDER BY ended_at, rowid").all(MAX_SUMMARY_ATTEMPTS).map((r) => r.id);
   }
   // The same, for one person: what is tried when they next start a session.
   function summaryQueueOf(userId) {
     return sql(
-      `SELECT id FROM sessions WHERE user_id = ? AND ended_at IS NOT NULL
-         AND (summary_status = 'pending' OR (summary_status = 'failed' AND attempts < ?))
+      `SELECT id FROM sessions WHERE user_id = ? AND ended_at IS NOT NULL AND summary_status IN ('pending', 'failed') AND attempts < ?
        ORDER BY ended_at, rowid`,
     ).all(userId, MAX_SUMMARY_ATTEMPTS).map((r) => r.id);
   }
-  // `error` is a short code, never content. `attempts` resets the count (the owner's "run again").
-  function markSummary(id, status, { error = null, attempts } = {}) {
+  // One try at a summary begins: counted now, before the model is asked.
+  function beginSummary(id) {
+    sql('UPDATE sessions SET attempts = attempts + 1 WHERE id = ?').run(id);
+  }
+  // `error` is a short code, never content. `attempts` sets the count (0: the owner's "run again").
+  // counted: this try was already counted by beginSummary, so a failure does not count it again.
+  function markSummary(id, status, { error = null, attempts, counted = false } = {}) {
     if (!SUMMARY_STATUSES.has(status)) throw new Error('bad_summary_status');
     if (status === 'failed') {
-      sql("UPDATE sessions SET summary_status = 'failed', attempts = attempts + 1, last_error = ? WHERE id = ?").run(error, id);
+      sql(`UPDATE sessions SET summary_status = 'failed', attempts = attempts + ${counted ? 0 : 1}, last_error = ? WHERE id = ?`).run(error, id);
     } else {
       sql('UPDATE sessions SET summary_status = ?, last_error = NULL WHERE id = ?').run(status, id);
     }
@@ -411,11 +421,11 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     transaction,
     createUser, userById, userByEmail, passwordHashOf, setPassword, touchUser, setStage, listUsers, ownerExists, usersCreatedSince,
     loginLock, recordLoginFailure, clearLoginFailures,
-    setConsent, consentsOf,
+    setConsent, consentsOf, consentHistory,
     getFields, setField, clearField,
     addRecord, updateRecord, deleteRecord, recordsOf,
     currentStory, saveStoryState, closeStory,
-    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, markSummary,
+    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, summaryStranded, beginSummary, markSummary,
     addToken, tokenByHash, extendToken, deleteToken, deleteTokensOf,
     addFile, filesOf, fileById, deleteFile,
     logAccess, accessLog, logDeletion,

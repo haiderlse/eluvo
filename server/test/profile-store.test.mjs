@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openDb } from '../profile/db.mjs';
+import { openDb, checkpoint } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -22,7 +22,7 @@ function fresh() {
 const count = (db, table, where = '', ...args) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} ${where}`).get(...args).n;
 const person = (store, email = 'sam@example.com') => store.createUser({ email, passwordHash: 'scrypt$fake', role: 'user' });
 
-const MIGRATIONS = [1, 2, 3]; // every migration, in order
+const MIGRATIONS = [1, 2, 3, 4]; // every migration, in order
 
 test('openDb makes the file 0600 and the folder 0700, and migrates once', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cquest-db-'));
@@ -84,7 +84,11 @@ test('users, consents (latest per kind, history kept), fields and records round-
   const consents = store.consentsOf(u.id);
   assert.deepEqual(Object.keys(consents).sort(), ['ai', 'guardian', 'terms']);
   assert.equal(consents.ai.value, 'No');
-  assert.deepEqual(consents.terms, { value: 'Yes', version: 'v1', at: consents.terms.at, detail: null });
+  assert.deepEqual(consents.terms, { value: 'Yes', version: 'v1', at: consents.terms.at, detail: null, textSha256: null });
+  // the words that were agreed to: the hash of the notice text is kept with the consent, and is in the export
+  store.setConsent(u.id, { kind: 'privacy', value: 'Yes', version: 'v1', textSha256: 'a'.repeat(64) });
+  assert.equal(store.consentsOf(u.id).privacy.textSha256, 'a'.repeat(64));
+  assert.deepEqual(store.exportUser(u.id).consents.filter((c) => c.kind === 'privacy').map((c) => [c.value, c.version, c.textSha256]), [['Yes', 'v1', 'a'.repeat(64)]]);
   assert.deepEqual(consents.guardian.detail, { name: 'Pat' });
   assert.match(consents.ai.at, /^2026-11-20T/);
   assert.equal(count(db, 'consents', 'WHERE user_id = ? AND kind = ?', u.id, 'ai'), 2); // history kept
@@ -228,6 +232,15 @@ test('summaryQueue: ended pending sessions, and failed ones under 3 attempts', (
   assert.deepEqual([store.sessionById(failing).summaryStatus, store.sessionById(failing).lastError], ['done', null]);
   store.markSummary(dead, 'pending', { attempts: 0 }); // the owner's "re-run"
   assert.deepEqual(store.summaryQueue(), [ended, dead]);
+  // a try is counted when it begins; a failure of that try is not counted twice
+  store.beginSummary(ended);
+  assert.deepEqual([store.sessionById(ended).summaryStatus, store.sessionById(ended).attempts], ['pending', 1]);
+  store.markSummary(ended, 'failed', { error: 'model_failed', counted: true });
+  assert.deepEqual([store.sessionById(ended).summaryStatus, store.sessionById(ended).attempts], ['failed', 1]);
+  // one that began three times and never came back is not in the queue any more: it is stranded
+  store.markSummary(ended, 'pending', { attempts: 0 });
+  for (let i = 0; i < 3; i += 1) store.beginSummary(ended);
+  assert.deepEqual([store.summaryQueue(), store.summaryQueueOf(u.id), store.summaryStranded()], [[dead], [dead], [ended]]);
   assert.throws(() => store.markSummary(ended, 'maybe'));
 });
 
@@ -636,4 +649,25 @@ test('migration 002 brings a version-1 database with people in it up to date, an
   assert.deepEqual(again.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version), MIGRATIONS);
   assert.ok(createStore(again).loginLock('u1', now));
   again.close();
+});
+
+test('the connection that saves live calls never checkpoints on its own; the main one folds the log back when asked', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cquest-wal-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const file = path.join(tmp, 'cquest.db');
+  const main = openDb(file);
+  const live = openDb(file, { busyTimeoutMs: 50, autoCheckpoint: false });
+  t.after(() => { live.close(); main.close(); });
+  assert.equal(main.prepare('PRAGMA wal_autocheckpoint').get().wal_autocheckpoint, 1000);
+  assert.equal(live.prepare('PRAGMA wal_autocheckpoint').get().wal_autocheckpoint, 0);
+  const store = createStore(live);
+  const u = person(store);
+  const session = store.openSession({ userId: u.id, mode: 'quest', channel: 'live' });
+  for (let i = 0; i < 400; i += 1) store.addTurn(session, 'user', 'x'.repeat(4000)); // far more than 1000 pages of log
+  const walBytes = fs.statSync(`${file}-wal`).size;
+  assert.ok(walBytes > 1000 * 4096, 'nothing was folded back while the live connection wrote');
+  const done = checkpoint(main);
+  assert.equal(done.busy, 0);
+  assert.ok(done.log > 1000 && done.checkpointed === done.log, 'the main connection folds all of it back');
+  assert.equal(createStore(main).turnsOf(session).length, 400);
 });

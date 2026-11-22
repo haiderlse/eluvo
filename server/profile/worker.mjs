@@ -4,7 +4,7 @@
 // line through run(). Every database step here is one small statement: nothing is held open while
 // the model works. The only log line has a code and a count, never content.
 
-const BACKOFF_MS = [60_000, 300_000, 1_800_000];
+const BACKOFF_MS = [60_000, 300_000]; // the wait after the first failed try, and after the second; the third is the last
 const codeOf = (error) => (typeof error?.code === 'string' && /^[a-z_]{1,40}$/.test(error.code) ? error.code : 'error');
 
 export function createSummaryWorker({ store, summarizer, now = Date.now, setTimer = setTimeout, backoffMs = BACKOFF_MS, maxAttempts = 3, idleMs = 30 * 60_000, log = console.error }) {
@@ -21,10 +21,18 @@ export function createSummaryWorker({ store, summarizer, now = Date.now, setTime
   }
 
   async function summarise(id) {
+    let before = null; // the tries counted before this one, once this one has been counted
     try {
       const session = store.sessionById(id);
       if (!session || session.endedAt === null || session.summaryStatus === 'done') return known.delete(id);
-      if (session.summaryStatus === 'failed' && session.attempts >= maxAttempts) return known.delete(id);
+      if (session.attempts >= maxAttempts) {
+        // Every try is used up. One still marked pending never came back from its last try (the server
+        // stopped under it each time): it is left failed, for the owner, and not tried again.
+        if (session.summaryStatus !== 'failed') store.markSummary(id, 'failed', { error: 'interrupted', counted: true });
+        return known.delete(id);
+      }
+      before = session.attempts;
+      store.beginSummary(id); // counted before the model is asked: a summary that takes the server down is still bounded
       await summarizer.summarizeSession(id);
       store.markSummary(id, 'done');
       return known.delete(id);
@@ -34,8 +42,11 @@ export function createSummaryWorker({ store, summarizer, now = Date.now, setTime
           store.markSummary(id, 'done');
           return known.delete(id);
         }
-        if (error?.code === 'not_configured') return known.delete(id); // no model for this person yet: it waits, uncounted
-        store.markSummary(id, 'failed', { error: codeOf(error) });
+        if (error?.code === 'not_configured') { // no model for this person yet: it waits, and the try is not counted
+          if (before !== null) store.markSummary(id, 'pending', { attempts: before });
+          return known.delete(id);
+        }
+        store.markSummary(id, 'failed', { error: codeOf(error), counted: before !== null });
         const attempts = store.sessionById(id)?.attempts ?? maxAttempts;
         log(`[profile] a summary failed: ${codeOf(error)} (try ${attempts} of ${maxAttempts})`);
         if (attempts >= maxAttempts) return known.delete(id); // left failed, for the owner
@@ -101,7 +112,30 @@ export function createSummaryWorker({ store, summarizer, now = Date.now, setTime
       const last = Date.parse(store.lastTurnAt(session.id) ?? session.startedAt);
       if (now() - last >= idleMs) store.endSession(session.id, 'idle');
     }
+    for (const id of store.summaryStranded()) store.markSummary(id, 'failed', { error: 'interrupted', counted: true });
     for (const id of store.summaryQueue()) enqueue(id);
+  }
+
+  // While the server runs: a live call that is still open in the database but whose person has no
+  // live socket any more (its saving stopped without being able to end it) is ended as dropped and
+  // summarised. alive(userId): whether that person has a live socket now. A call must be seen
+  // without one on two sweeps in a row, so one that is just being closed is left to close itself.
+  let suspects = new Set();
+  function sweepLive(alive) {
+    const seen = new Set();
+    let ended = 0;
+    for (const session of store.openSessions({ channel: 'live' })) {
+      if (alive(session.userId)) continue;
+      if (!suspects.has(session.id)) {
+        seen.add(session.id);
+        continue;
+      }
+      store.endSession(session.id, 'dropped');
+      enqueue(session.id);
+      ended += 1;
+    }
+    suspects = seen;
+    return ended;
   }
 
   return {
@@ -109,6 +143,7 @@ export function createSummaryWorker({ store, summarizer, now = Date.now, setTime
     sessionEnded,
     sessionStarting: (userId) => { queueFor(userId); },
     sweepAtStartup,
+    sweepLive,
     // Other model work on the same line, one job at a time. Resolves with what fn gives.
     run: (fn) => new Promise((resolve, reject) => { line.push({ fn, resolve, reject }); pump(); }),
     // Resolves when nothing is waiting or running (a try booked for later does not count).

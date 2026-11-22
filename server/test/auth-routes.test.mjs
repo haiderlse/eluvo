@@ -1,6 +1,7 @@
 // Sign-up, sign-in and the sign-in gate, against the real server on a free port.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -68,6 +69,12 @@ test('signup saves the stage-1 answers with source form and the consents with ve
   assert.equal(me.consents.parts_work.value, 'Yes');
 
   const store = storeOf(s);
+  // each agreement keeps the SHA-256 of the exact notice text this server was serving
+  const sha = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+  const served = { terms: (await (await api(s.base, '/api/legal/terms')).json()).text, privacy: (await (await api(s.base, '/api/legal/privacy')).json()).text };
+  const agreed = store.consentsOf(store.userByEmail('sam@example.com').id);
+  assert.deepEqual([agreed.terms.textSha256, agreed.privacy.textSha256, agreed.ai.textSha256, agreed.parts_work.textSha256], [sha(served.terms), sha(served.privacy), sha(served.privacy), null]);
+  assert.ok(!served.privacy.includes('{{'), 'the hash is of the text as it was served, with this server\'s own facts filled in');
   const user = store.userByEmail('sam@example.com');
   assert.equal(user.id, body.user.id);
   assert.equal(user.role, 'user');

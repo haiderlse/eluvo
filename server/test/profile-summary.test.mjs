@@ -10,7 +10,8 @@ import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
 import { fieldOf } from '../profile/schema.mjs';
 import { createSummarizer, OUTPUT_SCHEMA } from '../profile/summary.mjs';
-import { createProfileModel, modelForUser, PROFILE_MODEL } from '../profile/model.mjs';
+import { createProfileModel, modelForUser, clientOptions, PROFILE_MODEL } from '../profile/model.mjs';
+import { backendFor } from '../profile/backend.mjs';
 import { stateToUpdates } from '../profile/state-map.mjs';
 
 const FAKE_CLI = fileURLToPath(new URL('./fakes/fake-claude-profile.mjs', import.meta.url));
@@ -431,6 +432,18 @@ test('the API path sends output_config.format json_schema and effort low with PR
     for (const [k, v] of Object.entries(node)) walk(v, `${at}.${k}`);
   })(OUTPUT_SCHEMA, '$');
   assert.deepEqual(open, []);
+});
+
+test('whoever may be answered can have a client made: a sign-in token alone is passed on, and with neither setting the summary waits', async () => {
+  const sam = { id: 'u1', email: 'sam@example.com', role: 'user' };
+  for (const env of [{ ANTHROPIC_API_KEY: 'k' }, { ANTHROPIC_AUTH_TOKEN: 't' }, { ANTHROPIC_API_KEY: 'k', ANTHROPIC_AUTH_TOKEN: 't' }]) {
+    assert.equal(backendFor(sam, env, { ownerEmail: 'owner@example.com' }).backend, 'anthropic');
+    assert.deepEqual(clientOptions(env), { apiKey: env.ANTHROPIC_API_KEY ?? null, authToken: env.ANTHROPIC_AUTH_TOKEN ?? null });
+  }
+  assert.deepEqual(clientOptions({ ANTHROPIC_AUTH_TOKEN: 't', ANTHROPIC_BASE_URL: 'http://127.0.0.1:9' }), { apiKey: null, authToken: 't', baseURL: 'http://127.0.0.1:9' });
+  assert.throws(() => clientOptions({}), (e) => e.code === 'not_configured');
+  // with neither, the model itself says not_configured (not model_failed), so a summary waits and is not counted as failed
+  await assert.rejects(createProfileModel({}, { backend: 'anthropic' }).json(req), (e) => e.code === 'not_configured');
 });
 
 test('the owner\'s subscription summarises the owner\'s sessions only: everyone else goes through the API key, or the summary waits', async () => {

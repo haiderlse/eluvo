@@ -273,6 +273,15 @@ test('the privacy text says draft, names Anthropic, says pictures and audio are 
   assert.match(flat, /Anthropic processes what is sent to it under its own terms/);
   assert.match(flat, /We do not ask for these, and the sign-up and profile forms refuse them; anything you say in a conversation is kept as part of it\./);
   assert.ok(!/we refuse to save/.test(flat), 'no claim that a conversation is filtered');
+  // looking out for the person: said plainly, and where the note is and is not shown
+  assert.match(flat, /Your conversations are also read to notice when someone may need support/);
+  assert.match(flat, /a short note is kept for the person who runs this site, so that someone can check in with you/);
+  assert.match(flat, /It is not shown in Your profile\. It is included when you download your data, and it is deleted with your account\./);
+  // only what is true is promised about editing
+  assert.ok(!/see, change or clear every one/.test(flat));
+  assert.match(flat, /change or clear the ones you gave or that were filled in for you/);
+  assert.ok(!/You can see all of it in Your profile/.test(flat));
+  assert.ok(!flat.includes('\u2014'), 'no em dashes');
   assert.match(flat, /We do not ask for health details\. Please do not share them\./);
   assert.ok(!/\{\{|\}\}/.test(text), 'nothing is left to fill in');
   assert.ok(!/\bAli\b/.test(text), 'the guide is Kim');

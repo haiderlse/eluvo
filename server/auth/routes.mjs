@@ -48,6 +48,9 @@ export function createAuthRoutes({
   signupsPerDay = 200, now = Date.now, legalFacts = {}, onSignedOut = () => {}, verifyPassword: verify = verifyPassword, hashPassword: makeHash = hashPassword,
 }) {
   const owner = normalizeEmail(ownerEmail);
+  // The SHA-256 of the exact notice text this server is serving now: kept with each consent, so it
+  // can be shown later which words the person agreed to.
+  const noticeHash = (kind) => crypto.createHash('sha256').update(legalText(kind, legalFacts).text, 'utf8').digest('hex');
 
   // Password work is gated (auth/password.mjs). When the gate is full the answer is "try again":
   // nobody's password was checked, so nothing is counted against an account or an address.
@@ -164,9 +167,9 @@ export function createAuthRoutes({
         if (asOwner && store.ownerExists()) throw new Error('email_taken');
         const made = store.createUser({ email, passwordHash, role: asOwner ? 'owner' : 'user' });
         for (const [name, value] of Object.entries(answers)) store.setField(made.id, name, value, { source: 'form' });
-        store.setConsent(made.id, { kind: 'terms', value: 'Yes', version: CONSENT_VERSIONS.terms });
-        store.setConsent(made.id, { kind: 'privacy', value: 'Yes', version: CONSENT_VERSIONS.privacy });
-        store.setConsent(made.id, { kind: 'ai', value: 'Yes', version: CONSENT_VERSIONS.privacy });
+        store.setConsent(made.id, { kind: 'terms', value: 'Yes', version: CONSENT_VERSIONS.terms, textSha256: noticeHash('terms') });
+        store.setConsent(made.id, { kind: 'privacy', value: 'Yes', version: CONSENT_VERSIONS.privacy, textSha256: noticeHash('privacy') });
+        store.setConsent(made.id, { kind: 'ai', value: 'Yes', version: CONSENT_VERSIONS.privacy, textSha256: noticeHash('privacy') }); // what AI replies mean is said in the privacy notice
         store.setConsent(made.id, { kind: 'parts_work', value: partsWork });
         if (guardian) store.setConsent(made.id, { kind: 'guardian', value: 'Yes', detail: guardian });
         return made;

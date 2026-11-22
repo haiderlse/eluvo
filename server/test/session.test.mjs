@@ -921,3 +921,40 @@ test('a turn queued behind a switch is dropped: it belongs to the mode that was 
   assert.equal(next.calls[0].text, HELLO_TEXTS.free);
   assert.equal(t.brain.calls.length, 1);
 });
+
+test('a call that ends while the person\'s last line is being turned into text still passes that line on, once, and says and asks nothing', async () => {
+  let heard;
+  const t = await setup({ transcribe: () => new Promise((resolve) => { heard = resolve; }) });
+  const turn = t.session.turn(turnArg());
+  await waitFor(() => heard);
+  const closing = t.session.close(); // the page hung up
+  heard('  and that is all I wanted to say  ');
+  await Promise.all([turn, closing]);
+  assert.deepEqual(t.sent.filter((m) => m.type === 'transcript'), [{ type: 'transcript', text: 'and that is all I wanted to say' }]);
+  assert.deepEqual([t.brain.calls.length, t.says().length, t.sent.filter((m) => m.type === 'reply_delta' || m.type === 'story').length], [0, 0, 0]);
+
+  // no words came back, or the listening failed: nothing is passed on
+  for (const result of [async () => '   ', async () => { throw new Error('stt down'); }]) {
+    let started;
+    let finish;
+    const u = await setup({ transcribe: () => new Promise((resolve, reject) => { started = true; finish = () => result().then(resolve, reject); }) });
+    const going = u.session.turn(turnArg());
+    await waitFor(() => started);
+    const done = u.session.close();
+    finish();
+    await Promise.all([going, done]);
+    assert.deepEqual(u.sent.filter((m) => m.type === 'transcript'), []);
+  }
+
+  // a line that was cut off by something else (the person carried on talking) is not passed on at the close
+  let first;
+  let calls = 0;
+  const v = await setup({ transcribe: () => { calls += 1; return calls === 1 ? new Promise((resolve) => { first = resolve; }) : Promise.resolve('the whole sentence'); } });
+  const cut = v.session.turn(turnArg());
+  await waitFor(() => first);
+  await v.session.interrupt({ why: 'merge' });
+  first('half a sentence');
+  await cut;
+  await v.session.close();
+  assert.deepEqual(v.sent.filter((m) => m.type === 'transcript'), []);
+});

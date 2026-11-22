@@ -359,7 +359,13 @@ export function createLiveSession({
         emit({ type: 'error', code: 'stt_failed', message: MSG.stt });
         return finish(t, { story: null, ok: false });
       }
-      if (t.interrupted) return;
+      if (t.interrupted) {
+        // The call ended while this line was being turned into text. It is still the last thing the person said, so it
+        // is passed on once, for whoever saves the call; nothing is spoken and nothing goes to the brain.
+        const last = t.atClose ? String(text ?? '').trim() : '';
+        if (last) emit({ type: 'transcript', text: last });
+        return;
+      }
       stats.mark(t.turnId, 'stt_done');
     }
     t.stage = 'brain';
@@ -512,7 +518,10 @@ export function createLiveSession({
       closed = true;
       lastReply = null;
       clearWaiting();
-      if (active) await stopNow();
+      if (active) {
+        if (active.stage === 'stt') active.atClose = true; // its line may still come: see run
+        await stopNow();
+      }
       await Promise.all([...pendingStops]);
       try { await brain.close(); } catch { /* ignore */ }
       await avatar.close(id).catch(() => {});

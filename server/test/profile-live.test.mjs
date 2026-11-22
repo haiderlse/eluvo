@@ -240,6 +240,51 @@ test('recorder: a typed or tapped line is saved with its typed mark, and only th
   assert.deepEqual(f.store.turnsOf(session.id).filter((t) => t.role === 'user').map((t) => [t.text, t.typed]), [['I typed this', true], ['I said this', false], ['spoken after a refusal', false], ['spoken after an empty turn', false]]);
 });
 
+test('recorder: a hang-up waits a short while for a line that is still on its way, saves it, then ends; with no line it ends when the wait is over', () => {
+  const timers = [];
+  const opts = { setTimer: (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; }, clearTimer: (t) => { t.cleared = true; } };
+  // the line comes
+  const f = fresh();
+  const a = recorderFor(f, opts);
+  const [session] = only(f.store, f.user);
+  a.feed(heard('First line.'), said('Go on.'), DONE);
+  a.rec.expect(); // a spoken turn was accepted: it is being turned into text
+  a.rec.end('ended'); // the page hung up
+  assert.equal(f.store.sessionById(session.id).endedAt, null, 'not ended yet: the line is on its way');
+  assert.deepEqual([timers.length, timers[0].ms, a.ended], [1, 3000, []]);
+  a.rec.end('dropped'); // a second end changes nothing
+  a.feed(heard('And that is all I wanted to say.'));
+  const done = f.store.sessionById(session.id);
+  assert.deepEqual([done.endReason, a.ended, timers[0].cleared], ['ended', [session.id], true]);
+  assert.deepEqual(lines(f.store, session.id), ['user: First line.', 'assistant: Go on.', 'user: And that is all I wanted to say.']);
+  a.feed(heard('after the end'));
+  timers[0].fn(); // a late timer changes nothing
+  assert.equal(f.store.turnsOf(session.id).length, 3);
+  assert.deepEqual(a.ended, [session.id]);
+
+  // no line comes: the call is ended when the wait is over, never sooner, and nothing is blocked meanwhile
+  const g = fresh();
+  const b = recorderFor(g, opts);
+  const [other] = only(g.store, g.user);
+  b.rec.expect();
+  b.rec.end('dropped');
+  assert.equal(g.store.sessionById(other.id).endedAt, null);
+  timers[1].fn();
+  assert.deepEqual([g.store.sessionById(other.id).endReason, b.ended], ['dropped', [other.id]]);
+
+  // nothing on its way (the last turn finished, failed, or was refused): the end is at once, as before
+  for (const settle of [(r) => r.feed(DONE), (r) => r.feed({ type: 'error', code: 'stt_failed', message: 'x' }), (r) => r.rec.cancelMerge(), (r) => r.feed(heard('(inaudible)'))]) {
+    const h = fresh();
+    const c = recorderFor(h, opts);
+    const [s] = only(h.store, h.user);
+    const before = timers.length;
+    c.rec.expect();
+    settle(c);
+    c.rec.end('ended');
+    assert.deepEqual([h.store.sessionById(s.id).endReason, timers.length], ['ended', before]);
+  }
+});
+
 test('recorder: an account deleted during the call stops the saving quietly, with one line that has only a code', () => {
   const f = fresh();
   const logged = [];
@@ -857,6 +902,81 @@ test('ws: a typed message (turn_text with typed: true) may be 1000 characters an
   assert.deepEqual(stack.store.turnsOf(session.id).filter((t) => t.role === 'user').map((t) => t.typed), [true, true, false]);
 });
 
+test('ws: the last thing the person said before hanging up is saved, though it was still being turned into text when the socket closed', async () => {
+  let heardLast;
+  let asked = 0;
+  const stack = await recorded({ transcribe: () => { asked += 1; return new Promise((resolve) => { heardLast = () => resolve('and that is all I wanted to say'); }); } });
+  const c = await begin(stack);
+  c.send({ type: 'hello', state: {}, history: [] });
+  await c.next(finished);
+  c.send({ type: 'turn', audio: AUDIO, state: {}, history: [] });
+  await until(() => asked === 1);
+  c.ws.close(1000); // hung up while the line was being turned into text
+  await c.closed;
+  await new Promise((r) => setTimeout(r, 30));
+  const [session] = stack.store.sessionsOf(stack.user.id);
+  assert.equal(stack.store.sessionById(session.id).endedAt, null, 'the end waits for the line');
+  assert.equal(stack.slots.released, 1, 'while the slot was let go at once: nothing else waits');
+  heardLast();
+  await until(() => stack.ended.length === 1);
+  assert.deepEqual(lines(stack.store, session.id), ['assistant: Hi.', 'user: and that is all I wanted to say']);
+  assert.equal(stack.store.sessionById(session.id).endReason, 'ended');
+});
+
+test('ws: once a socket is revoked nothing it sends is handled and nothing more is sent to it, even while its close has not taken hold yet (the revoked guard alone)', async () => {
+  const sam = { id: 'sam' };
+  let replies = 0;
+  let brains = 0;
+  let counted = 0;
+  const seen = [];
+  const stack = await inProcess({
+    userOf: () => sam,
+    countTurn: () => { counted += 1; },
+    createBrain: () => {
+      brains += 1;
+      return {
+        async *reply({ signal }) {
+          replies += 1;
+          if (replies === 2) await new Promise((resolve) => signal.addEventListener('abort', resolve)); // this reply is still being written when the socket is revoked
+          yield '@@EMO neutral\nHi.\n@@STATE {}';
+        },
+        close() {},
+      };
+    },
+    record: () => ({ observe: (m) => seen.push(m.type), end() {} }),
+    revokeMs: 60_000,
+  });
+  const c = await begin(stack);
+  c.send({ type: 'hello', state: {}, history: [] });
+  await c.next(finished);
+  c.send({ type: 'turn_text', text: 'tell me more', state: {}, history: [] });
+  await c.next((m) => m.type === 'state' && m.state === 'thinking');
+  await until(() => replies === 2);
+  assert.equal(stack.live.hasUser('sam'), true);
+  // the server's side of the socket is held open: its close() does nothing for now, so the socket still reads as open
+  const realClose = WebSocket.prototype.close;
+  let held = 0;
+  WebSocket.prototype.close = function close(...args) { if (this === c.ws) return realClose.apply(this, args); held += 1; return undefined; };
+  try {
+    const before = [brains, counted];
+    const got = [];
+    c.ws.on('message', (d) => got.push(JSON.parse(d.toString()).code ?? 'other'));
+    assert.equal(stack.live.closeUser('sam', 'signed_out'), 1);
+    assert.equal(held, 1);
+    assert.equal(stack.live.hasUser('sam'), false, 'the registry lets go at once');
+    assert.equal((await c.next(ofType('error'))).code, 'need_signin');
+    c.send({ type: 'turn_text', text: 'still here', state: {}, history: [] });
+    c.send({ type: 'turn', audio: AUDIO, state: {}, history: [] });
+    c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+    c.send({ type: 'nonsense' });
+    await new Promise((r) => setTimeout(r, 80));
+    assert.deepEqual([brains, counted], before, 'what it sent was dropped: no turn was counted and no brain was made for the mode switch');
+    assert.deepEqual(got, ['need_signin'], 'the page was told why, and nothing more reached it: not the stop of the reply that was cut, nor an error for what it sent');
+  } finally {
+    WebSocket.prototype.close = realClose;
+  }
+});
+
 test('ws: a nudge is saved as (quiet) and the check-in that answers it', async () => {
   const stack = await recorded();
   const c = await begin(stack);
@@ -1110,8 +1230,8 @@ test('with accounts on, the video routes and the live socket need a signed-in pe
 
 test('someone who is not the owner is always answered through the API key, never Claude Code: on a live start, at a mode switch and in typed chat (m-9)', async () => {
   // replies are streamed; a session's summary is one whole answer, and it goes the same way
-  const nothing = JSON.stringify({ fields: [], records: [], safety: { out_of_scope: false, support_reason: null } });
-  const anthropic = await startFakeAnthropic({ reply: (body) => (body.stream ? '@@EMO warm\nThis came from the API.\n@@STATE {"step":1}' : nothing) });
+  const summary = JSON.stringify({ fields: [{ name: 'target_industry', value: 'Hospitality', turn: 1 }], records: [], safety: { out_of_scope: false, support_reason: null } });
+  const anthropic = await startFakeAnthropic({ reply: (body) => (body.stream ? '@@EMO warm\nThis came from the API.\n@@STATE {"step":1}' : summary) });
   cleanups.push(() => anthropic.close());
   const replies = () => anthropic.calls.filter((call) => call.stream);
   const marks = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-mark-')), 'claude-started');
@@ -1138,7 +1258,7 @@ test('someone who is not the owner is always answered through the API key, never
   c.send({ type: 'hello', state: {}, history: [] });
   assert.equal((await c.next(ofType('reply_delta'))).text, 'This came from the API.');
   await c.next(finished);
-  c.send({ type: 'turn_text', text: 'I feel stuck', state: {}, history: [] });
+  c.send({ type: 'turn_text', text: 'I want to work in hospitality', state: {}, history: [] });
   await c.next(finished);
   await new Promise((r) => setTimeout(r, 10));
   c.send({ type: 'mode', value: 'free', state: {}, history: [] });
@@ -1154,8 +1274,17 @@ test('someone who is not the owner is always answered through the API key, never
   assert.deepEqual(s.store.sessionsOf(samId).map((x) => `${x.channel}:${x.mode}`), ['text:quest', 'live:quest', 'live:free']);
   // and so are the summaries of the two ended calls
   await until(() => s.store.sessionsOf(samId).filter((x) => x.summaryStatus === 'done').length === 2, 8000);
-  assert.equal(anthropic.calls.filter((call) => !call.stream).length, 1, 'one model call: the free chat had no line of theirs, so it was skipped');
+  const summaries = anthropic.calls.filter((call) => !call.stream);
+  assert.equal(summaries.length, 1, 'one model call: the free chat had no line of theirs, so it was skipped');
   assert.ok(!fs.existsSync(marks), 'nor was it started for their summaries');
+  // end to end: their live call, summarised by the API, filled their profile
+  const call = s.store.sessionsOf(samId).find((x) => x.channel === 'live' && x.mode === 'quest');
+  assert.deepEqual([call.summaryStatus, call.attempts, call.endReason], ['done', 1, 'mode_switch']);
+  const filled = s.store.getFields(samId).target_industry;
+  assert.deepEqual([filled.value, filled.source, filled.sessionId], ['Hospitality', 'session', call.id]);
+  assert.deepEqual([summaries[0].model, summaries[0].output_config.effort, summaries[0].output_config.format.type, summaries[0].key], ['claude-haiku-5-5', 'low', 'json_schema', 'sk-ant-fake']);
+  assert.match(summaries[0].messages[0].content, /\[0\] Kim: "This came from the API\."\n\[1\] Person: "I want to work in hospitality"/);
+  assert.equal(s.store.turnsOf(call.id)[1].typed, true);
 
   // the owner, on the same server, is answered by Claude Code: the subscription is the owner's alone
   const mine = await api(s.base, '/api/chat', { method: 'POST', cookie: owner, body: { turns: [{ role: 'user', content: 'hello' }], state: {} } });

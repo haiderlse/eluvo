@@ -2,7 +2,7 @@
 // CV summary use it. On the API it is one Messages call with structured output; on the owner's
 // subscription it is one headless Claude Code run. Nothing here logs anything: what goes in and
 // what comes out is a person's conversation. Errors carry a code only:
-//   bad_output (not the JSON asked for), refused, model_failed, model_timeout, aborted.
+//   bad_output (not the JSON asked for), refused, model_failed, model_timeout, aborted, not_configured.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,10 +27,19 @@ function parseObject(text) {
   return value;
 }
 
+// What the API client is made with: the key, or the sign-in token when that is what is set (the
+// same two settings profile/backend.mjs accepts, so "this person can be answered" and "a client can
+// be made" always agree). With neither, the error is not_configured: the summary waits, uncounted.
+export function clientOptions(env) {
+  const apiKey = env?.ANTHROPIC_API_KEY || null;
+  const authToken = env?.ANTHROPIC_AUTH_TOKEN || null;
+  if (!apiKey && !authToken) throw fail('not_configured');
+  return { apiKey, authToken, ...(env.ANTHROPIC_BASE_URL ? { baseURL: env.ANTHROPIC_BASE_URL } : {}) };
+}
 async function makeClient(env) {
-  if (!env.ANTHROPIC_API_KEY) throw fail('model_failed');
+  const options = clientOptions(env);
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  return new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  return new Anthropic(options);
 }
 
 function apiModel(env, anthropicClient) {

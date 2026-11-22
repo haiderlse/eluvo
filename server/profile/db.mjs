@@ -55,7 +55,10 @@ function migrate(db) {
 // file: a path, or ':memory:' for tests. The folder is made private (0700) and the file 0600.
 // busyTimeoutMs: how long a write waits for another writer before it fails as busy. The wait blocks
 // the whole server, so the connection that saves live calls is opened with a short one.
-export function openDb(file, { busyTimeoutMs = 2000 } = {}) {
+// autoCheckpoint: false stops this connection from ever folding the write-ahead log back into the
+// file on its own (a checkpoint can take a while, and must never happen inside a live call's write);
+// another connection does it on a timer (checkpoint below).
+export function openDb(file, { busyTimeoutMs = 2000, autoCheckpoint = true } = {}) {
   if (!Number.isInteger(busyTimeoutMs) || busyTimeoutMs < 0 || busyTimeoutMs > 60_000) throw new Error('busyTimeoutMs must be a whole number of milliseconds');
   if (file !== ':memory:') {
     const dir = path.dirname(file);
@@ -72,6 +75,7 @@ export function openDb(file, { busyTimeoutMs = 2000 } = {}) {
     // last moments' writes can be lost in a power cut. FULL would sync the disk on every saved turn.
     db.exec('PRAGMA synchronous = NORMAL');
     db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
+    if (!autoCheckpoint) db.exec('PRAGMA wal_autocheckpoint = 0');
     db.exec('PRAGMA secure_delete = ON'); // a deleted row (a turn, a profile value, an account) is overwritten, not just unlinked
     migrate(db);
   } catch (error) {
@@ -79,4 +83,11 @@ export function openDb(file, { busyTimeoutMs = 2000 } = {}) {
     throw error;
   }
   return db;
+}
+
+// Folds the write-ahead log back into the database file, as far as it can without waiting for
+// anyone (PASSIVE). { busy, log, checkpointed }: pages in the log, and how many were folded back.
+export function checkpoint(db) {
+  const row = db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get();
+  return { busy: row?.busy ?? 0, log: row?.log ?? 0, checkpointed: row?.checkpointed ?? 0 };
 }

@@ -15,7 +15,7 @@ import { createAvatar, parseEmoMap, parseSpeedMap, scaleSpeedMap, readAvatarsFil
 import { createProxy } from "./live/proxy.mjs";
 import { makeThumbs } from "./live/portraits.mjs";
 import { stats } from "./live/stats.mjs";
-import { openDb } from "./profile/db.mjs";
+import { openDb, checkpoint } from "./profile/db.mjs";
 import { createStore } from "./profile/store.mjs";
 import { createAuthRoutes } from "./auth/routes.mjs";
 import { createSessions } from "./auth/tokens.mjs";
@@ -209,12 +209,23 @@ function openStore() {
     console.error("\nOWNER_EMAIL in server/.env is not an email address. Fix it, or remove the line to run without accounts.\n");
     process.exit(1);
   }
-  return createStore(openDb(path.join(DATA_DIR, "cquest.db")));
+  return openDb(path.join(DATA_DIR, "cquest.db"));
 }
-const store = ACCOUNTS ? openStore() : null;
+const mainDb = ACCOUNTS ? openStore() : null;
+const store = mainDb ? createStore(mainDb) : null;
 // Live calls are saved through a connection of their own that gives up quickly when another writer holds the
-// database (the recorder tries again shortly), so a call is never frozen while a write waits.
-const liveStore = ACCOUNTS ? createStore(openDb(path.join(DATA_DIR, "cquest.db"), { busyTimeoutMs: 50 })) : null;
+// database (the recorder tries again shortly), so a call is never frozen while a write waits. It never folds the
+// write-ahead log back into the file itself (that can take a while): the main connection does, on a timer.
+const liveStore = ACCOUNTS ? createStore(openDb(path.join(DATA_DIR, "cquest.db"), { busyTimeoutMs: 50, autoCheckpoint: false })) : null;
+if (mainDb) {
+  setInterval(() => {
+    try {
+      checkpoint(mainDb);
+    } catch (err) {
+      console.error("[profile] the checkpoint failed:", err?.code || err?.name || "error");
+    }
+  }, numEnv("DB_CHECKPOINT_MS") ?? 60 * 1000).unref();
+}
 // The site's public name(s), when people reach it through a tunnel or a host. Sign-in only works from
 // this computer's own name (localhost) or from one of these.
 function publicHosts() {
@@ -300,6 +311,17 @@ if (textSessions) {
       console.error("[profile] the idle sweep failed:", err?.code || err?.name || "error");
     }
   }, 60 * 1000).unref();
+}
+// A live call still open in the database whose person has no live socket any more is ended and summarised
+// (profile/worker.mjs sweepLive). The socket registry knows who is connected.
+if (summaryWorker) {
+  setInterval(() => {
+    try {
+      summaryWorker.sweepLive((userId) => liveSockets?.hasUser(userId) ?? false);
+    } catch (err) {
+      console.error("[profile] the live sweep failed:", err?.code || err?.name || "error");
+    }
+  }, numEnv("LIVE_SWEEP_MS") ?? 60 * 1000).unref();
 }
 // What to say at start-up while there is no owner account yet. The token itself is never printed.
 function ownerAccountLine() {

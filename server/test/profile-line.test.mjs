@@ -12,8 +12,11 @@ import { createBrain, userContent } from '../live/brain.mjs';
 import { buildMessages } from '../live/brain-anthropic.mjs';
 import { startServer, api, goodSignup, cookieOf } from './helpers/spawn-server.mjs';
 import { startFakeAvatar } from './fakes/fake-avatar.mjs';
+import { openDb } from '../profile/db.mjs';
+import { createStore } from '../profile/store.mjs';
 
 const FAKE_CLAUDE = fileURLToPath(new URL('./fakes/fake-claude.mjs', import.meta.url));
+const FAKE_PROFILE_CLI = fileURLToPath(new URL('./fakes/fake-claude-profile.mjs', import.meta.url));
 const SETUP = 'setup-token-0123456789abcdef';
 const cleanups = [];
 after(async () => { for (const fn of cleanups.reverse()) await fn(); });
@@ -106,6 +109,7 @@ test('the signed-in person\'s basics reach the guide in typed chat, at the start
     OWNER_EMAIL: 'owner@example.com', OWNER_SETUP_TOKEN: SETUP, LIVE: '1', TMPDIR: tmp, LIVE_SWITCH_MS: '1', LIVE_NUDGE_MS: '0',
     AVATAR_BASE_URL: avatar.url, AVATAR_API_TOKEN: 'tok', AVATAR_PORTRAITS_DIR: path.join(tmp, 'none'), AVATAR_THUMBS_DIR: path.join(tmp, 'thumbs'),
     CLAUDE_BIN: process.execPath, CLAUDE_ARGS_PREFIX: FAKE_CLAUDE, FAKE_CLAUDE_MODE: 'echo',
+    PROFILE_CLAUDE_BIN: process.execPath, PROFILE_CLAUDE_ARGS_PREFIX: FAKE_PROFILE_CLI, FAKE_CLAUDE_PROFILE_OUTPUT: JSON.stringify({ fields: [], records: [], safety: { out_of_scope: false, support_reason: null } }),
   });
   cleanups.push(async () => { await s.stop(); await avatar.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
   const owner = cookieOf(await api(s.base, '/api/auth/signup', { method: 'POST', body: goodSignup({ email: 'owner@example.com', setup_token: SETUP, first_name: 'Zadie', pace_preference: '' }) }));
@@ -129,7 +133,16 @@ test('the signed-in person\'s basics reach the guide in typed chat, at the start
   c.send({ type: 'mode', value: 'free', state: {}, history: [] });
   assert.ok((await said()).startsWith('PROFILE: first name Zadie;'), 'the new brain after a mode switch');
   c.ws.close(1000);
-  for (const text of ['PROFILE:', 'Zadie', 'Office and admin']) assert.ok(!s.output().includes(text) && !s.errors().includes(text), `${text} is never logged`);
+  // Wait until the server has finished with the call (both sessions ended and their summaries tried) before
+  // reading its output: looked at straight after the close, the output could not yet hold anything of the close.
+  const db = openDb(path.join(s.dataDir, 'cquest.db'));
+  cleanups.push(() => db.close());
+  const store = createStore(db);
+  const ownerId = store.userByEmail('owner@example.com').id;
+  const settled = () => { const all = store.sessionsOf(ownerId).filter((x) => x.channel === 'live'); return all.length === 2 && all.every((x) => x.endedAt && x.summaryStatus === 'done'); };
+  for (const end = Date.now() + 8000; !settled() && Date.now() < end;) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(settled(), 'the call was ended and summarised');
+  for (const text of ['PROFILE:', 'Zadie', 'Office and admin', 'I feel stuck']) assert.ok(!s.output().includes(text) && !s.errors().includes(text), `${text} is never logged`);
 });
 
 test('with no accounts there is no PROFILE line', async () => {

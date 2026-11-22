@@ -8,7 +8,10 @@ What we store
 - The text of your conversations with Kim, typed or spoken. This is kept until you delete your
   account.
 - Your profile: details that are filled in from what you say, such as your goals, the voices
-  that hold you back, and work you have done. You can see, change or clear every one of them.
+  that hold you back, and work you have done. You can see them in Your profile, and change or
+  clear the ones you gave or that were filled in for you. A few are kept by the system (such as
+  the date you joined) and cannot be edited; deleting your account removes those too.
+- A support note, if one is ever needed (see "Looking out for you" below).
 - If you are 17 or under: the name of the parent or guardian who agreed, and when.
 
 What we do not store
@@ -31,8 +34,19 @@ Anthropic processes what is sent to it under its own terms.
 Speech and voice
 {{SPEECH}}
 
+Looking out for you
+Your conversations are also read to notice when someone may need support: for example, if you
+ask to talk to a real person, or if what you say suggests you are having a very hard time or
+may not be safe. When that happens, a short note is kept for the person who runs this site, so
+that someone can check in with you. The note says when it happened and the kind of reason. It
+does not repeat what you said.
+This note is kept whatever your other choices are, because it is there for your safety. It is
+not shown in Your profile. It is included when you download your data, and it is deleted with
+your account.
+
 Who can see it
-- You can see all of it in Your profile.
+- You can see your profile and your choices in Your profile. "Download my data" gives you
+  everything, including your conversations and any support note.
 - The person who runs this site (the owner) can see your profile and your conversations, to
   keep the service safe and working. Every time the owner opens a conversation it is logged:
   who looked, at whose, and when.
