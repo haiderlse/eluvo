@@ -334,12 +334,13 @@
     });
     return out;
   }
-  // A message in a box of the page (role="status" or "alert"): kind is ok, warn or info; empty text hides it. Text only.
+  // A message in a box of the page (role="status" or "alert"): kind is ok, warn or info; empty text empties it. Text only.
+  // The box itself is never hidden: it stays in the page and only its words change, which is what a screen reader
+  // announces. An empty one takes no room (account.css, .msg:empty).
   function say(box, kind, text) {
     if (!box) return;
     box.textContent = text || '';
     box.className = text ? 'msg msg-' + (kind || 'info') : 'msg';
-    box.hidden = !text;
   }
   // The words to show for an answer that was not ok: the server's own sentence, or a plain one of ours. Never a bare code.
   function problemText(r, fallback) {

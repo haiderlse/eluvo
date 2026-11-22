@@ -20,14 +20,14 @@
   <div class="app-pad acct">
     <h1 class="app-h1">Set a new password</h1>
     <p class="lead" id="lead">Choose a new password for your Eluvo account. This link works once.</p>
-    <p class="msg" id="notice" role="alert" tabindex="-1" hidden></p>
+    <p class="msg" id="notice" role="alert" tabindex="-1"></p>
     <form id="resetForm" novalidate>
       <fieldset>
         <legend>Your new password</legend>
         <div class="row"><label for="password">New password</label><p class="hint" id="password-hint">At least 10 characters. A few words in a row works well.</p><input type="password" id="password" name="password" autocomplete="new-password" aria-describedby="password-hint problem" required></div>
         <div class="pick"><input type="checkbox" id="show"><label for="show">Show the password</label></div>
       </fieldset>
-      <p class="msg" id="problem" role="alert" hidden></p>
+      <p class="msg" id="problem" role="alert"></p>
       <button class="app-btn app-btn-gold app-wide" type="submit" id="go">Save and sign in</button>
     </form>
     <p class="hint">Setting a new password signs you out everywhere else.</p>

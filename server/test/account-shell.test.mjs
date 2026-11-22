@@ -94,7 +94,7 @@ test('the sign-in page says what happened when LinkedIn sends someone back, and 
   for (const code of ['linkedin', 'linkedin_has_account', 'need_code', 'rate_limited']) assert.match(js, new RegExp(`^    ${code}: '[A-Z][^']{20,}\\.'`, 'm'), code);
   assert.match(js, /Account\.takeHash\(window\)/);
   assert.match(js, /hash\.error === 'need_code'\) \{ \$\('codeBox'\)\.hidden = false/);
-  assert.match(html, /<p class="msg" id="notice" role="status" hidden><\/p>/);
+  assert.match(html, /<p class="msg" id="notice" role="status"><\/p>/);
 });
 
 test('a sign-up begun with LinkedIn: the id is read from # and removed, the email is shown and cannot be changed, and no password is asked', () => {
@@ -247,4 +247,59 @@ test('the owner\'s page: every list is asked for by page and limit (100 at most)
   // short codes never stand alone: each has words, and one with none is "Another reason (code)"
   for (const map of ['ENDED', 'SUMMARY', 'ERRORS', 'ACTIONS']) assert.match(js, new RegExp(`worded\\(${map}, `), map);
   for (const action of ['list_users', 'view_profile', 'view_sessions', 'view_records', 'view_transcript', 'rerun_summary', 'update_flag', 'make_reset_link', 'view_file_text']) assert.match(js, new RegExp(`\\b${action}: ['"]`), action);
+});
+
+// ---------- M4: what a screen reader and a keyboard get ----------
+test('M4: a message box (role status or alert) stays in the page and only its words change: never hidden, never display:none', () => {
+  // in the pages
+  for (const f of PAGES) {
+    const h = read(`account/${f}`);
+    const regions = [...h.matchAll(/<[a-z]+\b[^>]*\brole="(?:status|alert)"[^>]*>/g)].map((m) => m[0]);
+    assert.ok(regions.length > 0 || f === 'legal.html', `${f}: has its message boxes`);
+    for (const tag of regions) assert.ok(!/\shidden\b/.test(tag), `${f}: ${tag}`);
+  }
+  // made by the scripts
+  for (const f of SCRIPTS) {
+    const js = read(`account/${f}`);
+    for (const m of js.matchAll(/\{[^{}]*role: '(?:alert|status)'[^{}]*\}/g)) assert.ok(!/hidden/.test(m[0]), `${f}: ${m[0]}`);
+    assert.doesNotMatch(js, /(Problem|problem|notice|state)'?\)?\.hidden = /, `${f}: a message box is emptied, not hidden`);
+  }
+  assert.match(read('account/profile.page.js'), /function editorProblem\(box, c, text\) \{\s*box\.textContent = text;\n/, 'an editor\'s own alert too');
+  // Account.say: the words and the kind change, the box stays
+  const box = fakeDocument().createElement('p');
+  box.setAttribute('role', 'alert');
+  Account.say(box, 'warn', 'That did not work.');
+  assert.deepEqual([box.textContent, box.className, box.hidden], ['That did not work.', 'msg msg-warn', false]);
+  Account.say(box, '', '');
+  assert.deepEqual([box.textContent, box.className, box.hidden], ['', 'msg', false]);
+  // an empty one takes no room, and is still there for a screen reader to hear it change
+  const empty = /\.msg:empty\{([^}]*)\}/.exec(read('account/account.css'))[1];
+  assert.doesNotMatch(empty, /display:none|visibility:hidden/);
+  assert.match(empty, /position:absolute;width:1px;height:1px;[^}]*overflow:hidden;clip:rect\(0 0 0 0\)/);
+});
+
+test('M4: an armed Clear button says so in its name, and focus goes back to the control that was used', () => {
+  const profile = read('account/profile.page.js'), admin = read('account/admin.page.js');
+  // Clear: its accessible name is its aria-label, so that changes with the words on it
+  assert.match(profile, /clear\.setAttribute\('data-armed', '1'\); clear\.textContent = 'Tap again to clear'; clear\.setAttribute\('aria-label', 'Tap again to clear: ' \+ labelOf\(def\)\); return;/);
+  // "Remove it" (what is saved from the parts work): the page is drawn again, then focus is put back on the choice that asked
+  assert.match(profile, /if \(r\.body\.offerDelete\) \{ partsFrom = radio\.id; /);
+  assert.match(profile, /load\(\)\.then\(function \(\) \{\s*A\.say\(\$\('notice'\), 'ok', [^;]*;\s*var back = partsFrom && document\.getElementById\(partsFrom\);\s*if \(back\) back\.focus\(\); else \$\('notice'\)\.focus\(\);/);
+  // "Back to people": to the row that was opened (its Open button), or to the button that opened the log
+  assert.match(admin, /open\.addEventListener\('click', function \(\) \{ openedFrom = open; loadPerson\(u\.id\); \}\);/);
+  assert.match(admin, /function backToPeople\(from\) \{\s*show\('people', 'peopleH'\);\s*if \(from && document\.contains\(from\)\) from\.focus\(\);\s*\}/);
+  assert.match(admin, /\$\('toPeople'\)\.addEventListener\('click', function \(\) \{ \$\('resetUrl'\)\.value = ''; backToPeople\(openedFrom\); \}\);/);
+  assert.match(admin, /\$\('logBack'\)\.addEventListener\('click', function \(\) \{ backToPeople\(\$\('toLog'\)\); \}\);/);
+});
+
+// ---------- M5: every account page uses the device's own fonts ----------
+test('M5: no account page loads a font or anything else from another site: the system font stack on all of them', () => {
+  for (const f of PAGES) {
+    const h = read(`account/${f}`);
+    assert.match(h, /<body class="app sysfont" /, f);
+    assert.ok(!/fonts\.googleapis|fonts\.gstatic|<link[^>]+href="https?:/.test(h), `${f}: no font service`);
+    assert.deepEqual([...h.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((m) => m[1]), ['../app.css', 'account.css'], f);
+  }
+  assert.match(read('account/account.css'), /body\.sysfont\{--app-display:system-ui,[^}]*--app-text:system-ui,/);
+  assert.ok(fs.readdirSync('account').every((f) => !/\.(woff2?|ttf|otf)$/.test(f)), 'and no font file of our own either');
 });

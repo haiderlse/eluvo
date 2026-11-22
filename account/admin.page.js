@@ -66,6 +66,12 @@
   var pair = function (dl, k, v) { if (v !== '' && v !== null && v !== undefined) { dl.appendChild(E('dt', { text: k })); dl.appendChild(E('dd', { text: String(v) })); } };
 
   // ---------- people ----------
+  var openedFrom = null; // the Open button of the row a person was opened from
+  // Back to the list: the heading first (show), then the control the owner left it by, when it is still there.
+  function backToPeople(from) {
+    show('people', 'peopleH');
+    if (from && document.contains(from)) from.focus();
+  }
   function loadPeople(page) {
     status('Loading…');
     return A.api('/api/admin/users' + q(page, PEOPLE)).then(function (r) {
@@ -76,7 +82,7 @@
       if (!r.body.users.length) list.appendChild(E('p', { 'class': 'hint', text: 'Nobody on this page.' }));
       r.body.users.forEach(function (u) {
         var open = E('button', { type: 'button', 'class': 'mini', text: 'Open', 'aria-label': 'Open ' + (u.firstName || 'this person') });
-        open.addEventListener('click', function () { loadPerson(u.id); });
+        open.addEventListener('click', function () { openedFrom = open; loadPerson(u.id); });
         var top = E('div', { 'class': 'rowb' }, [E('span', { 'class': 'v grow', text: u.firstName || '(no name yet)' }), u.openFlags > 0 ? E('span', { 'class': 'badge warn', text: u.openFlags + (u.openFlags === 1 ? ' open support note' : ' open support notes') }) : null]);
         list.appendChild(E('div', { 'class': 'rec' }, [top, E('span', { 'class': 'src', text: [u.ageBand, 'stage ' + u.stage, 'last here ' + when(u.lastActiveAt)].filter(Boolean).join(' · ') }), E('div', { 'class': 'rowb' }, [open])]));
       });
@@ -182,7 +188,7 @@
       show('person', 'personH');
     });
   }
-  $('toPeople').addEventListener('click', function () { $('resetUrl').value = ''; show('people', 'peopleH'); });
+  $('toPeople').addEventListener('click', function () { $('resetUrl').value = ''; backToPeople(openedFrom); });
 
   // A reset link: shown once, in this box only. It is not kept anywhere on this page after the person view closes.
   $('resetBtn').addEventListener('click', function () {
@@ -239,7 +245,7 @@
     });
   }
   $('toLog').addEventListener('click', function () { loadLog(1); });
-  $('logBack').addEventListener('click', function () { show('people', 'peopleH'); });
+  $('logBack').addEventListener('click', function () { backToPeople($('toLog')); });
 
   // ---------- who is this? ----------
   A.api('/api/me').then(function (r) {

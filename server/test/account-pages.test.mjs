@@ -719,10 +719,11 @@ test('the pages show the server\'s own words for a 429, which say how long to wa
   }
 });
 
-test('Low 7: the account pages are sent with a strict content policy and no referrer, and they keep to it: no script in the page itself, nothing loaded from anywhere but this site and the font service', async () => {
+test('Low 7: the account pages are sent with a strict content policy and no referrer, and they keep to it: no script or style in the page itself, and nothing loaded from anywhere but this site', async () => {
   const s = await startServer({ OWNER_EMAIL: 'owner@example.com' });
   try {
-    const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    // M5: no 'unsafe-inline' for styles, and no font service (the account pages use the device's own fonts)
+    const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
     for (const p of ['/account/', '/account/index.html', '/account/signup.html', '/account/legal.html', '/account/account.css', '/account/account.js', '/account/profile.html', '/account/profile.page.js', '/account/upload.js', '/account/admin.html', '/account/admin.page.js', '/account/reset.html', '/account/reset.page.js', '/account/index.page.js', '/account/signup.page.js', '/account/legal.page.js']) {
       const r = await fetch(s.base + p);
       await r.arrayBuffer();
@@ -741,11 +742,11 @@ test('Low 7: the account pages are sent with a strict content policy and no refe
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
     assert.deepEqual(scripts.map((m) => [m[1].trim(), m[2].trim()]), [['src="../app.js"', ''], ['src="account.js"', ''], ...(EXTRA_SCRIPTS[name] ?? []).map((f) => [`src="${f}"`, '']), [`src="${name}.page.js"`, '']], `${name}.html: every script is a file of this site`);
     assert.ok(!/<style\b|\sstyle="/.test(html), `${name}.html: its styles are files too (../app.css and account.css), none written in the page`);
-    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((m) => m[1]).filter((u) => !u.startsWith('https:')), ['../app.css', 'account.css'], name);
+    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((m) => m[1]), ['../app.css', 'account.css'], name);
     assert.ok(!/\son[a-z]+\s*=/i.test(html.replace(/<style[\s\S]*?<\/style>/g, '')), `${name}.html: no inline handlers`);
     assert.ok(!/javascript:/i.test(html));
     const loaded = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => /^(https?:)?\/\//.test(u));
-    assert.deepEqual([...new Set(loaded)], ['https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Figtree:wght@400;500;600;700&display=swap'], `${name}.html: nothing else from outside`);
+    assert.deepEqual([...new Set(loaded)], [], `${name}.html: nothing from outside`);
     assert.ok(!/url\(|@import|data:/.test(html), `${name}.html: no picture or style pulled in from a style rule`);
     const js = fs.readFileSync(`account/${name}.page.js`, 'utf8');
     assert.ok(!/\beval\(|new Function\(|document\.write|setTimeout\(\s*['"`]/.test(js), `${name}.page.js: nothing the policy would stop`);

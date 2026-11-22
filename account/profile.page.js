@@ -137,7 +137,7 @@
 
   // A problem in an editor: said in its own alert, and tied to the control (or the group) it is about.
   function editorProblem(box, c, text) {
-    box.textContent = text; box.hidden = !text;
+    box.textContent = text;
     var target = c.group || c.first;
     if (!target) return;
     if (text) { target.setAttribute('aria-invalid', 'true'); target.setAttribute('aria-describedby', box.id); if (c.first) c.first.focus(); }
@@ -163,7 +163,7 @@
       if (def.editable && words && def.requirement !== 'Essential') {
         var clear = E('button', { type: 'button', 'class': 'mini', text: 'Clear', 'aria-label': 'Clear: ' + labelOf(def) });
         clear.addEventListener('click', function () {
-          if (clear.getAttribute('data-armed') !== '1') { clear.setAttribute('data-armed', '1'); clear.textContent = 'Tap again to clear'; return; }
+          if (clear.getAttribute('data-armed') !== '1') { clear.setAttribute('data-armed', '1'); clear.textContent = 'Tap again to clear'; clear.setAttribute('aria-label', 'Tap again to clear: ' + labelOf(def)); return; }
           save(null, null, clear);
         });
         row.appendChild(clear);
@@ -188,7 +188,7 @@
       item.textContent = '';
       var id = 'ed-' + def.name;
       var c = controls(def, def.value, id);
-      var problem = E('p', { 'class': 'msg msg-warn', id: id + '-problem', role: 'alert', hidden: true });
+      var problem = E('p', { 'class': 'msg msg-warn', id: id + '-problem', role: 'alert' });
       var guardian = null;
       var form = E('form', { 'class': 'editor', novalidate: true }, c.nodes);
       if (def.name === 'age_band') { // 17 and under needs a parent or guardian's name and agreement
@@ -244,7 +244,7 @@
       seq += 1;
       var id = 're-' + type + '-' + seq;
       var parts = group.fields.map(function (f) { return [f, controls(f, record ? record.data[f.name] : null, id + '-' + f.name)]; });
-      var problem = E('p', { 'class': 'msg msg-warn', id: id + '-problem', role: 'alert', hidden: true });
+      var problem = E('p', { 'class': 'msg msg-warn', id: id + '-problem', role: 'alert' });
       var go = E('button', { type: 'submit', 'class': 'app-btn app-btn-gold', text: 'Save' });
       var cancel = E('button', { type: 'button', 'class': 'app-btn app-btn-line', text: 'Cancel' });
       var form = E('form', { 'class': 'rec', novalidate: true, 'aria-label': (record ? 'Change in ' : 'Add to ') + title });
@@ -317,6 +317,7 @@
     parts_work: A.PARTS_LINE,
     share_with_coach: "Coaches can't see profiles yet. Your choice is kept for when they can."
   };
+  var partsFrom = null; // the choice that opened "Remove what is saved from that part?": focus goes back to it
   function drawConsents() {
     var box = $('consents');
     box.textContent = '';
@@ -332,7 +333,7 @@
             if (!r.ok) { status(''); say('warn', why(r)); drawConsents(); return; }
             P.consents = r.body.consents;
             status('Saved.');
-            if (r.body.offerDelete) { $('partsProblem').hidden = true; $('partsDlg').showModal(); }
+            if (r.body.offerDelete) { partsFrom = radio.id; A.say($('partsProblem'), '', ''); $('partsDlg').showModal(); }
           });
         });
         set.appendChild(E('div', { 'class': 'pick' }, [radio, E('label', { 'for': 'cs-' + c.kind + '-' + i, text: v })]));
@@ -353,7 +354,12 @@
       if (!r.ok) { A.say($('partsProblem'), 'warn', why(r)); return; }
       $('partsDlg').close();
       var d = r.body.deleted || {};
-      load().then(function () { say('ok', 'Removed from that part: ' + ((d.fields || 0) + (d.records || 0)) + ' saved ' + ((d.fields || 0) + (d.records || 0) === 1 ? 'thing' : 'things') + '. Nothing else was touched.'); });
+      // the page is drawn again: the message is said (the notice is a status), and focus goes back to the choice that asked
+      load().then(function () {
+        A.say($('notice'), 'ok', 'Removed from that part: ' + ((d.fields || 0) + (d.records || 0)) + ' saved ' + ((d.fields || 0) + (d.records || 0) === 1 ? 'thing' : 'things') + '. Nothing else was touched.');
+        var back = partsFrom && document.getElementById(partsFrom);
+        if (back) back.focus(); else $('notice').focus();
+      });
     });
   });
 
@@ -369,7 +375,7 @@
       var kb = Math.max(1, Math.round((Number(f.size) || 0) / 1024));
       var get = E('a', { 'class': 'mini', href: '/api/files/' + encodeURIComponent(f.id), download: true, text: 'Download', 'aria-label': 'Download ' + name });
       var remove = E('button', { type: 'button', 'class': 'mini danger', text: 'Remove', 'aria-label': 'Remove ' + name });
-      remove.addEventListener('click', function () { fileToRemove = f; $('fileAlso').checked = false; $('fileProblem').hidden = true; $('fileDlgName').textContent = name + ', uploaded ' + A.day(f.createdAt); $('fileDlg').showModal(); });
+      remove.addEventListener('click', function () { fileToRemove = f; $('fileAlso').checked = false; A.say($('fileProblem'), '', ''); $('fileDlgName').textContent = name + ', uploaded ' + A.day(f.createdAt); $('fileDlg').showModal(); });
       box.appendChild(E('div', { 'class': 'rec' }, [E('span', { 'class': 'v', text: name + ' (' + (/pdf/.test(f.mime) ? 'PDF' : 'Word') + ', ' + kb + ' KB)' }), E('span', { 'class': 'src', text: 'Uploaded ' + A.day(f.createdAt) }), E('div', { 'class': 'rowb' }, [get, remove])]));
     });
   }
@@ -430,7 +436,7 @@
     }).catch(function (r) { b.disabled = false; status(''); say('warn', A.problemText(r && r.status !== undefined ? r : { status: 0, body: {} }, 'Your data could not be downloaded. Try again in a moment.')); });
   });
   $('deleteBtn').addEventListener('click', function () {
-    $('delWord').value = ''; $('delPass').value = ''; $('delProblem').hidden = true;
+    $('delWord').value = ''; $('delPass').value = ''; A.say($('delProblem'), '', '');
     $('delPassRow').hidden = !(ME && ME.signIn && ME.signIn.password); // an account made with LinkedIn has no password to give
     $('delDlg').showModal();
   });

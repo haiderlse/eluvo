@@ -46,7 +46,8 @@
 #errors a{color:inherit}
 .msg-ok{background:#E1F0E7;color:#1F5A40;border:1px solid #B5DAC5}
 .msg-info{background:var(--app-tint);color:var(--app-ink);border:1px solid #D9D3EE}
-.msg:empty{display:none}
+/* an empty message box takes no room but stays in the page (never display:none, never hidden), so a screen reader hears it when its words change */
+.msg:empty{position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0)}
 .msg .app-btn{margin-top:10px}
 .legal{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px}
 
@@ -89,7 +90,7 @@
 .acct-dlg input[type=text],.acct-dlg input[type=password]{width:100%;min-height:48px;padding:10px 12px;border:2px solid var(--app-line);border-radius:12px;font:inherit}
 .acct-dlg :focus-visible{outline:3px solid var(--app-plum);outline-offset:2px;border-radius:8px}
 
-/* the reset page loads nothing from anywhere else: the device's own fonts */
+/* the account pages load nothing from anywhere else: the device's own fonts */
 body.sysfont{--app-display:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;--app-text:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 @media (prefers-reduced-motion:reduce){ .acct *{scroll-behavior:auto} }
 .stack>.mini,.acct>.mini{justify-self:start}

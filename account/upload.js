@@ -63,7 +63,7 @@
     var id = options.id || 'up-' + options.kind;
     var input = Account.el(doc, 'input', { type: 'file', id: id, name: id, accept: k.accept, 'aria-describedby': id + '-hint ' + id + '-state' });
     var button = Account.el(doc, 'button', { type: 'button', 'class': 'app-btn app-btn-plum', text: 'Upload' });
-    var state = Account.el(doc, 'p', { 'class': 'msg', id: id + '-state', role: 'status', 'aria-live': 'polite', hidden: true });
+    var state = Account.el(doc, 'p', { 'class': 'msg', id: id + '-state', role: 'status', 'aria-live': 'polite' });
     var wrap = Account.el(doc, 'div', { 'class': 'drop' }, [
       Account.el(doc, 'label', { 'for': id, 'class': 'lbl', text: k.label }),
       Account.el(doc, 'p', { 'class': 'hint', id: id + '-hint', text: k.hint }),
