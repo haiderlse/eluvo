@@ -8,6 +8,7 @@ import path from 'node:path';
 import { loadSchema, fieldOf, recordOf } from './schema.mjs';
 import { validateField, validateRecord, PARTS_GATED, SAFETY } from './validate.mjs';
 import { CONSENT_VERSIONS, noticeHash } from './legal.mjs';
+import { recordKey } from './summary.mjs';
 import { clearCookie, isHttps } from '../auth/http.mjs';
 
 const BODY_LIMIT = 20_000;
@@ -111,7 +112,10 @@ export function createProfileRoutes({
     if (data.value === null) { // clear it
       if (def.requirement === 'System' || FIXED_TYPES.has(def.type)) throw refuse(name, 'not_editable');
       if (REQUIRED.has(name)) throw refuse(name, 'required', 'This one is needed. You can change it, but not leave it empty.');
-      store.clearField(user.id, name);
+      store.transaction(() => {
+        store.clearField(user.id, name);
+        store.suppress(user.id, 'field', name); // it stays gone: no summary and no upload fills it in again
+      });
       return send(res, 200, { ok: true, field: shownField(def, null) });
     }
     if (OWN_CONSENT.has(name)) throw refuse(name, 'needs_consent', 'This cannot be saved yet.');
@@ -129,6 +133,7 @@ export function createProfileRoutes({
     store.transaction(() => {
       if (guardian) store.setConsent(user.id, { kind: 'guardian', value: 'Yes', detail: guardian });
       store.setField(user.id, name, checked.value, { source: 'person' });
+      store.unsuppress(user.id, 'field', name); // set again by the person: no longer "cleared"
       if (name === 'linkedin_url') store.setField(user.id, 'has_linkedin', 'Yes', { source: 'person' });
     });
     return send(res, 200, { ok: true, field: shownField(def, store.getFields(user.id)[name]) });
@@ -153,19 +158,31 @@ export function createProfileRoutes({
     const data = await bodyOf(req);
     const value = checkedRecord(user, data.type, data.data);
     if (store.recordsOf(user.id, data.type).length >= MAX_RECORDS_PER_TYPE) throw new HttpError(409, 'too_many', 'There are too many of these already. Remove one first.');
-    const id = store.addRecord(user.id, data.type, value, { source: 'person' });
+    const id = store.transaction(() => {
+      store.unsuppress(user.id, 'record', data.type, recordKey(data.type, value)); // added again by the person
+      return store.addRecord(user.id, data.type, value, { source: 'person' });
+    });
     return send(res, 201, { ok: true, record: shownRecord(store.recordsOf(user.id, data.type).find((r) => r.id === id)) });
   }
   async function putRecord(req, res, user, id) {
     const found = ownRecord(user, id);
     const data = await bodyOf(req);
     const value = checkedRecord(user, found.type, data.data);
-    if (!store.updateRecord(user.id, id, value, { source: 'person' })) throw notFound();
+    const saved = store.transaction(() => {
+      store.unsuppress(user.id, 'record', found.type, recordKey(found.type, value));
+      return store.updateRecord(user.id, id, value, { source: 'person' });
+    });
+    if (!saved) throw notFound();
     return send(res, 200, { ok: true, record: shownRecord(store.recordsOf(user.id, found.type).find((r) => r.id === id)) });
   }
   function deleteRecord(req, res, user, id) {
-    ownRecord(user, id);
-    if (!store.deleteRecord(user.id, id)) throw notFound();
+    const found = ownRecord(user, id);
+    const removed = store.transaction(() => {
+      if (!store.deleteRecord(user.id, id)) return false;
+      store.suppress(user.id, 'record', found.type, recordKey(found.type, found.data)); // it stays gone
+      return true;
+    });
+    if (!removed) throw notFound();
     return send(res, 200, { ok: true });
   }
 
@@ -178,7 +195,11 @@ export function createProfileRoutes({
     const value = typeof checked.value === 'string' ? checked.value : checked.value.value;
     // What AI replies mean is said in the privacy notice: a yes records which notice it was.
     const notice = data.kind === 'ai' && value === 'Yes' ? { version: CONSENT_VERSIONS.privacy, textSha256: noticeHash('privacy', legalFacts) } : {};
-    store.setConsent(user.id, { kind: data.kind, value, ...notice });
+    store.transaction(() => {
+      store.setConsent(user.id, { kind: data.kind, value, ...notice });
+      // Choosing that part again: what was cleared of it may be filled in by a session again.
+      if (data.kind === 'parts_work' && value === 'Yes') for (const name of PARTS_GATED) { store.unsuppress(user.id, 'field', name); store.unsuppress(user.id, 'record', name); }
+    });
     if (data.kind === 'ai' && value !== 'Yes') { // no more AI sessions from now: what is open ends
       endLiveFor(user.id, 'consent_withdrawn');
       try { textSessions?.endFor(user.id, 'consent_withdrawn'); } catch { /* the idle sweep ends it */ }
@@ -195,11 +216,14 @@ export function createProfileRoutes({
       for (const name of Object.keys(store.getFields(user.id))) {
         if (!PARTS_GATED.has(name) || SAFETY.has(name)) continue;
         store.clearField(user.id, name);
+        store.suppress(user.id, 'field', name);
         fields += 1;
       }
       for (const r of store.recordsOf(user.id)) {
         if (!PARTS_GATED.has(r.type) || SAFETY.has(r.type)) continue;
-        if (store.deleteRecord(user.id, r.id)) records += 1;
+        if (!store.deleteRecord(user.id, r.id)) continue;
+        store.suppress(user.id, 'record', r.type, recordKey(r.type, r.data));
+        records += 1;
       }
       return { fields, records };
     });
@@ -224,6 +248,7 @@ export function createProfileRoutes({
       stories: all.stories,
       sessions: all.sessions,
       files: all.files,
+      cleared: all.cleared, // what you cleared or removed, so that it is not filled in again: names and times, never the values
     };
     return send(res, 200, `${JSON.stringify(body, null, 2)}\n`, { 'content-disposition': 'attachment; filename="c-quest-data.json"' });
   }

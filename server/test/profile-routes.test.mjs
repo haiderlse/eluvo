@@ -43,6 +43,7 @@ async function server(env = {}) {
 }
 const fieldIn = (profile, name) => profile.stages.flatMap((st) => st.fields).find((f) => f.name === name);
 const NOTHING = { fields: [], records: [], safety: { out_of_scope: false, support_reason: null } };
+const EXPORT_METHOD = 'GET'; // the download
 
 test('the profile shows each value with where it came from, grouped by stage, and never the support notes', async () => {
   const s = await server();
@@ -442,4 +443,72 @@ test('M-1: once the owner account exists, start-up says OWNER_SETUP_TOKEN can be
   const clean = await startServer({ OWNER_EMAIL: 'owner@example.com', DATA_DIR: dataDir });
   cleanups.push(clean.stop);
   assert.ok(!clean.output().includes('Owner account:'), 'with the token gone there is nothing to say');
+});
+
+test('M-3: a value or a record the person cleared stays gone: the summary run again, a new summary and a CV all leave it empty, until the person sets it again', async () => {
+  const s = await server();
+  const sam = await s.join();
+  const put = (body) => s.call('/api/profile/field', { cookie: sam.cookie, method: 'PUT', body });
+  const story = s.store.currentStory(sam.id, 'quest');
+  const session = s.store.openSession({ userId: sam.id, mode: 'quest', channel: 'text', storyId: story.id });
+  s.store.addTurn(session, 'user', 'I want to work in hospitality. I was a barista at the Corner Cafe.');
+  s.store.setSessionState(session, { voice: 'Doubter', reply: 'I can learn this' });
+  s.store.endSession(session, 'ended');
+  const answer = { ...NOTHING, fields: [{ name: 'target_industry', value: 'Hospitality', turn: 0 }], records: [{ type: 'work_history', data: [{ key: 'role', value: 'Barista' }, { key: 'workplace_type', value: 'Cafe' }], turn: 0 }] };
+  const asked = [];
+  const summarizer = createSummarizer({ store: s.store, modelFor: () => ({ json: async (req) => { asked.push(req.user); return answer; } }) });
+  const firstRun = await summarizer.summarizeSession(session);
+  assert.equal(firstRun.saved, 4, JSON.stringify([firstRun, s.store.getFields(sam.id), s.store.recordsOf(sam.id)]));
+  const fields = () => s.store.getFields(sam.id);
+  const records = (type) => s.store.recordsOf(sam.id, type).map((r) => r.data);
+  assert.deepEqual([fields().target_industry.value, fields().kind_reply.value, records('work_history'), records('parts')], ['Hospitality', 'I can learn this', [{ role: 'Barista', workplace_type: 'Cafe' }], [{ part_voice: 'Doubter' }]]);
+
+  // the person clears the field, the story's own value, and removes both records
+  assert.equal((await put({ name: 'target_industry', value: null })).status, 200);
+  assert.equal((await put({ name: 'kind_reply', value: null })).status, 200);
+  for (const type of ['work_history', 'parts']) {
+    const id = s.store.recordsOf(sam.id, type)[0].id;
+    assert.equal((await s.call(`/api/profile/record/${id}`, { cookie: sam.cookie, method: 'DELETE' })).status, 200);
+  }
+  // the same summary, run again (the owner's "run again", or a retry): nothing comes back
+  const again = await summarizer.summarizeSession(session);
+  assert.deepEqual([again.saved, again.dropped.protected], [0, 4]);
+  assert.deepEqual([fields().target_industry, fields().kind_reply, records('work_history'), records('parts')], [undefined, undefined, [], []]);
+  assert.ok(!/- target_industry \(/.test(asked.at(-1)), 'a cleared field is not even offered to the model');
+  // a later session that says the same, and a record that differs only in its other details or its letters: still gone
+  const later = s.store.openSession({ userId: sam.id, mode: 'quest', channel: 'text', storyId: story.id });
+  s.store.addTurn(later, 'user', 'Hospitality, as a BARISTA, for two years.');
+  s.store.endSession(later, 'ended');
+  const other = createSummarizer({ store: s.store, modelFor: () => ({ json: async () => ({ ...NOTHING, fields: [{ name: 'target_industry', value: 'Hospitality', turn: 0 }], records: [{ type: 'work_history', data: [{ key: 'role', value: 'BARISTA' }, { key: 'how_long', value: 'two years' }], turn: 0 }] }) }) });
+  await other.summarizeSession(later);
+  assert.deepEqual([fields().target_industry, records('work_history')], [undefined, []], 'said again, in other letters and with other details: it stays gone');
+  // a CV does not bring it back either
+  const doc = await other.summarizeDocument({ userId: sam.id, paragraphs: ['BARISTA at the Corner Cafe for two years'], only: ['work_history'] });
+  assert.deepEqual([doc.saved, records('work_history')], [0, []]);
+  // nothing of what was cleared is kept in the marker: a name, a kind, a hash, a time
+  const marks = s.db.prepare('SELECT * FROM suppressed WHERE user_id = ? ORDER BY kind, name').all(sam.id);
+  assert.deepEqual(marks.map((m) => [m.kind, m.name]), [['field', 'kind_reply'], ['field', 'target_industry'], ['record', 'parts'], ['record', 'work_history']]);
+  assert.ok(!/barista|doubter|hospitality|learn/i.test(JSON.stringify(marks)));
+  assert.deepEqual((await s.call('/api/export', { cookie: sam.cookie, method: EXPORT_METHOD })).json.cleared.map((c) => [c.kind, c.name]).sort(), [['field', 'kind_reply'], ['field', 'target_industry'], ['record', 'parts'], ['record', 'work_history']]);
+
+  // the person setting it again lifts the marker: their own value is kept as theirs, and when they clear nothing more a summary may fill it
+  assert.equal((await put({ name: 'target_industry', value: 'Retail' })).status, 200);
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM suppressed WHERE user_id = ? AND name = 'target_industry'").get(sam.id).n, 0);
+  const added = await s.call('/api/profile/record', { cookie: sam.cookie, method: 'POST', body: { type: 'work_history', data: { role: 'Barista' } } });
+  assert.equal(added.status, 201);
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM suppressed WHERE user_id = ? AND name = 'work_history'").get(sam.id).n, 0);
+  // another person's markers are their own
+  const li = await s.join({ email: 'li@example.com', first_name: 'Li' });
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM suppressed WHERE user_id = ?').get(li.id).n, 0);
+  // deleting the stage 3 and 4 data marks it too, and saying yes to that part again lifts those marks
+  assert.equal((await s.call('/api/profile/delete-parts-data', { cookie: sam.cookie, method: 'POST', body: {} })).status, 200);
+  await summarizer.summarizeSession(session);
+  assert.deepEqual([fields().kind_reply, records('parts')], [undefined, []]);
+  assert.equal((await s.call('/api/consents', { cookie: sam.cookie, method: 'PUT', body: { kind: 'parts_work', value: 'Not now' } })).status, 200);
+  assert.equal((await s.call('/api/consents', { cookie: sam.cookie, method: 'PUT', body: { kind: 'parts_work', value: 'Yes' } })).status, 200);
+  await summarizer.summarizeSession(session);
+  assert.deepEqual([fields().kind_reply?.value, records('parts')], ['I can learn this', [{ part_voice: 'Doubter' }]], 'they chose that part again: a session may fill it again');
+  // the account going takes the markers with it
+  s.store.deleteUser(sam.id);
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM suppressed').get().n, 0);
 });

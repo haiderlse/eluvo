@@ -268,6 +268,28 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     return rows.map(toRecord);
   }
 
+  // ---------- What the person cleared: a summary or an upload never fills it in again ----------
+
+  // kind: 'field' (name: the field) or 'record' (name: the record type; key: a hash of what
+  // identified it, see summary.mjs recordKey). Marking the same thing twice keeps one row.
+  function suppress(userId, kind, name, key = '') {
+    write(() => sql('INSERT INTO suppressed (user_id, kind, name, key, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, kind, name, key) DO UPDATE SET at = excluded.at').run(userId, kind, name, key, iso()));
+  }
+  // The person set it again: the mark goes. With no key, every mark of that kind and name.
+  function unsuppress(userId, kind, name, key) {
+    if (key === undefined) sql('DELETE FROM suppressed WHERE user_id = ? AND kind = ? AND name = ?').run(userId, kind, name);
+    else sql('DELETE FROM suppressed WHERE user_id = ? AND kind = ? AND name = ? AND key = ?').run(userId, kind, name, key);
+  }
+  // { fields: Set of names, records: Set of "type key" }
+  function suppressedOf(userId) {
+    const out = { fields: new Set(), records: new Set() };
+    for (const r of sql('SELECT kind, name, key FROM suppressed WHERE user_id = ?').all(userId)) {
+      if (r.kind === 'field') out.fields.add(r.name);
+      else out.records.add(`${r.name} ${r.key}`);
+    }
+    return out;
+  }
+
   // ---------- Stories ----------
 
   // The person's open story of this kind; one is opened when there is none.
@@ -489,6 +511,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
       stories: sql('SELECT * FROM stories WHERE user_id = ? ORDER BY started_at, rowid').all(userId).map((r) => ({ ...toStory(r), closedAt: r.closed_at })),
       sessions: sessionsOf(userId).map((s) => ({ ...s, turns: turnsOf(s.id) })),
       files: filesOf(userId).map(({ id, kind, name, mime, size, createdAt }) => ({ id, kind, name, mime, size, createdAt })),
+      cleared: sql('SELECT kind, name, at FROM suppressed WHERE user_id = ? ORDER BY at, rowid').all(userId).map((r) => ({ kind: r.kind, name: r.name, at: r.at })),
     };
   }
   // One transaction: the user row goes and every linked row goes with it; a bare time is kept. The
@@ -506,7 +529,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     createUser, userById, userByEmail, userByLinkedinSub, linkedinConnected, setLinkedinSub, clearLinkedinSub, passwordHashOf, setPassword, touchUser, setStage, listUsers, usersPage, countUsers, ownerExists, usersCreatedSince,
     loginLock, recordLoginFailure, clearLoginFailures,
     setConsent, consentsOf, consentHistory,
-    getFields, setField, clearField,
+    getFields, setField, clearField, suppress, unsuppress, suppressedOf,
     addRecord, updateRecord, deleteRecord, recordsOf, recordById, recordsPage, countRecords, openFlagsOf,
     currentStory, saveStoryState, closeStory,
     openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, sessionsPage, countSessions, turnsPage, countTurns, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, summaryStranded, beginSummary, markSummary,

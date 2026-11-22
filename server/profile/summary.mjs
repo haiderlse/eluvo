@@ -3,11 +3,13 @@
 //   - it must name a field or record this person's consents allow (validate.mjs allowedForSummary);
 //   - it must cite a line the PERSON said, and for quoted fields the words must be in that line;
 //   - it must pass the dictionary and the do-not-collect list (validateField / validateRecord);
-//   - it never replaces what the person typed, edited or uploaded.
+//   - it never replaces what the person typed, edited or uploaded;
+//   - it never fills in again what the person cleared or removed (store.suppress).
 // The model's work is done first, with nothing held open; the saving is then one short, synchronous
 // transaction. Everything in a transcript, and everything the model sends back, is data: a field
 // that is not on the list is dropped, whatever it says. Nothing here logs anything.
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { loadSchema, fieldOf, recordOf } from './schema.mjs';
 import { validateField, validateRecord, allowedForSummary, FORM_ONLY, PARTS_GATED, SAFETY } from './validate.mjs';
 import { stateToUpdates } from './state-map.mjs';
@@ -85,6 +87,18 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const wordsOf = (text) => String(text ?? '').toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 // Case, spacing and punctuation folded, for "are these words in that line".
 const fold = (text) => wordsOf(text).join(' ');
+// What identifies a record of this type, as a hash: its type and its required values (or, for a
+// type that needs one of several, the first of those it has), with case, spacing and punctuation
+// folded. Kept when the person removes a record (store.suppress), and looked up before a summary
+// or an upload saves one: the same thing said again, with other details, stays gone. Only the hash
+// is kept, never the words.
+export function recordKey(type, data) {
+  const record = recordOf(type);
+  if (!record || !isObject(data)) return '';
+  const names = record.required?.length ? record.required : (record.requiredAny ?? []).filter((name) => fold(data[name]) !== '').slice(0, 1);
+  const parts = (names.length ? names : Object.keys(data).sort()).map((name) => [name, fold(typeof data[name] === 'string' ? data[name] : JSON.stringify(data[name] ?? ''))]);
+  return crypto.createHash('sha256').update(JSON.stringify([type, parts]), 'utf8').digest('hex');
+}
 const stringsIn = (value) => (typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(stringsIn) : isObject(value) ? Object.values(value).flatMap(stringsIn) : []);
 
 let systemText = null;
@@ -218,7 +232,8 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
     if (PARTS_GATED.has(name) || OWN_CONSENT.has(name) || (!FORM_ONLY.has(name) && !SAFETY.has(name) && allowed.size === 0)) return 'consent';
     return 'denied';
   }
-  const offeredOf = (allowed, fields) => [...allowed].filter((name) => !(fields[name] && KEPT_SOURCES.has(fields[name].source)));
+  // Not offered to the model at all: a field the person keeps as their own, and one they cleared.
+  const offeredOf = (allowed, fields, cleared = new Set()) => [...allowed].filter((name) => !cleared.has(name) && !(fields[name] && KEPT_SOURCES.has(fields[name].source)));
   const currentOf = (offered, fields) => Object.fromEntries(offered.filter((name) => fields[name]).map((name) => [name, fields[name].value]));
 
   // The merge. Runs inside one transaction. source: 'session' or 'upload'.
@@ -227,6 +242,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
     let saved = 0;
     let stage = 0;
     const fields = store.getFields(userId);
+    const cleared = store.suppressedOf(userId); // what the person cleared or removed: it stays gone
     const drop = (why) => { dropped[why] += 1; };
     const quoted = (def, value, turn) => !def.quote || stringsIn(value).every((s) => fold(s) !== '' && citable.get(turn).includes(fold(s)));
     const kept = (row) => Boolean(row) && row.source !== source && (KEPT_SOURCES.has(row.source) || source === 'session');
@@ -242,6 +258,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
       const checked = validateField(item.name, item.value);
       if (!checked.ok) return drop(String(checked.reason).startsWith('denied') ? 'denied' : 'invalid');
       if (cited && !quoted(def, checked.value, item.turn)) return drop('citation');
+      if (cleared.fields.has(item.name)) return drop('protected'); // the person cleared it: only they set it again
       const row = fields[item.name];
       if (row && same(row.value, checked.value)) return undefined; // nothing new
       // typed, edited or uploaded by the person, or set by the system: never replaced by a summary. A summary replaces
@@ -269,6 +286,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
       if (cited && !Object.keys(checked.value).every((key) => quoted(defs[key], checked.value[key], item.turn))) return drop('citation'), null;
       // A link to a task is only ever the server's own, and only to a task of this same person.
       if (Object.hasOwn(checked.value, 'task_id') && !store.recordsOf(userId, 'tasks').some((r) => r.id === checked.value.task_id)) return drop('invalid'), null;
+      if (cleared.records.has(`${item.type} ${recordKey(item.type, checked.value)}`)) return drop('protected'), null; // the person removed it
       const existing = store.recordsOf(userId, item.type);
       const twin = match
         ? existing.find((r) => fold(r.data?.[match]) !== '' && fold(r.data?.[match]) === fold(checked.value[match]))
@@ -369,7 +387,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
     const before = allowedForSummary(store.consentsOf(user.id));
     if (before.size === 0 || words === 0) return first; // a line that may be an echo is still read, for the safety part
     const fields = store.getFields(user.id);
-    const offered = offeredOf(before, fields);
+    const offered = offeredOf(before, fields, store.suppressedOf(user.id).fields);
     const model = modelFor(user); // throws not_configured when this person has no model: the rest of the summary waits
     const output = checkOutput(await model.json({ system: systemPrompt(), user: userMessage({ lines, offered, current: currentOf(offered, fields), what: 'TRANSCRIPT' }), schema: OUTPUT_SCHEMA }));
 
@@ -403,7 +421,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
     let output = null;
     if (turns.length) {
       const fields = store.getFields(userId);
-      const offered = offeredOf(before, fields);
+      const offered = offeredOf(before, fields, store.suppressedOf(userId).fields);
       const model = modelFor(user); // throws not_configured before the model is asked
       onModel();
       output = checkOutput(await model.json({ system: systemPrompt(), user: userMessage({ lines, offered, current: currentOf(offered, fields), what: 'DOCUMENT' }), schema: OUTPUT_SCHEMA }));
