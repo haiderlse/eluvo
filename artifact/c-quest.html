@@ -426,7 +426,7 @@
   function dlg(id,open){var d=$(id);if(open){if(d.showModal)d.showModal();else d.setAttribute('open','')}else{if(d.close)d.close();else d.removeAttribute('open')}}
   function openHelp(){dlg('help',true)}
   // Help sits in the app's top bar, so it is there before and during a call.
-  if(window.EluvoApp&&window.EluvoApp.action)window.EluvoApp.action('Need a hand? Open support','<circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.5a2.4 2.4 0 1 1 3.5 2.1c-.8.5-1.2 1-1.2 1.9M12 16.7v.1"/>',openHelp).id='helpBtn';
+  if(window.EluvoApp&&window.EluvoApp.action)window.EluvoApp.action('Need a hand? Open support',[['circle',{cx:12,cy:12,r:8.5}],['path',{d:'M9.7 9.5a2.4 2.4 0 1 1 3.5 2.1c-.8.5-1.2 1-1.2 1.9M12 16.7v.1'}]],openHelp).id='helpBtn';
   $('helpClose').addEventListener('click',function(){dlg('help',false)});
   $('logBtn').addEventListener('click',function(){dlg('logDlg',true);log.scrollTop=log.scrollHeight});
   $('logClose').addEventListener('click',function(){dlg('logDlg',false)});

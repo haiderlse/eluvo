@@ -4,6 +4,7 @@
 //   quest.html                 "Call an AI professional": the source page inside the app shell, with the Live scripts
 //   server/rules-kim-<mode>.txt  Kim's instructions for C-Quest and for free chat, used by the server on a call
 //   server/rules.txt           the C-Quest set again, for /api/chat
+//   every page                 the top bar and the tab bar, copied in from tools/shell.html
 //   sw.js                      only its VERSION line: a hash of the shell's files, so a release replaces the old cache
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -29,6 +30,28 @@ const versioned = (file) => file + "?v=" + crypto.createHash("sha256").update(fs
 const style = /<style>[\s\S]*?<\/style>/.exec(src)[0];
 const fonts = /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>/.exec(src)[0];
 const body = src.slice(src.indexOf("</style>") + "</style>".length).trim();
+
+// The top bar and the tab bar are plain HTML in every page, from one source (tools/shell.html): the top bar first in
+// the body, before app.js, and the tab bar straight after </main>, so the nav comes after the page in reading order.
+// Putting them in again replaces what is there, so this can be run any number of times.
+const shellSrc = fs.readFileSync(path.join(root, "tools/shell.html"), "utf8");
+const shellPart = (name) => {
+  const m = new RegExp(`<!-- shell:${name} -->[\\s\\S]*?<!-- /shell:${name} -->`).exec(shellSrc);
+  if (!m) throw new Error(`Could not find the ${name} part in tools/shell.html`);
+  return m[0];
+};
+const SHELL_TOP = shellPart("top"), SHELL_TABS = shellPart("tabs");
+const APP_JS = '<script src="app.js"></script>';
+function withShell(html, file) {
+  const bare = html.replace(/<!-- shell:(top|tabs) -->[\s\S]*?<!-- \/shell:\1 -->\n?/g, "");
+  if (bare.split(APP_JS).length !== 2 || bare.split("</main>").length !== 2) throw new Error(`${file} needs one ${APP_JS} and one </main>`);
+  return bare.replace(APP_JS, () => SHELL_TOP + "\n" + APP_JS).replace("</main>", () => "</main>\n" + SHELL_TABS);
+}
+const STATIC_PAGES = ["index.html", "coaches.html", "providers.html", "more.html", "offline.html"];   // written by hand
+for (const f of STATIC_PAGES) {
+  const file = path.join(root, f), html = fs.readFileSync(file, "utf8"), next = withShell(html, f);
+  if (next !== html) fs.writeFileSync(file, next);
+}
 
 const TITLE = "Call an AI professional · Eluvo";
 const DESCRIPTION = "Call Kim, Eluvo's AI professional, on a video call. Speak or type about work or study, and leave with one small step. Kim is an AI modelled on Kim's coaching approach, not Kim herself.";
@@ -69,7 +92,7 @@ ${body}
 </body>
 </html>
 `;
-fs.writeFileSync(path.join(root, "quest.html"), page);
+fs.writeFileSync(path.join(root, "quest.html"), withShell(page, "quest.html"));
 
 const config = path.join(root, "config.js");
 if (!fs.existsSync(config)) {

@@ -30,7 +30,9 @@ test('the website page loads the Live scripts after config.js and the shell; the
   }
   assert.ok(quest.indexOf('config.js') < quest.indexOf('live.js'));
   assert.ok(!/<script[^>]*src=/.test(html), 'the source page loads no script itself: the build adds them');
-  assert.ok(quest.includes(html.slice(html.indexOf('<main ')).trim()), 'quest.html is stale: rebuild');
+  // the page is the source page, with the shared tab bar put in after </main> by the build
+  const noTabs = quest.replace(/<!-- shell:tabs -->[\s\S]*?<!-- \/shell:tabs -->\n?/, '');
+  assert.ok(noTabs.includes(html.slice(html.indexOf('<main ')).trim()), 'quest.html is stale: rebuild');
 });
 
 test('the call says pictures and sound are not saved, and that Kim is an AI modelled on Kim\'s approach, not Kim herself', () => {

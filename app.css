@@ -1,4 +1,4 @@
-/* The Eluvo app shell: one phone-width column on every page, with a top bar and a bottom tab bar (drawn by app.js).
+/* The Eluvo app shell: one phone-width column on every page, with a top bar and a bottom tab bar (plain HTML in every page: tools/shell.html).
    On a phone the column is the screen, edge to edge, inside the safe areas. On anything wider it sits on a calm
    backdrop, like a phone on a desk. Pages keep their own content styles; everything here is prefixed app-.
    Colours, fonts and the logo follow brand-guide.html. */
@@ -51,8 +51,9 @@ body.app img{max-width:100%}
   padding:6px 2px;color:var(--app-slate);text-decoration:none;font-size:12px;font-weight:600;line-height:1.15;text-align:center;border-radius:12px;
 }
 .app-tab svg{width:24px;height:24px;flex:none}
-.app-tab[aria-current]{color:var(--app-plum);font-weight:700}
-.app-tab[aria-current]::before{content:"";position:absolute;top:0;left:50%;width:32px;height:3px;margin-left:-16px;border-radius:0 0 3px 3px;background:var(--app-gold)}
+/* the page's own tab: from the body's data-page, so it shows with no script (app.js adds aria-current) */
+.app-tab[aria-current],body[data-page="ai"] .app-tab[data-tab="ai"],body[data-page="home"] .app-tab[data-tab="home"],body[data-page="pros"] .app-tab[data-tab="pros"],body[data-page="more"] .app-tab[data-tab="more"]{color:var(--app-plum);font-weight:700}
+.app-tab[aria-current]::before,body[data-page="ai"] .app-tab[data-tab="ai"]::before,body[data-page="home"] .app-tab[data-tab="home"]::before,body[data-page="pros"] .app-tab[data-tab="pros"]::before,body[data-page="more"] .app-tab[data-tab="more"]::before{content:"";position:absolute;top:0;left:50%;width:32px;height:3px;margin-left:-16px;border-radius:0 0 3px 3px;background:var(--app-gold)}
 .app-tab:hover{color:var(--app-plum)}
 .app-tab:focus-visible{outline:3px solid var(--app-plum);outline-offset:-3px}
 /* a call fills the column: the tabs come back when it ends */

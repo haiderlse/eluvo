@@ -15,15 +15,15 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const PAGES = { 'index.html': 'home', 'quest.html': 'ai', 'coaches.html': 'pros', 'providers.html': 'more', 'more.html': 'more', 'offline.html': '' };
 
 // ---------- the pages ----------
-test('every page is in the shell: app.css, app.js first in the body, the manifest, and a body that says which tab it is', () => {
+test('every page is in the shell: app.css, the top bar and app.js first in the body, the manifest, and a body that says which tab it is', () => {
   for (const [f, tab] of Object.entries(PAGES)) {
     const h = read(f);
     assert.match(h, /<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">/, f + ': safe areas');
     assert.match(h, /<link rel="stylesheet" href="app\.css">/, f);
     assert.match(h, /<link rel="manifest" href="manifest\.webmanifest">/, f);
     assert.match(h, /<meta name="theme-color" content="#3B2E6B">/, f);
-    const body = /<body class="app[^"]*" data-page="([a-z]*)" data-title="([^"]+)"[^>]*>\s*<script src="app\.js"><\/script>/.exec(h);
-    assert.ok(body, f + ': <body class="app" data-page data-title> then app.js');
+    const body = /<body class="app[^"]*" data-page="([a-z]*)" data-title="([^"]+)"[^>]*>\s*<!-- shell:top -->[\s\S]*?<!-- \/shell:top -->\s*<script src="app\.js"><\/script>\s*<main /.exec(h);
+    assert.ok(body, f + ': <body class="app" data-page data-title>, the top bar, app.js, then the page');
     assert.equal(body[1], tab, f + ': tab');
     assert.match(h, /<main class="app-main[^"]*" id="main"/, f + ': one scrolling main');
     assert.ok(!/class="(chrome|hdr)"/.test(h), f + ': the old site header is gone');
@@ -32,33 +32,96 @@ test('every page is in the shell: app.css, app.js first in the body, the manifes
   assert.match(read('providers.html'), /<body class="app" data-page="more" data-title="[^"]+" data-subpage>/, 'providers sits under More');
 });
 
-// app.js run against a small stand-in for the page: { body, nav, tabs, win }
-function shell(page, { sub = false, caches } = {}) {
-  const node = (tag) => ({ tag, attrs: {}, kids: [], className: '', classList: { add() {}, remove() {}, toggle() {} },
-    setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; }, hasAttribute(k) { return k in this.attrs; },
+// ---------- the bars are plain HTML, the same in every page: the site can be walked with no JavaScript ----------
+const SNIPPET = read('tools/shell.html');
+const part = (h, name) => new RegExp(`<!-- shell:${name} -->[\\s\\S]*?<!-- /shell:${name} -->`).exec(h)?.[0];
+
+test('every page carries the identical top bar and tab bar, written by tools/build-site.mjs from tools/shell.html', () => {
+  const top = part(SNIPPET, 'top'), tabs = part(SNIPPET, 'tabs');
+  assert.ok(top && tabs, 'the snippet has both parts');
+  for (const f of Object.keys(PAGES)) {
+    const h = read(f);
+    assert.equal(part(h, 'top'), top, f + ': the top bar');
+    assert.equal(part(h, 'tabs'), tabs, f + ': the tab bar');
+    assert.equal(h.split('<!-- shell:top -->').length, 2, f + ': once');
+    assert.equal(h.split('<!-- shell:tabs -->').length, 2, f + ': once');
+    // the source order is the reading order: skip link and logo, the page, then the tabs
+    const iTop = h.indexOf('<!-- shell:top -->'), iMain = h.indexOf('<main '), iEnd = h.indexOf('</main>'), iTabs = h.indexOf('<!-- shell:tabs -->');
+    assert.ok(iTop < iMain && iMain < iEnd, f);
+    assert.match(h.slice(iEnd, iTabs + '<!-- shell:tabs -->'.length), /^<\/main>\s*<!-- shell:tabs -->$/, f + ': the nav comes straight after <main>');
+  }
+});
+
+test('the tab bar is four real links, the AI professional first, with inline icons; the top bar is a skip link and the logo', () => {
+  const top = part(SNIPPET, 'top'), tabs = part(SNIPPET, 'tabs');
+  assert.match(top, /<a class="app-skip" href="#main">Skip to content<\/a>\s*<header class="app-top"><a class="app-logo" href="index\.html" aria-label="Eluvo home"><svg [^>]*aria-hidden="true"[\s\S]*<\/svg><span>eluvo<\/span><\/a><p class="app-title"><\/p><\/header>/);
+  assert.match(tabs, /<nav class="app-tabs" aria-label="Sections">/);
+  const links = [...tabs.matchAll(/<a class="app-tab" href="([a-z]+\.html)" data-tab="([a-z]+)"><svg [^>]*aria-hidden="true" focusable="false">[\s\S]*?<\/svg><span>([^<]+)<\/span><\/a>/g)].map((m) => m.slice(1));
+  assert.deepEqual(links, [['quest.html', 'ai', 'AI professional'], ['index.html', 'home', 'Home'], ['coaches.html', 'pros', 'Professionals'], ['more.html', 'more', 'More']]);
+  assert.ok(!/<script|aria-current/.test(top + tabs), 'no script, and no page is marked in the shared snippet');
+  // with no JavaScript the page's own tab still looks current: the styles read the body's data-page
+  const css = read('app.css');
+  for (const t of ['ai', 'home', 'pros', 'more']) assert.ok(css.includes(`body[data-page="${t}"] .app-tab[data-tab="${t}"]`), t);
+});
+
+// app.js run against a small stand-in for the page: { top, tabs, win, body, ready() }
+function shell(page, { sub = false, caches, loading = false } = {}) {
+  const node = (tag, attrs = {}) => ({ tag, attrs: { ...attrs }, kids: [], className: '', textContent: '', classList: { add() {}, remove() {}, toggle() {} },
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; }, hasAttribute(k) { return k in this.attrs; },
     appendChild(c) { this.kids.push(c); return c; }, insertBefore(c) { this.kids.push(c); return c; }, addEventListener() {}, querySelector() { return null; } });
-  const body = node('body');
-  body.attrs['data-page'] = page; body.attrs['data-title'] = 'T';
+  const body = node('body', { 'data-page': page, 'data-title': 'T' });
   if (sub) body.attrs['data-subpage'] = '';
+  const title = node('p'), top = node('header');
+  top.querySelector = (q) => (q === '.app-title' ? title : null);
+  const tabs = ['ai', 'home', 'pros', 'more'].map((t) => node('a', { 'data-tab': t }));
+  const on = {};
   const win = { navigator: { userAgent: 'x' }, location: { protocol: 'file:' }, addEventListener() {}, matchMedia: () => ({ matches: false }) };
   if (caches) win.caches = caches;
-  const doc = { body, documentElement: node('html'), createElement: (t) => node(t), addEventListener() {}, querySelectorAll: () => [] };
+  const doc = { body, documentElement: node('html'), readyState: loading ? 'loading' : 'interactive',
+    createElement: (t) => node(t), createElementNS: (ns, t) => Object.assign(node(t), { ns }),
+    addEventListener: (t, f) => { on[t] = f; }, querySelector: (q) => (q === '.app-top' ? top : null),
+    querySelectorAll: (q) => (q === '.app-tab' ? (loading && !doc.parsed ? [] : tabs) : []) };
   vm.runInNewContext(read('app.js'), { window: win, document: doc, Promise });
-  const nav = body.kids.find((k) => k.tag === 'nav');
-  return { body, nav, tabs: nav.kids, win };
+  return { body, top, title, tabs, win, ready() { doc.parsed = true; on.DOMContentLoaded(); } };
 }
+const current = (r) => r.tabs.map((t) => t.attrs['aria-current']);
 
-test('the shell draws four tabs as real links, the AI professional first, with aria-current on the page\'s own', () => {
-  const run = (page, sub) => shell(page, { sub });
-  const { body, nav, tabs, win } = run('ai');
-  assert.deepEqual(body.kids.map((k) => k.tag), ['a', 'header', 'nav'], 'skip link, top bar, tab bar');
-  assert.equal(nav.attrs['aria-label'], 'Sections');
-  assert.deepEqual(tabs.map((t) => [t.tag, t.href, t.kids[0].textContent]), [['a', 'quest.html', 'AI professional'], ['a', 'index.html', 'Home'], ['a', 'coaches.html', 'Professionals'], ['a', 'more.html', 'More']]);
-  assert.deepEqual(tabs.map((t) => t.attrs['aria-current']), ['page', undefined, undefined, undefined]);
-  for (const t of tabs) assert.match(t.innerHTML, /^<svg [^>]*aria-hidden="true"/, 'an inline icon, hidden from screen readers');
-  assert.equal(typeof win.EluvoApp.inCall, 'function');
-  assert.deepEqual(run('more', true).tabs.map((t) => t.attrs['aria-current']), [undefined, undefined, undefined, 'true'], 'a page under More');
-  assert.deepEqual(run('home').tabs.map((t) => t.attrs['aria-current']), [undefined, 'page', undefined, undefined]);
+test('app.js draws no bars: it marks the page\'s own tab with aria-current, and puts the page\'s title in the top bar', () => {
+  const src = read('app.js');
+  assert.ok(!/TABS|ICON\b|insertBefore|createElement\('(nav|header)'/.test(src), 'the bars are in the pages, not made here');
+  const ai = shell('ai');
+  assert.equal(ai.body.kids.length, 0, 'nothing is added to the body');
+  assert.deepEqual(current(ai), ['page', undefined, undefined, undefined]);
+  assert.equal(ai.title.textContent, 'T');
+  assert.equal(typeof ai.win.EluvoApp.inCall, 'function');
+  assert.deepEqual(current(shell('more', { sub: true })), [undefined, undefined, undefined, 'true'], 'a page under More');
+  assert.deepEqual(current(shell('home')), [undefined, 'page', undefined, undefined]);
+  assert.deepEqual(current(shell('')), [undefined, undefined, undefined, undefined], 'the offline page is under no tab');
+  // the script runs before the tab bar is parsed (the nav comes after <main>): the tab is marked once the page is read
+  const early = shell('pros', { loading: true });
+  assert.equal(early.title.textContent, 'T', 'the top bar is already there');
+  assert.deepEqual(current(early), [undefined, undefined, undefined, undefined]);
+  early.ready();
+  assert.deepEqual(current(early), [undefined, undefined, 'page', undefined]);
+});
+
+test('EluvoApp.action adds a button to the top bar (the call page\'s Help), its icon built with DOM methods from a short list of shapes', () => {
+  const { top, win } = shell('ai');
+  assert.ok(!/innerHTML/.test(read('app.js')), 'no markup is ever parsed from a string');
+  let taps = 0;
+  const b = win.EluvoApp.action('Need a hand?', [['circle', { cx: 12, cy: 12, r: 8.5 }], ['path', { d: 'M1 2h3' }], ['script', { src: 'x' }], ['path', { d: 'M0 0', onclick: 'x()' }]], () => { taps += 1; });
+  assert.equal(top.kids.at(-1), b);
+  assert.equal(b.tag, 'button'); assert.equal(b.type, 'button'); assert.equal(b.attrs['aria-label'], 'Need a hand?');
+  const [icon] = b.kids;
+  assert.equal(icon.tag, 'svg'); assert.equal(icon.ns, 'http://www.w3.org/2000/svg');
+  assert.equal(icon.attrs['aria-hidden'], 'true'); assert.equal(icon.attrs.viewBox, '0 0 24 24');
+  assert.deepEqual(icon.kids.map((k) => [k.tag, k.ns, k.attrs]), [
+    ['circle', 'http://www.w3.org/2000/svg', { cx: '12', cy: '12', r: '8.5' }],
+    ['path', 'http://www.w3.org/2000/svg', { d: 'M1 2h3' }],
+    ['path', 'http://www.w3.org/2000/svg', { d: 'M0 0' }],
+  ], 'only circle, path and rect, with only their shape attributes');
+  // the call page uses it for Help
+  assert.match(read('artifact/c-quest.html'), /window\.EluvoApp\.action\('Need a hand\? Open support',\[\['circle',\{cx:12,cy:12,r:8\.5\}\],\['path',\{d:'[^']+'\}\]\],openHelp\)\.id='helpBtn'/);
 });
 
 test('app.css: a 430 px column, 44 px targets, safe areas, a phone frame on wide screens, and reduced motion', () => {
