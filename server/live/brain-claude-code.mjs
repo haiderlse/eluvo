@@ -53,7 +53,7 @@ export function buildArgs(env, rulesPath = RULES_PATH) {
 // rulesPath: the system prompt file, fixed for the life of every process (a mode switch makes a new brain).
 // name: the guide's name, for the earlier conversation replayed into a fresh process.
 // profile: the person's PROFILE: line, put before every message (never logged).
-export function createClaudeCodeBrain(env, { spawn = nodeSpawn, rulesPath = RULES_PATH, name = 'Ali', profile = '' } = {}) {
+export function createClaudeCodeBrain(env, { spawn = nodeSpawn, rulesPath = RULES_PATH, name = 'Kim', profile = '' } = {}) {
   let proc = null; // { child, fresh }
   let cwd = null; // one empty scratch directory, reused across respawns, removed on close()
   let turn = null; // the reply in flight
@@ -98,7 +98,7 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn, rulesPath = RULE
   }
 
   function start() {
-    cwd ??= fs.mkdtempSync(path.join(os.tmpdir(), 'live-ali-'));
+    cwd ??= fs.mkdtempSync(path.join(os.tmpdir(), 'live-kim-'));
     // Use the subscription login, not an API key that may be set for stage 2.
     const child = spawn(env.CLAUDE_BIN || 'claude', buildArgs(env, rulesPath), { cwd, env: childEnv(env), stdio: ['pipe', 'pipe', 'pipe'] });
     const p = { child, fresh: true };

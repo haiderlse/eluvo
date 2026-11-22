@@ -3,7 +3,7 @@
 //   node tools/start.mjs            start
 //   node tools/start.mjs --keys     ask for every key again (Enter keeps the one already saved)
 //   node tools/start.mjs --no-open  start without opening the browser
-//   node tools/start.mjs --live     also start Live Ali (photoreal face), which needs a GPU and Docker; see README.md
+//   node tools/start.mjs --live     also start Live (Kim's video calls, a photoreal face), which needs a GPU and Docker; see README.md
 // On Windows double-click start.bat; on a Mac double-click start.command. Both run this file.
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -146,7 +146,7 @@ const port = await started;
 const url = `http://localhost:${port}/`;
 
 console.log(`\nEluvo is running. Open ${url}`);
-console.log(`Talk to Kim at ${url}quest.html`);
+console.log(`Call Kim at ${url}quest.html`);
 console.log("Keep this window open while you use the site. Close it, or press Ctrl+C, to stop.\n");
 
 if (!args.has("--no-open")) {

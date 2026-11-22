@@ -1,4 +1,4 @@
-// Streaming parser for Live Ali replies.
+// Streaming parser for Live Kim replies.
 // Contract: first line "@@EMO <emotion>", then spoken text, last line "@@STATE {json}".
 // Neither marker line is ever spoken. onSpokenEnd (optional) fires once, as soon as the spoken text is known to be
 // complete: on finding the @@STATE marker, or at end() when none came. onState still fires at end().

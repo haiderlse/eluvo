@@ -1,6 +1,6 @@
 // What `node tools/start.mjs --live` does before the server starts. Every outside effect is passed in, so the
 // decisions can be tested without Docker. It never throws for an expected problem: it says why and returns
-// { live: false }, and the cartoon Ali starts as usual.
+// { live: false }, and the site starts without video calls (the call page then says they are off).
 import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,10 +22,10 @@ export const defaultsFor = (port) => ({
   STT_PROVIDER: "openai",
   OPENAI_BASE_URL: `http://127.0.0.1:${port}`,
   AVATAR_BASE_URL: "http://127.0.0.1:4040",
-  AVATAR_NAME: "ali",
+  AVATAR_NAME: "kim",
   LLM_BACKEND: "claude-code",
   WHISPER_MODEL: "Systran/faster-whisper-small.en", // the model live/docker-compose.live.yml loads
-  // Measured on Ali's portrait 2026-11-19 (live/README.md); classes 1, 2 and 6 halve his head movement.
+  // Measured on the first portrait 2026-11-19 (live/README.md); classes 1, 2 and 6 halve the head movement.
   AVATAR_EMO_MAP: "neutral:4,warm:7,happy:7,concerned:4,surprised:3",
 });
 const WAIT_MS = 900_000;
@@ -44,7 +44,7 @@ function detectCompose(run) {
 export async function bringUpLive({ run, waitForParts, exists, log, env, saved = {} }) {
   const off = (why) => {
     log(why);
-    log("Starting without Live. The typed version still works.");
+    log("Starting without Live. Kim cannot take video calls until it is on.");
     env.LIVE = "0";
     return { live: false, why };
   };
@@ -57,7 +57,7 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
     const r = run(process.execPath, [path.join(root, "tools", "live", "fetch-vad.mjs")]);
     if (r.status !== 0) return off("Live could not get its voice-detection files, so it cannot start. Check your internet connection, then try again.");
   }
-  // The end-of-turn model is optional: without it Ali waits for a plain pause before answering, as before.
+  // The end-of-turn model is optional: without it Kim waits for a plain pause before answering, as before.
   const turnDir = path.join(root, "vendor", "turn");
   if (!Object.keys(TURN_HASHES).every((name) => exists(path.join(turnDir, name)))) {
     log("Live: fetching the end-of-turn model (one time)...");

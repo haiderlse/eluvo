@@ -326,7 +326,7 @@ test('brain error sends error and returns to listening', async () => {
   const t = await setup({ items: [{ throw: 'brain_failed' }] });
   await t.session.turn(turnArg());
   assert.deepEqual(t.sent.slice(-2), [
-    { type: 'error', code: 'brain_failed', message: 'Ali could not answer just then. Try again.' },
+    { type: 'error', code: 'brain_failed', message: 'Kim could not answer just then. Try again.' },
     { type: 'state', state: 'listening', canRepeat: false },
   ]);
   assert.equal(t.says().length, 0);
@@ -355,7 +355,7 @@ test('avatar busy on say sends error busy and returns to listening', async () =>
   const t = await setup({ avatarOpts: { busy: true } });
   await t.session.turn(turnArg());
   assert.deepEqual(t.sent.slice(-2), [
-    { type: 'error', code: 'busy', message: 'Ali is with someone right now. Try again in a few minutes.' },
+    { type: 'error', code: 'busy', message: 'Kim is with someone right now. Try again in a few minutes.' },
     { type: 'state', state: 'listening', canRepeat: false },
   ]);
   assert.equal(t.sent.filter((m) => m.type === 'error').length, 1);
@@ -367,7 +367,7 @@ test('other avatar errors send a generic video error', async () => {
   await t.session.turn(turnArg());
   const err = t.sent.find((m) => m.type === 'error');
   assert.equal(err.code, 'bad_response');
-  assert.equal(err.message, "Ali's video had a problem.");
+  assert.equal(err.message, "Kim's video had a problem.");
   assert.equal(t.sent.at(-1).state, 'listening');
 });
 

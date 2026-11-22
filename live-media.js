@@ -1,16 +1,16 @@
-// Live Ali, the browser's camera, microphone and voice detection. Nothing here is stored: audio and pictures
+// Live Kim, the browser's camera, microphone and voice detection. Nothing here is stored: audio and pictures
 // live in memory just long enough to be sent over the call, and the pure helpers also run under Node for tests.
 (function (root) {
   'use strict';
   // Voice detection (vad-web 0.0.30, onnxruntime-web 1.22.0) comes from this site only: vendor/vad/, filled by
   // `node tools/live/fetch-vad.mjs`, which checks a SHA-384 hash of every file. No third-party script is loaded.
   var VENDOR = 'vendor/vad/';
-  var FRAME_MS = 32, PAUSE_MS = 350, BARGE_MS = 400;   // BARGE_MS: speech needed before Ali is cut off
+  var FRAME_MS = 32, PAUSE_MS = 350, BARGE_MS = 400;   // BARGE_MS: speech needed before Kim is cut off
   // PRE_SPEECH_MS: audio kept before the first frame the detector calls speech. That frame comes 0-300 ms after the
   // sound really starts, so 300 ms left a quiet first syllable cut or bare (measured, Task 3.1); 500 ms keeps a margin.
   var PRE_SPEECH_MS = 500;
   // MIN_SPEECH_MS: the least speech the detector sends as a segment at all (shorter is a misfire).
-  // The end of a turn (live-turn.js; server/README.md, "When Ali answers"). In every segment the detector would send,
+  // The end of a turn (live-turn.js; server/README.md, "When Kim answers"). In every segment the detector would send,
   // when a pause reaches TURN_CHECK_MS of silence the Smart Turn model is asked, once for that pause, whether the
   // person has finished; P(complete) >= TURN_DONE_P ends the turn there. Otherwise the next pause (after more speech)
   // gets its own check, or the detector ends the turn after REDEMPTION_MS of silence. Without the model (not fetched,
@@ -42,7 +42,7 @@
     }
     return out;
   }
-  // A sentence that goes on while Ali is still thinking about the last turn joins it: one turn whose audio is the last
+  // A sentence that goes on while Kim is still thinking about the last turn joins it: one turn whose audio is the last
   // turn's, JOIN_GAP_MS of silence, then the new clip. null when there is nothing to join, or the whole would pass the
   // MAX_CLIP_S cap of every turn (the new clip then goes alone).
   var MAX_CLIP_S = 30, JOIN_GAP_MS = 200;
@@ -55,7 +55,7 @@
     out.set(prev); out.set(next, prev.length + gap);
     return out;
   }
-  // Barge-in: speech that lasts bargeMs makes the segment real speech, which stops Ali. A segment can now stay open for
+  // Barge-in: speech that lasts bargeMs makes the segment real speech, which stops Kim. A segment can now stay open for
   // 1.6 s of quiet (REDEMPTION_MS), so the count starts again after resetMs of quiet (the plain 0.7 s pause): short
   // sounds far apart ("mm" … "right") never add up. Silence and speech are counted as the detector counts them.
   // frame(p) gives true once, on the frame that makes it real. o.person(): optional, whether the segment so far counts
@@ -372,7 +372,7 @@
         });
       }).catch(function (e) {
         turnLoading = null;
-        console.warn('Live: no end-of-turn model, so Ali waits for a plain pause (' + ((e && e.message) || 'error') + ')');
+        console.warn('Live: no end-of-turn model, so Kim waits for a plain pause (' + ((e && e.message) || 'error') + ')');
         return null;
       });
     }

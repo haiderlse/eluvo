@@ -1,4 +1,4 @@
-// Eluvo server: gives Ali a brain (Claude), a voice (ElevenLabs) and ears (ElevenLabs or OpenAI Whisper).
+// Eluvo server: gives Kim, the AI professional, a brain (Claude), a voice (ElevenLabs) and ears (ElevenLabs or OpenAI Whisper).
 // The API keys live here, in server/.env or the host's settings, and never reach the browser.
 // Run it on your own computer:  node tools/start.mjs  (or double-click start.bat / start.command)
 // Run it on a host:              cd server && npm install && npm start
@@ -392,7 +392,7 @@ function ownerAccountLine() {
 // "o***@example.com": enough to recognise in the start-up line, without printing the address.
 const maskEmail = (email) => email.replace(/^(.)[^@]*/, "$1***");
 
-// ---------- Ali's replies ----------
+// ---------- replies to /api/chat (the call has its own brain; with accounts on, a signed-in person's typed chat is userChat below) ----------
 const STATE_KEYS = ["step", "setting", "voice", "fits", "reply", "skill", "action", "prediction", "sealed", "support", "emo"];
 function cleanState(state) {
   const out = {};
@@ -416,7 +416,7 @@ function cleanTurns(turns) {
   if (!out.length || out[out.length - 1].role !== "user") throw new HttpError(400, "bad_request", "The last turn must be the person's message.");
   return out;
 }
-// Like cleanTurns, for a live call's history: an empty list is fine and the last turn may be Ali's.
+// Like cleanTurns, for a live call's history: an empty list is fine and the last turn may be Kim's.
 function cleanHistory(turns) {
   if (turns === undefined) return [];
   if (!Array.isArray(turns)) throw new HttpError(400, "bad_request", "history must be a list.");
@@ -505,7 +505,7 @@ async function userChat(req, user) {
   return { text: rawReply, sessionId }; // the id is what the page's end beacon sends back
 }
 
-// ---------- Ali's voice ----------
+// ---------- /api/tts ----------
 async function tts(body) {
   if (!hasTts) throw new HttpError(503, "not_configured", "No voice is set up on the server.");
   const text = String(body.text || "").replace(/\s+/g, " ").trim().slice(0, 1500);
@@ -527,7 +527,7 @@ async function tts(body) {
   return { audio: j.audio_base64, mime: "audio/mpeg", starts: Array.isArray(a.character_start_times_seconds) ? a.character_start_times_seconds : null };
 }
 
-// ---------- Ali's ears ----------
+// ---------- hearing: /api/stt, and a live call's turns ----------
 async function transcribe(audio, type) {
   if (!hasStt) throw new HttpError(503, "not_configured", "Speech-to-text is not set up on the server.");
   const ext = type.includes("mp4") ? "mp4" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : type.includes("mpeg") ? "mp3" : "webm";
@@ -569,7 +569,7 @@ async function stt(req) {
   return { text: await transcribe(audio, type) };
 }
 
-// ---------- live Ali: avatar proxy (see live/proxy.mjs) ----------
+// ---------- the live call: avatar proxy (see live/proxy.mjs) ----------
 const avatar = LIVE
   ? createAvatar({ baseUrl: AVATAR_URL, token: env.AVATAR_API_TOKEN || "", name: env.AVATAR_NAME || "" })
   : null;
@@ -592,7 +592,7 @@ function serveThumb(req, res, pathname) {
 }
 
 // ---------- the site's own files ----------
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".wasm": "application/wasm", ".onnx": "application/octet-stream", ".mjs": "text/javascript; charset=utf-8" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".wasm": "application/wasm", ".onnx": "application/octet-stream", ".mjs": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json; charset=utf-8" };
 const PRIVATE = new Set(["server", "tools", "node_modules"]);
 const ACCOUNT_PAGE_HEADERS = {
   "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -681,10 +681,17 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (pathname === "/api/health" && req.method === "GET") {
-      const live = LIVE && liveAllowed(req) && (await proxy.healthy());
+      const on = LIVE && liveAllowed(req);
+      const up = on && (await proxy.healthy());
       // the guides a live call can have: on the avatar service, and with rules here
-      const avatars = live ? (await proxy.avatars()).filter((a) => isPersona(a.id)).map((a) => ({ id: a.id, name: PERSONAS[a.id].name, image: THUMBS[a.id] ? `live/thumbs/${a.id}.jpg` : "" })) : undefined;
-      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, avatars, accounts: ACCOUNTS, linkedin: Boolean(LINKEDIN) });
+      const list = up ? (await proxy.avatars()).filter((a) => isPersona(a.id)).map((a) => ({ id: a.id, name: PERSONAS[a.id].name, image: THUMBS[a.id] ? `live/thumbs/${a.id}.jpg` : "" })) : [];
+      // a call is with Kim: with no Kim on the avatar service, there is no call to offer
+      const live = up && list.some((a) => a.id === "kim");
+      // why a video call cannot run, for the page's message: the avatar service has no Kim, or is not ready yet; or Live
+      // needs an access code here (asked for with none set, or this visitor is not on this computer); or Live is off
+      const liveWhy = live ? undefined : up ? "no_avatar" : on ? "not_ready" : LIVE || LIVE_REFUSED ? "need_code" : "off";
+      const avatars = live ? list : undefined;
+      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, liveWhy, avatars, accounts: ACCOUNTS, linkedin: Boolean(LINKEDIN) });
     }
     // Sign-up, sign-in, /api/me and the legal texts answer for themselves.
     if (accounts && (await accounts.route(req, res, pathname))) return;
@@ -787,7 +794,7 @@ export const started = new Promise((resolve) => {
   server.listen({ port: PORT, host: HOST || undefined }, () => {
     const port = server.address().port; // the real port, which matters when PORT is 0
     console.log(`Eluvo server on http://localhost:${port}/quest.html`);
-    // Live on Claude Code does not need the key; with no accounts, only typing does.
+    // A call on Claude Code does not need the key; with no accounts, only /api/chat does.
     // With accounts on, the owner's own replies (Live and typed) use Claude Code; everyone else needs the key.
     const brainLine = hasChat ? "ready"
       : ACCOUNTS && LIVE_BRAIN === "claude-code" ? "the owner's replies use Claude Code; everyone else needs ANTHROPIC_API_KEY"

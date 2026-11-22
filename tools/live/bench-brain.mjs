@@ -1,4 +1,4 @@
-// Benchmark for Live Ali's Claude models: first-word speed and format compliance.
+// Benchmark for Live Kim's Claude models: first-word speed and format compliance.
 // Goes through the same code path as the server (createBrain with the claude-code backend).
 // One conversation per model, interleaved turn by turn (--runs N repeats it): 8 fixed text turns that walk the first steps of the C-Quest arc,
 // no camera picture, the story state carried forward from each reply's @@STATE line.

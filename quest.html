@@ -5,315 +5,228 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Talk to Ali · Eluvo C-Quest</title>
-<meta name="description" content="Stuck with work or study? Talk it through with Ali, Eluvo's AI guide. He helps you name the inner voice that gets loud when something matters, and leaves you with one small thing to try.">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Call an AI professional · Eluvo</title>
+<meta name="description" content="Call Kim, Eluvo's AI professional, on a video call. Speak or type about work or study, and leave with one small step. Kim is an AI modelled on Kim's coaching approach, not Kim herself.">
 <meta name="theme-color" content="#3B2E6B">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Eluvo">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Eluvo">
-<meta property="og:title" content="Talk to Ali · Eluvo C-Quest">
-<meta property="og:description" content="A casual chat with Ali, Eluvo's AI guide: find the voice that holds you back and leave with one small step.">
+<meta property="og:title" content="Call an AI professional · Eluvo">
+<meta property="og:description" content="A video call with Kim, Eluvo's AI professional. Speak or type, any hour.">
 <meta property="og:image" content="https://haiderlse.github.io/eluvo/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Figtree:wght@400;500;600;700&display=swap">
-<style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}a.logo{color:inherit;text-decoration:none}</style>
+<link rel="stylesheet" href="app.css">
 <style>
-  /* Layout: a one-screen call with Ali. He fills the stage and speaks; each line shows as a subtitle over the
-     bottom of the stage. Replies go in the bar underneath. The story card sits beside it (a pull-up sheet on phones). */
+  /* The call page: "Call an AI professional". Before the call, Kim's card and one Call button; in the call, her video
+     fills the column, with the caption, the reply buttons, a text box and the controls over its lower part.
+     The column, the top bar and the tabs come from the app shell (app.css); colours and type from the brand guide. */
   :root{
-    --bg:#FBF9F5; --surface:#FFFFFF; --surface-2:#F1EEF8; --ink:#1F1A3A; --muted:#5A5670; --line:#E7E3DA;
-    --band:#3B2E6B; --on-band:#FFFFFF; --accent:#3B2E6B; --bubble:#3B2E6B; --on-bubble:#FFFFFF;
-    --gold:#F4B205; --on-gold:#1F1A3A; --gold-soft:#FFF1C2; --gold-ink:#8A6100;
+    --bg:#FBF9F5; --surface:#FFFFFF; --surface-2:#ECE9F5; --ink:#1F1A3A; --muted:#5A5670; --line:#E7E3DA;
+    --accent:#3B2E6B; --bubble:#3B2E6B; --on-bubble:#FFFFFF; --gold:#F4B205; --on-gold:#1F1A3A; --gold-ink:#8A6100;
     --ok:#2F7D5B; --ok-soft:#E1F0E7; --warn-soft:#FBE7E2; --warn-ink:#7A2414; --warn-line:#F1B9AD;
-    --shadow:0 18px 40px -26px rgba(31,26,58,.5); --glow:#FFE9A8; --ring:#F4B205;
-    --cap:15,10,35; --on-cap:#FFFFFF; --on-cap-dim:#D9D3EE;
-    --wall:#F4E7D3; --wall-2:#EBD9BE; --floor:#C99E72; --floor-2:#B48A5F; --wood:#A97448; --wood-2:#7F5230; --chair:#5B4A9E; --chair-2:#46387F; --chair-3:#6E5DB5; --leaf:#4C9A73; --leaf-2:#2F7D5B; --pot:#D98E4A; --shade:#F4B205; --sky:#CFE6F5; --curtain:#E4DCF4; --inkl:#2A2140; --paper:#FFFDF7; --glowc:244,178,5; --glowa:.26;
+    --shadow:0 18px 40px -26px rgba(31,26,58,.5); --cap:15,10,35; --on-cap:#FFFFFF; --on-cap-dim:#D9D3EE;
     --display:"Outfit","Segoe UI",Helvetica,Arial,sans-serif; --text:"Figtree","Segoe UI",Helvetica,Arial,sans-serif;
   }
-  @media (prefers-color-scheme: dark){
-    :root:not([data-theme="light"]){
-      --bg:#15112A; --surface:#201A3B; --surface-2:#2A2349; --ink:#F3F0FA; --muted:#B8B2CF; --line:#3A3259;
-      --band:#241C47; --on-band:#FFFFFF; --accent:#C3B8F0; --bubble:#4A3C86; --on-bubble:#FFFFFF;
-      --gold:#F4B205; --on-gold:#1F1A3A; --gold-soft:#463A12; --gold-ink:#F7CF5A;
-      --ok:#7FD0A8; --ok-soft:#1D3A2E; --warn-soft:#45201B; --warn-ink:#F6C3B8; --warn-line:#7A3A30;
-      --shadow:0 18px 40px -26px rgba(0,0,0,.8); --glow:#4A3C86; --ring:#F4B205;
-      --cap:8,5,22; --on-cap:#FFFFFF; --on-cap-dim:#D9D3EE;
-      --wall:#2C2552; --wall-2:#251F47; --floor:#4A3A30; --floor-2:#3B2D25; --wood:#6B4A30; --wood-2:#4A3120; --chair:#6453AE; --chair-2:#3F3276; --chair-3:#7867C2; --leaf:#3C8A66; --leaf-2:#27634A; --pot:#B8733A; --shade:#F7C948; --sky:#1B2447; --curtain:#3A3168; --inkl:#0F0A23; --paper:#E9E3F5; --glowc:247,201,72; --glowa:.4; color-scheme:dark;
-    }
-  }
-  :root[data-theme="dark"]{
-    --bg:#15112A; --surface:#201A3B; --surface-2:#2A2349; --ink:#F3F0FA; --muted:#B8B2CF; --line:#3A3259;
-    --band:#241C47; --on-band:#FFFFFF; --accent:#C3B8F0; --bubble:#4A3C86; --on-bubble:#FFFFFF;
-    --gold:#F4B205; --on-gold:#1F1A3A; --gold-soft:#463A12; --gold-ink:#F7CF5A;
-    --ok:#7FD0A8; --ok-soft:#1D3A2E; --warn-soft:#45201B; --warn-ink:#F6C3B8; --warn-line:#7A3A30;
-    --shadow:0 18px 40px -26px rgba(0,0,0,.8); --glow:#4A3C86; --ring:#F4B205;
-    --cap:8,5,22; --on-cap:#FFFFFF; --on-cap-dim:#D9D3EE;
-    --wall:#2C2552; --wall-2:#251F47; --floor:#4A3A30; --floor-2:#3B2D25; --wood:#6B4A30; --wood-2:#4A3120; --chair:#6453AE; --chair-2:#3F3276; --chair-3:#7867C2; --leaf:#3C8A66; --leaf-2:#27634A; --pot:#B8733A; --shade:#F7C948; --sky:#1B2447; --curtain:#3A3168; --inkl:#0F0A23; --paper:#E9E3F5; --glowc:247,201,72; --glowa:.4; color-scheme:dark;
-  }
-  *{box-sizing:border-box}
-  html,body{height:100%}
-  body{margin:0;background:var(--bg);color:var(--ink);font:400 1rem/1.55 var(--text);display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
-  body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--band)}
   p{margin:0} button,input,textarea,select{font:inherit;color:inherit}
   h1,h2{font-family:var(--display);font-weight:800;line-height:1.12;letter-spacing:-.02em;margin:0;text-wrap:balance}
-  :focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
   .gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-  .lab{font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-ink)}
-  .muted{color:var(--muted)} .small{font-size:.875rem} .sp{flex:1}
+  .lab{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-ink)}
+  .muted{color:var(--muted)} .small{font-size:14.5px} .sp{flex:1}
+  .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .talk{display:flex;flex-direction:column}
 
-  .bar{background:var(--band);color:var(--on-band);flex:none}
-  .bar .in{max-width:1120px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:10px;row-gap:6px;padding-block:4px;min-height:54px;box-sizing:border-box}
-  .bar .in :focus-visible{outline-color:var(--gold)}
-  .logo{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:800;font-size:1.2rem}
-  .logo svg{width:24px;height:24px;flex:none} .logo span{font-weight:600;opacity:.85;font-size:.95rem}
-  .tool{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:999px;padding:7px 12px;font-weight:600;font-size:.82rem;cursor:pointer;min-height:36px;white-space:nowrap}
-  .tool[aria-pressed="true"]{background:#fff;color:#3B2E6B}
-  .tool .sm{display:none}
+  /* messages: above Kim's card before a call, above her video in one */
+  .msgs{flex:none;display:grid;gap:8px} .msgs>*{margin:10px max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px))}
+  .notice{background:var(--surface-2);border-radius:12px;padding:10px 14px;font-size:14.5px}
+  .alert{background:var(--warn-soft);border:1px solid var(--warn-line);color:var(--warn-ink);border-radius:14px;padding:12px 14px;display:grid;gap:4px;font-size:14.5px}
+  .alert b{font-family:var(--display);font-size:17px} .alert .nums{font-variant-numeric:tabular-nums;font-weight:600}
+  /* video cannot run: what is wrong, how to fix it, and a way to try again. There is no text chat instead. */
+  .novideo{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:14px;padding:14px;display:grid;gap:8px;font-size:14.5px}
+  .novideo b{font:700 17px/1.25 var(--display)} .novideo .btn{justify-self:start}
+  .codeform{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px} .codeform input{flex:1 1 140px;min-width:0;min-height:46px;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
 
-  .shell{flex:1;min-height:0;width:100%;max-width:1120px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;padding-block:14px 12px}
-  .shell.nostory{grid-template-columns:minmax(0,1fr)} .side[hidden]{display:none}
-  /* the guide picker and the mode tag: drawn by the website's Live script only */
-  .livepick{display:flex;gap:4px} .livepick[hidden]{display:none}
-  .who{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:999px;padding:2px 10px 2px 2px;font-weight:600;font-size:.82rem;cursor:pointer;min-height:36px}
-  .who img{width:30px;height:30px;border-radius:50%;object-fit:cover;object-position:50% 30%;background:rgba(255,255,255,.2)}
-  .who[aria-pressed="true"]{background:#fff;color:#3B2E6B;border-color:#fff}
-  .freeclear{background:none;border:0;padding:4px 2px;color:var(--on-band);font-size:.78rem;font-weight:600;text-decoration:underline;cursor:pointer;white-space:nowrap} .freeclear[hidden]{display:none}
-  .modetag{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-weight:600;font-size:.76rem;color:var(--muted)}
-  .talk{min-width:0;min-height:0;display:flex;flex-direction:column;gap:10px}
-
-  /* the stage */
-  .stage{flex:1;min-height:170px;position:relative;border-radius:20px;overflow:hidden;border:2px solid var(--line);background:var(--wall);container-type:size;transition:border-color .2s}
-  .stage[data-mood="talking"],.stage[data-mood="listening"]{border-color:var(--ring)}
-  .room{position:absolute;inset:0;width:100%;height:100%;display:block}
-  .room *{vector-effect:non-scaling-stroke}
-  /* Ali and his armchair share one box so the chair stays put while he moves */
-  .fig{--ch:500px;position:absolute;top:12px;left:calc(50% - var(--ch) * .4711 * .37);height:var(--ch);aspect-ratio:358/760}
-  @supports (height:1cqh){ .fig{--ch:clamp(300px,140cqh,860px);top:max(8px,3cqh)} }
-  .seat svg{position:absolute;left:-10%;top:13.5%;width:96%;height:auto;overflow:visible}
-  .arms svg{position:absolute;left:-21%;top:45.5%;width:118%;height:auto;overflow:visible}
-  .char{transform-origin:50% 60%;animation:breathe 4.6s ease-in-out infinite}
-  .char img{display:block;width:100%;height:100%;max-width:none}
-  .mouth{position:absolute;left:45.2%;top:24.5%;width:7.4%;height:1.9%;border-radius:50%;background:radial-gradient(ellipse at 50% 92%,#C6605C 0 34%,#2A0F12 38%);transform:translate(-50%,-50%) scaleY(0);opacity:0}
-  .stage[data-mood="talking"] .char{animation:talk .9s ease-in-out infinite}
-  .stage[data-mood="talking"] .mouth{opacity:1;animation:mouth .62s steps(1,end) infinite}
-  .stage[data-mood="thinking"] .char{animation:think 2.4s ease-in-out infinite}
-  .stage[data-lip="live"] .mouth{animation:none!important;opacity:1;transform:translate(-50%,-50%) scaleY(var(--mo,.2))}
-  .codeform{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px} .codeform input{flex:1 1 140px;min-width:0;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
-  .stagetop{position:absolute;top:10px;left:10px;right:10px;display:flex;align-items:center;gap:8px;z-index:2}
-  .nametag{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-weight:700;font-size:.82rem}
-  .nametag span{font-weight:500;color:var(--muted)}
-  .pill{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-weight:600;font-size:.82rem;cursor:pointer;min-height:32px}
-  .subs{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:46px 16px 12px;background:linear-gradient(rgba(var(--cap),0),rgba(var(--cap),.88) 42%);color:var(--on-cap);display:grid;gap:8px;justify-items:center}
-  #subTxt,#liveSub{font-weight:600;font-size:clamp(1.05rem,2.4cqw + .55rem,1.4rem);line-height:1.4;text-align:center;text-wrap:balance;max-width:34ch;min-height:2.8em;display:grid;align-items:end;overflow-wrap:anywhere}
-  #subTxt.you,#liveSub.you{font-weight:500;color:var(--on-cap-dim);font-style:italic}
-  .subrow{display:flex;align-items:center;gap:8px;width:100%}
-  .status{display:inline-flex;align-items:center;gap:8px;font-size:.8rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--on-cap-dim)}
-  .bars{display:inline-flex;align-items:flex-end;gap:2px;height:14px} .bars i{width:3px;height:4px;border-radius:2px;background:var(--gold)}
-  .stage[data-mood="talking"] .bars i{animation:bar .7s ease-in-out infinite} .bars i:nth-child(2){animation-delay:.15s} .bars i:nth-child(3){animation-delay:.3s}
-  .sbtn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);color:var(--on-cap);border-radius:999px;padding:5px 12px;font-weight:600;font-size:.8rem;cursor:pointer;min-height:32px}
-  .subs :focus-visible{outline-color:var(--gold)}
-  /* Live Ali: his video sits where the cartoon does. Only the website turns this on, when the server offers it. */
-  .livestage[hidden]{display:none}
-  .talk.live #stage,.talk.live .composer{display:none}
-  .livestage{background:#0F0A23}
-  #liveVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;background:#0F0A23}
-  .selfview{position:absolute;right:10px;top:52px;width:clamp(84px,20cqw,168px);aspect-ratio:4/3;object-fit:cover;border-radius:12px;border:2px solid var(--line);background:#000;transform:scaleX(-1);z-index:2}
-  .livefine{font-size:.78rem;color:var(--on-cap-dim);text-align:center;max-width:56ch}
-  /* a live caption is a whole spoken piece (up to 300 characters): wider, a little smaller, and never taller than the video allows */
-  .livestage #liveSub{max-width:min(54ch,100%);font-size:clamp(.95rem,1.5cqw + .6rem,1.25rem);line-height:1.35;max-height:42cqh;overflow-y:auto;align-items:safe end;scrollbar-width:none}
-  /* the call controls wrap under the status on narrow or short stages */
-  .livestage .subrow{flex-wrap:wrap;row-gap:6px} .livectl{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-left:auto}
-  .sbtn[aria-pressed="true"]{background:var(--on-cap);color:#1F1A3A;border-color:var(--on-cap)} .sbtn:disabled{opacity:.5;cursor:not-allowed}
-  /* reply buttons over the lower part of the video, shown once Ali has finished speaking */
-  .livechips{justify-content:center;width:100%;max-width:60ch} .livechips[hidden]{display:none}
-  .livechips .chip{max-width:100%;overflow-wrap:anywhere;text-wrap:balance}
-  .livestage #liveSub.thinking{opacity:.6} /* the "…" while Ali thinks; the cartoon caption has no such style */
-  @container (max-height:300px){ .subs{padding-top:22px;gap:4px} #subTxt{min-height:0;font-size:1rem;line-height:1.3} .fig{top:4px} .livestage #liveSub{min-height:0;font-size:.92rem;line-height:1.3} .livestage .selfview{width:clamp(64px,14cqw,120px)} .livechips{gap:6px;max-width:none;padding-right:calc(clamp(64px,14cqw,120px) + 4px)} .livechips .chip{min-height:34px;padding:5px 12px;font-size:.85rem} .livefine{font-size:.7rem;line-height:1.25} }
-  @keyframes breathe{50%{transform:translateY(-.35%) scale(1.004)}}
-  @keyframes talk{25%{transform:translateY(-.5%) rotate(-.5deg)}60%{transform:translateY(.1%) rotate(.45deg)}}
-  @keyframes think{50%{transform:rotate(-1.1deg)}}
-  @keyframes mouth{0%{transform:translate(-50%,-50%) scaleY(.25)}16%{transform:translate(-50%,-50%) scaleY(1)}33%{transform:translate(-50%,-50%) scaleY(.5)}50%{transform:translate(-50%,-50%) scaleY(.95)}66%{transform:translate(-50%,-50%) scaleY(.2)}83%{transform:translate(-50%,-50%) scaleY(.75)}}
-  @keyframes bar{50%{height:14px}}
-
-  /* under the stage */
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;padding:12px 18px;border-radius:12px;border:2px solid transparent;cursor:pointer;min-height:46px;text-decoration:none}
+  /* before the call */
+  .pre{flex:none;display:grid;justify-items:center;gap:12px;padding-top:22px;padding-bottom:26px;text-align:center}
+  .face{width:120px;height:120px;border-radius:36px;object-fit:cover;object-position:50% 25%;background:var(--surface-2);border:3px solid var(--surface);box-shadow:var(--shadow)}
+  .pre h2{font-size:28px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+  .aitag{font:700 12px/1 var(--text);letter-spacing:.08em;text-transform:uppercase;padding:6px 10px;border-radius:999px;background:var(--surface-2);color:var(--accent)}
+  .about{max-width:34ch;color:var(--muted);font-size:14.5px}
+  .modes{width:100%;margin:6px 0 0;padding:0;border:0;display:grid;gap:8px;text-align:left}
+  .modes legend{padding:0;margin-bottom:8px}
+  .mode{display:flex;align-items:flex-start;gap:12px;min-height:56px;padding:12px 14px;border-radius:14px;border:2px solid var(--line);background:var(--surface);cursor:pointer}
+  .mode input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--accent)}
+  .mode b{display:block;font:600 17px/1.25 var(--display)} .mode small{display:block;font-size:14.5px;color:var(--muted);line-height:1.4}
+  .mode:has(input:checked){border-color:var(--accent);background:var(--surface-2)}
+  .mode:has(input:focus-visible){outline:3px solid var(--accent);outline-offset:2px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;padding:12px 18px;border-radius:14px;border:2px solid transparent;cursor:pointer;min-height:48px;text-decoration:none}
+  .btn svg{width:22px;height:22px;flex:none}
   .btn-gold{background:var(--gold);color:var(--on-gold)} .btn-line{background:var(--surface);border-color:var(--line);color:var(--ink)}
   .btn:disabled{opacity:.5;cursor:not-allowed}
-  .rowb{display:flex;flex-wrap:wrap;gap:10px}
-  .fine{font-size:.8rem;color:var(--muted)}
-  .notice{flex:none;background:var(--surface-2);border-radius:12px;padding:10px 14px;font-size:.9rem}
-  .alert{flex:none;background:var(--warn-soft);border:1px solid var(--warn-line);color:var(--warn-ink);border-radius:14px;padding:12px 14px;display:grid;gap:4px;font-size:.92rem}
-  .alert b{font-family:var(--display)} .alert .nums{font-variant-numeric:tabular-nums;font-weight:600}
-  .composer{flex:none;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-  .composer>*{min-width:0}
-  .chips{display:flex;flex-wrap:wrap;gap:8px}
-  .chip{background:var(--surface);border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:8px 14px;font-weight:600;font-size:.92rem;cursor:pointer;min-height:40px}
-  .chip:hover{background:var(--surface-2)} .chip.strong{background:var(--gold);border-color:var(--gold);color:var(--on-gold)}
-  .send{display:flex;gap:8px;align-items:flex-end}
-  .send textarea{flex:1;min-width:0;resize:none;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);max-height:8em;line-height:1.45}
-  .ico{width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer;flex:none}
-  .ico svg{width:20px;height:20px} .ico[aria-pressed="true"]{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn-ink)}
-  .hear{font-size:.85rem;color:var(--muted)} .hear:empty{display:none}
+  .callbtn{width:100%;min-height:56px;font-size:19px;font-family:var(--display)}
+  .rowb{display:flex;flex-wrap:wrap;gap:8px}
+  .fine{font-size:12px;line-height:1.45;color:var(--muted);max-width:44ch}
+  .prelinks{width:100%;justify-content:center;align-items:center}
+  .pill{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:600;font-size:14.5px;cursor:pointer;min-height:44px}
+  .freeclear{background:none;border:0;padding:8px 6px;min-height:44px;color:var(--gold-ink);font-size:14.5px;font-weight:700;text-decoration:underline;cursor:pointer}
 
-  /* story card */
-  .side{min-height:0;overflow:auto}
+  /* the call: her video fills the column */
+  .livestage{flex:1;min-height:320px;position:relative;overflow:hidden;background:#0F0A23;container-type:size}
+  .livestage:focus,.livestage:focus-visible{outline:none;border-radius:0}   /* it takes focus when a call starts: no ring round the whole video */
+  #liveVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;background:#0F0A23}
+  .stagetop{position:absolute;top:10px;left:10px;right:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;z-index:2}
+  .nametag,.modetag{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:700;font-size:14.5px;line-height:1.3}
+  .nametag span{font-weight:500;color:var(--muted)} .modetag{font-weight:600;color:var(--muted)}
+  .livestage .pill{padding:6px 14px} .stagetop .sp{flex-basis:100%;height:0}   /* her name and the mode on one row, the buttons on the next */
+  .selfview{position:absolute;right:10px;top:112px;width:clamp(72px,22cqw,104px);aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid rgba(255,255,255,.7);background:#000;transform:scaleX(-1);z-index:2}
+  .subs{position:absolute;left:0;right:0;bottom:0;z-index:2;display:grid;gap:8px;justify-items:center;color:var(--on-cap);
+    padding:44px max(12px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));
+    background:linear-gradient(rgba(var(--cap),0),rgba(var(--cap),.86) 34%,rgba(var(--cap),.94))}
+  .subs :focus-visible{outline-color:var(--gold)}
+  /* a caption is a whole spoken piece (up to 300 characters): never taller than the video allows */
+  #liveSub{font-weight:600;font-size:19px;line-height:1.35;text-align:center;text-wrap:balance;max-width:100%;min-height:2.7em;max-height:30cqh;overflow-y:auto;display:grid;align-items:safe end;overflow-wrap:anywhere;scrollbar-width:none}
+  #liveSub.you{font-weight:500;color:var(--on-cap-dim);font-style:italic}
+  #liveSub.thinking{opacity:.6}   /* the "…" while Kim thinks */
+  .subrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;row-gap:6px;width:100%}
+  .status{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--on-cap-dim)}
+  .bars{display:inline-flex;align-items:flex-end;gap:2px;height:14px} .bars i{width:3px;height:4px;border-radius:2px;background:var(--gold)}
+  .stage[data-mood="talking"] .bars i{animation:bar .7s ease-in-out infinite} .bars i:nth-child(2){animation-delay:.15s} .bars i:nth-child(3){animation-delay:.3s}
+  @keyframes bar{50%{height:14px}}
+  /* reply buttons, shown once Kim has finished speaking */
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .livechips{justify-content:center;width:100%}
+  .chip{background:var(--surface);border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:9px 14px;font-weight:600;font-size:14.5px;cursor:pointer;min-height:44px;max-width:100%;overflow-wrap:anywhere;text-wrap:balance}
+  .chip:hover{background:var(--surface-2)}
+  /* type instead of speaking: above the controls */
+  .typebar{display:flex;align-items:center;gap:6px;width:100%}
+  .typebar input{flex:1;min-width:0;min-height:46px;padding:10px 16px;border-radius:999px;border:2px solid transparent;background:#fff;color:#1F1A3A;font-size:17px}
+  .typebar input::placeholder{color:#5A5670} .typebar input:disabled{opacity:.55}
+  .typebar input:focus-visible{outline:none;border-color:var(--gold);border-radius:999px}
+  .typecount{flex:none;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--gold)}
+  .sendbtn{flex:none;min-width:64px;min-height:46px;padding:0 16px;border:0;border-radius:999px;background:var(--gold);color:var(--on-gold);font-weight:700;cursor:pointer}
+  .sendbtn:disabled{opacity:.5;cursor:not-allowed}
+  .livectl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%}
+  .sbtn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.32);color:var(--on-cap);border-radius:12px;padding:4px 6px;font-weight:600;font-size:14.5px;line-height:1.15;cursor:pointer;min-height:44px}
+  .sbtn[aria-pressed="true"]{background:var(--on-cap);color:#1F1A3A;border-color:var(--on-cap)} .sbtn:disabled{opacity:.5;cursor:not-allowed}
+  #liveEnd{background:#fff;color:#1F1A3A;border-color:#fff;font-weight:700}
+  .livefine{font-size:12px;line-height:1.35;color:var(--on-cap-dim);text-align:center;max-width:46ch}
+  /* a short screen (a phone on its side): the fine print goes, the controls take one row */
+  @container (max-height:520px){ .livefine{display:none} .livectl{grid-template-columns:repeat(6,minmax(0,1fr))} .sbtn{font-size:12px} #liveSub{min-height:0;font-size:17px} .subs{gap:6px;padding-top:24px} .selfview{top:58px;width:64px} }
+
+  /* your story so far: a sheet that slides up over the page, inside the column */
+  .scrim{position:absolute;inset:0;background:rgba(15,10,35,.5);z-index:25}
+  .side{position:absolute;left:0;right:0;bottom:0;z-index:30;max-height:82%;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;box-shadow:0 -20px 50px rgba(0,0,0,.35);
+    transform:translateY(105%);visibility:hidden;transition:transform .22s,visibility .22s;
+    padding:14px max(16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+  .side.open{transform:none;visibility:visible}
   .story{background:var(--surface);border:1px solid var(--line);border-radius:16px}
-  .story .head{padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-family:var(--display);font-weight:700}
-  .story .count{font:600 .8rem var(--text);color:var(--muted)}
+  .story .head{padding:10px 12px 10px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-family:var(--display);font-weight:700}
+  .story .count{font:600 14.5px var(--text);color:var(--muted)}
   .slots{display:grid;padding:0 16px 6px}
   .slot{padding:10px 0;border-top:1px solid var(--line);display:grid;gap:2px}
   .slot .v{font-weight:600;overflow-wrap:anywhere} .slot .v.empty{font-weight:400;color:var(--muted)}
-  .tag{display:inline-block;font-size:.72rem;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--ok-soft);color:var(--ok);margin-left:6px;vertical-align:middle}
+  .tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--ok-soft);color:var(--ok);margin-left:6px;vertical-align:middle}
   .story .foot{padding:12px 16px 16px;border-top:1px solid var(--line);display:grid;gap:10px}
-  .pick{display:grid;gap:4px;font-size:.82rem;font-weight:600} .pick select{padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-weight:400}
-  .linkb{background:none;border:0;padding:0;color:var(--accent);font-weight:700;text-decoration:underline;cursor:pointer;justify-self:start}
-  #sideClose{display:none}
-  .scrim{position:fixed;inset:0;background:rgba(15,10,35,.5);z-index:25}
+  .linkb{background:none;border:0;padding:0;min-height:44px;color:var(--gold-ink);font-weight:700;text-decoration:underline;cursor:pointer;justify-self:start}
 
-  /* dialogs */
-  dialog{border:0;border-radius:18px;padding:20px;width:min(560px,calc(100% - 32px));max-height:86%;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+  /* dialogs: no wider than the column */
+  dialog{border:0;border-radius:18px;padding:20px;width:calc(min(430px,100%) - 32px);max-height:86%;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
   dialog::backdrop{background:rgba(15,10,35,.55)}
-  dialog h2{font-size:1.35rem} .dlgh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+  dialog h2{font-size:28px} .dlgh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
   .nums2{display:grid;gap:6px;margin:12px 0}
-  .numrow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface-2);border-radius:10px;padding:8px 12px}
-  .numrow b{user-select:all}
+  .numrow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface-2);border-radius:10px;padding:8px 12px;font-size:14.5px}
+  .numrow b{user-select:all;white-space:nowrap}
   .log{display:flex;flex-direction:column;gap:12px}
-  .who{font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-ink);margin-bottom:-6px}
+  .who{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-ink);margin-bottom:-6px}
   .guide{white-space:pre-wrap;overflow-wrap:anywhere}
   .me{align-self:flex-end;max-width:85%;background:var(--bubble);color:var(--on-bubble);border-radius:16px 16px 4px 16px;padding:9px 13px;white-space:pre-wrap;overflow-wrap:anywhere}
-
-  @media (max-width:860px){
-    .shell{grid-template-columns:minmax(0,1fr);padding-block:10px 8px}
-    .logo span{display:none} .stage{min-height:150px}
-    .side{position:fixed;left:0;right:0;bottom:0;z-index:30;max-height:80%;background:var(--bg);border-radius:18px 18px 0 0;box-shadow:0 -20px 50px rgba(0,0,0,.35);transform:translateY(105%);visibility:hidden;transition:transform .22s,visibility .22s;
-      padding:14px max(16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
-    .side.open{transform:none;visibility:visible}
-    #sideClose{display:inline-flex}
-  }
-  @media (min-width:861px){ #storyBtn{display:none} .scrim{display:none} }
-  @media (max-width:520px){ .who span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap} .who{padding:2px} }
-  @media (max-width:400px){ .tool{padding:6px 10px;font-size:.78rem} .tool .lg{display:none} .tool .sm{display:inline} .btn{padding:12px 14px} .nametag span{display:none} }
-  @media (prefers-reduced-motion:reduce){ .char,.stage[data-mood] .char,.stage[data-mood] .mouth,.stage[data-mood] .bars i{animation:none} .stage[data-mood="talking"] .mouth{transform:translate(-50%,-50%) scaleY(.7)} .side{transition:none} }
+  @media (prefers-reduced-motion:reduce){ .stage[data-mood] .bars i{animation:none} .side{transition:none} }
 </style>
 <!-- This page is generated from artifact/c-quest.html by tools/build-site.mjs. Edit that file, then rebuild. -->
 <script src="config.js"></script>
-<script src="live-turn.js?v=64a3a5cf" defer></script>
-<script src="live-media.js?v=6bfe0b15" defer></script>
-<script src="live-state.js?v=591a8d6d" defer></script>
-<script src="live.js?v=dbf40f3a" defer></script>
+<script src="live-turn.js?v=28018eac" defer></script>
+<script src="live-media.js?v=06b2ab50" defer></script>
+<script src="live-state.js?v=bd111079" defer></script>
+<script src="live.js?v=c5fc8f15" defer></script>
 </head>
-<body>
-<header class="bar"><div class="in gut">
-  <a class="logo" href="index.html" aria-label="Eluvo home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#B9AEE6"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#FFFFFF"/></svg>eluvo <span>C-Quest</span></a>
-  <span class="sp"></span>
-  <button class="tool" type="button" id="voiceBtn" aria-pressed="false" hidden>Voice off</button>
-  <button class="tool" type="button" id="liveBtn" data-livestart hidden>Start C-Quest</button>
-  <button class="tool" type="button" id="helpBtn" aria-label="Need a hand? Open support"><span class="lg">Need a hand?</span><span class="sm">Help</span></button>
-</div></header>
+<body class="app" data-page="ai" data-title="AI professional">
+<!-- shell:top -->
+<a class="app-skip" href="#main">Skip to content</a>
+<header class="app-top"><a class="app-logo" href="index.html" aria-label="Eluvo home"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#B9AEE6"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#FFFFFF"/></svg><span>eluvo</span></a><p class="app-title"></p></header>
+<!-- /shell:top -->
+<script src="app.js"></script>
+<main class="app-main talk" id="main" tabindex="-1">
+  <h1 class="vh">Call an AI professional</h1>
 
-<div class="shell gut">
-  <main class="talk">
-    <section class="stage" id="stage" data-mood="idle" aria-label="Ali, your AI guide, in his room">
-      <div class="stagetop">
-        <span class="nametag">Ali <span>· AI guide</span></span><span class="sp"></span>
-        <button class="pill" type="button" id="storyBtn">Story 0/6</button>
-        <button class="pill" type="button" id="logBtn">Transcript</button>
-      </div>
-      <svg class="room" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true" fill="none" stroke="var(--inkl)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-        <defs><radialGradient id="lampGlow"><stop offset="0" stop-color="rgba(var(--glowc),var(--glowa))"/><stop offset="1" stop-color="rgba(var(--glowc),0)"/></radialGradient></defs>
-        <rect width="1200" height="800" fill="var(--wall)" stroke="none"/>
-        <rect y="470" width="1200" height="142" fill="var(--wall-2)" stroke="none"/><path d="M0 470H1200"/>
-        <rect y="612" width="1200" height="188" fill="var(--floor)" stroke="none"/><path d="M0 612H1200"/><path d="M0 672H1200M0 738H1200M180 612v60M520 672v66M860 612v60M1040 672v66" stroke="var(--floor-2)"/>
-        <!-- window -->
-        <rect x="84" y="128" width="132" height="236" rx="6" fill="var(--sky)"/><path d="M150 128V364M84 246H216"/>
-        <path d="M58 110h56c-2 108-20 196-52 270h-4z" fill="var(--curtain)"/><path d="M242 110h-56c2 108 20 196 52 270h4z" fill="var(--curtain)"/><path d="M44 108H256" stroke-width="6"/>
-        <!-- bookshelf -->
-        <rect x="250" y="150" width="136" height="462" rx="6" fill="var(--wood)"/>
-        <g fill="var(--wood-2)"><rect x="262" y="164" width="112" height="96"/><rect x="262" y="274" width="112" height="96"/><rect x="262" y="384" width="112" height="96"/><rect x="262" y="494" width="112" height="104"/></g>
-        <g><rect x="268" y="192" width="16" height="68" fill="#3B2E6B"/><rect x="284" y="180" width="14" height="80" fill="#F4B205"/><rect x="298" y="198" width="18" height="62" fill="#2F7D5B"/><rect x="316" y="186" width="13" height="74" fill="#C0564B"/><path d="M336 260l14-66 14 3-14 63z" fill="#EFE3CC"/>
-          <rect x="270" y="356" width="64" height="12" fill="#C0564B"/><rect x="276" y="344" width="54" height="12" fill="#EFE3CC"/><rect x="272" y="332" width="48" height="12" fill="#3B2E6B"/><circle cx="352" cy="352" r="16" fill="#F4B205"/>
-          <rect x="268" y="410" width="14" height="70" fill="#2F7D5B"/><rect x="282" y="402" width="18" height="78" fill="#3B2E6B"/><rect x="300" y="416" width="13" height="64" fill="#EFE3CC"/><rect x="313" y="406" width="16" height="74" fill="#F4B205"/><rect x="329" y="420" width="14" height="60" fill="#C0564B"/>
-          <rect x="272" y="536" width="92" height="62" rx="4" fill="var(--wall-2)"/><path d="M304 556h28"/></g>
-        <!-- certificate and lamp -->
-        <rect x="838" y="92" width="112" height="82" rx="4" fill="var(--paper)"/><path d="M856 116h76M856 132h54" stroke-width="2"/><circle cx="924" cy="152" r="9" fill="#F4B205"/>
-        <circle cx="892" cy="262" r="190" fill="url(#lampGlow)" stroke="none"/>
-        <path d="M892 300V606" stroke-width="5"/><ellipse cx="892" cy="610" rx="36" ry="8" fill="var(--wood-2)"/><path d="M852 300l18-84h44l18 84z" fill="var(--shade)"/>
-        <!-- side table, mug, notebook, plant -->
-        <path d="M1040 536V648" stroke-width="7"/><ellipse cx="1040" cy="652" rx="42" ry="8" fill="var(--wood-2)"/><ellipse cx="1040" cy="526" rx="74" ry="14" fill="var(--wood)"/>
-        <rect x="1002" y="484" width="30" height="34" rx="5" fill="var(--paper)"/><path d="M1032 494c12 0 12 16 0 16M1010 474c-4-8 4-10 0-18M1022 474c-4-8 4-10 0-18" stroke-width="2"/>
-        <rect x="1046" y="506" width="50" height="10" rx="2" fill="#3B2E6B"/>
-        <path d="M1118 566h76l-12 84h-52z" fill="var(--pot)"/>
-        <g fill="var(--leaf)"><path d="M1156 566c-8-70-48-104-78-112 6 50 30 92 78 112z"/><path d="M1156 566c8-78 44-120 70-132 4 58-18 104-70 132z" fill="var(--leaf-2)"/><path d="M1156 566c-2-96 14-150 34-176 20 54 8 122-34 176z"/><path d="M1156 566c-30-40-72-50-102-40 22 34 60 46 102 40z" fill="var(--leaf-2)"/></g>
-        <!-- small plant by the shelf -->
-        <path d="M296 612h60l-8 58h-44z" fill="var(--pot)"/><g fill="var(--leaf)"><path d="M326 612c-6-52-30-74-50-80 4 36 20 64 50 80z"/><path d="M326 612c6-56 28-82 46-90 2 40-12 70-46 90z" fill="var(--leaf-2)"/><path d="M326 612c-2-64 8-100 22-118 12 38 4 82-22 118z"/></g>
-      </svg>
-      <div class="fig seat" aria-hidden="true"><svg viewBox="0 0 300 620" fill="none" stroke="var(--inkl)" stroke-width="3" stroke-linejoin="round">
-        <path d="M34 300C12 300 4 322 4 356v264h60V300z" fill="var(--chair-2)"/><path d="M266 300c22 0 30 22 30 56v264h-60V300z" fill="var(--chair-2)"/>
-        <path d="M40 620V172C40 82 88 30 150 30s110 52 110 142v448z" fill="var(--chair)"/>
-        <path d="M68 620V190c0-72 36-116 82-116s82 44 82 116v430z" fill="var(--chair-3)" stroke="none"/>
-        <g fill="var(--chair-2)" stroke="none"><circle cx="112" cy="188" r="6"/><circle cx="188" cy="188" r="6"/><circle cx="150" cy="252" r="6"/><circle cx="112" cy="316" r="6"/><circle cx="188" cy="316" r="6"/></g>
-      </svg></div>
-      <div class="fig char"><img src="artifact/guide.webp" width="358" height="760" alt="Ali, a cartoon man with dark hair and a beard, sitting in an armchair in a cosy room and gesturing with one hand"><span class="mouth" aria-hidden="true"></span></div>
-      <div class="fig arms" aria-hidden="true"><svg viewBox="0 0 248 260" fill="none" stroke="var(--inkl)" stroke-width="3" stroke-linejoin="round">
-        <path d="M50 260V78c0-12 10-20 22-20h104c12 0 22 8 22 20v182z" fill="var(--chair-2)"/><path d="M64 74h120" stroke="var(--chair-3)" stroke-width="4" stroke-linecap="round"/>
-        <path d="M4 260V34C4 16 16 6 32 6s28 10 28 28v226z" fill="var(--chair)"/><path d="M16 30c2-10 10-14 18-14" stroke="var(--chair-3)" stroke-width="4" stroke-linecap="round"/>
-        <path d="M188 260V34c0-18 12-28 28-28s28 10 28 28v226z" fill="var(--chair)"/><path d="M200 30c2-10 10-14 18-14" stroke="var(--chair-3)" stroke-width="4" stroke-linecap="round"/>
-      </svg></div>
-      <div class="subs">
-        <p id="subTxt" aria-live="polite">Hey, I’m Ali. How can I help you today?</p>
-        <div class="subrow"><span class="status"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="moodTxt">Your turn</span></span><span class="sp"></span><button class="sbtn" type="button" id="replayBtn" hidden>Replay</button><button class="sbtn" type="button" id="skipBtn" hidden>Skip</button></div>
-      </div>
-    </section>
-
-    <section class="stage livestage" id="liveStage" data-mood="idle" aria-label="Live video call with Ali, your AI guide" hidden>
-      <video id="liveVideo" autoplay playsinline muted></video>
-      <audio id="liveAudio" autoplay></audio>
-      <div class="stagetop">
-        <span class="nametag">Ali <span>· AI guide</span></span><span class="sp"></span>
-        <button class="pill" type="button" id="liveStoryBtn">Story</button>
-        <button class="pill" type="button" id="liveLogBtn">Transcript</button>
-      </div>
-      <video class="selfview" id="selfView" autoplay playsinline muted aria-label="Your camera, shown only to you"></video>
-      <div class="subs">
-        <div class="chips livechips" id="liveChips" role="group" aria-label="Tap a reply" hidden></div>
-        <p id="liveSub" aria-live="polite"></p>
-        <div class="subrow"><span class="status"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="livePill" aria-live="polite">Connecting</span></span><span class="sp"></span><span class="livectl"><button class="sbtn" type="button" id="liveRepeat">Say that again</button><button class="sbtn" type="button" id="liveSlow" aria-pressed="false">Slower</button><button class="sbtn" type="button" id="livePause" aria-pressed="false">Pause</button><button class="sbtn" type="button" id="liveMute" aria-pressed="false">Mute</button><button class="sbtn" type="button" id="liveEnd">End</button></span></div>
-        <p class="livefine">Your camera picture is sent to the AI each time you speak. Pictures and sound are not saved.</p>
-        <p class="livefine">Use headphones so Ali doesn’t hear himself.</p>
-      </div>
-    </section>
-
+  <div class="msgs">
     <div class="alert" id="supportBox" role="alert" hidden><b>You deserve support from a person today.</b><span>These lines are free. Please call one, or tell someone you trust.</span><span class="nums">Lifeline 13 11 14 · Kids Helpline 1800 55 1800 · headspace 1800 650 890 · 000 if you are in danger</span></div>
     <p class="notice" id="notice" role="status" hidden></p>
+    <div class="novideo" id="offline" role="alert" hidden></div>
     <p class="notice" id="liveNote" role="status" hidden></p>
+  </div>
 
-    <p class="notice" id="offline" hidden></p>
-
-    <div class="composer" id="composer">
-      <div class="chips" id="chips"></div>
-      <form class="send" id="sendForm">
-        <textarea id="msgIn" rows="1" maxlength="1200" placeholder="Or say it in your own words…" aria-label="Your reply"></textarea>
-        <button class="ico" type="button" id="micBtn" aria-pressed="false" aria-label="Speak your reply" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-        <button class="btn btn-gold" type="submit" id="sendBtn">Send</button>
-        <button class="btn btn-line" type="button" id="stopBtn" hidden>Stop</button>
-      </form>
-      <div class="hear" id="hear" aria-live="polite"></div>
-      <p class="fine" id="aiNote">Ali is an AI character powered by Claude, not a real person. What you type goes to Claude. Not therapy.</p>
+  <section class="pre gut" id="pre" aria-labelledby="preH">
+    <img class="face" id="kimFace" src="kim-avatar.jpg" width="120" height="120" alt="">
+    <h2 id="preH">Kim <span class="aitag">AI professional</span></h2>
+    <p class="about" id="aiNote">Kim is an AI professional, modelled on Kim’s coaching approach. She is not Kim herself, and not a person. Coaching, not therapy.</p>
+    <fieldset class="modes" id="modePick">
+      <legend class="lab">Choose a call</legend>
+      <label class="mode"><input type="radio" name="callMode" value="quest" checked><span><b>C-Quest</b><small>A short story about work. Find the inner voice that gets loud when something matters, and leave with one small step.</small></span></label>
+      <label class="mode"><input type="radio" name="callMode" value="free"><span><b>Free chat</b><small>Talk with Kim about whatever is on your mind.</small></span></label>
+    </fieldset>
+    <button class="btn btn-gold callbtn" type="button" id="liveBtn" data-livestart hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3z"/><path d="m16.5 10.5 4-2.5v8l-4-2.5"/></svg><span id="liveBtnTxt">Call Kim</span></button>
+    <p class="fine" id="permNote">A video call uses your camera and microphone, and your browser asks you first. You can speak or type. What you say is sent to AI services so Kim can answer.</p>
+    <div class="rowb prelinks">
+      <button class="pill" type="button" id="storyBtn">Story 0/6</button>
+      <button class="pill" type="button" id="logBtn">Transcript</button>
+      <span id="preLinksEnd" hidden></span>
     </div>
-  </main>
+  </section>
 
-  <div class="scrim" id="scrim" hidden></div>
-  <aside class="side" id="side" aria-label="Your story so far">
-    <section class="story">
-      <div class="head"><span>Your story so far</span><span class="count" id="count">0 of 6</span><button class="pill" type="button" id="sideClose">Close</button></div>
-      <div class="slots" id="slots"></div>
-      <div class="foot">
-        <label class="pick" for="voiceSel" id="voicePick" hidden>Ali’s voice<select id="voiceSel"></select></label>
-        <button class="linkb small" type="button" id="resetBtn" hidden>Start over</button>
-        <p class="fine">The voices and Leader skills draw on Internal Family Systems, developed by Richard C. Schwartz. C-Quest is independent and is not affiliated with or endorsed by the IFS Institute.</p>
-      </div>
-    </section>
-  </aside>
-</div>
+  <section class="stage livestage" id="liveStage" tabindex="-1" data-mood="idle" aria-label="Video call with Kim, your AI professional" hidden>
+    <video id="liveVideo" autoplay playsinline muted></video>
+    <audio id="liveAudio" autoplay></audio>
+    <div class="stagetop">
+      <span class="nametag">Kim <span>· AI professional</span></span><span class="sp"></span>
+      <button class="pill" type="button" id="liveStoryBtn">Story</button>
+      <button class="pill" type="button" id="liveLogBtn">Transcript</button>
+    </div>
+    <video class="selfview" id="selfView" autoplay playsinline muted aria-label="Your camera, shown only to you"></video>
+    <div class="subs">
+      <div class="chips livechips" id="liveChips" role="group" aria-label="Tap a reply" hidden></div>
+      <p id="liveSub" aria-live="polite"></p>
+      <div class="subrow"><span class="status"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="livePill" aria-live="polite">Connecting</span></span></div>
+      <form class="typebar" id="liveForm" autocomplete="off"><label class="vh" for="liveText">Type a message to Kim</label><input id="liveText" type="text" maxlength="1000" enterkeyhint="send" autocapitalize="sentences" placeholder="Or type to Kim…" disabled><span class="typecount" id="liveCount" aria-live="polite" hidden></span><button class="sendbtn" type="submit" id="liveSend" disabled>Send</button></form>
+      <div class="livectl" role="group" aria-label="Call controls"><button class="sbtn" type="button" id="liveRepeat">Say that again</button><button class="sbtn" type="button" id="liveSlow" aria-pressed="false">Slower</button><button class="sbtn" type="button" id="livePause" aria-pressed="false">Pause</button><button class="sbtn" type="button" id="liveMute" aria-pressed="false">Mute</button><button class="sbtn" type="button" id="liveEnd">End</button></div>
+      <p class="livefine">Your camera picture is sent to the AI each time you speak. Pictures and sound are not saved.</p>
+      <p class="livefine">Use headphones so Kim doesn’t hear herself.</p>
+    </div>
+  </section>
+</main>
+<!-- shell:tabs -->
+<nav class="app-tabs" aria-label="Sections">
+<a class="app-tab" href="quest.html" data-tab="ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3z"/><path d="m16.5 10.5 4-2.5v8l-4-2.5"/></svg><span>AI professional</span></a>
+<a class="app-tab" href="index.html" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 11.2 12 4l8 7.2"/><path d="M6.2 9.8V19a1 1 0 0 0 1 1h9.6a1 1 0 0 0 1-1V9.8"/><path d="M10 20v-5h4v5"/></svg><span>Home</span></a>
+<a class="app-tab" href="coaches.html" data-tab="pros"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.4-3.3 2.8-5.2 6-5.2s5.6 1.9 6 5.2"/><circle cx="17" cy="9.5" r="2.5"/><path d="M17.2 14.3c2.2.2 3.6 1.7 3.9 4.2"/></svg><span>Professionals</span></a>
+<a class="app-tab" href="more.html" data-tab="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></a>
+</nav>
+<!-- /shell:tabs -->
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="side" id="side" aria-label="Your story so far">
+  <section class="story">
+    <div class="head"><span>Your story so far</span><span class="count" id="count">0 of 6</span><button class="pill" type="button" id="sideClose">Close</button></div>
+    <div class="slots" id="slots"></div>
+    <div class="foot">
+      <button class="linkb small" type="button" id="resetBtn" hidden>Start over</button>
+      <p class="fine">The voices and Leader skills draw on Internal Family Systems, developed by Richard C. Schwartz. C-Quest is independent and is not affiliated with or endorsed by the IFS Institute.</p>
+    </div>
+  </section>
+</aside>
 
 <dialog id="logDlg" aria-labelledby="logH">
   <div class="dlgh"><h2 id="logH">Transcript</h2><button class="pill" type="button" id="logClose">Close</button></div>
@@ -322,7 +235,7 @@
 
 <dialog id="help" aria-labelledby="helpH">
   <h2 id="helpH">Let’s slow down.</h2>
-  <p>There is no rush and no wrong answer. You can say “I don’t know” at any point and Ali will offer another way in.</p>
+  <p>There is no rush and no wrong answer. You can say “I don’t know” at any point and Kim will offer another way in.</p>
   <p class="muted small" style="margin-top:8px">If things feel heavy, please talk to a person. These lines are free:</p>
   <div class="nums2">
     <div class="numrow"><span>Lifeline · any time</span><b>13 11 14</b></div>
@@ -330,8 +243,8 @@
     <div class="numrow"><span>headspace</span><b>1800 650 890</b></div>
     <div class="numrow"><span>In danger</span><b>000</b></div>
   </div>
-  <p class="small muted" id="helpNote">Ali is an AI character powered by Claude, not a real person. What you type is sent to Claude and uses your own Claude account; your story is saved in this browser only. This version cannot connect you to a person. In the full product, asking for one tells a named person at your school, uni or service.</p>
-  <div class="rowb" style="margin-top:14px"><button class="btn btn-gold" type="button" id="helpClose">Back to my story</button></div>
+  <p class="small muted" id="helpNote">Kim is an AI professional, modelled on Kim’s coaching approach. She is not Kim herself, and not a person. What you say or type is sent to AI services so she can answer. Your story is saved in this browser only. This version cannot connect you to a person.</p>
+  <div class="rowb" style="margin-top:14px"><button class="btn btn-gold" type="button" id="helpClose">Back to Kim</button></div>
 </dialog>
 
 <script>
@@ -340,15 +253,12 @@
   var EMOS=['neutral','warm','happy','concerned','surprised'];
   var VOICES=['Over-thinker','Overwhelmed','Pleaser','Doubter','Comparer','Snooze Button'];
   var SKILLS=['Calm','Curiosity','Clarity','Compassion','Confidence','Courage','Creativity','Connectedness'];
-  var PREVIEW='quest-preview.html';
-  var IN_CLAUDE='https://claude.ai/artifact/JZMMFAqmiBjt3LBfHMrdu1';
-  // ---------- the guide's instructions ----------
-  // One source for every set of rules: this page uses Ali's C-Quest set, and tools/build-site.mjs writes each persona's
-  // C-Quest and free-chat sets for the server (server/rules-<persona>-<mode>.txt). The shared parts are word for word
-  // the same in every set; {{NAME}} marks where the guide's own name goes, and nothing else is renamed.
+  // ---------- the AI professional's instructions ----------
+  // One source for both sets of rules: tools/build-site.mjs writes Kim's C-Quest and free-chat sets for the server
+  // (server/rules-kim-<mode>.txt, and server/rules.txt, which is the C-Quest set). The page itself never sends them.
+  // {{NAME}} marks where her name goes. The rules still call her a guide: only what people see says "AI professional".
   // RULES-BEGIN
   var PERSONAS={
-    ali:{name:'Ali',note:[]},
     kim:{name:'Kim',note:['You are an AI guide. You are not the real Kim and must never claim to be her or speak for her.']}   // modelled on a real person
   };
   var PART={
@@ -447,37 +357,31 @@
     return all.join('\n').split('{{NAME}}').join(p.name);
   }
   // RULES-END
-  var RULES=rulesFor('ali','quest');
-
   // ---------- state ----------
-  var KEY='cquest-session-v1';
-  // one C-Quest story per guide: Ali's is the one above (the typed chat with the cartoon Ali uses it too); on a live call
-  // another guide (the website only) has their own, so a story begun with one is never told on by the other
-  function storyKey(id){return typeof id==='string'&&id!=='ali'&&/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)?'cquest-session-'+id+'-v1':'cquest-session-v1'}
+  // One story per person, kept in this browser under Kim's key. A story begun before Kim was the only AI professional
+  // (under the old key) carries on with her: it is moved across once, when Kim has no story of her own.
+  var KEY='cquest-session-kim-v1',OLD_KEY='cquest-session-v1';
+  function migrateStory(store){try{var has=function(k){try{var v=JSON.parse(store.getItem(k)||'null');return !!(v&&v.started&&Array.isArray(v.turns)&&v.state)}catch(e){return false}};if(has(KEY)||!has(OLD_KEY))return false;store.setItem(KEY,store.getItem(OLD_KEY));store.removeItem(OLD_KEY);return true}catch(e){return false}}
   function blank(){return {step:0,setting:null,voice:null,fits:null,reply:null,skill:null,action:null,prediction:null,sealed:false,support:false,emo:'neutral'}}
   var S={started:false,turns:[],state:blank(),chips:[]};
   function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.turns)&&v.state)return v}catch(e){}return null}
   function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-  function wipe(){try{localStorage.removeItem(KEY)}catch(e){}}
-  // A free chat on a live call (the website only) is kept apart from the story: its own text turns and a small state.
+  function wipe(){try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY)}catch(e){}}
+  // A free chat is kept apart from the story: its own text turns and a small state.
   var FREE_KEY='cquest-free-v1',MODE='quest';
   function blankFree(){return {turns:[],state:{emo:'neutral',support:false}}}
-  function loadFree(){try{var v=JSON.parse(localStorage.getItem(FREE_KEY)||'null');if(v&&Array.isArray(v.turns)&&v.state&&typeof v.state==='object')return {turns:v.turns.filter(function(t){return t&&(t.role==='user'||t.role==='assistant')&&typeof t.content==='string'}),state:{emo:EMOS.indexOf(v.state.emo)>=0?v.state.emo:'neutral',support:v.state.support===true}}}catch(e){}return null}
+  function loadFree(){try{var v=JSON.parse(localStorage.getItem(FREE_KEY)||'null');if(v&&Array.isArray(v.turns)&&v.state&&typeof v.state==='object')return {turns:v.turns.filter(function(t){return t&&(t.role==='user'||t.role==='assistant')&&typeof t.content==='string'}).map(function(t){return {role:t.role,content:t.content}}),state:{emo:EMOS.indexOf(v.state.emo)>=0?v.state.emo:'neutral',support:v.state.support===true}}}catch(e){}return null}
   function saveFree(){try{localStorage.setItem(FREE_KEY,JSON.stringify(F))}catch(e){}}
   function wipeFree(){try{localStorage.removeItem(FREE_KEY)}catch(e){}}
   var F=loadFree()||blankFree();
   function clearFree(){wipeFree();F=blankFree();if(MODE==='free'){emptyLog();$('supportBox').hidden=true}}   // the free chat only; the story is untouched
   var $=function(id){return document.getElementById(id)};
-  var log=$('log'),composer=$('composer'),chipsEl=$('chips'),msgIn=$('msgIn'),sendBtn=$('sendBtn'),stopBtn=$('stopBtn'),hear=$('hear'),subTxt=$('subTxt');
-  var sample=null,tts=null,dict=null,busy=false,ctl=null;
-  var voiceMode=null,voiceOn=false,voiceName=null,listening=false,primed=false;
-  var seq={lines:[],text:'',i:0,token:0,active:false,driver:null,timer:0,loading:false};
-  var site={base:null,code:''},player=null,actx=null,analyser=null,lipRaf=0;
+  var log=$('log');
+  var site={base:null,code:'',health:null};
   var OPENERS=[['I feel stuck','I feel stuck'],['Interview coming up','I’ve got an interview coming up'],['Rejected again','I keep getting rejected'],['Not sure what I want','I don’t know what I want to do']];
 
   // ---------- helpers ----------
   function shown(t){t=t.replace(/^\s*@@EMO[^\n]*\n?/,'');var i=t.indexOf('@@');if(i>=0)t=t.slice(0,i);return t.replace(/@+\s*$/,'').replace(/\s+$/,'')}
-  function parseState(t){var i=t.lastIndexOf('@@STATE');if(i<0)return null;var a=t.indexOf('{',i),b=t.lastIndexOf('}');if(a<0||b<a)return null;try{return JSON.parse(t.slice(a,b+1))}catch(e){return null}}
   function str(v,n){return typeof v==='string'&&v.trim()?v.trim().slice(0,n||220):null}
   function applyState(o){
     if(!o||typeof o!=='object')return;var st=S.state;
@@ -495,12 +399,10 @@
   }
   function node(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
   function crisis(t){return /suicid|kill myself|end it all|self[- ]harm|hurt myself|don.?t want to be here|want to die/i.test(t||'')}
-  function clip(t,n){t=t.replace(/\s+/g,' ');return t.length>n?t.slice(0,n-1)+'…':t}
   function note(t){var n=$('notice');n.textContent=t;n.hidden=!t}
-  var guideName='Ali';   // who is talking: Ali, or on a live call the guide the person chose
-  function hello(){return 'Hey, I’m '+guideName+'. How can I help you today?'}   // the page's greeting, in the guide's name
-  function logAdd(role,text,name){var e=$('logEmpty');if(e)e.remove();if(role==='me')log.appendChild(node('div','me',text));else{log.appendChild(node('div','who',typeof name==='string'&&name?name:guideName));log.appendChild(node('div','guide',text))}}
-  function lastGuide(){for(var i=S.turns.length-1;i>=0;i--)if(S.turns[i].role==='assistant')return shown(S.turns[i].content);return ''}
+  var guideName='Kim';   // the one AI professional
+  function hello(){return 'Hey, I’m '+guideName+'. How can I help you today?'}   // the page's greeting, in her name
+  function logAdd(role,text){var e=$('logEmpty');if(e)e.remove();if(role==='me')log.appendChild(node('div','me',text));else{log.appendChild(node('div','who',guideName));log.appendChild(node('div','guide',text))}}
   function sealedOpen(){return S.state.sealed&&S.state.step<11}
 
   // ---------- story so far ----------
@@ -512,168 +414,12 @@
     rows.forEach(function(r){var s=node('div','slot');s.appendChild(node('span','lab',r[0]));var v=node('span','v'+(r[1]?'':' empty'),r[1]||'Not yet');if(r[2])v.appendChild(node('span','tag',r[2]));s.appendChild(v);box.appendChild(s);if(r[1])done++});
     $('count').textContent=done+' of 6';$('storyBtn').textContent='Story '+done+'/6';$('resetBtn').hidden=!S.started;
   }
-  function renderChips(){
-    chipsEl.textContent='';
-    if(busy||seq.active||!sample)return;
-    var list=S.started?S.chips.map(function(c){return [c,c]}):OPENERS;
-    if(sealedOpen())list=[['I have done it','I did my small action. Let’s open the prediction.',1],['Not yet','I have not done my small action yet.']];
-    list.forEach(function(c){var b=node('button','chip'+(c[2]?' strong':''),c[0]);b.type='button';b.addEventListener('click',function(){send(c[1])});chipsEl.appendChild(b)});
-  }
-  function mood(){
-    var m=listening?'listening':(seq.active&&!seq.loading)?'talking':(busy||seq.loading)?'thinking':'idle';
-    $('stage').dataset.mood=m;
-    $('moodTxt').textContent=m==='listening'?'Listening':m==='talking'?'Speaking':m==='thinking'?'Thinking':'Your turn';
-    $('skipBtn').hidden=!(seq.active&&seq.lines.length>1);
-    $('replayBtn').hidden=seq.active||busy||!seq.text;
-  }
-  function setBusy(on){busy=on;sendBtn.hidden=on;stopBtn.hidden=!on;renderChips();mood()}
 
-  // ---------- Ali speaks: one line at a time, as subtitles ----------
-  function setSub(t,kind){subTxt.textContent=t;subTxt.className=kind||''}
-  function splitLines(text){
-    var parts=text.replace(/\s+/g,' ').trim().match(/[^.!?…]+[.!?…]+["”’)]*|[^.!?…]+$/g)||[text],out=[],cur='';
-    parts.forEach(function(p){p=p.trim();if(!p)return;
-      if(cur&&cur.length+p.length>115){out.push(cur);cur=p}else cur=cur?cur+' '+p:p;
-      if(cur.length>=55){out.push(cur);cur=''}});
-    if(cur)out.push(cur);return out.length?out:[text];
-  }
-  function showLine(i){i=Math.max(0,Math.min(i,seq.lines.length-1));seq.i=i;setSub(seq.lines[i])}
-  function quiet(){
-    clearTimeout(seq.timer);
-    if(voiceMode==='claude'&&tts)tts.stop().catch(function(){});
-    else if(voiceMode==='browser'){try{window.speechSynthesis.cancel()}catch(e){}}
-    else if(voiceMode==='server'&&player){try{player.pause()}catch(e){}}
-    lipStop();seq.loading=false;
-  }
-  function finish(){if(!seq.active)return;seq.active=false;seq.driver=null;clearTimeout(seq.timer);showLine(seq.lines.length-1);mood();renderChips()}
-  function hush(){seq.token++;seq.active=false;seq.driver=null;quiet();mood()}
-  function dur(t){return Math.max(1600,t.length*70)}
-  function timed(my,i){
-    seq.driver='timed';
-    (function step(){
-      if(seq.token!==my||!seq.active||seq.driver!=='timed')return;
-      showLine(i);
-      seq.timer=setTimeout(function(){if(seq.token!==my||seq.driver!=='timed')return;if(i>=seq.lines.length-1)finish();else{i++;step()}},dur(seq.lines[i]));
-    })();
-  }
-  function browserSay(my,i){
-    if(seq.token!==my||!seq.active||seq.driver!=='browser')return;
-    if(i>=seq.lines.length){finish();return}
-    var sy=window.speechSynthesis,started=false,u;
-    try{
-      u=new SpeechSynthesisUtterance(seq.lines[i]);u.lang='en-AU';
-      u.onstart=function(){started=true;if(seq.token===my&&seq.driver==='browser')showLine(i)};
-      u.onend=function(){if(seq.token===my&&seq.driver==='browser')browserSay(my,i+1)};
-      u.onerror=function(){if(seq.token===my&&seq.driver==='browser')timed(my,i)};
-      sy.speak(u);
-      seq.timer=setTimeout(function(){if(!started&&seq.token===my&&seq.driver==='browser'){seq.driver='timed';try{sy.cancel()}catch(e){}timed(my,i)}},1800);
-    }catch(e){timed(my,i)}
-  }
-  function perform(text){
-    quiet();var my=++seq.token;seq.text=text;seq.lines=splitLines(text);seq.active=true;showLine(0);mood();renderChips();
-    if(voiceOn&&voiceMode==='claude'){
-      seq.driver='claude';
-      tts.speak(seq.lines.map(function(t,i){return {text:t.slice(0,1900),id:'s'+my+'-'+i}}),voiceName?{voice:voiceName}:undefined)
-        .then(function(){if(seq.token===my)finish()})
-        .catch(function(e){
-          if(seq.token!==my||!seq.active||seq.driver!=='claude')return;var c=e&&e.code;
-          if(c==='not_granted'||c==='unavailable')voiceGone();
-          if(c==='stopped')finish();else timed(my,seq.i);
-        });
-    }else if(voiceOn&&voiceMode==='browser'){seq.driver='browser';browserSay(my,0)}
-    else if(voiceOn&&voiceMode==='server'){seq.driver='server';serverSay(my)}
-    else timed(my,0);
-  }
-  $('skipBtn').addEventListener('click',function(){quiet();finish()});
-  $('replayBtn').addEventListener('click',function(){prime();if(seq.text)perform(seq.text)});
-
-  // ---------- Ali's voice ----------
-  var voiceBtn=$('voiceBtn');
-  function prime(){
-    if(voiceMode==='server'){
-      if(actx&&actx.state==='suspended')actx.resume().catch(function(){});
-      if(player||!voiceOn)return;
-      player=new Audio();player.preload='auto';
-      try{var AC=window.AudioContext||window.webkitAudioContext;if(AC){actx=new AC();analyser=actx.createAnalyser();analyser.fftSize=256;actx.createMediaElementSource(player).connect(analyser);analyser.connect(actx.destination)}}catch(e){analyser=null}
-      // a moment of silence, started by this tap, so later replies are allowed to play on phones
-      player.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';var p=player.play();if(p&&p.catch)p.catch(function(){});
-      return;
-    }
-    if(primed||voiceMode!=='browser'||!voiceOn)return;primed=true;try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;window.speechSynthesis.speak(u)}catch(e){}
-  }
-  // the website voice: one clip per reply, subtitles and mouth follow the sound
-  function lipStop(){cancelAnimationFrame(lipRaf);lipRaf=0;$('stage').removeAttribute('data-lip')}
-  function lipStart(my,starts){
-    var data=analyser?new Uint8Array(analyser.fftSize):null,mouth=document.querySelector('.mouth');
-    if(data)$('stage').dataset.lip='live';
-    (function frame(){
-      if(seq.token!==my||seq.driver!=='server'||!seq.active){lipStop();return}
-      if(starts){var t=player.currentTime,k=0;for(var i=0;i<starts.length;i++)if(t>=starts[i]-.04)k=i;if(k!==seq.i)showLine(k)}
-      if(data){analyser.getByteTimeDomainData(data);var sum=0;for(var j=0;j<data.length;j++){var v=(data[j]-128)/128;sum+=v*v}
-        mouth.style.setProperty('--mo',Math.max(.12,Math.min(1,Math.sqrt(sum/data.length)*6)).toFixed(2))}
-      lipRaf=requestAnimationFrame(frame);
-    })();
-  }
-  function serverSay(my){
-    var text=seq.lines.join(' ');seq.loading=true;mood();
-    function live(){return seq.token===my&&seq.driver==='server'&&seq.active}
-    function silent(){if(live()){seq.loading=false;mood();timed(my,seq.i)}}
-    siteFetch('/api/tts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:text})})
-    .then(function(r){return r.ok?r.json():Promise.reject()})
-    .then(function(j){
-      if(!live())return;
-      if(!player){silent();return}
-      var bin=atob(j.audio),buf=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
-      if(player._url)URL.revokeObjectURL(player._url);
-      player._url=URL.createObjectURL(new Blob([buf],{type:j.mime||'audio/mpeg'}));
-      var offs=[],pos=0;seq.lines.forEach(function(l){offs.push(pos);pos+=l.length+1});
-      var starts=(j.starts&&j.starts.length>=text.length-2)?offs.map(function(o){return j.starts[Math.min(o,j.starts.length-1)]}):null;
-      player.onloadedmetadata=function(){if(!starts&&isFinite(player.duration)&&player.duration>0)starts=offs.map(function(o){return player.duration*o/text.length})};
-      player.onplaying=function(){if(!live())return;seq.loading=false;mood();lipStop();lipStart(my,starts)};
-      player.ontimeupdate=function(){if(!live()||lipRaf||!starts)return;var t=player.currentTime,k=0;for(var i=0;i<starts.length;i++)if(t>=starts[i]-.04)k=i;if(k!==seq.i)showLine(k)};
-      player.onended=function(){if(live())finish()};
-      player.onerror=silent;
-      player.src=player._url;
-      var p=player.play();if(p&&p.catch)p.catch(silent);
-    })
-    .catch(silent);
-  }
-  function renderVoice(){
-    voiceBtn.hidden=!voiceMode;voiceBtn.setAttribute('aria-pressed',voiceOn);voiceBtn.textContent=voiceOn?'Voice on':'Voice off';
-  }
-  function voiceGone(){voiceMode=null;voiceOn=false;$('voicePick').hidden=true;renderVoice()}
-  voiceBtn.addEventListener('click',function(){
-    voiceOn=!voiceOn;try{localStorage.setItem('cquest-voice',voiceOn?'1':'0')}catch(e){}
-    renderVoice();prime();
-    if(seq.active){var at=seq.i,my=seq.token;quiet();if(voiceOn)perform(seq.text);else{seq.driver='timed';timed(my,at)}}
-    else if(voiceOn&&seq.text&&!busy)perform(seq.text);
-  });
-  $('voiceSel').addEventListener('change',function(){voiceName=this.value;try{localStorage.setItem('cquest-voice-name',voiceName)}catch(e){}});
-  function initVoice(t){
-    var pref=null,name=null;try{pref=localStorage.getItem('cquest-voice');name=localStorage.getItem('cquest-voice-name')}catch(e){}
-    if(t){
-      tts=t;voiceMode='claude';voiceOn=pref!=='0';
-      if(typeof t.onLine==='function')t.onLine(function(e){var m=/^s(\d+)-(\d+)$/.exec((e&&e.id)||'');if(m&&seq.active&&seq.driver==='claude'&&+m[1]===seq.token)showLine(+m[2])});
-      t.onState(function(e){if(e.state==='idle'&&(e.reason==='not_granted'||e.reason==='unavailable'))voiceGone()});
-      if(typeof t.voices==='function')t.voices().then(function(list){
-        if(!Array.isArray(list)||list.length<2)return;var sel=$('voiceSel');sel.textContent='';
-        list.forEach(function(v){var o=document.createElement('option');o.value=v;o.textContent=v.charAt(0).toUpperCase()+v.slice(1);sel.appendChild(o)});
-        if(name&&list.indexOf(name)>=0){voiceName=name;sel.value=name}else voiceName=list[0];
-        $('voicePick').hidden=false;
-      }).catch(function(){});
-    }else if('speechSynthesis' in window&&window.SpeechSynthesisUtterance){voiceMode='browser';voiceOn=pref==='1'}
-    renderVoice();
-  }
-
-  // ---------- talking to Ali ----------
-  function buildInput(){
-    var head=RULES+'\n\nSTATE SO FAR, kept by the page: '+JSON.stringify(S.state);
-    return [{role:'user',content:head}].concat(S.turns.slice(-24));
-  }
-  // what the person said, and what Ali said back, however it was carried: typed, or on a live call. away: the line belongs
-  // to the mode a live call has just left, so it is saved there but not drawn in the transcript, which shows the new one.
+  // ---------- what was said on a call: the person's lines and Kim's ----------
+  // away: the line belongs to the mode a call has just left, so it is saved there but not drawn in the transcript,
+  // which shows the new one.
   function recordUser(text,away){
-    if(!S.started){S.started=true;$('aiNote').hidden=true;if(!away)logAdd('guide',hello())}
+    if(!S.started){S.started=true;if(!away)logAdd('guide',hello())}
     if(!away)logAdd('me',text);
     if(crisis(text))$('supportBox').hidden=false;
     S.turns.push({role:'user',content:text});save();
@@ -687,210 +433,136 @@
   function keepFree(st){if(st&&typeof st==='object'){var em=str(st.emo,20);if(em&&EMOS.indexOf(em)>=0)F.state.emo=em;F.state.support=st.support===true}}
   function recordFreeGuide(full,st){
     var say=shown(full)||'…';
-    F.turns.push({role:'assistant',content:say,name:guideName});F.turns=F.turns.slice(-60);   // which guide said it, for the transcript
+    F.turns.push({role:'assistant',content:say});F.turns=F.turns.slice(-60);
     keepFree(st);
     saveFree();logAdd('guide',say);
     if(F.state.support)$('supportBox').hidden=false;
   }
   function emptyLog(){log.textContent='';log.appendChild(node('p','muted','Nothing said yet.')).id='logEmpty'}
-  function redrawLog(){   // the transcript shows the conversation of the mode the call is in
+  function redrawLog(){   // the transcript shows the conversation of the mode the page is in
     emptyLog();
-    if(MODE==='free'){F.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.content,t.name)});return}
+    if(MODE==='free'){F.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.content)});return}
     if(S.started){logAdd('guide',hello());S.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.role==='user'?t.content:shown(t.content))})}
   }
   function recordGuide(full,st){
     var say=shown(full)||'…';
-    if(!S.started){S.started=true;$('aiNote').hidden=true}
+    if(!S.started)S.started=true;
     S.turns.push({role:'assistant',content:full});if(st)applyState(st);save();logAdd('guide',say);
     if(S.state.support)$('supportBox').hidden=false;
-    if(sealedOpen())note('Your prediction is sealed. Do your small action, then come back to this page and tell Ali.');
+    if(sealedOpen())note('Your prediction is sealed. Do your small action, then come back and tell Kim.');
     return say;
   }
-  var COPY={
-    rate_limited:'Claude is busy, or you have reached a usage limit for now. Wait a little, then send again.',
-    session_expired:'You have been signed out of Claude. Sign in again, then send your reply once more.',
-    refused:'Ali could not answer that one. Try saying it another way, and we will pick the story back up.',
-    upstream_error:'Something interrupted that reply. Send your message again when you are ready.'
-  };
-  function send(text){
-    text=(text||'').replace(/\s+$/,'').trim();if(!text||busy||!sample)return;
-    if(dict&&dict.active())dict.stop().catch(function(){});
-    hush();prime();recordUser(text);msgIn.value='';autosize();hear.textContent='';note('');
-    setSub('You: “'+clip(text,110)+'”','you');
-    var next=null;ctl=new AbortController();setBusy(true);
-    sample(buildInput(),{cache:false,modelTier:'quick',signal:ctl.signal})
-    .then(function(res){
-      next=recordGuide(res.text,parseState(res.text));
-      if(res.truncated&&!sealedOpen())note('That reply was cut short. Ask Ali to carry on.');
-    })
-    .catch(function(e){
-      var code=e&&e.code,keep=e&&e.text?shown(e.text):'';
-      if(keep&&code!=='refused'){S.turns.push({role:'assistant',content:keep});logAdd('guide',keep);next=keep}
-      if(code==='cancelled'){if(!keep)note('Stopped.')}
-      else if(code==='not_granted'||code==='sampling_disabled'||code==='not_declared'||code==='capability_disabled'||code==='capability_removed'){sample=null;composer.hidden=true;note('Ali cannot run here, because Claude has not been allowed for this page. Your story so far is saved in this browser.')}
-      else note(COPY[code]||COPY.upstream_error);
-      save();
-    })
-    .then(function(){
-      ctl=null;setBusy(false);renderStory();
-      if(next)perform(next);else{var g=lastGuide();setSub(g?splitLines(g).pop():hello());renderChips()}
-      if(!window.matchMedia('(pointer:coarse)').matches)msgIn.focus();
-    });
-  }
 
-  // ---------- start, resume, reset ----------
-  function showSaved(){   // draw the saved conversation and the story panel (also in Live-only mode, with no composer)
-    $('aiNote').hidden=true;if(!log.querySelector('.guide'))logAdd('guide',hello());
-    S.turns.forEach(function(t){logAdd(t.role==='user'?'me':'guide',t.role==='user'?t.content:shown(t.content))});
-    var g=lastGuide();if(g){seq.text=g;seq.lines=splitLines(g);showLine(seq.lines.length-1)}
-    note(sealedOpen()?'Welcome back. Have you done your small action?':'Welcome back. Carry on where you left off.');
-    renderStory();mood();
-  }
-  function resume(){composer.hidden=!sample;showSaved();renderChips()}
+  // ---------- start over ----------
   var resetArmed=false;
   $('resetBtn').addEventListener('click',function(){
     if(!resetArmed){resetArmed=true;this.textContent='Tap again to clear this story';return}
     if(MODE==='free'){clearFree();resetArmed=false;this.textContent='Start over';return}   // only the free chat
-    if(ctl)ctl.abort();hush();wipe();S={started:false,turns:[],state:blank(),chips:[]};seq.text='';seq.lines=[];
+    wipe();S={started:false,turns:[],state:blank(),chips:[]};
     emptyLog();
-    composer.hidden=!sample;$('aiNote').hidden=false;$('supportBox').hidden=true;note('');setSub(hello());
-    resetArmed=false;this.textContent='Start over';renderStory();renderChips();mood();closeSide();
+    $('supportBox').hidden=true;note('');
+    resetArmed=false;this.textContent='Start over';renderStory();closeSide();
   });
-  $('sendForm').addEventListener('submit',function(e){e.preventDefault();send(msgIn.value)});
-  msgIn.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send(msgIn.value)}});
-  function autosize(){msgIn.style.height='auto';msgIn.style.height=Math.min(msgIn.scrollHeight,140)+'px'}
-  msgIn.addEventListener('input',autosize);
-  stopBtn.addEventListener('click',function(){if(ctl)ctl.abort()});
 
   // ---------- panels ----------
   function dlg(id,open){var d=$(id);if(open){if(d.showModal)d.showModal();else d.setAttribute('open','')}else{if(d.close)d.close();else d.removeAttribute('open')}}
-  $('helpBtn').addEventListener('click',function(){dlg('help',true)});
+  function openHelp(){dlg('help',true)}
+  // Help sits in the app's top bar, so it is there before and during a call.
+  if(window.EluvoApp&&window.EluvoApp.action)window.EluvoApp.action('Need a hand? Open support',[['circle',{cx:12,cy:12,r:8.5}],['path',{d:'M9.7 9.5a2.4 2.4 0 1 1 3.5 2.1c-.8.5-1.2 1-1.2 1.9M12 16.7v.1'}]],openHelp).id='helpBtn';
   $('helpClose').addEventListener('click',function(){dlg('help',false)});
   $('logBtn').addEventListener('click',function(){dlg('logDlg',true);log.scrollTop=log.scrollHeight});
   $('logClose').addEventListener('click',function(){dlg('logDlg',false)});
-  function closeSide(){$('side').classList.remove('open');$('scrim').hidden=true}
-  $('storyBtn').addEventListener('click',function(){$('side').classList.add('open');$('scrim').hidden=false;$('sideClose').focus()});
-  $('sideClose').addEventListener('click',function(){closeSide();$('storyBtn').focus()});
+  var sideFrom=null;
+  function closeSide(){var was=$('side').classList.contains('open');$('side').classList.remove('open');$('scrim').hidden=true;if(was&&sideFrom&&sideFrom.focus)sideFrom.focus();sideFrom=null}
+  function openSide(from){sideFrom=from||$('storyBtn');$('side').classList.add('open');$('scrim').hidden=false;$('sideClose').focus()}
+  $('storyBtn').addEventListener('click',function(){openSide(this)});
+  $('sideClose').addEventListener('click',closeSide);
   $('scrim').addEventListener('click',closeSide);
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$('side').classList.contains('open')){e.preventDefault();closeSide()}});
 
-  // ---------- speak your reply ----------
-  var micBtn=$('micBtn');
-  micBtn.addEventListener('click',function(){
-    if(!dict)return;
-    if(dict.active()){dict.stop().catch(function(){});return}
-    if(seq.active){quiet();finish()}
-    dict.start().catch(function(e){var c=e&&e.code;if(c==='not_granted'||c==='unavailable'){micBtn.hidden=true;hear.textContent='The microphone is not available here. You can type instead.'}else if(c!=='stopped'&&c!=='dismissed')hear.textContent='The microphone could not start. You can type instead.'});
-  });
-
-  function initDictation(d){
-    if(!d)return;dict=d;micBtn.hidden=false;
-    d.onPartial(function(e){hear.textContent=e.text?(e.plain?e.text:'Hearing: '+e.text):''});
-    d.onFinal(function(e){var t=e.text||'';msgIn.value=msgIn.value?msgIn.value+t:t.replace(/^\s+/,'');autosize()});
-    d.onState(function(e){var on=e.state==='listening'||e.state==='starting';listening=on;mood();micBtn.setAttribute('aria-pressed',on);micBtn.setAttribute('aria-label',on?'Stop listening':'Speak your reply');if(e.state==='idle'&&!e.keep)hear.textContent=''});
-  }
-
-  // ---------- on the Eluvo website: brain, voice and ears come from the Eluvo server ----------
+  // ---------- the Eluvo server: is Kim's video there? ----------
+  // There is no text chat to fall back on. When a video call cannot run, the page says what is wrong and how to fix
+  // it, with a way to try again.
   function siteFetch(pathname,opts){opts=opts||{};opts.headers=Object.assign({},opts.headers||{},site.code?{'x-eluvo-code':site.code}:{});return fetch(site.base+pathname,opts)}
-  function siteSample(input,opts){   // same promise shape as Claude's sample()
-    return siteFetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({turns:S.turns.slice(-24),state:S.state}),signal:opts&&opts.signal})
-      .then(function(r){return r.json().catch(function(){return {}}).then(function(j){return {r:r,j:j}})},function(e){throw {code:e&&e.name==='AbortError'?'cancelled':'upstream_error'}})
-      .then(function(x){
-        if(x.r.status===429)throw {code:'rate_limited'};
-        if(!x.r.ok)throw {code:'upstream_error'};
-        if(x.j.refused)throw {code:'refused'};
-        if(!x.j.text)throw {code:'upstream_error'};
-        return {text:x.j.text,truncated:!!x.j.truncated};
-      });
-  }
-  function recorderDictation(){   // record, send, get the words back: same shape as Claude's dictation
-    var rec=null,chunks=[],stream=null,on={},state='idle',cap=0;
-    function set(st,extra){state=st;if(on.state)on.state(Object.assign({state:st},extra||{}))}
-    return {
-      active:function(){return state!=='idle'},
-      onPartial:function(f){on.partial=f},onFinal:function(f){on.final=f},onState:function(f){on.state=f},
-      start:function(){
-        return navigator.mediaDevices.getUserMedia({audio:true}).then(function(st){
-          stream=st;chunks=[];rec=new MediaRecorder(st);
-          rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
-          rec.onstop=function(){
-            clearTimeout(cap);stream.getTracks().forEach(function(t){t.stop()});
-            var blob=new Blob(chunks,{type:(rec.mimeType||'audio/webm').split(';')[0]}),failed=false;
-            set('finishing');if(on.partial)on.partial({text:'Working out what you said…',plain:true});
-            siteFetch('/api/stt',{method:'POST',headers:{'content-type':blob.type},body:blob})
-              .then(function(r){return r.ok?r.json():Promise.reject()})
-              .then(function(j){if(j.text){if(on.final)on.final({text:j.text})}else failed=true},function(){failed=true})
-              .then(function(){if(on.partial)on.partial({text:failed?'I could not make that out. Try again, or type instead.':'',plain:true});set('idle',{reason:'stopped',keep:failed})});
-          };
-          rec.start();set('listening');cap=setTimeout(function(){if(rec.state!=='inactive')rec.stop()},60000);
-        },function(){throw {code:'not_granted'}});
-      },
-      stop:function(){if(rec&&rec.state!=='inactive')rec.stop();return Promise.resolve()}
-    };
+  var liveOn=false,liveAvail=false,healthSubs=[];
+  function liveStarts(){var hide=!liveAvail||liveOn;Array.prototype.forEach.call(document.querySelectorAll('[data-livestart]'),function(b){b.hidden=hide})}   // the Call button
+  function tellHealth(h){site.health=h;healthSubs.forEach(function(f){try{f(h)}catch(e){}})}
+  var mine=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  var WHY={
+    file:['Kim can’t take a call from a file','This page was opened as a file, so it has no server to call through. In the Eluvo folder, open “start” and use the page it opens.'],
+    offline:['You are offline','Kim needs a connection to take a call. Check your Wi-Fi or mobile data, then try again.'],
+    nosite:['Kim isn’t switched on for this site yet','Video calls need the Eluvo server, and this site has not been pointed at one.'],
+    server:['Kim can’t be reached right now','The call goes through the Eluvo server, and it is not answering. Check your internet connection, then try again.'],
+    off:['Video calls are switched off right now','Kim can only talk on a video call, and calls are not switched on for this site at the moment. Please try again later.'+(mine?' On your own computer: close the Eluvo window, then start it again with Live (node tools/start.mjs --live).':'')],
+    not_ready:['Kim’s video is still starting up','It can take a minute or two after the site starts. Wait a little, then try again.'],
+    no_avatar:['Kim’s video isn’t set up yet','The video service is running, but Kim has not been added to it, so she can’t take a call.'+(mine?' On your own computer: put her portrait at live/models/avatars/kim.png, then start the avatar again (live/README.md says how).':' Please try again later.')],
+    need_code:['Video calls need an access code on this server','Other computers can reach this server, so video calls stay off until it has an access code.'+(mine?' On your own computer: set ACCESS_CODE in server/.env, then start Eluvo again.':' Please try again later.')]
+  };
+  var LIVE_WHY={off:1,not_ready:1,no_avatar:1,need_code:1};
+  function unavailable(why){
+    var w=WHY[why]||WHY.server,o=$('offline');
+    liveAvail=false;liveStarts();
+    o.textContent='';o.appendChild(node('b','',w[0]));o.appendChild(node('span','',w[1]));
+    if(why!=='file'&&why!=='nosite'){var b=node('button','btn btn-line','Try again');b.type='button';b.id='retryBtn';b.addEventListener('click',function(){b.disabled=true;b.textContent='Checking…';if(why==='offline'){location.reload();return}bootSite()});o.appendChild(b)}
+    o.hidden=false;
   }
   function siteReady(h){
-    sample=siteSample;composer.hidden=false;$('offline').hidden=true;
-    $('aiNote').textContent='Ali is an AI character, not a real person. What you say is sent to AI services to work. Not therapy.';
-    $('helpNote').textContent='Ali is an AI character, not a real person. What you type or say is sent to AI services (Anthropic for his replies, and a voice service when voice or the microphone is used). Your story is saved in this browser only. This version cannot connect you to a person.';
-    if(!h.chat){liveOnly();return}   // Live answers on Claude Code, but the typed chat needs the server's API key
-    if(h.tts){var pref=null;try{pref=localStorage.getItem('cquest-voice')}catch(e){}voiceMode='server';voiceOn=pref!=='0';renderVoice()}else initVoice(null);
-    if(h.stt&&navigator.mediaDevices&&window.MediaRecorder)initDictation(recorderDictation());
-    if(S.started)resume();else renderChips();
-  }
-  function liveOnly(){   // no typed chat and no chips, but a returning visitor still sees the conversation so far
-    composer.hidden=true;var o=$('offline');o.hidden=false;o.textContent='Ali can talk in Live mode. Typing needs an Anthropic API key on the server.';
-    if(S.started)showSaved();
+    $('offline').hidden=true;
+    if(h.live!==true){tellHealth(h);unavailable(LIVE_WHY[h.liveWhy]?h.liveWhy:'off');return}
+    tellHealth(h);
+    if(S.started)note(sealedOpen()?'Welcome back. Have you done your small action? Call Kim and tell her.':'Welcome back. Call Kim to carry on where you left off.');
   }
   function askCode(wrong){
-    composer.hidden=true;var o=$('offline');o.hidden=false;o.textContent=wrong?'That code is not right. Try again.':'This preview is by invitation. Enter your access code to talk to Ali.';
+    var o=$('offline');o.hidden=false;o.textContent='';
+    o.appendChild(node('b','',wrong?'That code is not right':'This preview is by invitation'));
+    o.appendChild(node('span','',wrong?'Check it and try again.':'Enter your access code to call Kim.'));
     var f=node('form','codeform'),i=node('input'),b=node('button','btn btn-gold','Enter');i.type='password';i.id='codeIn';i.autocomplete='off';i.setAttribute('aria-label','Access code');b.type='submit';f.appendChild(i);f.appendChild(b);o.appendChild(f);
     f.addEventListener('submit',function(e){e.preventDefault();var v=i.value.trim();if(!v)return;
       fetch(site.base+'/api/unlock',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:v})}).then(function(r){
         if(!r.ok){askCode(true);return}
-        site.code=v;try{sessionStorage.setItem('eluvo-code',v)}catch(x){}(site.afterCode||siteReady)(site.health);
+        site.code=v;try{sessionStorage.setItem('eluvo-code',v)}catch(x){}bootSite();
       },function(){askCode(true)});
     });
   }
   function bootSite(){
-    if(typeof window.ELUVO_API!=='string'){unavailable();return}
+    if(location.protocol==='file:'){unavailable('file');return}
+    if(typeof window.ELUVO_API!=='string'){unavailable(navigator.onLine===false?'offline':'nosite');return}   // config.js is never kept offline
     site.base=window.ELUVO_API.replace(/\/+$/,'');try{site.code=sessionStorage.getItem('eluvo-code')||''}catch(e){}
-    var linked=false;
-    function needSignIn(){   // accounts are on and nobody is signed in: say so, and stop
-      composer.hidden=true;var o=$('offline');o.hidden=false;o.textContent='Sign in to talk to Ali. ';
-      var a=node('a','linkb','Sign in');a.href='account/index.html?next=/quest.html';o.appendChild(a);o.appendChild(document.createTextNode(' · '));
-      var b=node('a','linkb','Make an account');b.href='account/signup.html?next=/quest.html';o.appendChild(b);
+    // With accounts on (h.accounts), a call is for a signed-in person: nobody signed in is told so, with the two ways in.
+    function needSignIn(){
+      var o=$('offline');liveAvail=false;liveStarts();o.hidden=false;o.textContent='';
+      o.appendChild(node('b','','Sign in to call Kim'));o.appendChild(node('span','','You need an account to talk to Kim. Making one takes a minute.'));
+      var a=node('a','btn btn-gold','Sign in');a.href='account/index.html?next=/quest.html';o.appendChild(a);
+      var b=node('a','btn btn-line','Make an account');b.href='account/signup.html?next=/quest.html';o.appendChild(b);
     }
     function signedIn(){   // a Sign out button in the top bar, once
-      if(linked)return;linked=true;
-      var help=$('helpBtn'),out=node('button','tool','Sign out');out.type='button';
-      out.addEventListener('click',function(){
+      if($('signOutBtn')||!window.EluvoApp||!window.EluvoApp.action)return;
+      window.EluvoApp.action('Sign out',[['path',{d:'M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l4-4-4-4M14 12H4'}]],function(){
+        // signing out also drops the kept copy of the app's shell (sw.js), then the page starts again as nobody
         var again=function(){location.reload()};
-        siteFetch('/api/auth/logout',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(again,again);
-      });
-      help.parentNode.insertBefore(out,help);
+        var forget=function(){return window.EluvoApp.forgetShell?window.EluvoApp.forgetShell():0};
+        siteFetch('/api/auth/logout',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(forget,forget).then(again,again);
+      }).id='signOutBtn';
     }
-    // Once the access code is settled (none is set, this tab has it, or it has just been entered): with accounts on, who is signed in?
+    // Once the access code is settled (none is set, or this tab has it): with accounts on, who is signed in?
     function afterCode(h){
       if(!h.accounts){siteReady(h);return}
-      siteFetch('/api/me').then(function(r){
-        if(r.status===401){needSignIn();return}
+      siteFetch('/api/me',{cache:'no-store'}).then(function(r){
+        if(r.status===401){site.health=h;needSignIn();return}
         if(!r.ok)return Promise.reject();
         signedIn();siteReady(h);
-      }).catch(unavailable);
+      }).catch(function(){unavailable(navigator.onLine===false?'offline':'server')});
     }
-    site.afterCode=afterCode;
-    siteFetch('/api/health').then(function(r){return r.ok?r.json():Promise.reject()}).then(function(h){
-      if(!h||(!h.chat&&h.live!==true)){unavailable('nokey');return}
-      site.health=h;
+    siteFetch('/api/health',{cache:'no-store'}).then(function(r){return r.ok?r.json():Promise.reject()}).then(function(h){
+      if(!h||typeof h!=='object'){unavailable('server');return}
       // the access code first: making an account and signing in need it too
-      if(h.locked&&!h.unlocked)askCode();else afterCode(h);
-    }).catch(unavailable);
+      if(h.locked&&!h.unlocked&&!site.code){site.health=h;askCode();return}
+      afterCode(h);
+    }).catch(function(){unavailable(navigator.onLine===false?'offline':'server')});
   }
 
-  // ---------- the hook for Live Ali (the website adds the Live scripts; harmless when they are absent) ----------
-  var liveOn=false,liveAvail=false;
-  function liveStarts(){var hide=!liveAvail||liveOn;Array.prototype.forEach.call(document.querySelectorAll('[data-livestart]'),function(b){b.hidden=hide})}   // the start buttons and the guide picker (the Live script adds the others)
-  // getState, getHistory, addUser and addGuide go to the conversation of the mode the call is in: the story (C-Quest),
+  // ---------- the hook for the call (live.js, live-state.js and live-media.js, which the website adds) ----------
+  // getState, getHistory, addUser and addGuide go to the conversation of the mode the page is in: the story (C-Quest),
   // or the free chat, which never mix. addUser and keepState can name the mode instead: a turn that crossed a switch.
   function modeOf(m){return m==='quest'||m==='free'?m:MODE}
   window.CQuest={
@@ -902,61 +574,42 @@
       if(modeOf(mode)==='free'){keepFree(st);saveFree();if(F.state.support)$('supportBox').hidden=false;return}
       applyState(st);save();renderStory();if(S.state.support)$('supportBox').hidden=false;
     },
-    addGuide:function(text,st){if(MODE==='free'){recordFreeGuide(text,st||null);return}recordGuide(text,st||null);renderStory();renderChips()},
+    addGuide:function(text,st){if(MODE==='free'){recordFreeGuide(text,st||null);return}recordGuide(text,st||null);renderStory()},
     setMode:function(m){   // 'quest' or 'free': free chat has no story panel
       if((m!=='quest'&&m!=='free')||m===MODE)return;
       MODE=m;var free=m==='free';
       if(free)closeSide();
-      $('side').hidden=free;$('liveStoryBtn').hidden=free;document.querySelector('.shell').classList.toggle('nostory',free);
-      redrawLog();
-      if(!free){var g=lastGuide();setSub(g?splitLines(g).pop():hello())}   // the cartoon's caption is the story's again, not the free chat's
+      $('storyBtn').hidden=free;$('liveStoryBtn').hidden=free;
+      redrawLog();renderStory();
     },
     mode:function(){return MODE},
     clearFree:function(){clearFree()},   // the Live script's Clear free chat buttons
     hasFree:function(){try{return localStorage.getItem(FREE_KEY)!==null}catch(e){return false}},
-    setGuide:function(name,id){   // the guide's name, and their own C-Quest story (Ali's when no other is named)
-      guideName=typeof name==='string'&&name?name:'Ali';var k=storyKey(id);if(k===KEY)return;
-      KEY=k;var v=load();S=v&&v.started?v:{started:false,turns:[],state:blank(),chips:[]};if(!S.chips)S.chips=[];
-      $('aiNote').hidden=S.started;redrawLog();renderStory();renderChips();
-      if(MODE!=='free'){var g=lastGuide();setSub(g?splitLines(g).pop():hello())}
-    },
-    setSubtitle:function(text,kind){setSub(text,kind);var l=$('liveSub');l.textContent=text;l.className=kind||''},
+    setSubtitle:function(text,kind){var l=$('liveSub');l.textContent=text;l.className=kind||''},
+    onHealth:function(f){healthSubs.push(f);if(site.health)f(site.health)},   // now, and after every Try again
     setLiveAvailable:function(on){liveAvail=!!on;liveStarts()},
-    setLiveActive:function(on){
-      liveOn=!!on;document.querySelector('.talk').classList.toggle('live',liveOn);$('liveStage').hidden=!liveOn;
-      liveStarts();if(liveOn)hush();
+    setLiveActive:function(on){   // in a call her video fills the column, and the tabs step aside
+      liveOn=!!on;$('liveStage').hidden=!liveOn;$('pre').hidden=liveOn;
+      if(liveOn){note('');closeSide()}
+      if(window.EluvoApp&&window.EluvoApp.inCall)window.EluvoApp.inCall(liveOn);
+      liveStarts();
     },
+    openStory:function(from){openSide(from)},
+    openLog:function(){dlg('logDlg',true);log.scrollTop=log.scrollHeight},
     url:function(path){return (site.base||'')+'/'+path},
     fetch:function(path,opts){return site.base==null?Promise.reject(new Error('no site')):siteFetch(path,opts)},
     wsUrl:function(){var b=site.base||'';if(!b)return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/live';return b.replace(/^http/,'ws')+'/api/live'},
     code:function(){return site.code||''},
     needCode:function(){askCode(false)},
     showSupport:function(){$('supportBox').hidden=false},
-    openers:function(){return MODE==='free'||S.started?[]:OPENERS.map(function(o){return [o[0],o[1]]})},   // [label, text sent]; only before the story starts
-    stopDictation:function(){if(dict&&dict.active())dict.stop().catch(function(){})}
+    openers:function(){return MODE==='free'||S.started?[]:OPENERS.map(function(o){return [o[0],o[1]]})}   // [label, text sent]; only before the story starts
   };
 
   // ---------- boot ----------
+  try{migrateStory(localStorage)}catch(e){}
   var saved=load();if(saved&&saved.started){S=saved;if(!S.chips)S.chips=[]}
-  renderStory();mood();
-  function unavailable(why){
-    composer.hidden=true;var o=$('offline'),web=!window.claude;o.hidden=false;
-    // on someone's own computer, say what to do: start the server, or give it a key
-    var file=location.protocol==='file:',mine=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-    o.textContent=web?(file?'Ali can’t talk from a file opened this way. In the Eluvo folder, open “start” and use the page it opens. ':mine&&why==='nokey'?'Ali has no Anthropic API key on this computer yet, so he can’t reply. Close the Eluvo window, open “start” again and paste the key when it asks. ':'Ali is not switched on for this site yet. ')+'You can talk to him inside Claude, or play the scripted preview. ':(S.started?'Ali is not available in this view, so you can read your story but not continue it here. ':'Ali runs inside Claude, for people signed in to their own Claude account. He is not available in this view. ');
-    if(web){setSub('I’m not switched on here yet.');$('moodTxt').textContent='Offline';var l=node('a','linkb','Talk to Ali in Claude');l.href=IN_CLAUDE;l.target='_blank';l.rel='noopener';o.appendChild(l);o.appendChild(document.createTextNode(' · '))}
-    var a=node('a','linkb','Play the scripted preview');a.href=PREVIEW;a.target='_blank';a.rel='noopener';o.appendChild(a);
-  }
-  var c=window.claude;
-  if(!c||typeof c.use!=='function'){bootSite();return}
-  c.use('sample').then(function(s){
-    sample=s;
-    if(S.started)resume();
-    if(!s){unavailable();return}
-    renderChips();
-  });
-  c.use('tts').then(initVoice);
-  c.use('dictation').then(initDictation);
+  redrawLog();renderStory();
+  bootSite();
 })();
 </script>
 </body>

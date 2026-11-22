@@ -75,7 +75,7 @@ test('too_many_sessions and busy on create become 409 busy', async () => {
   for (const code of ['too_many_sessions', 'busy']) {
     const { proxy, req } = rig({ createError: new AvatarError(code, 'x', code === 'busy' ? 409 : 429) });
     await assert.rejects(proxy.route(req(), '/avatar/sessions'), {
-      status: 409, code: 'busy', message: 'Ali is with someone right now. Try again in a few minutes.',
+      status: 409, code: 'busy', message: 'Kim is with someone right now. Try again in a few minutes.',
     });
   }
 });
@@ -84,7 +84,7 @@ test('an upstream 401 or 403 becomes 502 avatar_auth with one server-side line',
   for (const status of [401, 403]) {
     const { proxy, req, logs } = rig({ createError: new AvatarError('unauthorized', 'no', status) });
     await assert.rejects(proxy.route(req(), '/avatar/sessions'), {
-      status: 502, code: 'avatar_auth', message: "Ali's video service refused the server's key.",
+      status: 502, code: 'avatar_auth', message: "Kim's video service refused the server's key.",
     });
     assert.deepEqual(logs, ['[live] the avatar service rejected AVATAR_API_TOKEN. If the containers were started by an earlier --live run, restart them or set AVATAR_API_TOKEN in server/.env.']);
   }

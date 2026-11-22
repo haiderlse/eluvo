@@ -25,7 +25,7 @@ async def connect(http, client_ice):
     pc = RTCPeerConnection(RTCConfiguration(iceServers=client_ice))
     frames = []
     t0 = time.time()
-    st, s = await api(http, "POST", "/v1/sessions", {"avatar": "ali"})
+    st, s = await api(http, "POST", "/v1/sessions", {"avatar": "kim"})
     sid = s["session_id"]
     pc.addTransceiver("video", direction="recvonly")
     pc.addTransceiver("audio", direction="recvonly")

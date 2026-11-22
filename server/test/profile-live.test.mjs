@@ -421,7 +421,10 @@ test('recorder: another writer holding the database never blocks a call for long
 // ---------- the story state ----------
 test('spokenText and parseState give what the page\'s shown() and parseState() give', () => {
   const shown = new Function(`${PAGE.match(/function shown\(t\)\{[^\n]*\}/)[0]}; return shown;`)();
-  const pageParse = new Function(`${PAGE.match(/function parseState\(t\)\{[^\n]*\}/)[0]}; return parseState;`)();
+  // The call page no longer reads @@STATE itself (it has no typed chat since the app shell: the server parses a reply).
+  // This is the page's parseState() as it last was, word for word, so the server's still gives what pages gave.
+  assert.ok(!/function parseState\(/.test(PAGE), 'the page has a parseState again: compare with it, not with this copy');
+  const pageParse = new Function("function parseState(t){var i=t.lastIndexOf('@@STATE');if(i<0)return null;var a=t.indexOf('{',i),b=t.lastIndexOf('}');if(a<0||b<a)return null;try{return JSON.parse(t.slice(a,b+1))}catch(e){return null}}; return parseState;")();
   const raws = ['@@EMO warm\nThat sounds like a lot. What happened?\n@@STATE {"step":1}', 'Hi there.', '@@EMO happy\nYes!  \n\n@@STATE {"step":2,"reply":"I can {try}"}', 'Half a marker @',
     'Trailing @@', '@@STATE {broken', '  @@EMO warm', 'Text @@STATE {"a":1} and @@STATE {"b":{"c":2}}', '', '@@EMO sad\n@@STATE []'];
   for (const raw of raws) {

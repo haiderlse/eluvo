@@ -121,13 +121,13 @@ test('spoke is sent once per turn, on the first utterance_start', () => {
 });
 
 test('call-ending error codes end the call with the right copy', () => {
-  const problem = "Ali's live video had a problem.";
+  const problem = "Kim's live video had a problem.";
   const cases = [
-    [{ code: 'busy' }, [['Ali is with someone right now. Try again in a few minutes.', false]]],
+    [{ code: 'busy' }, [['Kim is with someone right now. Try again in a few minutes.', false]]],
     [{ code: 'call_ended', message: 'That is the end of our time.' }, [['That is the end of our time.', false]]],
     [{ code: 'need_code' }, [['', true]]],
     [{ code: 'bad_session', message: 'That video session is not valid. Start again.' }, [['That video session is not valid. Start again.', false]]],
-    [{ code: 'avatar_auth', message: "Ali's video service refused the server's key." }, [[problem, false]]],
+    [{ code: 'avatar_auth', message: "Kim's video service refused the server's key." }, [[problem, false]]],
     [{ code: 'unreachable' }, [[problem, false]]],
     [{ code: 'not_connected' }, [[problem, false]]],
     [{ code: 'bad_response' }, [[problem, false]]],
@@ -1704,7 +1704,7 @@ test('the call copy uses the guide\'s name', () => {
   const r = modeRig({ name: 'Kim' });
   assert.equal(r.st.COPY.busy, 'Kim is with someone right now. Try again in a few minutes.');
   assert.equal(r.st.COPY.problem, "Kim's live video had a problem.");
-  assert.equal(modeRig().st.COPY.busy, 'Ali is with someone right now. Try again in a few minutes.');
+  assert.equal(modeRig().st.COPY.busy, 'Kim is with someone right now. Try again in a few minutes.');
 });
 
 test('a call that starts in free chat knows its mode, and a switch to it is refused', () => {

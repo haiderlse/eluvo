@@ -201,7 +201,7 @@ test('the sign-in page is a labelled form with a way to sign up and a line about
   }
 });
 
-test('the page asks for sign-in only on the site, never in the artifact', () => {
+test('the call page asks for sign-in in one place: where it asks the server how it is set up', () => {
   const body = (html, name) => {
     const at = html.indexOf(`function ${name}(`);
     assert.ok(at >= 0, `${name}() not found`);
@@ -217,15 +217,15 @@ test('the page asks for sign-in only on the site, never in the artifact', () => 
     const boot = body(html, 'bootSite');
     assert.match(boot, /h\.accounts/);
     assert.match(boot, /\/api\/me/);
-    assert.ok(boot.includes('Sign in to talk to Ali.'), file);
+    assert.ok(boot.includes('Sign in to call Kim'), file);
     assert.ok(boot.includes('account/index.html?next=/quest.html') && boot.includes('account/signup.html?next=/quest.html'), file); // both links keep the way back
     assert.ok(boot.includes('Sign out'), file);
     assert.ok(!html.includes('account/profile.html') && !html.includes('Your profile'), `${file}: no link to a profile page that does not exist yet`);
     assert.match(boot, /\/api\/auth\/logout/);
-    // nothing about accounts anywhere else: the artifact path (window.claude) never reaches bootSite
+    assert.match(boot, /EluvoApp\.forgetShell\(\)/, `${file}: signing out drops the kept shell`);
+    // nothing about accounts anywhere else in the page: the sign-in gate is one place, where the page asks the server how it is set up
     const rest = html.replace(boot, '');
-    for (const mark of ['/api/me', 'h.accounts', 'Sign in to talk to Ali.', 'account/', '/api/auth/']) assert.ok(!rest.includes(mark), `${file}: "${mark}" outside bootSite`);
-    assert.match(rest, /if\(!c\|\|typeof c\.use!=='function'\)\{bootSite\(\);return\}/); // inside Claude, bootSite is never called
+    for (const mark of ['/api/me', 'h.accounts', 'Sign in to call Kim', 'account/', '/api/auth/']) assert.ok(!rest.includes(mark), `${file}: "${mark}" outside bootSite`);
   }
   assert.equal(body(read('quest.html'), 'bootSite'), body(read('artifact/c-quest.html'), 'bootSite'), 'quest.html is rebuilt');
 });
@@ -333,8 +333,9 @@ test('GET /api/schema/stage1 returns the sheet\'s labels', async () => {
   assert.equal((await api(s.base, '/api/me', { cookie })).status, 200);
 });
 
-// bootSite() as the page has it, run against stand-ins for the page around it. `answers` maps a path to
-// { status, body }; the result says what the page did, in order.
+// bootSite() as the page has it, run against stand-ins for the page around it. The result says what the
+// page did, in order; boot() runs it again (what the code box does once the code is right); actions are
+// the top bar's buttons the page added, by label.
 function bootWith(file, { health, me = 401, code = '' }) {
   const html = read(file);
   const at = html.indexOf('function bootSite(');
@@ -345,62 +346,81 @@ function bootWith(file, { health, me = 401, code = '' }) {
     else if (html[i] === '}' && (depth -= 1) === 0) { end = i + 1; break; }
   }
   const did = [];
-  const el = () => ({ hidden: false, textContent: '', style: {}, children: [], appendChild(c) { this.children.push(c); }, addEventListener() {}, parentNode: { insertBefore(c) { did.push(`link:${c.textContent}`); } } });
+  const el = () => ({ hidden: false, textContent: '', style: {}, children: [], appendChild(c) { this.children.push(c); }, addEventListener() {} });
   const offline = el();
   const site = { base: null, code: '' };
+  const actions = {};
+  let signOut = null;
   const siteFetch = (pathname) => {
     did.push(`fetch:${pathname}`);
     if (pathname === '/api/health') return Promise.resolve({ ok: true, status: 200, json: async () => health });
+    if (pathname === '/api/auth/logout') return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
     return Promise.resolve({ ok: me === 200, status: me, json: async () => ({}) });
   };
+  const EluvoApp = {
+    action(label, shapes, onClick) { did.push(`action:${label}`); actions[label] = onClick; signOut = { id: '' }; return signOut; },
+    forgetShell() { did.push('forgetShell'); return Promise.resolve(1); },
+  };
   const env = {
-    window: { ELUVO_API: '' }, sessionStorage: { getItem: () => code }, site, siteFetch, composer: el(), document: { createTextNode: (t) => ({ textContent: t }) }, location: { reload() {} },
-    $: (id) => (id === 'offline' ? offline : el()), node: (tag, cls, text) => Object.assign(el(), { tag, textContent: text ?? '' }),
+    window: { ELUVO_API: '', EluvoApp }, sessionStorage: { getItem: () => code }, site, siteFetch, navigator: { onLine: true },
+    document: { createTextNode: (t) => ({ textContent: t }) }, location: { protocol: 'https:', reload() { did.push('reload'); } },
+    $: (id) => (id === 'offline' ? offline : id === 'signOutBtn' ? (signOut?.id === 'signOutBtn' ? signOut : null) : el()), node: (tag, cls, text) => Object.assign(el(), { tag, className: cls, textContent: text ?? '' }),
+    liveAvail: true, liveStarts: () => {},
     askCode: () => did.push('askCode'), siteReady: () => did.push('siteReady'), unavailable: (why) => did.push(`unavailable:${why ?? ''}`),
   };
   const bootSite = new Function(...Object.keys(env), `${html.slice(at, end)}; return bootSite;`)(...Object.values(env));
   bootSite();
-  return { did, site, offline, settle: () => new Promise((resolve) => setTimeout(resolve, 5)) };
+  return { did, site, offline, actions, boot: bootSite, settle: () => new Promise((resolve) => setTimeout(resolve, 5)) };
 }
 
 test('with an access code and accounts both on, a new visitor is asked for the code first, then to sign in', async () => {
   for (const file of ['artifact/c-quest.html', 'quest.html']) {
     // nobody signed in, no code yet: the code box, and nothing about signing in (sign-up and sign-in need the code too)
-    const fresh = bootWith(file, { health: { chat: true, locked: true, unlocked: false, accounts: true } });
+    const fresh = bootWith(file, { health: { live: true, locked: true, unlocked: false, accounts: true } });
     await fresh.settle();
     assert.deepEqual(fresh.did, ['fetch:/api/health', 'askCode'], file);
     assert.ok(!fresh.offline.textContent.includes('Sign in'), file);
-    // once the code is right, the page carries on to the sign-in check
-    assert.equal(typeof fresh.site.afterCode, 'function', file);
-    fresh.site.afterCode(fresh.site.health);
-    await fresh.settle();
-    assert.deepEqual(fresh.did.slice(2), ['fetch:/api/me'], file);
-    assert.equal(fresh.offline.textContent, 'Sign in to talk to Ali. ', file);
-    assert.deepEqual(fresh.offline.children.filter((c) => c.href).map((c) => c.href), ['account/index.html?next=/quest.html', 'account/signup.html?next=/quest.html'], file);
 
-    // the code is already known to this tab: straight to the sign-in check
-    const known = bootWith(file, { health: { chat: true, locked: true, unlocked: true, accounts: true }, me: 200, code: 'let-me-in' });
-    await known.settle();
-    assert.deepEqual(known.did, ['fetch:/api/health', 'fetch:/api/me', 'link:Sign out', 'siteReady'], file);
-    // signed in, then the code is asked for again later (a live call's need_code): one Sign out button, not two
-    known.site.afterCode(known.site.health);
-    await known.settle();
-    assert.deepEqual(known.did.slice(4), ['fetch:/api/me', 'siteReady'], file);
+    // once the code is right the code box starts the page again (bootSite), which carries on to the sign-in check
+    const coded = bootWith(file, { health: { live: true, locked: true, unlocked: true, accounts: true }, code: 'let-me-in' });
+    await coded.settle();
+    assert.deepEqual(coded.did, ['fetch:/api/health', 'fetch:/api/me'], file);
+    assert.deepEqual(coded.offline.children.map((c) => c.textContent), ['Sign in to call Kim', 'You need an account to talk to Kim. Making one takes a minute.', 'Sign in', 'Make an account'], file);
+    assert.deepEqual(coded.offline.children.filter((c) => c.href).map((c) => c.href), ['account/index.html?next=/quest.html', 'account/signup.html?next=/quest.html'], file);
+    assert.equal(coded.offline.hidden, false);
 
-    // a code and no accounts: as before
-    const plain = bootWith(file, { health: { chat: true, locked: true, unlocked: false, accounts: false } });
+    // the code is already known to this tab and the person is signed in: straight to the call page, with a Sign out button
+    const known = bootWith(file, { health: { live: true, locked: true, unlocked: true, accounts: true }, me: 200, code: 'let-me-in' });
+    await known.settle();
+    assert.deepEqual(known.did, ['fetch:/api/health', 'fetch:/api/me', 'action:Sign out', 'siteReady'], file);
+    // the page is started again later (Try again, or the code box): one Sign out button, not two
+    known.boot();
+    await known.settle();
+    assert.deepEqual(known.did.slice(4), ['fetch:/api/health', 'fetch:/api/me', 'siteReady'], file);
+    // signing out: the server first, then the kept copy of the app's shell is dropped, then the page starts again
+    known.did.length = 0;
+    known.actions['Sign out']();
+    await known.settle();
+    assert.deepEqual(known.did, ['fetch:/api/auth/logout', 'forgetShell', 'reload'], file);
+
+    // a code and no accounts: as before, no sign-in check at all
+    const plain = bootWith(file, { health: { live: true, locked: true, unlocked: false, accounts: false } });
     await plain.settle();
     assert.deepEqual(plain.did, ['fetch:/api/health', 'askCode'], file);
-    plain.site.afterCode(plain.site.health);
-    await plain.settle();
-    assert.deepEqual(plain.did.slice(2), ['siteReady'], file);
+    const plainCoded = bootWith(file, { health: { live: true, locked: true, unlocked: true, accounts: false }, code: 'let-me-in' });
+    await plainCoded.settle();
+    assert.deepEqual(plainCoded.did, ['fetch:/api/health', 'siteReady'], file);
     // no code, accounts on
-    const open = bootWith(file, { health: { chat: true, locked: false, unlocked: true, accounts: true } });
+    const open = bootWith(file, { health: { live: true, locked: false, unlocked: true, accounts: true } });
     await open.settle();
     assert.deepEqual(open.did, ['fetch:/api/health', 'fetch:/api/me'], file);
+    // the sign-in check itself failing is "the server cannot be reached", never a blank page
+    const broken = bootWith(file, { health: { live: true, locked: false, unlocked: true, accounts: true }, me: 500 });
+    await broken.settle();
+    assert.deepEqual(broken.did, ['fetch:/api/health', 'fetch:/api/me', 'unavailable:server'], file);
   }
-  // the code box hands on to whatever comes after the code
-  for (const file of ['artifact/c-quest.html', 'quest.html']) assert.match(read(file), /\(site\.afterCode\|\|siteReady\)\(site\.health\)/, file);
+  // the code box starts the page again once the code is right
+  for (const file of ['artifact/c-quest.html', 'quest.html']) assert.match(read(file), /sessionStorage\.setItem\('eluvo-code',v\)\}catch\(x\)\{\}bootSite\(\);/, file);
 });
 
 test('the sign-in and sign-up pages ask for the access code when the server wants one, and send it to /api/unlock', async () => {

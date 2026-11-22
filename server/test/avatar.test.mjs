@@ -20,7 +20,7 @@ after(async () => {
 
 test('say sends Bearer token and {text, emo}', async () => {
   const f = await fake();
-  const av = createAvatar({ baseUrl: f.url, token: 'tok123', name: 'ali' });
+  const av = createAvatar({ baseUrl: f.url, token: 'tok123', name: 'kim' });
   const out = await av.say('s1', 'hello there', 3);
   assert.equal(out.utterance_id, 'u1');
   const call = f.calls.find((c) => c.path === '/v1/sessions/s1/say');
@@ -31,7 +31,7 @@ test('say sends Bearer token and {text, emo}', async () => {
 
 test('say sends speed when given, and omits it when not', async () => {
   const f = await fake();
-  const av = createAvatar({ baseUrl: f.url, token: 't', name: 'ali' });
+  const av = createAvatar({ baseUrl: f.url, token: 't', name: 'kim' });
   await av.say('s1', 'quick one', 4, { speed: 1.08 });
   await av.say('s1', 'plain one', 4);
   await av.say('s1', 'empty opts', 4, {});
@@ -45,18 +45,18 @@ test('say sends speed when given, and omits it when not', async () => {
 
 test('no Authorization header when token is empty', async () => {
   const f = await fake();
-  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali' });
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'kim' });
   await av.stop('s1');
   assert.equal(f.calls.at(-1).auth, undefined);
 });
 
 test('createSession, offer, state, close and stop hit the right endpoints', async () => {
   const f = await fake();
-  const av = createAvatar({ baseUrl: f.url, token: 't', name: 'ali' });
+  const av = createAvatar({ baseUrl: f.url, token: 't', name: 'kim' });
   const s = await av.createSession();
   assert.equal(s.session_id, 's1');
   assert.ok(Array.isArray(s.ice_servers));
-  assert.deepEqual(f.calls.at(-1).body, { avatar: 'ali' });
+  assert.deepEqual(f.calls.at(-1).body, { avatar: 'kim' });
   const ans = await av.offer('s1', 'v=0 offer');
   assert.equal(ans.type, 'answer');
   assert.deepEqual(f.calls.at(-1).body, { type: 'offer', sdp: 'v=0 offer' });
@@ -70,17 +70,17 @@ test('createSession, offer, state, close and stop hit the right endpoints', asyn
 
 test('health is true on 200, false on 503 and never throws', async () => {
   const f = await fake();
-  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali' });
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'kim' });
   assert.equal(await av.health(), true);
   f.setReady(false);
   assert.equal(await av.health(), false);
-  const dead = createAvatar({ baseUrl: await deadUrl(), token: '', name: 'ali' });
+  const dead = createAvatar({ baseUrl: await deadUrl(), token: '', name: 'kim' });
   assert.equal(await dead.health(), false);
 });
 
 test('409 busy maps to AvatarError code busy', async () => {
   const f = await fake({ busy: true });
-  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali' });
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'kim' });
   await assert.rejects(av.say('s1', 'hi', 4), (e) => {
     assert.ok(e instanceof AvatarError);
     assert.equal(e.code, 'busy');
@@ -91,7 +91,7 @@ test('409 busy maps to AvatarError code busy', async () => {
 
 test('429 on session create maps to too_many_sessions', async () => {
   const f = await fake({ sessionBusy: true });
-  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali' });
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'kim' });
   await assert.rejects(av.createSession(), (e) => e.code === 'too_many_sessions' && e.status === 429);
 });
 
@@ -104,7 +104,7 @@ async function deadUrl() {
 }
 
 test('connection refused maps to unreachable', async () => {
-  const av = createAvatar({ baseUrl: await deadUrl(), token: '', name: 'ali' });
+  const av = createAvatar({ baseUrl: await deadUrl(), token: '', name: 'kim' });
   await assert.rejects(av.say('s1', 'hi', 4), (e) => {
     assert.ok(e instanceof AvatarError);
     assert.equal(e.code, 'unreachable');
@@ -152,7 +152,7 @@ test('stats falls back to earliest mark, keeps 50 turns, stores no text', () => 
 
 test('2xx with an unparseable body is bad_response for createSession, offer and say', async () => {
   const f = await fake({ badBody: true });
-  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali' });
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'kim' });
   for (const fn of [() => av.createSession(), () => av.offer('s1', 'x'), () => av.say('s1', 'hi', 4)]) {
     await assert.rejects(fn(), (e) => e instanceof AvatarError && e.code === 'bad_response' && e.status >= 200 && e.status < 300);
   }
@@ -163,7 +163,7 @@ test('2xx with an unparseable body is bad_response for createSession, offer and 
 
 test('a stalled body read is unreachable', async () => {
   const f = await fake({ stallBody: true });
-  const av = createAvatar({ baseUrl: f.url, token: '', name: 'ali', timeouts: { default: 100, offer: 100 } });
+  const av = createAvatar({ baseUrl: f.url, token: '', name: 'kim', timeouts: { default: 100, offer: 100 } });
   await assert.rejects(av.say('s1', 'hi', 4), (e) => e.code === 'unreachable' && e.status === 0);
   await assert.rejects(av.offer('s1', 'x'), (e) => e.code === 'unreachable' && e.status === 0);
   await av.stop('s1');
@@ -171,7 +171,7 @@ test('a stalled body read is unreachable', async () => {
 
 test('health sends no Authorization header', async () => {
   const f = await fake();
-  const av = createAvatar({ baseUrl: f.url, token: 'secret', name: 'ali' });
+  const av = createAvatar({ baseUrl: f.url, token: 'secret', name: 'kim' });
   assert.equal(await av.health(), true);
   const h = f.calls.find((c) => c.path === '/health');
   assert.equal(h.auth, undefined);
@@ -181,7 +181,7 @@ test('baseUrl is required and a trailing slash is stripped', async () => {
   assert.throws(() => createAvatar({ baseUrl: '', token: '', name: 'a' }), /baseUrl/);
   assert.throws(() => createAvatar({ token: '', name: 'a' }), /baseUrl/);
   const f = await fake();
-  const av = createAvatar({ baseUrl: `${f.url}/`, token: '', name: 'ali' });
+  const av = createAvatar({ baseUrl: `${f.url}/`, token: '', name: 'kim' });
   await av.createSession();
   assert.equal(f.calls.at(-1).path, '/v1/sessions');
 });
@@ -207,8 +207,8 @@ test('stats turnLine gives stage timings in ms from the end of speech, and no te
   assert.equal(s.turnLine('nope'), null);
 });
 
-// ---------- each guide's pace: the mood speeds, scaled by the guide's own speed over Ali's ----------
-test("scaleSpeedMap keeps Ali's speeds exactly, and scales Kim's by 1.05 / 1.08", () => {
+// ---------- Kim's pace: the mood speeds, scaled by her own speed over the base they were tuned at (1.08) ----------
+test("scaleSpeedMap keeps the base speeds exactly at 1.08, and scales Kim's by 1.05 / 1.08", () => {
   const base = parseSpeedMap('');
   assert.deepEqual(scaleSpeedMap(base, 1.08), base);
   const k = scaleSpeedMap(base, 1.05);
@@ -219,7 +219,7 @@ test("scaleSpeedMap keeps Ali's speeds exactly, and scales Kim's by 1.05 / 1.08"
 
 test('readAvatarsFile reads each avatar\'s image and speed from live/avatars.json, and is empty when it cannot', () => {
   const real = readAvatarsFile(new URL('../../live/avatars.json', import.meta.url));
-  assert.deepEqual(real.ali, { image: 'ali.png', speed: 1.08 });
+  assert.deepEqual(Object.keys(real), ['kim'], 'Kim is the only avatar');
   assert.deepEqual(real.kim, { image: 'kim.png', speed: 1.05 });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'avatars-file-'));
   try {

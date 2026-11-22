@@ -37,7 +37,7 @@ const SLOW = 0.9; // "slower": every speed times this, kept inside what the avat
 const MIN_SPEED = 0.8;
 const MAX_SPEED = 1.3;
 
-// The person clearly asks Ali to look: the frame goes to the brain on that turn whatever the count. Whole words and
+// The person clearly asks Kim to look: the frame goes to the brain on that turn whatever the count. Whole words and
 // phrases only (case-insensitive); "see" alone is not here, so "I see what you mean" does not match.
 export const LOOK_REQUESTS = [
   'can you see', 'could you see', 'look at', 'take a look', 'have a look', 'what am i holding', 'what am i wearing',
@@ -67,15 +67,15 @@ export function parseFrameEvery(v) {
 export const parseFrameHello = (v) => String(v ?? '').trim() !== '0';
 
 const MSG = {
-  busy: 'Ali is with someone right now. Try again in a few minutes.',
-  video: "Ali's video had a problem.",
-  brain: 'Ali could not answer just then. Try again.',
+  busy: 'Kim is with someone right now. Try again in a few minutes.',
+  video: "Kim's video had a problem.",
+  brain: 'Kim could not answer just then. Try again.',
   stt: 'I could not hear that. Try again.',
   paused: 'The call is paused.',
 };
 
 // frameEvery / frameHello: which turns pass the camera picture to the brain (LIVE_FRAME_EVERY, LIVE_FRAME_HELLO).
-// speedMap: Ali's speech speed per mood (avatar.mjs SPEEDS, or AVATAR_SPEED_MAP). holdMs: how long a short first
+// speedMap: Kim's speech speed per mood (avatar.mjs SPEEDS, or AVATAR_SPEED_MAP). holdMs: how long a short first
 // sentence waits to be joined with the next one. mode: 'quest' (C-Quest) or 'free' (free chat), which sets the greeting;
 // switchTo() changes it, and the brain with it, during the call.
 export function createLiveSession({
@@ -86,7 +86,7 @@ export function createLiveSession({
 }) {
   let active = null;
   let closed = false;
-  // /say returns once a sentence is queued, so the server cannot hear when Ali stops. speaking: a /say
+  // /say returns once a sentence is queued, so the server cannot hear when Kim stops. speaking: a /say
   // succeeded since the last /stop. waiting: the finished turn whose end gestures wait for done_speaking.
   let speaking = false;
   let waiting = null; // { end, timer }: end is the gesture before listening (hint, wrap_up or none)
@@ -137,7 +137,7 @@ export function createLiveSession({
     return p;
   }
 
-  // Stops Ali now. A /say already on the wire gets one follow-up /stop once it settles. why: what stopped it, as the
+  // Stops Kim now. A /say already on the wire gets one follow-up /stop once it settles. why: what stopped it, as the
   // page says ('merge': a merged turn replaces it; 'pause'; anything else is counted by the stage it was at).
   function stopNow(why) {
     const t = active;
@@ -266,7 +266,7 @@ export function createLiveSession({
   }
 
   // The reply is complete. The page hears listening now; the avatar's end gestures wait until
-  // Ali has actually finished speaking (doneSpeaking, or the fallback timer).
+  // Kim has actually finished speaking (doneSpeaking, or the fallback timer).
   async function finish(t, { story, ok }) {
     if (active !== t || t.interrupted) return;
     const good = ok && !t.failed;
@@ -393,7 +393,7 @@ export function createLiveSession({
         return finish(t, { story: null, ok: false });
       }
       emit({ type: 'transcript', text }); // the page shows the person's line from this, for both paths
-      if (text.endsWith('?')) t.probe = gesture('probe'); // a head tilt while Ali thinks about the question
+      if (text.endsWith('?')) t.probe = gesture('probe'); // a head tilt while Kim thinks about the question
     }
     if (nudge) {
       calls.nudges += 1;
@@ -444,7 +444,7 @@ export function createLiveSession({
     emit({ type: 'state', state: 'listening' });
   }
 
-  // A switch to the other mode: Ali stops (listening), the page hears the new mode, the old brain is closed, and the new
+  // A switch to the other mode: Kim stops (listening), the page hears the new mode, the old brain is closed, and the new
   // one greets the person as hello does, with that mode's state and history. The camera count carries on.
   function switchTo({ mode: next, brain: nextBrain, state, history, frame, turnId } = {}) {
     generation += 1;
@@ -503,7 +503,7 @@ export function createLiveSession({
     repeat: guard(repeat),
     repeatable: () => (lastReply ? lastReply.length : 0), // how many pieces "say that again" would replay
     pace: guard((value) => { slow = value === 'slow'; }), // from the next piece on
-    // Pause: the page has stopped Ali (interrupt) and its voice detection; the avatar shows no listening gestures.
+    // Pause: the page has stopped Kim (interrupt) and its voice detection; the avatar shows no listening gestures.
     pauseCall: guard(async () => {
       paused = true;
       clearWaiting(); // a reply's end gestures would end in listening

@@ -60,7 +60,7 @@ Useful copy from today's page is kept where it fits; the rest goes. The page tit
 - **The cartoon stage, its typed-chat screen and the guide picker are removed.** The page is the call screen, inside the app shell.
 - **Before the call:** Kim's photo, "Kim, AI professional", a line that she is an AI modelled on Kim's coaching approach and not Kim herself, the C-Quest / Free chat choice, and one Call button. The camera and microphone permission request and its explanation stay as they are.
 - **In the call:** the video fills the column. Captions, reply chips, the pill and the controls (Mute, Pause, Slower, Say that again, End) are laid out for a phone.
-- **A text box with Send** sits above the controls. A typed message uses the existing `turn_text` path (300 characters), is shown in the transcript, and is answered by voice and face like a spoken turn. Typing does not need the microphone to be unmuted.
+- **A text box with Send** sits above the controls. A typed message uses the existing `turn_text` path with `typed: true` (up to 1000 characters; a tapped reply stays at 300), is shown in the transcript, and is answered by voice and face like a spoken turn. Typing does not need the microphone to be unmuted.
 - **(owner) If video cannot run** (permission refused, avatar not ready, Live switched off), a clear message says what is wrong and how to fix it, with a retry. No text chat.
 - **Ali is removed:** `live/avatars.json`, his portrait and thumbnail, `rules-ali-*`, the `PERSONAS` entry, the guide picker and its storage key.
   - `server/rules.txt` and the pinned rules become Kim's. The pins are updated deliberately. The crisis and safety lines stay byte for byte.

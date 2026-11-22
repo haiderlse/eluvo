@@ -1,7 +1,7 @@
 // Downloads the end-of-turn model Live uses into vendor/turn/, and checks it against a SHA-384 hash written in this
 // file. A file that does not match is deleted and the script exits with an error.
 //   node tools/live/fetch-turn.mjs
-// Live loads it from this site only. vendor/ is not committed. Without it Live still works: Ali then waits for a
+// Live loads it from this site only. vendor/ is not committed. Without it Live still works: Kim then waits for a
 // plain 0.7 s pause, as before.
 // Pinned: Smart Turn v3.2, the int8 CPU build (pipecat-ai/smart-turn-v3 on Hugging Face, BSD-2-Clause, by Daily), at
 // revision f766f81. Its SHA-256 equals the Git LFS object id Hugging Face lists for that file

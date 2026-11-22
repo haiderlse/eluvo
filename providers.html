@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Eluvo for employment providers and universities</title>
+<link rel="manifest" href="manifest.webmanifest">
+<title>For providers · Eluvo</title>
 <meta name="description" content="Most tools hand out answers. Eluvo helps each young person name what is really holding them back, supports them between appointments, and shows you the patterns across your caseload.">
 <meta name="theme-color" content="#3B2E6B">
 <meta property="og:type" content="website">
@@ -16,6 +17,7 @@
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
 <style>
   :root{
     --ink:#1F1A3A; --plum:#3B2E6B; --gold:#F4B205; --gold-deep:#8A6100; --gold-tint:#FFF1C2;
@@ -111,37 +113,47 @@
   .sent{background:var(--fern-tint);color:#1E5A40;border-radius:10px;padding:12px 14px;font-size:14.5px;font-weight:600}
   footer{padding:28px 0;font-size:13.5px;color:var(--slate)} footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center} footer .sp{flex:1}
   [hidden]{display:none!important}
-  @media (max-width:980px){
+  @media all{   /* was max-width:980px: the app column is always narrow */
     .hero .wrap,.cta .wrap{grid-template-columns:1fr} .g3,.g4{grid-template-columns:1fr 1fr} .stats{grid-template-columns:1fr 1fr} .stat:nth-child(2){border-right:0} .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
     .hdr nav{display:none} .hdr .wrap>.btn{margin-left:auto}
   }
-  @media (max-width:600px){
+  @media all{   /* was max-width:600px */
     .g3,.g4,.privacy,form .row{grid-template-columns:1fr} .brow{grid-template-columns:1fr 70px 22px;font-size:13.5px} section{padding:48px 0} .hero .wrap{padding:44px 24px 48px}
     .logo small{display:none} .chrome .ttl{display:none} .hero .acts .btn{flex:1}
   }
   @media (max-width:360px){ .wrap{padding:0 16px} .hero .wrap{padding-left:16px;padding-right:16px} .logo{font-size:21px} .hdr .wrap>.btn{padding:9px 10px;font-size:13px} }
   @media (prefers-reduced-motion:reduce){ html{scroll-behavior:auto} }
+
+  /* ---------- inside the app shell (app.css): one phone-width column ---------- */
+  body.app{font-size:16px} h1{font-size:34px} h2{font-size:26px}
+  .wrap{padding:0 18px} .hero .wrap{padding:32px 18px 36px;gap:28px} section{padding:36px 0}
+  .g3,.g4,.stats{grid-template-columns:1fr} .stat{border-right:0;border-bottom:1px solid var(--line)} .stat:last-child{border-bottom:0}
+  .cta .wrap{gap:24px} .btn{white-space:normal;text-align:center;min-height:44px} form .row{gap:14px}
+  summary{min-height:44px;align-items:center} footer{padding:24px 0 28px} footer a{display:inline-flex;align-items:center;min-height:44px}
+  input,select{max-width:100%;min-height:44px}
+  .privacy{grid-template-columns:1fr} .dash .bar{padding:14px 16px} .blk{padding:16px}
+  /* the cohort table, as one card per participant: no sideways scrolling */
+  .tw{overflow:visible} table{min-width:0;display:block} thead{position:absolute;left:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap} thead tr,thead th{display:block;padding:0;border:0}
+  tbody{display:block} tr{display:block;padding:12px 16px;border-bottom:1px solid var(--line)} tr:last-child{border-bottom:0}
+  td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0;border:0;text-align:right}
+  td::before{content:attr(data-label);flex:none;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--slate);text-align:left}
+  td:first-child{justify-content:flex-start;padding-bottom:6px} td:first-child::before{content:none}
 </style>
 </head>
-<body>
-
-<div class="chrome"><div class="wrap">
-  <span class="mk">Mockup</span><span class="ttl">Eluvo · page for employment providers and universities</span><span class="sp"></span>
-  <a href="index.html">Student site</a>
-</div></div>
-
-<header class="hdr"><div class="wrap">
-  <a class="logo" href="index.html" aria-label="Eluvo home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#3B2E6B"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#1F1A3A"/></svg>eluvo<small>for organisations</small></a>
-  <nav><a href="#why">Why it works</a><a href="#get">What they get</a><a href="#see">What you see</a><a href="#pilot">Running a pilot</a><a href="coaches.html">For coaches</a><a href="index.html">For students</a></nav>
-  <a class="btn btn-gold sm" href="#contact">Request a pilot</a>
-</div></header>
+<body class="app" data-page="more" data-title="For providers" data-subpage>
+<!-- shell:top -->
+<a class="app-skip" href="#main">Skip to content</a>
+<header class="app-top"><a class="app-logo" href="index.html" aria-label="Eluvo home"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#B9AEE6"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#FFFFFF"/></svg><span>eluvo</span></a><p class="app-title"></p></header>
+<!-- /shell:top -->
+<script src="app.js"></script>
+<main class="app-main" id="main" tabindex="-1">
 
 <section class="hero" style="padding:0"><div class="wrap">
   <div>
     <p class="eyebrow">For employment providers and universities</p>
     <h1 style="margin-top:10px">See what is really holding <em>each young person back.</em></h1>
     <p class="lede">Most tools hand out answers. Eluvo starts one step earlier: a two-minute check that helps a young person name what is in the way, then supports them between appointments. You see the patterns across your caseload.</p>
-    <div class="acts"><a class="btn btn-gold" href="#contact">Request a pilot</a><a class="btn btn-ghost" href="index.html">Try the check yourself</a></div>
+    <div class="acts"><a class="btn btn-gold" href="#contact">Request a pilot</a><a class="btn btn-ghost" href="quest.html">Try the check yourself</a></div>
   </div>
   <div class="pcard">
     <div class="lbl"><span>Before the appointment</span><span class="ex">Example</span></div>
@@ -200,13 +212,13 @@
       <div class="brow"><span>Life outside is taking the room</span><i style="--w:12.5%"></i><b class="num">1</b></div>
       <p class="hint">Eight people are avoiding applications because they expect a no, and only three have a how-to gap. Another resume session would reach three; one small application each would reach eight.</p>
     </div>
-    <div class="tw"><table>
-      <thead><tr><th>Participant</th><th>What’s in the way</th><th>Confidence</th><th>Last active</th><th>Status</th></tr></thead>
-      <tbody>
-        <tr><td><span class="who"><i>JT</i>J. T.</span></td><td>Bracing for another no</td><td><span class="spark" aria-hidden="true"><i style="height:30%"></i><i style="height:40%"></i><i style="height:60%"></i><i style="height:70%"></i></span><span class="num">3 → 7</span></td><td>Last night, 10:40 pm</td><td><span class="tag gold">Interview Thursday</span></td></tr>
-        <tr><td><span class="who"><i>AM</i>A. M.</span></td><td>Life outside is taking the room</td><td><span class="spark" aria-hidden="true"><i style="height:50%"></i><i style="height:40%"></i></span><span class="num">5 → 4</span></td><td>Today, 7:15 am</td><td><span class="tag" style="background:#FBE7E2;color:#9C2F1C">Asked for a person</span></td></tr>
-        <tr><td><span class="who"><i>SK</i>S. K.</span></td><td>A how-to gap</td><td><span class="spark" aria-hidden="true"><i style="height:40%"></i><i style="height:50%"></i><i style="height:60%"></i></span><span class="num">4 → 6</span></td><td>3 days ago</td><td><span class="tag ok">Started a job</span></td></tr>
-        <tr><td><span class="who"><i>RN</i>R. N.</span></td><td style="color:var(--mist)">Not shared</td><td><span class="spark" aria-hidden="true"><i style="height:40%"></i></span><span class="num">4</span></td><td>12 days ago</td><td><span class="tag">Gone quiet</span></td></tr>
+    <div class="tw"><table role="table">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Participant</th><th role="columnheader">What’s in the way</th><th role="columnheader">Confidence</th><th role="columnheader">Last active</th><th role="columnheader">Status</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" data-label="Participant"><span class="who"><i>JT</i>J. T.</span></td><td role="cell" data-label="What’s in the way">Bracing for another no</td><td role="cell" data-label="Confidence"><span class="spark" aria-hidden="true"><i style="height:30%"></i><i style="height:40%"></i><i style="height:60%"></i><i style="height:70%"></i></span><span class="num">3 → 7</span></td><td role="cell" data-label="Last active">Last night, 10:40 pm</td><td role="cell" data-label="Status"><span class="tag gold">Interview Thursday</span></td></tr>
+        <tr role="row"><td role="cell" data-label="Participant"><span class="who"><i>AM</i>A. M.</span></td><td role="cell" data-label="What’s in the way">Life outside is taking the room</td><td role="cell" data-label="Confidence"><span class="spark" aria-hidden="true"><i style="height:50%"></i><i style="height:40%"></i></span><span class="num">5 → 4</span></td><td role="cell" data-label="Last active">Today, 7:15 am</td><td role="cell" data-label="Status"><span class="tag" style="background:#FBE7E2;color:#9C2F1C">Asked for a person</span></td></tr>
+        <tr role="row"><td role="cell" data-label="Participant"><span class="who"><i>SK</i>S. K.</span></td><td role="cell" data-label="What’s in the way">A how-to gap</td><td role="cell" data-label="Confidence"><span class="spark" aria-hidden="true"><i style="height:40%"></i><i style="height:50%"></i><i style="height:60%"></i></span><span class="num">4 → 6</span></td><td role="cell" data-label="Last active">3 days ago</td><td role="cell" data-label="Status"><span class="tag ok">Started a job</span></td></tr>
+        <tr role="row"><td role="cell" data-label="Participant"><span class="who"><i>RN</i>R. N.</span></td><td role="cell" data-label="What’s in the way" style="color:var(--mist)">Not shared</td><td role="cell" data-label="Confidence"><span class="spark" aria-hidden="true"><i style="height:40%"></i></span><span class="num">4</span></td><td role="cell" data-label="Last active">12 days ago</td><td role="cell" data-label="Status"><span class="tag">Gone quiet</span></td></tr>
       </tbody>
     </table></div>
   </div>
@@ -236,7 +248,7 @@
     <p class="eyebrow">Request a pilot</p>
     <h2 style="margin-top:8px;color:#fff">Tell us about your cohort</h2>
     <p class="lede">We reply with a short call to work out whether a pilot makes sense for you.</p>
-    <ul><li>No cost to participants.</li><li>No app to install and no IT project.</li><li>Pilot terms agreed with you before anyone is invited.</li></ul>
+    <ul><li>No cost to participants.</li><li>Nothing to set up: it runs in the browser, and installs as an app if you want. No IT project.</li><li>Pilot terms agreed with you before anyone is invited.</li></ul>
   </div>
   <form id="pform">
     <div class="row"><label>Your name<input type="text" name="name" autocomplete="name" required></label><label>Organisation<input type="text" name="org" autocomplete="organization" required></label></div>
@@ -247,7 +259,16 @@
   </form>
 </div></section>
 
-<footer><div class="wrap"><a class="logo" href="index.html" style="font-size:19px"><svg style="width:22px;height:22px" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#3B2E6B"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#1F1A3A"/></svg>eluvo</a><span>Grow forward.</span><span class="sp"></span><a href="index.html">For students</a><a href="brand-guide.html">Brand guide</a></div></footer>
+<footer><div class="wrap"><a class="logo" href="index.html" style="font-size:19px"><svg style="width:22px;height:22px" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#3B2E6B"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#1F1A3A"/></svg>eluvo</a><span>Grow forward.</span><span class="sp"></span><a href="more.html">More</a><a href="index.html">Home</a><a href="brand-guide.html">Brand guide</a></div></footer>
+</main>
+<!-- shell:tabs -->
+<nav class="app-tabs" aria-label="Sections">
+<a class="app-tab" href="quest.html" data-tab="ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3z"/><path d="m16.5 10.5 4-2.5v8l-4-2.5"/></svg><span>AI professional</span></a>
+<a class="app-tab" href="index.html" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 11.2 12 4l8 7.2"/><path d="M6.2 9.8V19a1 1 0 0 0 1 1h9.6a1 1 0 0 0 1-1V9.8"/><path d="M10 20v-5h4v5"/></svg><span>Home</span></a>
+<a class="app-tab" href="coaches.html" data-tab="pros"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.4-3.3 2.8-5.2 6-5.2s5.6 1.9 6 5.2"/><circle cx="17" cy="9.5" r="2.5"/><path d="M17.2 14.3c2.2.2 3.6 1.7 3.9 4.2"/></svg><span>Professionals</span></a>
+<a class="app-tab" href="more.html" data-tab="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></a>
+</nav>
+<!-- /shell:tabs -->
 
 <script>
 document.getElementById('pform').addEventListener('submit',function(e){e.preventDefault();document.getElementById('sent').hidden=false});

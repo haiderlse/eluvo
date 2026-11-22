@@ -1,4 +1,4 @@
-// Groups a reply's sentences into the pieces Ali speaks, one /say each. Fewer, longer pieces let the voice keep
+// Groups a reply's sentences into the pieces Kim speaks, one /say each. Fewer, longer pieces let the voice keep
 // its flow across sentences. Pure: no I/O, timers injected. Never logs text.
 //   - the first piece is the first sentence alone, sent at once (time to the first word);
 //     a first sentence under firstMinWords words is held up to holdMs and joined with the next one;

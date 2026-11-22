@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 const FILE = new URL('./schema.json', import.meta.url);
 
-// The sign-up answers Ali may read on every turn. Nothing sensitive, nothing from a later stage.
+// The sign-up answers Kim may read on every turn. Nothing sensitive, nothing from a later stage.
 export const STAGE1_BASICS = ['first_name', 'age_band', 'situation', 'experience_level', 'world', 'pace_preference', 'accessibility_prefs'];
 
 let cached = null;

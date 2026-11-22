@@ -1,4 +1,4 @@
-# Live Ali: GPU services
+# Live Kim: GPU services
 
 Three services on one RTX 5060 Ti (16 GB, Blackwell, compute capability 12.0 / sm_120):
 
@@ -95,7 +95,7 @@ and lost the whole step. So:
 ```bash
 export AVATAR_API_TOKEN=$(openssl rand -hex 24)    # keep it; the server needs the same value. Never commit it.
 docker-compose -f live/docker-compose.live.yml up -d kokoro whisper
-docker-compose -f live/docker-compose.live.yml up -d avatar      # needs live/models/avatars/ali.png (and kim.png)
+docker-compose -f live/docker-compose.live.yml up -d avatar      # needs live/models/avatars/kim.png
 curl -s 127.0.0.1:4040/health                                     # wait for "status": "ready"
 ```
 
@@ -120,7 +120,7 @@ curl -s 127.0.0.1:8880/v1/audio/speech -H 'content-type: application/json' \
   -d '{"model":"kokoro","input":"Hello","voice":"am_michael","response_format":"wav"}' -o /tmp/hello.wav -w '%{http_code}\n'
 curl -s 127.0.0.1:8002/v1/audio/transcriptions -F file=@/tmp/hello.wav -F model=Systran/faster-whisper-small.en
 docker run --rm --network host --entrypoint python eluvo-avatar:blackwell /app/scripts/smoke_test.py \
-  --base http://127.0.0.1:4040 --token "$AVATAR_API_TOKEN" --avatar ali
+  --base http://127.0.0.1:4040 --token "$AVATAR_API_TOKEN" --avatar kim
 ```
 
 The smoke test reports `second_speaker_refused: false` at its default (short) utterance. That is a timing artifact of
@@ -149,7 +149,7 @@ docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD/live:/live" -
 
 ## Measuring motion
 
-`live/avatar-patch/measure_motion.py` measures how much Ali's head and face move under different Ditto settings:
+`live/avatar-patch/measure_motion.py` measures how much the guide's head and face move under different Ditto settings:
 emotion class 0-7 and Ditto's own default emotion track, pose gain (`use_d_keys`), diffusion steps, voice, and
 "unlocked" expression masks (the motion model also drives brows and cheeks; only the eyes stay on the blink plan).
 One factor changes at a time against emo 4, 10 steps, gain 1.0, current masks, `bm_daniel`. It renders one fixed
@@ -180,10 +180,10 @@ Settings in `docker-compose.live.yml` (avatar service), chosen from "Measuring m
 |---|---|---|---|
 | `AVATAR_POSE_GAIN` | 1.5 | (none; 1.0) | Head pitch, yaw, roll and position while speaking x gain, relative to each turn's first frame (Ditto's `use_d_keys`, lips unchanged). Speaking streams only: the idle loop and the gestures keep their own amplitude, and the idle cache is not re-rendered for it. Clamped to 0.5..2.0; not a number gives 1.0 with one log line. |
 | `AVATAR_GESTURE_SCALE` | 1.3 | 1.0 | Size of the gestures (nod, tilt, smile; and glance down, which is not rendered here, see `AVATAR_GESTURE_CLIPS`). 1.5 was tried first: the smile then parted the lips and showed the teeth tips, so 1.3, where the lips stay closed. |
-| `AVATAR_LISTEN_GESTURE_MIN_S` / `MAX_S` | 3 / 7 | 6 / 15 | A random listening gesture every 3-7 s while Ali listens. |
+| `AVATAR_LISTEN_GESTURE_MIN_S` / `MAX_S` | 3 / 7 | 6 / 15 | A random listening gesture every 3-7 s while Kim listens. |
 | `AVATAR_IDLE_LOOP_SECONDS` | 20 | 8 | A longer idle loop (510 frames, played back and forth) repeats less visibly. |
 | `AVATAR_GESTURE_ANCHORS` | 4 | 2 | Idle frames each gesture is rendered from: a gesture starts sooner and splices in more smoothly. |
-| `AVATAR_GESTURE_CLIPS` | `nod,tilt,smile,think` | `nod,glance_down,tilt,smile` | Which gesture clips are rendered. `glance_down` reads as a wince on Ali's portrait (the eyes shut and the brow furrows), so it is left out. Listening then plays only nods. `think` (patch_handover.py) is the thinking look that `silent_thinking` (or `thinking`) shows; without it those states show the plain idle loop (the service skips clips it does not have, without an error). The running image must have every clip named here: an older image fails to start with `KeyError: 'think'`. |
+| `AVATAR_GESTURE_CLIPS` | `nod,tilt,smile,think` | `nod,glance_down,tilt,smile` | Which gesture clips are rendered. `glance_down` read as a wince on the portrait it was measured on, the one used before Kim's (the eyes shut and the brow furrows), so it is left out. Listening then plays only nods. `think` (patch_handover.py) is the thinking look that `silent_thinking` (or `thinking`) shows; without it those states show the plain idle loop (the service skips clips it does not have, without an error). The running image must have every clip named here: an older image fails to start with `KeyError: 'think'`. |
 
 Changing the gesture scale, the idle length or the anchors re-renders the idle loop and the 4 x 4 gesture clips at
 the next start, cached in `live/data/idle/`: ready 40-50 s after the container starts here (about 6 s with the
@@ -248,7 +248,7 @@ the stream's own first pose, then dissolved into an idle frame up to 13-29 px aw
   `AVATAR_GESTURE_SCALE` (the numbers above are at 1.3).
 - Trailing silence: only audio below -60 dBFS is cut, never less than 160 ms after the last voice (above -45 dBFS),
   with a 10 ms fade (round 2 cut at -34 dBFS and lost up to 73 ms of soft endings, Task 3.1).
-Measured with a script of says and states on Ali and Kim (largest eye step in px, 2 frames before to 13 after each
+Measured with a script of says and states on Kim and on the portrait used before hers (largest eye step in px, 2 frames before to 13 after each
 hand-over; normal speech p95 3.2-3.6):
 
   | hand-over | before (median / max, n) | after (median / max, n) |
@@ -262,7 +262,7 @@ hand-over; normal speech p95 3.2-3.6):
   | thinking look → idle | — | 3.5 / 5.3 (5) |
 
   Every after-reading above 5 px was looked at frame by frame: it is either a blink in the idle loop a few frames
-  after the hand-over (the eye tracker loses the closed eyes: 5.5 px on Ali, 10-13.5 on Kim, whose glasses make it
+  after the hand-over (the eye tracker loses the closed eyes: 5.5 px on the earlier portrait, 10-13.5 on Kim, whose glasses make it
   noisier) or the speech's own motion 9-11 frames in; the step series rise smoothly from 0. No position jump remains.
 
 **Speech speed.** `POST /v1/sessions/{id}/say` takes an optional `speed` (a number 0.8..1.3; otherwise 400
@@ -270,14 +270,13 @@ hand-over; normal speech p95 3.2-3.6):
 the request's `speed` only when set and not 1.0. One sentence: 5610 ms of audio at 1.0, 5387 ms at 1.08.
 The Node client sends it as `avatar.say(id, text, emo, { speed })`.
 
-**Ali's voice** is Kokoro's `am_michael` at speed 1.08 (`avatars.json`), chosen by the owner from A/B clips (it was
-`bm_daniel` at 1.0). The Node server also sends a speed with every `/say`, by mood: concerned 1.02, neutral and warm
+**The mood speeds.** The Node server sends a speed with every `/say`, by mood: concerned 1.02, neutral and warm
 1.08, happy and surprised 1.12 (`AVATAR_SPEED_MAP` in `server/.env` overrides it; see `server/README.md`). These are
-tuned for Ali, whose own speed is 1.08: for each guide the server scales them by that guide's `speed` in `avatars.json`
-over 1.08, so Ali's are unchanged and Kim's (1.05) run from about 0.99 to 1.09.
+tuned for a voice whose own speed is 1.08 (the guide before Kim): for each guide the server scales them by that
+guide's `speed` in `avatars.json` over 1.08, so Kim's (1.05) run from about 0.99 to 1.09.
 
-**Kim**, the second guide (added 2026-11-20 at the owner's request), is a real person who has consented to her
-likeness being animated. Her portrait is `live/models/avatars/kim.png` (1280x720; like Ali's, it is on the model
+**Kim**, the one guide (added 2026-11-20 at the owner's request), is a real person who has consented to her
+likeness being animated. Her portrait is `live/models/avatars/kim.png` (1280x720; it is on the model
 volume and never committed), and her `avatars.json` entry uses Kokoro's `af_heart` with a default speed of 1.05 and
 emotion class 4. A live call with her sends the mood speeds above scaled by 1.05 / 1.08. The avatar service renders and caches every listed avatar's idle loop and gestures at start-up
 (`live/data/idle/<id>-<hash>.pkl`), so adding a portrait means recreating the avatar container once (no image rebuild):
@@ -300,7 +299,7 @@ AVATAR_API_TOKEN=x docker-compose -f live/docker-compose.live.yml down
 
 ## Measured on this machine
 
-2026-11-19, RTX 5060 Ti 16 GB, driver 580.196.07, portrait 1280x720 (`live/models/avatars/ali.png`).
+2026-11-19, RTX 5060 Ti 16 GB, driver 580.196.07, portrait 1280x720 (the one used before Kim's).
 
 - **First start:** all 12 TensorRT engines built from ONNX on sm_120 in about 12 minutes (decoder 192 s,
   warp_network with the plugin 239 s, the rest 4-74 s each). Later starts use the cache and are ready in about 6 s.
@@ -335,7 +334,7 @@ official `inference.py` does with `WhisperFeatureExtractor(chunk_length=8)`:
 The JavaScript was checked against the Python original (transformers 5.14.1, in the Kokoro image, with no network).
 The largest difference was 2.4e-5 over eight speech clips, and the model's answers agreed to 4 decimal places.
 `server/test/live-turn.test.mjs` checks against a stored fixture. How the page uses the answer is described in
-`server/README.md` ("When Ali answers").
+`server/README.md` ("When Kim answers").
 
 ## Known limits
 
@@ -354,7 +353,7 @@ The largest difference was 2.4e-5 over eight speech clips, and the model's answe
 `AVATAR_EMO_MAP=neutral:4,warm:7,happy:7,concerned:4,surprised:3` (the default `tools/live/up.mjs` applies when
 `server/.env` does not set one; also in `server/.env.example`).
 
-Measured on Ali's portrait 2026-11-19. Ditto's classes change only the mouth and the amount of head movement, never
+Measured 2026-11-19, on the portrait used before Kim's. Ditto's classes change only the mouth and the amount of head movement, never
 the brows. Classes 1, 2 and 6 smile or open the mouth more but roughly halve head movement, so they are not used.
 Clear expressions will come from scripted brow and cheek movements, not from these classes.
 (Total head-pose sd: class 4 about 2.0, class 3 about 2.1, class 7 about 1.85, class 1 about 1.0, class 6 about 1.1.)

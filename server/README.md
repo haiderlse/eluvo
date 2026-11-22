@@ -1,16 +1,16 @@
 # Eluvo server
 
-A small program that lets Ali work on the website. It holds the API keys, so they never appear in the site's public code.
+A small program that lets Kim work on the website. It holds the API keys, so they never appear in the site's public code.
 
-| Part of Ali | Service | Key needed |
+| Part of Kim | Service | Key needed |
 |---|---|---|
-| Brain (his replies) | Claude, through the Anthropic API | `ANTHROPIC_API_KEY` (required) |
-| Voice (he speaks, mouth and subtitles follow the sound) | ElevenLabs | `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` |
+| Brain (her replies) | Claude, through the Anthropic API | `ANTHROPIC_API_KEY` (required) |
+| Voice (she speaks, mouth and subtitles follow the sound) | ElevenLabs | `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` |
 | Ears (people can speak their reply) | ElevenLabs, or OpenAI Whisper | the ElevenLabs key, or `OPENAI_API_KEY` |
 
 An Anthropic API key is separate from a Claude.ai subscription. Create one at https://console.anthropic.com.
 
-Without the voice key the page falls back to the browser's built-in voice. Without a listening key the microphone button is hidden. Without the Claude key Ali cannot reply at all.
+Without the voice key the page falls back to the browser's built-in voice. Without a listening key the microphone button is hidden. Without the Claude key Kim cannot reply at all.
 
 ## Run it on your own computer
 
@@ -45,21 +45,21 @@ The site on GitHub Pages cannot run this program, so it needs a host that runs N
 4. Set `ALLOWED_ORIGINS` to the address of the website, for example `https://haiderlse.github.io`.
 5. Put the service's address in `config.js` at the top of the repository:
    `window.ELUVO_API = "https://your-service.example.com";`
-6. Commit and push `config.js`. The website's "Talk to Ali" page will now use the server.
+6. Commit and push `config.js`. The website's "Call an AI professional" page will now use the server.
 
 ## Keeping costs under control
 
 Anyone who can reach the server can spend your credits, so it has these guards:
 
-- `ACCESS_CODE`: visitors must enter this code before Ali will talk.
+- `ACCESS_CODE`: visitors must enter this code before Kim will talk.
 - `ALLOWED_ORIGINS`: only the listed websites may call the server from a browser.
 - `DAILY_LIMIT`: the total number of requests per day across all visitors (default 600), plus a per-visitor limit every five minutes.
 - `CODE_FAIL_CAP`: how many wrong access codes the server accepts from everyone together in five minutes (default 30), on top of 10 per visitor. Once it is reached, no code is checked until the five minutes have passed, so even the right code has to wait. This stops guessing from many addresses at once. Visitors who send no code are not counted.
 - `TRUST_PROXY`: which header names the visitor when the server sits behind a tunnel or proxy on the same computer. Leave it unset for the last `X-Forwarded-For` entry. Set `TRUST_PROXY=cloudflare` with a Cloudflare Tunnel, so the `CF-Connecting-IP` header is used. Do not set it for any other proxy: a visitor could then choose their own address.
 
-Ali's instructions live on the server (`rules.txt`), so the endpoint cannot be used as a general-purpose chatbot.
+Kim's instructions live on the server (`rules.txt`), so the endpoint cannot be used as a general-purpose chatbot.
 
-The instructions are built from the page (`artifact/c-quest.html`) by `node tools/build-site.mjs`, which writes them for each guide (`ali`, `kim`) and each kind of live call (`quest`, `free`) as `rules-<guide>-<mode>.txt`. `rules.txt` is Ali's C-Quest set (the same text as `rules-ali-quest.txt`) and is what the typed chat at `/api/chat` always uses. The free-chat sets keep every shared rule word for word (who the guide is and that they are an AI, how to talk, the camera rule, the lines not to cross with the crisis reply and its helplines, and the output format), and leave out the story. Never edit these files by hand.
+The instructions are built from the page (`artifact/c-quest.html`) by `node tools/build-site.mjs`, which writes them for the one guide (`kim`) and each kind of live call (`quest`, `free`) as `rules-kim-<mode>.txt`. `rules.txt` is Kim's C-Quest set (the same text as `rules-kim-quest.txt`) and is what `/api/chat` uses (no page calls it now). The free-chat sets keep every shared rule word for word (who the guide is and that they are an AI, how to talk, the camera rule, the lines not to cross with the crisis reply and its helplines, and the output format), and leave out the story. Never edit these files by hand.
 
 ## Settings
 
@@ -94,17 +94,17 @@ With `OWNER_EMAIL` set, people sign up and sign in before they talk to Kim, and 
 
 If a safety check declines a request, the Anthropic API retries it once on a fallback model (the `fallbacks: "default"` option). This applies to the default model and is skipped for models that do not support it.
 
-## Changing what Ali says
+## Changing what Kim says
 
-Ali's instructions and the page itself live in one file, `artifact/c-quest.html`. After editing it, rebuild the website copy and the server's copy of the instructions:
+Kim's instructions and the page itself live in one file, `artifact/c-quest.html`. After editing it, rebuild the website copy and the server's copy of the instructions:
 
 ```bash
 node tools/build-site.mjs
 ```
 
-## Live Ali
+## Live Kim
 
-Live Ali is a photoreal, hands-free video call with Ali. You speak, he answers in a moving face, and he can see you through your camera. It runs on your own computer's graphics card, and the cartoon Ali keeps working if it is off or fails.
+Live Kim is a photoreal, hands-free video call with Kim. You speak, she answers in a moving face, and she can see you through your camera. It runs on your own computer's graphics card. There is no text-only chat to fall back on: when a video call cannot run, the page says why.
 
 ### What the computer needs
 
@@ -117,7 +117,7 @@ Live Ali is a photoreal, hands-free video call with Ali. You speak, he answers i
 
 1. Build the avatar engine: `bash live/build-avatar.sh`.
 2. Download the models. When the build finishes it prints the command, which looks like `bash ~/.cache/eluvo/avatar-service/scripts/download_models.sh live/models`. This is a large download and happens once.
-3. Put Ali's portrait at `live/models/avatars/ali.png`. It must be:
+3. Put Kim's portrait at `live/models/avatars/kim.png`. It must be:
    - head and shoulders, facing the camera;
    - mouth closed;
    - evenly lit;
@@ -130,53 +130,54 @@ Live Ali is a photoreal, hands-free video call with Ali. You speak, he answers i
 node tools/start.mjs --live
 ```
 
-Either `docker compose` (the plugin) or `docker-compose` (the standalone program) works; the start-up uses whichever is installed. The first start builds engines and takes 5 to 15 minutes. Later starts are quicker. The program waits for Kokoro (his voice), Whisper (his hearing) and the avatar (his face), and prints a line for each one when it is ready. If one is not ready after 15 minutes, it says which, and starts without Live. `--no-open` still works with `--live`.
+Either `docker compose` (the plugin) or `docker-compose` (the standalone program) works; the start-up uses whichever is installed. The first start builds engines and takes 5 to 15 minutes. Later starts are quicker. The program waits for Kokoro (her voice), Whisper (her hearing) and the avatar (her face), and prints a line for each one when it is ready. If one is not ready after 15 minutes, it says which, and starts without Live. `--no-open` still works with `--live`.
 
 ### During a call
 
-- **Reply buttons.** When Ali has finished saying a reply, up to three short replies he suggested appear over the bottom of the video. Tapping one sends it as your turn, with no microphone needed. After his greeting, the page's opening replies (such as "I feel stuck") appear if he suggested none. They go away when you start talking, tap one, or he starts a new reply.
-- **Say that again.** Ali says his last finished reply again, in the same mood, without asking Claude, and nothing is added to the conversation. It does not count against the daily limit, works at most once every 3 seconds, and does nothing while he is still talking or thinking. Talking over him stops it.
-- **Slower / Normal speed.** Ali speaks at 0.9 times his usual speed (never below 0.8 or above 1.3) from his next sentence group on, for this call only.
-- **C-Quest and Free chat.** Two buttons start a call: **Start C-Quest** (the story) or **Free chat** (a relaxed open conversation on anything, with the same safety rules and no story). During a call one button switches to the other: Ali stops, and greets you again in the new mode. Free chat has its own conversation, saved in this browser apart from the C-Quest story, and the two never mix. **Clear free chat** (on the video and in the transcript, during a free chat) and **Clear free chat history** (beside the start buttons, while one is saved) delete it after a second tap. Free chat keeps to friendly topics for a young audience: no flirting, romance or sexual talk, no role-play as anyone else, and balanced views on contested political or religious questions. A switch counts against the daily limit and works at most once every 5 seconds.
-- **Ali or Kim.** Before a call the page shows the guides the avatar service has (each with a small face picture) next to the start buttons. The choice is remembered in this browser. To change guide, end the call. Each guide has their own C-Quest story in this browser (Ali's is the one the typed chat uses), so a story begun with one is never continued by the other. The free chat is one conversation, and each of its lines keeps the name of the guide who said it.
-- **Pause / Resume.** Pause stops Ali if he is talking and stops listening: the microphone sends nothing until you press Resume, and the avatar shows no listening gestures. The 30-minute limit still applies. Mute is different: it only turns your microphone off, and Ali may keep talking.
+- **Reply buttons.** When Kim has finished saying a reply, up to three short replies she suggested appear over the bottom of the video. Tapping one sends it as your turn, with no microphone needed. After her greeting, the page's opening replies (such as "I feel stuck") appear if she suggested none. They go away when you start talking, tap one, or she starts a new reply.
+- **Say that again.** Kim says her last finished reply again, in the same mood, without asking Claude, and nothing is added to the conversation. It does not count against the daily limit, works at most once every 3 seconds, and does nothing while she is still talking or thinking. Talking over her stops it.
+- **Slower / Normal speed.** Kim speaks at 0.9 times her usual speed (never below 0.8 or above 1.3) from her next sentence group on, for this call only.
+- **C-Quest and Free chat.** Before a call you choose **C-Quest** (the story) or **Free chat** (a relaxed open conversation on anything, with the same safety rules and no story), then press **Call Kim**. During a call one button switches to the other: Kim stops, and greets you again in the new mode. Free chat has its own conversation, saved in this browser apart from the C-Quest story, and the two never mix. **Clear free chat** (on the video and in the transcript, during a free chat) and **Clear free chat history** (under the Call button, while one is saved) delete it after a second tap. Free chat keeps to friendly topics for a young audience: no flirting, romance or sexual talk, no role-play as anyone else, and balanced views on contested political or religious questions. A switch counts against the daily limit and works at most once every 5 seconds.
+- **One guide.** Kim is the only AI professional, so there is nothing to choose. A choice an older page saved in this browser (or a story begun before Kim) is hers now. `/api/health` says a call can run only when the avatar service has Kim (`liveWhy: "no_avatar"` otherwise).
+- **Type instead of speaking.** A text box in the call sends a typed message (up to 1000 characters) as your turn. It needs no microphone, so it works while muted, and it resumes a paused call. A message typed while your last spoken turn is still being transcribed waits for those words, so both lines are kept, in order.
+- **Pause / Resume.** Pause stops Kim if she is talking and stops listening: the microphone sends nothing until you press Resume, and the avatar shows no listening gestures. The 30-minute limit still applies. Mute is different: it only turns your microphone off, and Kim may keep talking.
 
 The page and the server talk over the WebSocket at `/api/live`, in JSON:
 
-- **Page to server:** `auth`, `start` (`{avatarSessionId, mode, avatar}`: `mode` is `"quest"` (the default) or `"free"`, `avatar` is `"ali"` (the default) or `"kim"` and must be the avatar the video session was made for; anything else gets `bad_request`), `hello`, `mode` (a switch: `{value: "quest" | "free", state, history, frame?}`, with that mode's own state and history), `turn` (a recording), `turn_text` (a tapped reply: `{text, frame?, state, history}`, text 1 to 300 characters, counted against the daily limit like a spoken turn), `interrupt`, `speech_start`, `pause` (a short silence), `spoke`, `done_speaking`, and the controls `repeat`, `pace` (`{value: "slow"}` or `"normal"`), `pause_call` and `resume_call`.
-- **Server to page:** `ready`, `mode` (`{value, ok}`: the answer to every switch, with the mode the call is in now. `ok: true`: the switch is done, and the greeting in the new mode follows, as after `hello`. `ok: false`: refused, and the call stays in `value`. The page always takes `value` as the call's mode), `transcript`, `state` (`thinking`, `speaking` or `listening`), `reply_delta` (`{text, piece}`, plus `replay: true` when Ali is saying a reply again), `story`, `error`. The `listening` that ends a reply (or a replay) has `canRepeat`: `true` when a finished reply is stored for "Say that again". The page enables that button from it, and only while Ali has nothing more to say.
+- **Page to server:** `auth`, `start` (`{avatarSessionId, mode, avatar}`: `mode` is `"quest"` (the default) or `"free"`, `avatar` is `"kim"` (the default, and the only one) and must be the avatar the video session was made for; anything else gets `bad_request`), `hello`, `mode` (a switch: `{value: "quest" | "free", state, history, frame?}`, with that mode's own state and history), `turn` (a recording), `turn_text` (a tapped reply: `{text, frame?, state, history}`, text 1 to 300 characters; or a typed message, with `typed: true`, up to 1000; control characters and line breaks in it become spaces; counted against the daily limit like a spoken turn), `interrupt`, `speech_start`, `pause` (a short silence), `spoke`, `done_speaking`, and the controls `repeat`, `pace` (`{value: "slow"}` or `"normal"`), `pause_call` and `resume_call`.
+- **Server to page:** `ready`, `mode` (`{value, ok}`: the answer to every switch, with the mode the call is in now. `ok: true`: the switch is done, and the greeting in the new mode follows, as after `hello`. `ok: false`: refused, and the call stays in `value`. The page always takes `value` as the call's mode), `transcript`, `state` (`thinking`, `speaking` or `listening`), `reply_delta` (`{text, piece}`, plus `replay: true` when Kim is saying a reply again), `story`, `error`. The `listening` that ends a reply (or a replay) has `canRepeat`: `true` when a finished reply is stored for "Say that again". The page enables that button from it, and only while Kim has nothing more to say.
 
 The first message must be `auth`, or the socket is closed (4401). After that, an unknown or malformed message, or a call message sent before `start`, gets `error` `bad_request`, and the call goes on. A malformed `turn` or `turn_text` also gets a `listening` after the error.
 
-A `mode` switch closes the call's brain and starts one with the other rules (`rules-<guide>-<mode>.txt`). If Ali is talking or thinking he is stopped first (`listening`), then the server sends `mode`, then the greeting, chosen for the mode. The camera-picture count carries on across a switch. A switch to the mode already on gets only `mode` with `ok: false`. A malformed switch, one within 5 seconds of the last one, past the daily limit, while the call is paused, or one whose new brain could not be made gets `error` (`bad_request`, `rate_limited`, `paused` or `brain_failed`), then `listening`, then `mode` with `ok: false`, and the mode stays as it was. While a switch is on its way the page treats any other error as a note only (one that ends the call still ends it), so an error from the turn before cannot undo a switch the server made. A switch before the call's greeting (`hello`) is refused with `bad_request`, so two greetings can never cross. The new brain is made before the switch is counted, so one that cannot be made costs nothing. A transcript or story from the mode being left that arrives while the switch is on its way is kept in that mode (the line in its history, the story's state in its state), never dropped. `hello` is still allowed once per call; the switch greeting is separate and counted. `POST /avatar/sessions` takes `{avatar}`, which must be a guide the server has rules for and an avatar the avatar service lists (`GET /v1/avatars`), or it gets 400 `bad_request`; with none, the server's default is used. `/api/health` lists the guides a call can have as `avatars` (`[{id, name, image}]`) when Live is on. `image` is `live/thumbs/<id>.jpg`, a 160 px face thumbnail the server makes from the portrait at start-up (with ffmpeg; `""` when it could not). The portraits themselves, and everything else under `live/models/`, are never served.
+A `mode` switch closes the call's brain and starts one with the other rules (`rules-<guide>-<mode>.txt`). If Kim is talking or thinking she is stopped first (`listening`), then the server sends `mode`, then the greeting, chosen for the mode. The camera-picture count carries on across a switch. A switch to the mode already on gets only `mode` with `ok: false`. A malformed switch, one within 5 seconds of the last one, past the daily limit, while the call is paused, or one whose new brain could not be made gets `error` (`bad_request`, `rate_limited`, `paused` or `brain_failed`), then `listening`, then `mode` with `ok: false`, and the mode stays as it was. While a switch is on its way the page treats any other error as a note only (one that ends the call still ends it), so an error from the turn before cannot undo a switch the server made. A switch before the call's greeting (`hello`) is refused with `bad_request`, so two greetings can never cross. The new brain is made before the switch is counted, so one that cannot be made costs nothing. A transcript or story from the mode being left that arrives while the switch is on its way is kept in that mode (the line in its history, the story's state in its state), never dropped. `hello` is still allowed once per call; the switch greeting is separate and counted. `POST /avatar/sessions` takes `{avatar}`, which must be a guide the server has rules for and an avatar the avatar service lists (`GET /v1/avatars`), or it gets 400 `bad_request`; with none, the server's default is used. `/api/health` lists the guides a call can have as `avatars` (`[{id, name, image}]`) when Live is on. `image` is `live/thumbs/<id>.jpg`, a 160 px face thumbnail the server makes from the portrait at start-up (with ffmpeg; `""` when it could not). The portraits themselves, and everything else under `live/models/`, are never served.
 
 A `turn` or `turn_text` that arrives while the call is paused gets `error` `paused` ("The call is paused."), then `listening`. It is not counted against the daily limit, and the call stays paused: only `resume_call` resumes it. The page keeps Pause, Slower and Say that again disabled until the call is up, so nothing they send is lost while it is connecting.
 
-### When Ali answers
+### When Kim answers
 
 The page decides when you have finished speaking, on your own computer: no extra audio is sent, and there is no extra trip to the server.
 
 - Whenever you go quiet for 0.2 s, in anything long enough to count as speech at all (0.25 s, the voice detector's own minimum, so a quick "Yes." counts too), a small model (Smart Turn v3.2, about 8 MB, see `live/README.md`) listens to what you said so far and judges whether you sound finished.
-- If it is fairly sure you have finished, Ali answers straight away.
-- If not, it does not ask again during that same quiet spell, and Ali waits up to 1.6 s of quiet, so a pause to think does not cut you off. (The model grows surer you have finished the longer the quiet lasts, so asking again would end a mid-thought pause early.) If you start speaking again, your next pause gets its own check.
+- If it is fairly sure you have finished, Kim answers straight away.
+- If not, it does not ask again during that same quiet spell, and Kim waits up to 1.6 s of quiet, so a pause to think does not cut you off. (The model grows surer you have finished the longer the quiet lasts, so asking again would end a mid-thought pause early.) If you start speaking again, your next pause gets its own check.
 - Without the model the page waits for a plain 0.7 s pause, as before. That happens when the model was never fetched, cannot load, or fails during a call (an error, or no answer within 0.8 s); the browser console then says so in one line.
 - Mute and Pause make the model forget the audio it kept, so it never hears anything said before them.
-- Talking over Ali stops him after 0.4 s of speech, counted within a plain 0.7 s window: the count starts again after 0.7 s of quiet, even though your turn can now stay open for 1.6 s. So "mm" … "right" a second apart does not cut him off. `--live` fetches the model on first use, or run `node tools/live/fetch-turn.mjs`.
+- Talking over Kim stops her after 0.4 s of speech, counted within a plain 0.7 s window: the count starts again after 0.7 s of quiet, even though your turn can now stay open for 1.6 s. So "mm" … "right" a second apart does not cut her off. `--live` fetches the model on first use, or run `node tools/live/fetch-turn.mjs`.
 - Add `?turn=off` to the page address (for example `quest.html?turn=off`) to switch the model off and compare.
-- The model only decides *when* your turn ends. Whether it is sent works as before: Mute and Pause still send nothing, and a short "mm" over Ali is still dropped, but only if he is still talking when it ends. A quick "Yes." that starts as he finishes his question is a turn.
-- **A sentence that goes on.** Ali thinking about your turn is not Ali talking. If you add something before his reply to that turn starts ("I've got an interview on Friday." … "At Google."), the page sends one turn with both recordings, 0.2 s apart (never over 30 s in all; past that, the new part goes alone). The server stops the old turn, as for any new turn, and Ali answers both together. Your line appears once in the conversation, as the whole. The page keeps the last turn's recording in memory only for this, until his reply starts, the call ends, or 30 s pass.
+- The model only decides *when* your turn ends. Whether it is sent works as before: Mute and Pause still send nothing, and a short "mm" over Kim is still dropped, but only if she is still talking when it ends. A quick "Yes." that starts as she finishes her question is a turn.
+- **A sentence that goes on.** Kim thinking about your turn is not Kim talking. If you add something before her reply to that turn starts ("I've got an interview on Friday." … "At Google."), the page sends one turn with both recordings, 0.2 s apart (never over 30 s in all; past that, the new part goes alone). The server stops the old turn, as for any new turn, and Kim answers both together. Your line appears once in the conversation, as the whole. The page keeps the last turn's recording in memory only for this, until her reply starts, the call ends, or 30 s pass.
 
 The settings are constants at the top of `live-media.js`:
 
 | Constant | Value | What it does |
 |---|---|---|
 | `TURN_CHECK_MS` | `200` | How long a quiet spell lasts before the model is asked. Each quiet spell is checked once. |
-| `TURN_DONE_P` | `0.6` | How sure the model must be that you have finished (0 to 1) for Ali to answer at once. |
+| `TURN_DONE_P` | `0.6` | How sure the model must be that you have finished (0 to 1) for Kim to answer at once. |
 | `MIN_SPEECH_MS` | `250` | The least speech the voice detector sends as a turn at all. Every segment that long is checked. |
 | `REDEMPTION_MS` | `1600` | The longest quiet spell before your turn ends anyway, while the model is on. |
 | `PLAIN_REDEMPTION_MS` | `700` | The quiet spell that ends a turn when the model is off. Also the quiet that starts the barge-in count again. |
 | `TURN_TIMEOUT_MS` | `800` | The longest the model may take to answer. Longer counts as a failure: the plain pause for the rest of the call. |
-| `BARGE_MS` | `400` | The speech, within one 0.7 s window, that stops Ali when you talk over him. |
+| `BARGE_MS` | `400` | The speech, within one 0.7 s window, that stops Kim when you talk over her. |
 | `PRE_SPEECH_MS` | `500` | The sound kept before the first moment the detector calls speech. The detector notices speech up to 0.3 s after it starts, so less than this can cut the first sound of a short answer. |
 | `MAX_CLIP_S` | `30` | The longest recording sent as one turn, a merged one included. |
 | `JOIN_GAP_MS` | `200` | The silence put between the two recordings of a merged turn. |
@@ -197,22 +198,22 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 | `LLM_KEEP_PROCESS` | off | `1` keeps one Claude Code process for the whole call, which sends earlier pictures again; owner testing only (for comparing the timing). |
 | `AVATAR_BASE_URL` | `http://127.0.0.1:4040` with `--live` | Where the avatar service is. |
 | `AVATAR_API_TOKEN` | a random one for each `--live` run | A password for the avatar service. `--live` passes it to the avatar and makes one up if you set none. It never reaches the browser. |
-| `AVATAR_NAME` | `ali` with `--live` | Which portrait to use (`live/models/avatars/<name>.png`). |
+| `AVATAR_NAME` | `kim` with `--live` | Which portrait to use (`live/models/avatars/<name>.png`). |
 | `AVATAR_EMO_MAP` | none | Which expression each mood uses. The values are to be chosen from test renders (not measured yet). |
-| `AVATAR_SPEED_MAP` | `neutral:1.08,warm:1.08,happy:1.12,concerned:1.02,surprised:1.12` | How fast Ali speaks in each mood, sent with every sentence group he says. Same `mood:number` form as `AVATAR_EMO_MAP`; each number must be 0.8 to 1.3, and a mood left out (or out of range) keeps its default. For a guide other than Ali, every speed is scaled by that guide's `speed` in `live/avatars.json` over Ali's 1.08 (Kim, 1.05: about 0.99 to 1.09); Ali's are sent as they are. |
+| `AVATAR_SPEED_MAP` | `neutral:1.08,warm:1.08,happy:1.12,concerned:1.02,surprised:1.12` | How fast Kim speaks in each mood, sent with every sentence group she says. Same `mood:number` form as `AVATAR_EMO_MAP`; each number must be 0.8 to 1.3, and a mood left out (or out of range) keeps its default. The defaults are tuned for a voice whose own speed is 1.08: every speed is scaled by the guide's `speed` in `live/avatars.json` over 1.08 (Kim, 1.05: about 0.99 to 1.09). |
 | `AVATAR_ICE_SERVERS` | the avatar service's own | A list that replaces the connection helpers (STUN and TURN servers). Needed for stage 2. |
 | `WHISPER_MODEL` | `Systran/faster-whisper-small.en` with `--live`, otherwise `whisper-1` | The model name sent to Whisper. With `--live` it is the model the local Whisper loads. |
 | `WHISPER_PORT` | `8002` | The host port the local Whisper listens on, read by `live/docker-compose.live.yml` and by `--live` (which sets `OPENAI_BASE_URL` to match unless you set it). 8002 is used because 8001 is often taken by other tools; change `WHISPER_PORT` (it moves the container and `OPENAI_BASE_URL` together). |
 | `TRUST_PROXY` | unset (`X-Forwarded-For`) | `cloudflare` when a Cloudflare Tunnel is in front of the server. See "Keeping costs under control". `--live` never sets it. |
 | `LIVE_MAX_CALL_MS` | `1800000` (30 minutes) | The longest a call can last. |
 | `LIVE_SWITCH_MS` | `5000` | The shortest time between two switches between C-Quest and Free chat in one call. |
-| `LIVE_FRAME_EVERY` | `10` | A camera picture goes to Claude with every Nth turn (spoken and tapped turns both count; repeats, refused turns and empty transcripts do not). A whole number from 0 to 100; `1` is every turn, `0` is never apart from the greeting and the next rule. Any other value means `10`. Ali is also shown a picture on a turn where you clearly ask him to look ("can you see", "what am I holding", "how do I look" and so on). The page captures a small picture (at most 512 px wide) with every turn, and the server drops it unless one of these applies. Fewer pictures means faster replies, because a reply with a picture starts a fresh Claude Code process. |
-| `LIVE_NUDGE_MS` | `5000` | How long you can stay silent after Ali has finished before he checks in once ("No rush, want me to say that again?"). Any sound from you cancels it, and there is no second one until you have spoken. Never while paused or muted, during a switch, after a support reply, or after he has said to take your time. The conversation records your line as `(quiet)`. A whole number from 0 to 60000; `0` is never. |
-| `LIVE_FRAME_HELLO` | `1` | `0` stops the greeting from carrying a picture (the greeting is when Ali makes his one first-look remark). |
+| `LIVE_FRAME_EVERY` | `10` | A camera picture goes to Claude with every Nth turn (spoken and tapped turns both count; repeats, refused turns and empty transcripts do not). A whole number from 0 to 100; `1` is every turn, `0` is never apart from the greeting and the next rule. Any other value means `10`. Kim is also shown a picture on a turn where you clearly ask her to look ("can you see", "what am I holding", "how do I look" and so on). The page captures a small picture (at most 512 px wide) with every turn, and the server drops it unless one of these applies. Fewer pictures means faster replies, because a reply with a picture starts a fresh Claude Code process. |
+| `LIVE_NUDGE_MS` | `5000` | How long you can stay silent after Kim has finished before she checks in once ("No rush, want me to say that again?"). Any sound from you cancels it, and there is no second one until you have spoken. Never while paused or muted, during a switch, after a support reply, or after she has said to take your time. The conversation records your line as `(quiet)`. A whole number from 0 to 60000; `0` is never. |
+| `LIVE_FRAME_HELLO` | `1` | `0` stops the greeting from carrying a picture (the greeting is when Kim makes her one first-look remark). |
 
 ### Privacy
 
-- A picture is sent to Claude with the greeting, every tenth turn, and when you ask Ali to look. Pictures are never stored, and earlier pictures are not sent again.
+- A picture is sent to Claude with the greeting, every tenth turn, and when you ask Kim to look. Pictures are never stored, and earlier pictures are not sent again.
 - Camera pictures and audio are handled in memory. This program never writes them to disk or to its logs.
 - Nothing is captured before you press Start live.
 - With the `claude-code` backend, Claude Code itself leaves a small file under `~/.claude/sessions/` with process details. It holds no conversation, picture or audio.
@@ -221,9 +222,9 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 
 The `claude-code` backend uses the owner's Claude subscription. Only the owner may use it. For anyone else, set `LLM_BACKEND=anthropic` and an Anthropic API key.
 
-### Choosing Ali's Claude model
+### Choosing Kim's Claude model
 
-`LLM_MODEL` in `server/.env` selects the Claude model for live calls. To compare models for first-word speed and reply format, run the benchmark from a plain terminal. It makes about 24 real calls on your Claude subscription, sends text only, and prints only timings and check names, never what Ali said:
+`LLM_MODEL` in `server/.env` selects the Claude model for live calls. To compare models for first-word speed and reply format, run the benchmark from a plain terminal. It makes about 24 real calls on your Claude subscription, sends text only, and prints only timings and check names, never what Kim said:
 
 ```
 env -i HOME="$HOME" PATH="$PATH" USER="$USER" LANG="${LANG:-C.UTF-8}" node tools/live/bench-brain.mjs --out bench-brain.json
@@ -249,14 +250,14 @@ Only one person can use Live at a time.
 On the machine itself, run `curl localhost:8787/api/live/stats`. It shows how long each step of a call takes. Other computers cannot see it.
 
 It also counts, since the server started, numbers only:
-- `noReply`: why turns ended with no reply. `empty_transcript` (Whisper heard no words), `stt_failed`, `interrupted_before_stt` and `interrupted_in_brain` (a newer turn or a stop came first), `merged` (a sentence that went on joined it), `paused`, and, for sounds the page never sent, `too_short` (under the detector's or the page's minimum), `ignored_noise` (a sound over Ali that was not real speech) and `background` (a voice further away, such as a TV or people nearby: not clearly louder than the room, so it started no turn, stopped nothing and joined no turn). The page keeps the room's level over the last 12 s (frames outside the person's own turns, her voice playing included) and the person's own level from their transcribed turns, as numbers in memory only; a segment counts as the person when it is 8 dB or more above the room and, while other voices are about, not more than 10 dB below the person (the second loudest of their last five transcribed turns). Each dropped clip's log line gives `db=` (its level) and `bg=` (the room's), in dBFS.
-- `bargeIns`: how often your real speech stopped Ali's voice, and `bargeEmpty`: how many of those turns had no words, which points to Ali's own voice or a noise reaching the microphone.
-- `missed`: how often Ali said "Sorry, I missed that" (below).
+- `noReply`: why turns ended with no reply. `empty_transcript` (Whisper heard no words), `stt_failed`, `interrupted_before_stt` and `interrupted_in_brain` (a newer turn or a stop came first), `merged` (a sentence that went on joined it), `paused`, and, for sounds the page never sent, `too_short` (under the detector's or the page's minimum), `ignored_noise` (a sound over Kim that was not real speech) and `background` (a voice further away, such as a TV or people nearby: not clearly louder than the room, so it started no turn, stopped nothing and joined no turn). The page keeps the room's level over the last 12 s (frames outside the person's own turns, her voice playing included) and the person's own level from their transcribed turns, as numbers in memory only; a segment counts as the person when it is 8 dB or more above the room and, while other voices are about, not more than 10 dB below the person (the second loudest of their last five transcribed turns). Each dropped clip's log line gives `db=` (its level) and `bg=` (the room's), in dBFS.
+- `bargeIns`: how often your real speech stopped Kim's voice, and `bargeEmpty`: how many of those turns had no words, which points to Kim's own voice or a noise reaching the microphone.
+- `missed`: how often Kim said "Sorry, I missed that" (below).
 - `rescued`: how many spoken turns the page sent although its detector called them a misfire (too little speech for it). That happens when the guide is quiet and the sound still looks like speech: at least 0.45 s long, with 6 frames scored 0.35 or more (or 3 scored 0.5 or more) and a peak of 0.6 or more. A microphone with echo cancelling and noise suppression can make a clear answer score that low. Whisper decides: a rescued turn with no words is only counted (`empty_transcript`), and gets no "missed" line.
 
 The console shows the same: each turn's timing line ends in `no_reply=<reason>` when it got no reply, a page-dropped sound prints `[live] turn no_reply=<reason>`, and each call ends with one `[live] call …` line of its counts. No words or audio are ever printed.
 
-When a turn with at least 0.25 s of real speech comes back from Whisper with no words, Ali says one short line such as "Sorry, I missed that. Say it again?" through the avatar (not Claude), at most once every 20 s. The conversation records your line as `(inaudible)`. The local Whisper is always asked with `vad_filter=false`, since the page's own detector already decided what is speech.
+When a turn with at least 0.25 s of real speech comes back from Whisper with no words, Kim says one short line such as "Sorry, I missed that. Say it again?" through the avatar (not Claude), at most once every 20 s. The conversation records your line as `(inaudible)`. The local Whisper is always asked with `vad_filter=false`, since the page's own detector already decided what is speech.
 
 ### Licence note
 
@@ -266,11 +267,11 @@ Ditto's face-detection models appear to derive from InsightFace, which is licens
 
 The server and page were tested end to end against stand-in services that imitate Anthropic, ElevenLabs and OpenAI. They have not yet been run with real keys, so the first run with yours is the real test. The start program was tested on Linux; `start.bat` has not been run on Windows, nor `start.command` on a Mac. The request formats for ElevenLabs and OpenAI were taken from their public documentation as of November 2026.
 
-Live Ali: unit and integration tests ran against stand-ins, and a headless browser check ran against stand-ins. The real avatar, Kokoro and Whisper on the GPU have not been run yet. The frame rate, the timing, talking over Ali, and vision have not been run yet either. The start program's `--live` steps were tested with fakes, not with real Docker.
+Live Kim: unit and integration tests ran against stand-ins, and a headless browser check ran against stand-ins. The real avatar, Kokoro and Whisper on the GPU have not been run yet. The frame rate, the timing, talking over Kim, and vision have not been run yet either. The start program's `--live` steps were tested with fakes, not with real Docker.
 
 Known limits of Live:
 
 - A dropped connection ends the call with a plain note. There is no automatic reconnect: press Start live again, and the saved story carries on.
-- After a late interruption, the saved conversation can include a sentence Ali was cut off before finishing.
-- A cough or other short noise can cut Ali off without starting a turn.
+- After a late interruption, the saved conversation can include a sentence Kim was cut off before finishing.
+- A cough or other short noise can cut Kim off without starting a turn.
 - Sentence splitting does not break after a closing quote, so a quoted sentence and the one after it are spoken as one.

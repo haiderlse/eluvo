@@ -14,7 +14,7 @@ async function makeClient(env) {
 }
 
 // The API needs a list that starts with the person and alternates. A live call's history can start with
-// Ali's greeting, and a cut turn can leave two person turns in a row, so: drop leading assistant turns,
+// Kim's greeting, and a cut turn can leave two person turns in a row, so: drop leading assistant turns,
 // merge neighbours with the same role, and fold a trailing person turn into the new message.
 export function buildMessages(history, { state, text, frame, profile }) {
   const turns = [];

@@ -1,6 +1,6 @@
-# Live Ali: the three GPU services, all on one RTX 5060 Ti (Blackwell).
+# Live Kim: the three GPU services, all on one RTX 5060 Ti (Blackwell).
 #   docker-compose -f live/docker-compose.live.yml up -d kokoro whisper     # no portrait needed
-#   docker-compose -f live/docker-compose.live.yml up -d avatar              # needs live/models/avatars/ali.png
+#   docker-compose -f live/docker-compose.live.yml up -d avatar              # needs live/models/avatars/kim.png
 # (this host has only the standalone docker-compose; with the Compose plugin, `docker compose` takes the same arguments)
 # Images are pinned; see live/README.md for how each tag was chosen.
 x-gpu: &gpu
@@ -33,7 +33,7 @@ services:
       AVATAR_MAX_SPEAKERS: "1"
       AVATAR_CORS_ORIGINS: http://localhost:8787,http://127.0.0.1:8787
       AVATAR_ICE_SERVERS: ${AVATAR_ICE_SERVERS:-}
-      # Livelier Ali (live/README.md "Head movement, gestures and speed"). Changing the gesture scale, the idle length or the
+      # A livelier guide (live/README.md "Head movement, gestures and speed"). Changing the gesture scale, the idle length or the
       # anchors re-renders the idle loop and gesture clips on the next start (40-50 s here).
       AVATAR_POSE_GAIN: "1.5"              # head motion while speaking x1.5 (patch_pose_gain.py); idle and gestures unchanged
       AVATAR_STREAM_LINGER_S: "4.0"        # one Ditto stream per reply: a late piece no longer restarts the head (patch_stream_linger.py)
@@ -42,11 +42,11 @@ services:
       AVATAR_LISTEN_GESTURE_MAX_S: "7"
       AVATAR_IDLE_LOOP_SECONDS: "20"       # a longer idle loop repeats less visibly (upstream 8 s)
       AVATAR_GESTURE_ANCHORS: "4"          # more splice points: a gesture starts sooner and joins more smoothly
-      AVATAR_GESTURE_CLIPS: "nod,tilt,smile,think"  # glance_down reads as a wince on Ali's portrait, so it is left out; think: the thinking look (patch_handover.py)
+      AVATAR_GESTURE_CLIPS: "nod,tilt,smile,think"  # glance_down read as a wince on the portrait it was measured on, so it is left out; think: the thinking look (patch_handover.py)
     volumes:
       - ./models:/models
       - ./data:/data
-      # Ali's voice and default face class. Without this file the service falls back to its own default voice.
+      # Kim's voice and default face class. Without this file the service falls back to its own default voice.
       - ./avatars.json:/models/avatars/avatars.json:ro
 
   kokoro:

@@ -17,7 +17,7 @@ const MAX_CALL_MS = 30 * 60 * 1000;
 const MAX_VAD_MS = 5000;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const MAX_TEXT = 300; // a tapped reply
-const MAX_TYPED = 1000; // a typed message: turn_text with typed: true
+const MAX_TYPED = 1000; // a typed message (the call's text box): turn_text with typed: true
 const PACES = new Set(['slow', 'normal']);
 const DEFAULT_PERSONA = 'kim'; // the site has one AI professional
 const REVOKE_MS = 250; // a revoked socket that has not closed by then is cut off
@@ -58,8 +58,13 @@ export function parseNudgeMs(v) {
   const n = Number(s);
   return n <= 60000 ? n : NUDGE_MS;
 }
-const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
+const BUSY_MESSAGE = 'Kim is with someone right now. Try again in a few minutes.';
 const SIGNED_OUT_MESSAGE = 'You are signed out. Sign in to carry on.';
+
+// What a person typed or tapped, as plain text: control characters (C0, C1) and line or paragraph separators become
+// spaces before it is used, so a message can never start a line of its own ("\nKim: ...") in what the brain reads.
+const NOT_PLAIN = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
+export const plainText = (s) => String(s).replace(NOT_PLAIN, ' ');
 
 const logError = (err) => console.error('[live] handler error:', err?.name, err?.code || '');
 
@@ -89,7 +94,7 @@ function b64(value, { required }) {
 //     merge (mergeStop), when an accepted turn replaces the one before it (merge) or was typed or tapped (typed), and when a turn is refused before it
 //     reached the session (cancelMerge), and is ended with the reason the call closed (cap, heartbeat, ended: the page
 //     closed it, or dropped).
-// start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'kim' (default) | 'ali' }. A call keeps its persona;
+// start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'kim' (the one AI professional, and the default) }. A call keeps its persona;
 // its mode can change with { type: 'mode', value, state, history, frame }.
 // One line of counts when a call ends: numbers and reason names only.
 function callLine(c) {
@@ -201,7 +206,7 @@ export function attachLive(server, deps) {
       jobs.push(fn);
       jobsDue ??= setImmediate(runJobs);
     };
-    // one timing line per turn: when Ali starts speaking, or when the turn ends without that
+    // one timing line per turn: when Kim starts speaking, or when the turn ends without that
     const logTurn = () => {
       if (!unlogged) return;
       const line = stats.turnLine(unlogged);
@@ -244,7 +249,8 @@ export function attachLive(server, deps) {
       const out = {
         frame: b64(msg.frame, { required: false }),
         state: deps.cleanState(msg.state),
-        history: deps.cleanHistory(msg.history),
+        // the history is the page's word for what was said: the same plain text, and nothing that is empty once cleaned
+        history: deps.cleanHistory(msg.history).map((t) => ({ ...t, content: plainText(t.content).trim() })).filter((t) => t.content),
       };
       if (audio) {
         if (msg.speechMs !== undefined && (typeof msg.speechMs !== 'number' || !Number.isFinite(msg.speechMs))) throw bad('speechMs');
@@ -293,7 +299,7 @@ export function attachLive(server, deps) {
         deps.avatar.close(sessionId).catch(() => {}); // do not leak the video session
         deps.releaseSession(sessionId);
         sessionId = null;
-        fail('server_error', 'Ali is not available right now.');
+        fail('server_error', 'Kim is not available right now.');
         ws.close(1011, 'brain');
         return;
       }
@@ -399,9 +405,9 @@ export function attachLive(server, deps) {
     // transcription (and so no stt_done mark). Both are shown, answered and saved like a spoken line.
     function turnText(msg) {
       const arrival = Date.now();
-      const text = typeof msg.text === 'string' ? msg.text.trim() : '';
+      const text = typeof msg.text === 'string' ? plainText(msg.text).trim() : '';
       const p = parsed(() => {
-        if (msg.typed !== undefined && typeof msg.typed !== 'boolean') throw bad('typed');
+        if (msg.typed !== undefined && typeof msg.typed !== 'boolean') throw bad('flags');
         if (!text || text.length > (msg.typed === true ? MAX_TYPED : MAX_TEXT)) throw bad('text');
         return payload(msg, { audio: false });
       });
