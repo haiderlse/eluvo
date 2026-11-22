@@ -247,10 +247,10 @@ test('verifyIdToken and the key list, on their own', async () => {
   let loads = 0;
   let t = 1_000_000;
   const jwks = createJwks({ load: async () => { loads += 1; return { keys: [KEY.jwk, { kty: 'EC', kid: 'ec' }, { kty: 'RSA', kid: 'enc', use: 'enc', n: KEY.jwk.n, e: KEY.jwk.e }] }; }, now: () => t });
-  const claims = { iss: issuer, aud: CLIENT_ID, exp: 2000, iat: 900, nonce: 'n1', email: 'a@b.co', email_verified: true };
+  const claims = { iss: issuer, aud: CLIENT_ID, exp: 2000, iat: 900, nonce: 'n1', email: 'a@example.com', email_verified: true };
   const check = (token, extra = {}) => verifyIdToken(token, { keyFor: jwks.keyFor, issuer, audience: CLIENT_ID, nonce: 'n1', now: () => t, ...extra });
   const got = await check(sign(claims, KEY));
-  assert.deepEqual([got.email, got.email_verified, got.nonce], ['a@b.co', true, 'n1']);
+  assert.deepEqual([got.email, got.email_verified, got.nonce], ['a@example.com', true, 'n1']);
   await check(sign(claims, KEY));
   assert.equal(loads, 1, 'the keys are cached');
   await assert.rejects(check(sign(claims, KEY, { kid: 'nope' })), (e) => e.code === 'bad_token');
@@ -265,8 +265,8 @@ test('verifyIdToken and the key list, on their own', async () => {
   await check(sign({ ...claims, exp: t / 1000 + 60 }, KEY));
   assert.equal(loads, 3, 'and the list is fetched again when it is old');
   await assert.rejects(check(sign({ ...claims, exp: t / 1000 + 60, aud: [CLIENT_ID, 'other'], azp: 'other' }, KEY)), (e) => e.code === 'bad_token');
-  assert.equal((await check(sign({ ...claims, exp: t / 1000 + 60, aud: [CLIENT_ID, 'other'], azp: CLIENT_ID }, KEY))).email, 'a@b.co');
-  assert.equal((await check(sign({ ...claims, exp: t / 1000 + 60, email_verified: 'true' }, KEY))).email, 'a@b.co', 'LinkedIn sometimes sends it as text');
+  assert.equal((await check(sign({ ...claims, exp: t / 1000 + 60, aud: [CLIENT_ID, 'other'], azp: CLIENT_ID }, KEY))).email, 'a@example.com');
+  assert.equal((await check(sign({ ...claims, exp: t / 1000 + 60, email_verified: 'true' }, KEY))).email, 'a@example.com', 'LinkedIn sometimes sends it as text');
   await assert.rejects(check(sign({ ...claims, exp: t / 1000 + 60, iat: t / 1000 + 3600 }, KEY)), (e) => e.code === 'bad_token', 'made in the future');
   // the one small client: a time limit, no following of redirects, and a cap on what it reads
   const slow = http.createServer(() => {});

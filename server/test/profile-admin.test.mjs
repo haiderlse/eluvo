@@ -167,7 +167,7 @@ test('a support flag\'s status can be set by the owner, and nothing else can be 
   assert.deepEqual([ok.status, ok.json.record.data], [200, { date: '2026-11-22T00:00:00.000Z', stage: 1, reason: 'safety', status: 'contacted', responder: 'Olive' }]);
   assert.equal(s.store.recordsOf(sam.id, 'support_flags')[0].source, 'system');
   assert.equal((await put(flag, { status: 'closed' })).json.record.data.status, 'closed');
-  for (const body of [{ status: 'gone' }, { status: 7 }, {}, { status: 'open', reason: 'out of scope' }, { status: 'open', responder: 'call 0412 345 678' }]) assert.equal((await put(flag, body)).status, 400, JSON.stringify(body));
+  for (const body of [{ status: 'gone' }, { status: 7 }, {}, { status: 'open', reason: 'out of scope' }, { status: 'open', responder: 'call 0491 570 156' }]) assert.equal((await put(flag, body)).status, 400, JSON.stringify(body));
   assert.equal(s.store.recordsOf(sam.id, 'support_flags')[0].data.reason, 'safety');
   assert.equal((await put(work, { status: 'closed' })).status, 404, 'only a support flag');
   assert.equal((await put('nope', { status: 'closed' })).status, 404);

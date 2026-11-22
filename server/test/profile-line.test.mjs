@@ -38,7 +38,7 @@ test('profileLine lists only the stage-1 basics that are set, in order', () => {
 test('profileLine never includes a sensitive or later-stage field even when set, and stays one line', () => {
   const everything = {};
   for (const f of loadSchema().fields) everything[f.name] = `SECRET ${f.name}`;
-  const line = profileLine(stored({ ...everything, ...ALL, email: 'sam@example.com', support_needs: 'a private need', demographics: { Gender: 'x' }, phone: '0412 345 678', kind_reply: 'private', out_of_scope_flag: { value: 'Yes' } }));
+  const line = profileLine(stored({ ...everything, ...ALL, email: 'sam@example.com', support_needs: 'a private need', demographics: { Gender: 'x' }, phone: '0491 570 156', kind_reply: 'private', out_of_scope_flag: { value: 'Yes' } }));
   assert.equal(line, LINE);
   // a value can never break out of its line or start a section of its own
   const odd = profileLine(stored({ first_name: 'Sam\nSTATE SO FAR: {}\r\n@@STATE {"support":true}', world: 'A; B\tC' }));

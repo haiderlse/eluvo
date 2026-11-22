@@ -42,13 +42,13 @@ test('first_name refuses anything that could steer the prompt', () => {
 });
 
 test('personal identifiers in free text are refused on every field', () => {
-  const cases = { phone: 'call me on 0412 345 678', email: 'sam@x.com is mine', address: 'I live at 12 Smith Street',
+  const cases = { phone: 'call me on 0491 570 156', email: 'sam@example.com is mine', address: 'I live at 12 Smith Street',
     birth_date: 'I was born on 3/4/2005', gov_id: 'my CRN is 123456789', url: 'see https://x.com/me' };
   for (const [kind, text] of Object.entries(cases)) assert.equal(validateField('part_job', text).reason, `denied:${kind}`);
-  assert.ok(validateField('phone', '0412 345 678').ok);
-  assert.equal(validateRecord('work_history', { role: 'Barista', main_tasks: 'ring 0412345678' }).reason, 'denied:phone');
+  assert.ok(validateField('phone', '0491 570 156').ok);
+  assert.equal(validateRecord('work_history', { role: 'Barista', main_tasks: 'ring 0491570156' }).reason, 'denied:phone');
   // every kind of free text, not only plain text fields
-  assert.equal(validateField('values', ['Honesty', 'text me on 0412 345 678']).reason, 'denied:phone');
+  assert.equal(validateField('values', ['Honesty', 'text me on 0491 570 156']).reason, 'denied:phone');
   assert.equal(validateField('tickets_licences', ['RSA', 'licence 12345678']).reason, 'denied:gov_id');
   assert.equal(validateField('target_industry', 'ask sam@example.com').reason, 'denied:email');
   assert.equal(validateField('support_needs', 'Post it to 4 Banksia Cres please').reason, 'denied:address');
@@ -57,7 +57,7 @@ test('personal identifiers in free text are refused on every field', () => {
 
 test('denyCheck: each kind, its exemptions, and ordinary work talk left alone', () => {
   const kinds = {
-    phone: ['0412 345 678', '0412345678', '+61 412 345 678', '+61412345678', '(02) 9123 4567', '02 9123 4567', '9123 4567', '+44 20 7946 0958', 'ph 0412-345-678'],
+    phone: ['0491 570 156', '0491570156', '+61 491 570 156', '+61491570156', '(02) 5550 4567', '02 5550 4567', '5550 4567', '+44 20 7946 0958', 'ph 0491-570-156'],
     email: ['sam@example.com', 'Sam.Smith+jobs@mail.example.com.au'],
     address: ['12 Smith Street', '12 smith street', '3/45 Old Northern Rd', '7 Banksia Cres', 'Unit 2, 18 Wattle Ave', '221B Baker St'],
     birth_date: ['born on 3 April', 'born in 2005', 'DOB 3/4/05', 'my birthday is 3/4', 'date of birth: 1 Jan', '3/4/2005', '03-04-2005', '2005-04-03', '3 April 2005', 'April 3, 2005', '3rd of April 1999'],
@@ -75,14 +75,14 @@ test('denyCheck: each kind, its exemptions, and ordinary work talk left alone', 
   ];
   for (const text of fine) assert.equal(denyCheck(text), null, text);
   assert.equal(denyCheck(undefined), null);
-  assert.equal(denyCheck('0412 345 678', { field: 'phone' }), null);
+  assert.equal(denyCheck('0491 570 156', { field: 'phone' }), null);
   assert.equal(denyCheck('sam@example.com', { field: 'email' }), null);
   assert.equal(denyCheck('https://www.linkedin.com/in/sam', { field: 'linkedin_url' }), null);
   assert.equal(denyCheck('https://jobs.example.com/ad/123', { field: 'roles_shared.link' }), null);
   assert.equal(denyCheck('https://www.seek.com.au/job/78912345', { field: 'roles_shared.link' }), null); // the number is part of the link
   assert.equal(denyCheck('https://www.seek.com.au/job/78912345 my CRN is 123456789', { field: 'roles_shared.link' }), 'gov_id');
   assert.equal(denyCheck('sam@example.com', { field: 'phone' }), 'email'); // an exemption covers its own kind only
-  assert.equal(denyCheck('call 0412 345 678', { field: 'roles_shared.link' }), 'phone');
+  assert.equal(denyCheck('call 0491 570 156', { field: 'roles_shared.link' }), 'phone');
 });
 
 test('records: known keys and sub-field values only', () => {
@@ -126,12 +126,12 @@ test('the shaped fields: linkedin_url, region, phone, email, maps, numbers, date
   assert.ok(validateField('region', 'Australian Capital Territory').ok);
   for (const v of ['26200', '262', '12 Smith Street', 'Queanbeyan']) assert.equal(validateField('region', v).reason, 'not_allowed_value', v);
 
-  assert.deepEqual(validateField('phone', '+61 412 345 678'), { ok: true, value: '0412 345 678' });
-  assert.deepEqual(validateField('phone', '0412345678'), { ok: true, value: '0412 345 678' });
-  for (const v of ['02 9123 4567', '0412 345 67', '04123456789', 'call me']) assert.equal(validateField('phone', v).reason, 'not_allowed_value', v);
+  assert.deepEqual(validateField('phone', '+61 491 570 156'), { ok: true, value: '0491 570 156' });
+  assert.deepEqual(validateField('phone', '0491570156'), { ok: true, value: '0491 570 156' });
+  for (const v of ['02 5550 4567', '0491 570 15', '04915701569', 'call me']) assert.equal(validateField('phone', v).reason, 'not_allowed_value', v);
 
   assert.deepEqual(validateField('email', ' Sam@Example.com '), { ok: true, value: 'Sam@Example.com' });
-  for (const v of ['sam', 'sam@x', 'a@b@c.com', 'sam @x.com', `${'a'.repeat(250)}@x.com`]) assert.equal(validateField('email', v).ok, false, v);
+  for (const v of ['sam', 'sam@example', 'a@b@example.com', 'sam @example.com', `${'a'.repeat(250)}@example.com`]) assert.equal(validateField('email', v).ok, false, v);
 
   assert.deepEqual(validateField('foundation_status', { Values: 'Drafted', Goals: 'Not started' }), { ok: true, value: { Values: 'Drafted', Goals: 'Not started' } });
   assert.deepEqual(validateField('foundation_status', [{ key: 'Values', value: 'Drafted' }]), { ok: true, value: { Values: 'Drafted' } }); // the summary's key/value form
@@ -212,11 +212,11 @@ test('allowedForSummary follows the consent map', () => {
 test('an identifier hidden inside a link is still refused, even where links are allowed', () => {
   const link = { field: 'roles_shared.link' };
   const hidden = {
-    'https://x.example.com/call/0412345678': 'phone',
-    'https://x.example.com/a/0412-345-678': 'phone',
+    'https://x.example.com/call/0491570156': 'phone',
+    'https://x.example.com/a/0491-570-156': 'phone',
     'https://x.example.com/ad?tel=0412%20345%20678': 'phone',
     'https://x.example.com/ad?tel=0412+345+678': 'phone',
-    'https://x.example.com/ad#0412345678': 'phone',
+    'https://x.example.com/ad#0491570156': 'phone',
     'https://x.example.com/%30%34%31%32%33%34%35%36%37%38': 'phone',
     'https://x.example.com/%2530%2534%2531%2532%2533%2534%2535%2536%2537%2538': 'phone', // encoded twice
     'https://x.example.com/ad?crn=123456789': 'gov_id',
@@ -224,8 +224,8 @@ test('an identifier hidden inside a link is still refused, even where links are 
     'https://x.example.com/born-on-3-4-2005': 'birth_date',
     'https://x.example.com/ad?d=2005-04-03': 'birth_date',
     'https://x.example.com/12-smith-street': 'address',
-    'www.example.com/0412345678': 'phone',
-    'https://0412345678.example.com/ad': 'phone',
+    'www.example.com/0491570156': 'phone',
+    'https://0491570156.example.com/ad': 'phone',
   };
   for (const [text, kind] of Object.entries(hidden)) {
     assert.equal(denyCheck(text, link), kind, text);
@@ -235,8 +235,8 @@ test('an identifier hidden inside a link is still refused, even where links are 
   for (const text of ['https://www.seek.com.au/job/78912345', 'https://jobs.example.com/barista-78912345?type=casual', 'https://jobs.example.com/2026/11/28/barista']) {
     assert.equal(denyCheck(text, link), null, text);
   }
-  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0412345678').reason, 'denied:phone');
-  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0412-345-678').reason, 'denied:phone');
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0491570156').reason, 'denied:phone');
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0491-570-156').reason, 'denied:phone');
   assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-78912345').ok); // LinkedIn's own slug number
   assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-1a2b3c4d').ok);
   assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-123456789').ok); // a slug's own ending, whatever its length
@@ -245,10 +245,10 @@ test('an identifier hidden inside a link is still refused, even where links are 
 test('a number split across a link\'s path is refused; only one trailing ad id is let through', () => {
   const link = { field: 'roles_shared.link' };
   const refused = {
-    'https://x.example.com/0412/345/678': 'phone',
-    'https://x.example.com/a/04/12/34/56/78/b': 'phone',
-    'https://x.example.com/61/412/345/678': 'phone',
-    'https://x.example.com/0412/345678': 'phone',
+    'https://x.example.com/0491/570/156': 'phone',
+    'https://x.example.com/a/04/91/57/01/56/b': 'phone',
+    'https://x.example.com/61/491/570/156': 'phone',
+    'https://x.example.com/0491/570156': 'phone',
     'https://x.example.com/1234/56789': 'phone',
     'https://x.example.com/123/456/789/apply': 'phone',
     'https://x.example.com/id/12345678/apply': 'gov_id', // a number in the middle is not an ad id
@@ -257,8 +257,8 @@ test('a number split across a link\'s path is refused; only one trailing ad id i
     'https://x.example.com/ref/1234567890': 'gov_id', // 10 digits: a job seeker id's or Medicare number's length
     'https://x.example.com/ref/12345677': 'gov_id', // 8 digits that pass the tax file number check
     'https://x.example.com/ref/51824753556': 'gov_id', // 11 digits that pass the ABN check
-    'https://x.example.com/ref/0412345678': 'phone',
-    'https://x.example.com/barista-0412345678': 'phone',
+    'https://x.example.com/ref/0491570156': 'phone',
+    'https://x.example.com/barista-0491570156': 'phone',
   };
   for (const [text, kind] of Object.entries(refused)) {
     assert.equal(denyCheck(text, link), kind, text);
@@ -270,11 +270,11 @@ test('a number split across a link\'s path is refused; only one trailing ad id i
     'https://jobs.example.com/2026/11/28/barista', 'https://jobs.example.com/jobs/2026/barista-78912345', 'https://jobs.example.com/ad/1234567',
   ];
   for (const text of fine) assert.equal(denyCheck(text, link), null, text);
-  assert.equal(denyCheck('see https://www.seek.com.au/job/78912345 and https://x.example.com/0412/345/678', link), 'phone'); // every link is checked
+  assert.equal(denyCheck('see https://www.seek.com.au/job/78912345 and https://x.example.com/0491/570/156', link), 'phone'); // every link is checked
 });
 
 test('digits split by dots, underscores or slashes, or written in other scripts, are still caught', () => {
-  for (const text of ['0412.345.678', '0412_345_678', '0412/345/678', '04.12.34.56.78', '123.456.789', '+61.412.345.678',
+  for (const text of ['0491.570.156', '0491_570_156', '0491/570/156', '04.91.57.01.56', '123.456.789', '+61.491.570.156',
     '０４１２ ３４５ ６７８', '0412​345​678', '04­12 345 678', '٠٤١٢٣٤٥٦٧٨']) {
     assert.equal(denyCheck(`ring ${text} ok`), 'phone', JSON.stringify(text));
     assert.equal(validateField('part_job', `ring ${text} ok`).reason, 'denied:phone', JSON.stringify(text));
@@ -291,7 +291,7 @@ test('digits split by dots, underscores or slashes, or written in other scripts,
 });
 
 test('an over-long list or text is refused before any of it is checked', () => {
-  const bad = 'call 0412 345 678';
+  const bad = 'call 0491 570 156';
   assert.equal(validateField('values', Array.from({ length: 13 }, () => bad)).reason, 'too_many'); // not denied:phone: no item was looked at
   assert.equal(validateField('values', ['a', 'b', 'c', 'd']).reason, 'too_many');
   assert.deepEqual(validateField('values', ['a', 'a', 'a', 'b', 'b', 'a']), { ok: true, value: ['a', 'b'] }); // repeats are folded, within reason
@@ -300,7 +300,7 @@ test('an over-long list or text is refused before any of it is checked', () => {
   const started = process.hrtime.bigint();
   assert.equal(validateField('values', Array.from({ length: 300_000 }, (_, i) => `value ${i}`)).reason, 'too_many');
   assert.equal(validateField('c_level', Array.from({ length: 300_000 }, () => ({ key: 'Calm', value: 1 }))).reason, 'too_many');
-  assert.equal(validateField('purpose', `${'x'.repeat(2_000_000)} 0412 345 678`).reason, 'too_long');
+  assert.equal(validateField('purpose', `${'x'.repeat(2_000_000)} 0491 570 156`).reason, 'too_long');
   assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 500, 'refused without walking the input');
 });
 
@@ -314,8 +314,8 @@ const refusedEverywhere = (text, kind) => {
 };
 
 test('a number grouped by any dash, any space, commas or middle dots is still a number', () => {
-  for (const text of ['0412–345–678', '0412 — 345 — 678', '0412·345·678', '0412,345,678', '0412, 345, 678', '0412‒345‒678', '0412―345―678',
-    '0412\u2009345\u2009678', '0412\u00a0345\u00a0678', '0412\u3000345\u3000678', '04–12–34–56–78', '+61–412–345–678', '(04) 1234–5678']) {
+  for (const text of ['0491–570–156', '0412 — 345 — 678', '0412·345·678', '0412,345,678', '0412, 345, 678', '0412‒345‒678', '0412―345―678',
+    '0491\u2009570\u2009156', '0491\u00a0570\u00a0156', '0491\u3000570\u3000156', '04–91–57–01–56', '+61–491–570–156', '(04) 9157–0156']) {
     refusedEverywhere(text, 'phone');
     refusedEverywhere(`call ${text} after 5`, 'phone');
   }
@@ -331,8 +331,8 @@ test('a number grouped by any dash, any space, commas or middle dots is still a 
 });
 
 test('invisible characters between digits do not hide a number, and bidi controls are not stored', () => {
-  for (const text of ['0412\u202e345\u202c678', '0412\u180e345\u180e678', '0412\u3164345\u3164678', '0412\u115f345\u1160678', '0412\u2066345\u2069678', '0412\u061c345678',
-    '0\u03034\u03031\u03032\u0303345678', '04\u200d12\u200c34\u206056\ufeff78', '0412\u00ad345678']) {
+  for (const text of ['0491\u202e570\u202c156', '0491\u180e570\u180e156', '0491\u3164570\u3164156', '0491\u115f570\u1160156', '0491\u2066570\u2069156', '0491\u061c570156',
+    '0\u03034\u03031\u03032\u0303345678', '04\u200d91\u200c57\u206001\ufeff56', '0491\u00ad570156']) {
     refusedEverywhere(text, 'phone');
   }
   assert.equal(denyCheck('sam\u202e@exam\u0336ple.com'), 'email');
@@ -391,27 +391,27 @@ test('job-board links pass with their own ids; a mobile number is refused in any
     assert.ok(validateRecord('roles_shared', { link: text }).ok, text);
   }
   const refused = {
-    'https://x.com/call-0061412345678': 'phone',
-    'https://x.com/0011610412345678': 'phone',
-    'https://x.example.com/ad/990412345678': 'phone',
-    'https://x.example.com/ad/9961412345678': 'phone',
-    'https://www.seek.com.au/job/0412345678': 'phone',
-    'https://www.seek.com.au/job/789123456/0412/345/678': 'phone',
-    'https://www.seek.com.au/job/789123456?tel=0412345678': 'phone',
-    'https://www.seek.com.au/job/789123456#0412-345-678': 'phone',
+    'https://x.com/call-0061491570156': 'phone',
+    'https://x.com/0011610491570156': 'phone',
+    'https://x.example.com/ad/990491570156': 'phone',
+    'https://x.example.com/ad/9961491570156': 'phone',
+    'https://www.seek.com.au/job/0491570156': 'phone',
+    'https://www.seek.com.au/job/789123456/0491/570/156': 'phone',
+    'https://www.seek.com.au/job/789123456?tel=0491570156': 'phone',
+    'https://www.seek.com.au/job/789123456#0491-570-156': 'phone',
     'https://www.seek.com.au/profile/123456789': 'gov_id', // not a job ad: the strict rule applies
-    'https://www.linkedin.com/jobs/view/0412345678': 'phone',
-    'https://www.linkedin.com/jobs/view/61412345678': 'phone',
-    'https://www.linkedin.com/jobs/view/0412-345678': 'phone',
-    'https://www.linkedin.com/in/sam-0412345678': 'phone',
-    'https://www.linkedin.com/in/sam-61412345678': 'phone',
-    'https://www.linkedin.com/in/sam-0412-345-678': 'phone',
+    'https://www.linkedin.com/jobs/view/0491570156': 'phone',
+    'https://www.linkedin.com/jobs/view/61491570156': 'phone',
+    'https://www.linkedin.com/jobs/view/0491-570156': 'phone',
+    'https://www.linkedin.com/in/sam-0491570156': 'phone',
+    'https://www.linkedin.com/in/sam-61491570156': 'phone',
+    'https://www.linkedin.com/in/sam-0491-570-156': 'phone',
     'https://www.linkedin.com/in/12-smith-street': 'address',
-    'https://au.indeed.com/viewjob?jk=12340412345678ab': 'phone',
+    'https://au.indeed.com/viewjob?jk=12340491570156ab': 'phone',
     'https://au.indeed.com/viewjob?jk=1234567890abcdef&crn=123456789': 'gov_id',
     'https://au.indeed.com/viewjob?ref=123456789': 'gov_id',
-    'https://au.jora.com/job/Barista-12340412345678aaaaaaaa1234567890': 'phone',
-    'https://www.ethicaljobs.com.au/members/acmeaid/support-worker-0412345678': 'phone',
+    'https://au.jora.com/job/Barista-12340491570156aaaaaaaa1234567890': 'phone',
+    'https://www.ethicaljobs.com.au/members/acmeaid/support-worker-0491570156': 'phone',
     // a look-alike host gets no allowance
     'https://seek.com.au.evil.example/job/789123456': 'gov_id',
     'https://notseek.com.au/job/789123456': 'gov_id',
@@ -428,23 +428,23 @@ test('job-board links pass with their own ids; a mobile number is refused in any
   // the LinkedIn profile field follows the same rule
   assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-lee-123456789/').ok);
   assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-lee-12345678a').ok);
-  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0412345678').reason, 'denied:phone');
-  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-61412345678').reason, 'denied:phone');
-  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-04-12-34-56-78').reason, 'denied:phone');
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0491570156').reason, 'denied:phone');
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-61491570156').reason, 'denied:phone');
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-04-91-57-01-56').reason, 'denied:phone');
   // a mobile number inside a longer run of digits is a phone number in plain text too
-  refusedEverywhere('ref 0061412345678', 'phone');
-  refusedEverywhere('id 990412345678', 'phone');
+  refusedEverywhere('ref 0061491570156', 'phone');
+  refusedEverywhere('id 990491570156', 'phone');
 });
 
 test('the guardian name, a consent version and a file name go through the do-not-collect check', () => {
-  assert.equal(validateField('guardian_consent', { value: 'Yes', name: 'Mum 0412345678' }).reason, 'denied:phone');
+  assert.equal(validateField('guardian_consent', { value: 'Yes', name: 'Mum 0491570156' }).reason, 'denied:phone');
   assert.equal(validateField('guardian_consent', { value: 'Yes', name: 'mum@example.com' }).reason, 'denied:email');
   assert.equal(validateField('guardian_consent', { value: 'Yes', name: 'Kim, 12 Smith Street' }).reason, 'denied:address');
-  assert.equal(validateField('consent_terms', { value: 'Yes', version: '0412 345 678' }).reason, 'denied:phone');
+  assert.equal(validateField('consent_terms', { value: 'Yes', version: '0491 570 156' }).reason, 'denied:phone');
   assert.deepEqual(validateField('consent_terms', { value: 'Yes', version: 'v1', date: '2026-11-20' }), { ok: true, value: { value: 'Yes', version: 'v1', date: '2026-11-20' } });
   assert.deepEqual(validateField('guardian_consent', { value: 'Yes', name: ' Kim Lee ' }), { ok: true, value: { value: 'Yes', name: 'Kim Lee' } });
   const file = (name) => validateField('resume_file', { fileId: 'a', name, uploadedAt: '2026-01-01' });
-  assert.equal(file('Sam Smith 0412 345 678 12 Smith St.pdf').reason, 'denied:phone');
+  assert.equal(file('Sam Smith 0491 570 156 12 Smith St.pdf').reason, 'denied:phone');
   assert.equal(file('cv 12 Smith Street.pdf').reason, 'denied:address');
   assert.equal(file('sam@example.com.pdf').reason, 'denied:email');
   assert.ok(file('cv.pdf').ok);
@@ -512,23 +512,23 @@ test('a job board\'s id is not let through when it is a phone number or passes a
     // V1: ids in the path
     'https://www.seek.com.au/job/123456782': 'gov_id', // a valid tax file number
     'https://www.seek.com.au/job/2123456701': 'gov_id', // a valid Medicare number
-    'https://www.seek.com.au/job/0298765432': 'phone', // a landline with its area code
-    'https://www.seek.com.au/job/0412345678': 'phone',
-    'https://www.linkedin.com/jobs/view/990298765432': 'phone', // a landline inside a longer id
+    'https://www.seek.com.au/job/0255501234': 'phone', // a landline with its area code
+    'https://www.seek.com.au/job/0491570156': 'phone',
+    'https://www.linkedin.com/jobs/view/990255501234': 'phone', // a landline inside a longer id
     'https://www.linkedin.com/jobs/view/51824753556': 'gov_id', // a valid ABN
     'https://www.linkedin.com/in/sam-123456782': 'gov_id',
     'https://www.linkedin.com/in/sam-lee-2123456701': 'gov_id',
     'https://www.linkedin.com/in/sam-lee-51824753556': 'gov_id',
-    'https://www.linkedin.com/in/sam-lee-0298765432': 'phone',
-    'https://www.linkedin.com/in/sam-lee-610298765432': 'phone',
+    'https://www.linkedin.com/in/sam-lee-0255501234': 'phone',
+    'https://www.linkedin.com/in/sam-lee-610255501234': 'phone',
     'https://au.jora.com/job/Barista-aaaa123456782aaaaaaaaaaaaaaaaaaa': 'gov_id', // a tax file number inside a hex id
-    'https://au.jora.com/job/Barista-aaaa0298765432aaaaaaaaaaaaaaaaaa': 'phone',
+    'https://au.jora.com/job/Barista-aaaa0255501234aaaaaaaaaaaaaaaaaa': 'phone',
     'https://www.ethicaljobs.com.au/members/acmeaid/support-worker-123456782': 'gov_id',
     // V2: ids in the query
     'https://au.indeed.com/viewjob?jk=aaa123456782aaaa': 'gov_id',
     'https://au.indeed.com/viewjob?jk=2123456701abcdef': 'gov_id',
-    'https://au.indeed.com/viewjob?jk=0298765432abcdef': 'phone',
-    'https://au.indeed.com/jobs?q=barista&vjk=abcdef0412345678': 'phone',
+    'https://au.indeed.com/viewjob?jk=0255501234abcdef': 'phone',
+    'https://au.indeed.com/jobs?q=barista&vjk=abcdef0491570156': 'phone',
     'https://au.indeed.com/viewjob?jk=1234567890abcdef&jk=123456782': 'gov_id', // the id twice: neither is taken off
   };
   for (const [text, kind] of Object.entries(refused)) {
@@ -536,7 +536,7 @@ test('a job board\'s id is not let through when it is a phone number or passes a
     assert.equal(validateRecord('roles_shared', { link: text }).reason, `denied:${kind}`, text);
   }
   assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-123456782').reason, 'denied:gov_id');
-  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-lee-0298765432').reason, 'denied:phone');
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-lee-0255501234').reason, 'denied:phone');
   // an id that is neither still passes, whatever its length
   for (const text of ['https://www.seek.com.au/job/789123456', 'https://www.seek.com.au/job/7891234567', 'https://www.linkedin.com/jobs/view/3812345678',
     'https://www.linkedin.com/in/sam-lee-123456789', 'https://au.indeed.com/viewjob?jk=1234567890abcdef', 'https://au.jora.com/job/Barista-1234567812345678aaaaaaaa12345678']) {
@@ -560,8 +560,8 @@ test('a date shape does not excuse the digits around it', () => {
 
 test('a phone number dressed as dates is still a phone number; real dates and ranges still pass', () => {
   const dressed = [
-    '04/12/34 56/78', '04/12/3456 78', // no real year in it
-    '04/1920 - 1/1934', '04/1920 - 3/2034', // "years" nobody worked in: 0419 201 193...
+    '04/91/57 01/56', '04/91/5701 56', // no real year in it
+    '04/1920 - 1/1934', '04/1920 - 3/2034', // "years" nobody worked in: read as digits alone they run together like a mobile number
     '03/2019 - 13/2021', '45/11/2026', '2026-13-45', '00/00/2020', '28/13/2026 10', // no such day or month
     '04/12/2026 1234', '2019-2021 12 34',
   ];
@@ -579,7 +579,7 @@ test('a phone number dressed as dates is still a phone number; real dates and ra
 
 test('a phone number split by any punctuation or white space is still a phone number', () => {
   const hidden = ['0412\t345\t678', '0412\n345\n678', '0412 / 345 / 678', '0412 . 345 . 678', '0412 -- 345 -- 678', '0412|345|678', '0412;345;678', '0412:345:678', '0412*345*678', '0412~345~678',
-    '0412_345_678', '0412 | 345 | 678', '0412=345=678', '0412#345#678', '0412\r\n345\r\n678', '04:12:34:56:78'];
+    '0491_570_156', '0412 | 345 | 678', '0412=345=678', '0412#345#678', '0412\r\n345\r\n678', '04:12:34:56:78'];
   for (const number of hidden) {
     assert.equal(denyCheck(`num ${number}`), 'phone', JSON.stringify(number));
     assert.equal(validateField('part_job', `ring me on ${number} after five`).reason, 'denied:phone', JSON.stringify(number));
@@ -598,7 +598,7 @@ test('money, grouped thousands, times and lists of years are not phone numbers',
     assert.ok(validateField('part_job', text).ok, text);
   }
   // commas do not make a phone number into money
-  for (const number of ['0,412,345,678', '412,345,678', '$412,345,678', '61,412,345,678', '0412,345,678', '2,9876,5432', '65,000 0412 345 678', '$65,000 - 0412345678', '$412 $345 $678', '$0412 $345 $678', '$412.34 $56.78', '$41 $23 $45 $678']) {
+  for (const number of ['0,412,345,678', '412,345,678', '$412,345,678', '61,412,345,678', '0412,345,678', '2,9876,5432', '65,000 0491 570 156', '$65,000 - 0491570156', '$412 $345 $678', '$0412 $345 $678', '$412.34 $56.78', '$41 $23 $45 $678']) {
     assert.equal(denyCheck(`pay ${number}`), 'phone', number);
   }
   // nor does a colon make one into a time

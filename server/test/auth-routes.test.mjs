@@ -165,7 +165,7 @@ test('17 and under needs a guardian name and agreement', async () => {
   const s = await server();
   const young = { age_band: '17 and under' };
   for (const guardian of [undefined, null, {}, { name: 'Kim Lee' }, { name: 'Kim Lee', agreed: false }, { name: '', agreed: true }, { name: '   ', agreed: true }, { name: 'x'.repeat(61), agreed: true },
-    { name: 'Mum 0412 345 678', agreed: true }, { name: 42, agreed: true }, { name: 'Kim Lee', agreed: 'yes' }]) {
+    { name: 'Mum 0491 570 156', agreed: true }, { name: 42, agreed: true }, { name: 'Kim Lee', agreed: 'yes' }]) {
     const r = await post(s.base, '/api/auth/signup', goodSignup({ ...young, guardian }));
     assert.equal(r.status, 400, JSON.stringify(guardian));
     assert.equal((await r.json()).error, 'need_guardian', JSON.stringify(guardian));

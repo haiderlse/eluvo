@@ -118,10 +118,10 @@ test('an edit is validated and becomes source person, and a summary never overwr
   assert.equal((await put({ value: 'x' })).status, 400);
   assert.equal((await put([1, 2])).status, 400);
   // Review Focus 2, by the person's own edit: an identifier in free text is refused, on a field and inside a record
-  const phone = await put({ name: 'purpose', value: 'call me on 0412 345 678' });
+  const phone = await put({ name: 'purpose', value: 'call me on 0491 570 156' });
   assert.deepEqual([phone.status, phone.json.reason], [400, 'denied:phone']);
   const part = s.store.addRecord(sam.id, 'parts', { part_voice: 'Doubter' }, { source: 'session' });
-  const inRecord = await s.call(`/api/profile/record/${part}`, { cookie: sam.cookie, method: 'PUT', body: { data: { part_voice: 'Doubter', part_job: 'ring 0412 345 678' } } });
+  const inRecord = await s.call(`/api/profile/record/${part}`, { cookie: sam.cookie, method: 'PUT', body: { data: { part_voice: 'Doubter', part_job: 'ring 0491 570 156' } } });
   assert.deepEqual([inRecord.status, inRecord.json.reason], [400, 'denied:phone']);
   assert.deepEqual(s.store.recordsOf(sam.id, 'parts')[0].data, { part_voice: 'Doubter' });
   assert.equal(s.store.getFields(sam.id).purpose, undefined);
@@ -148,7 +148,7 @@ test('Review Focus 5: changing the age band to "17 and under" needs a guardian\'
   const s = await server();
   const sam = await s.join();
   const put = (body) => s.call('/api/profile/field', { cookie: sam.cookie, method: 'PUT', body });
-  for (const guardian of [undefined, { name: 'Pat' }, { name: 'Pat', agreed: 'yes' }, { name: '', agreed: true }, { name: 'P'.repeat(61), agreed: true }, { name: 'Pat 0412 345 678', agreed: true }]) {
+  for (const guardian of [undefined, { name: 'Pat' }, { name: 'Pat', agreed: 'yes' }, { name: '', agreed: true }, { name: 'P'.repeat(61), agreed: true }, { name: 'Pat 0491 570 156', agreed: true }]) {
     const r = await put({ name: 'age_band', value: '17 and under', guardian });
     assert.deepEqual([r.status, r.json.error], [400, 'need_guardian'], JSON.stringify(guardian));
   }

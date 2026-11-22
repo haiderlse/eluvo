@@ -674,9 +674,9 @@ test('the connection that saves live calls never checkpoints on its own; the mai
 
 test('M-1: the owner account cannot be deleted, and the access log outlives every account (the reviewer\'s probe)', () => {
   const { db, store: s } = fresh();
-  const owner = s.createUser({ email: 'o@x.com', passwordHash: null, role: 'owner' });
-  const a = s.createUser({ email: 'a@x.com', passwordHash: null, role: 'user' });
-  const b = s.createUser({ email: 'b@x.com', passwordHash: null, role: 'user' });
+  const owner = s.createUser({ email: 'o@example.com', passwordHash: null, role: 'owner' });
+  const a = s.createUser({ email: 'a@example.com', passwordHash: null, role: 'user' });
+  const b = s.createUser({ email: 'b@example.com', passwordHash: null, role: 'user' });
   s.logAccess({ actorId: owner.id, action: 'view_transcript', targetUserId: a.id });
   s.logAccess({ actorId: owner.id, action: 'view_transcript', targetUserId: b.id });
   s.deleteUser(a.id);
@@ -703,7 +703,7 @@ test('M-1: migration 007 rebuilds the access log in place: every row, id and tim
     old.exec(fs.readFileSync(path.join(root, `server/profile/migrations/${name}.sql`), 'utf8'));
     old.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(version, '2026-11-20T00:00:00.000Z');
   }
-  const user = (id, role) => old.prepare("INSERT INTO users (id, email, role, created_at, last_active_at) VALUES (?, ?, ?, 'c', 'c')").run(id, `${id}@x.com`, role);
+  const user = (id, role) => old.prepare("INSERT INTO users (id, email, role, created_at, last_active_at) VALUES (?, ?, ?, 'c', 'c')").run(id, `${id}@example.com`, role);
   user('own', 'owner');
   user('sam', 'user');
   const add = old.prepare('INSERT INTO access_log (actor_id, action, target_user_id, session_id, at) VALUES (?, ?, ?, ?, ?)');

@@ -53,7 +53,7 @@ function makePdf(lines) {
   out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, 'latin1');
 }
-const CV = ['Sam Example', 'Barista at Corner Cafe for two years. I made coffee and helped people feel welcome every day.', 'Certificate III in Hospitality', 'Phone 0412 345 678, 12 Smith Street Fitzroy'];
+const CV = ['Sam Example', 'Barista at Corner Cafe for two years. I made coffee and helped people feel welcome every day.', 'Certificate III in Hospitality', 'Phone 0491 570 156, 12 Smith Street Fitzroy'];
 
 test('a stored file is encrypted on disk, private, under a random name, and reads back the same', () => {
   const dir = path.join(tmpDir('eluvo-files-'), 'files');
@@ -232,7 +232,7 @@ test('upload limits: over 5 MB is 413, the wrong kind of file is 415 whatever it
 test('a CV fills work history and study with source upload, never a phone number or address; it is read by the uploader\'s own model, and nothing of it is logged', async () => {
   const answer = { fields: [{ name: 'field_of_study', value: 'Hospitality', turn: 2 }, { name: 'purpose', value: 'helped people feel welcome', turn: 1 }],
     records: [{ type: 'work_history', data: [{ key: 'role', value: 'Barista' }, { key: 'workplace_type', value: 'Cafe' }, { key: 'how_long', value: 'two years' }], turn: 1 },
-      { type: 'work_history', data: [{ key: 'role', value: 'Waiter' }, { key: 'main_tasks', value: 'ring 0412 345 678' }], turn: 3 },
+      { type: 'work_history', data: [{ key: 'role', value: 'Waiter' }, { key: 'main_tasks', value: 'ring 0491 570 156' }], turn: 3 },
       { type: 'work_history', data: [{ key: 'role', value: 'Lives at 12 Smith Street Fitzroy' }], turn: 3 }],
     safety: { out_of_scope: true, support_reason: 'safety' } };
   const anthropic = await startFakeAnthropic({ reply: () => JSON.stringify(answer) });
@@ -246,7 +246,7 @@ test('a CV fills work history and study with source upload, never a phone number
   const owner = await s.join({ email: 'owner@example.com', setup_token: SETUP });
   const docx = makeDocx(CV);
 
-  const r = await s.upload(sam, docx, { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', headers: { 'x-file-name': '../../Sam_Example_0412345678.docx' } });
+  const r = await s.upload(sam, docx, { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', headers: { 'x-file-name': '../../Sam_Example_0491570156.docx' } });
   assert.equal(r.status, 201);
   assert.deepEqual([r.json.saved, r.json.unreadable], [3, undefined]);
   assert.equal(r.headers.get('cache-control'), 'no-store');
