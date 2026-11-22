@@ -699,6 +699,35 @@ test('an empty, over-long or malformed turn_text gets bad_request then listening
   assert.equal((await c.next(ofType('transcript'))).text, 'y'.repeat(300));
 });
 
+// ---------- the call's text box: turn_text with typed: true, up to 1000 characters ----------
+test('a typed turn_text (typed: true) is taken up to 1000 characters; a tapped one still stops at 300; typed must be a boolean', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send(textMsg('y'.repeat(1000), { typed: true })); // exactly 1000 is fine
+  const long = await collectTurn(c);
+  assert.deepEqual(long[0], { type: 'transcript', text: 'y'.repeat(1000) });
+  for (const bad of [textMsg('x'.repeat(1001), { typed: true }), textMsg('x'.repeat(301)), textMsg('x'.repeat(301), { typed: false }), textMsg('ok', { typed: 'yes' }), textMsg('ok', { typed: 1 }), textMsg('   ', { typed: true })]) {
+    c.send(bad);
+    assert.equal((await c.next()).code, 'bad_request', JSON.stringify(bad).slice(0, 60));
+    assert.deepEqual(await c.next(), LISTENING);
+  }
+  c.send(textMsg('  typed and short  ', { typed: true }));
+  assert.equal((await c.next(ofType('transcript'))).text, 'typed and short');
+});
+
+test('a typed turn sent straight after resume_call is answered: the call is no longer paused', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'pause_call' });
+  c.send(textMsg('while paused', { typed: true }));
+  assert.equal((await c.next(ofType('error'))).code, 'paused');
+  c.send({ type: 'resume_call' });
+  c.send(textMsg('Okay, I am back', { typed: true }));
+  assert.equal((await c.next(ofType('transcript'))).text, 'Okay, I am back');
+});
+
 test('turn_text before start gets bad_request', async () => {
   const { server } = await liveStack();
   const { c } = await openCall(server);

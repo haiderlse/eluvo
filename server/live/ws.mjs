@@ -17,6 +17,7 @@ const MAX_CALL_MS = 30 * 60 * 1000;
 const MAX_VAD_MS = 5000;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const MAX_TEXT = 300; // a tapped reply
+const MAX_TYPED = 1000; // a typed message (the call's text box): turn_text with typed: true
 const PACES = new Set(['slow', 'normal']);
 const SWITCH_GAP_MS = 5000; // a mode switch at most once in this long, per call
 const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'turn_text', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking',
@@ -312,12 +313,14 @@ export function attachLive(server, deps) {
       }
     }
 
-    // A tapped reply: its text is the turn, with no transcription (and so no stt_done mark).
+    // A tapped reply, or a typed message (typed: true, which may be longer): its text is the turn, with no
+    // transcription (and so no stt_done mark).
     function turnText(msg) {
       const arrival = Date.now();
       const text = typeof msg.text === 'string' ? msg.text.trim() : '';
       const p = parsed(() => {
-        if (!text || text.length > MAX_TEXT) throw bad('text');
+        if (msg.typed !== undefined && typeof msg.typed !== 'boolean') throw bad('flags');
+        if (!text || text.length > (msg.typed === true ? MAX_TYPED : MAX_TEXT)) throw bad('text');
         return payload(msg, { audio: false });
       });
       if (!p) return;

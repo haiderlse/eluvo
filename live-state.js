@@ -29,6 +29,13 @@
   var MODES = { quest: 1, free: 1 };
 
   var MAX_TEXT = 300, MAX_CHIPS = 3, CHIP_CHARS = 60;   // a tapped reply: the server takes up to 300 characters
+  // a typed message (the call's text box): up to 1000 characters, sent as turn_text with typed: true. The count of
+  // what is left shows only near the limit.
+  var MAX_TYPED = 1000, TYPED_NEAR = 100;
+  function typedLeft(text) {
+    if (typeof text !== 'string' || text.length < MAX_TYPED - TYPED_NEAR) return null;
+    return Math.max(0, MAX_TYPED - text.length);
+  }
   // There is one AI professional, Kim. A choice saved by an older page (ali, or kiran before her) is Kim now.
   var GUIDE = 'kim';
   function guideFor() { return GUIDE; }
@@ -91,7 +98,7 @@
       talking: false, realTalking: false, newReply: false, recs: [], cur: null, reply: null, chips: [], lastChips: [],
       replay: null, paused: false, slow: false, busyAtStart: null, ready: false, canRepeat: false, aside: null,
       repeatAsked: false, stopSeen: false, ctl: '', thinkingCap: false, userLine: null, mergeable: false, merging: false,
-      pending: false, olderEnd: false, stopSent: false, mode: MODES[o.mode] ? o.mode : 'quest', switching: null, uiMode: '',
+      pending: false, olderEnd: false, stopSent: false, mode: MODES[o.mode] ? o.mode : 'quest', switching: null, uiMode: '', uiType: null,
       barged: false, nudgeMs: 0, nudgeTimer: null, nudged: false, muted: false, support: false };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
@@ -150,6 +157,11 @@
       if (key !== s.uiMode) {
         s.uiMode = key;
         if (ui.mode) ui.mode(m);
+      }
+      var type = up && !s.switching;   // the text box: whenever the call is up, muted or paused included
+      if (type !== s.uiType) {
+        s.uiType = type;
+        if (ui.typing) ui.typing(type);
       }
     }
     function show() { ui.show(); controls(); }
@@ -425,10 +437,10 @@
 
     // A tapped reply: sent as the person's turn, with a camera picture (grab() gives one, or null). The person's line
     // is added when the server's transcript comes back, as for a spoken turn, so it is recorded once.
-    function chipTapped(text, grab) {
+    function chipTapped(text, grab, typed) {
       if (s.ended || s.paused || s.switching || typeof text !== 'string') return null;
       text = text.trim();
-      if (!text || text.length > MAX_TEXT) return null;
+      if (!text || text.length > (typed ? MAX_TYPED : MAX_TEXT)) return null;
       closeMerge();   // a tap is a turn of its own: the last line is recorded before its history is read
       unNudge(); s.nudged = false;
       var had = s.chips;
@@ -437,9 +449,24 @@
       return Promise.resolve(grab ? grab() : null).catch(function () { return null; }).then(function (frame) {
         if (s.ended || s.paused || s.switching) return;
         sent(false, had); s.srv = 'thinking';
-        send({ type: 'turn_text', text: text, frame: frame || undefined, state: q.getState(), history: q.getHistory() });
+        var msg = { type: 'turn_text', text: text };
+        if (typed) msg.typed = true;   // the server takes a typed message up to MAX_TYPED
+        msg.frame = frame || undefined; msg.state = q.getState(); msg.history = q.getHistory();
+        send(msg);
         show();
       });
+    }
+
+    // A typed message (the call's text box): a turn like a tapped reply, so she stops if she is speaking and the line
+    // is recorded from the server's transcript. It needs no microphone, so it works while muted. Sending is asking for
+    // a reply, so while the call is paused it resumes the call first (live.js turns the microphone back on unless muted).
+    // null: nothing was sent (the call is not up or is over, a switch is on its way, or the text is empty or too long).
+    function typed(text, grab) {
+      if (s.ended || !s.ready || s.switching || typeof text !== 'string') return null;
+      var t = text.trim();
+      if (!t || t.length > MAX_TYPED) return null;
+      if (s.paused) resume();
+      return chipTapped(t, grab, true);
     }
 
     // A switch to the other mode. What belongs to the mode being left is saved there first: the person's held line, and
@@ -553,7 +580,8 @@
       speaking: function () { return !s.ended && aliTalking(); },
       setNudgeMs: function (ms) { s.nudgeMs = typeof ms === 'number' && ms > 0 ? ms : 0; },
       setMuted: function (on) { s.muted = !!on; if (s.muted) unNudge(); },
-      chipTapped: chipTapped,
+      chipTapped: function (text, grab) { return chipTapped(text, grab, false); },
+      typed: function (text, grab) { var r = typed(text, grab); controls(); return r; },
       switchMode: function (value, grab) { var r = switchMode(value, grab); controls(); return r; },
       // a spoken turn is about to be sent; false: it must not be (the call is paused or over). merged: its audio is the
       // last turn's and this one's (only while canMerge()), so it replaces that turn, line and all.
@@ -592,7 +620,7 @@
     };
   }
 
-  var api = { createCallState: createCallState, guideFor: guideFor };
+  var api = { createCallState: createCallState, MAX_TEXT: MAX_TEXT, MAX_TYPED: MAX_TYPED, typedLeft: typedLeft, guideFor: guideFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') root.LiveHelpers = Object.assign(root.LiveHelpers || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

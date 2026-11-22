@@ -79,6 +79,14 @@
   .livechips{justify-content:center;width:100%}
   .chip{background:var(--surface);border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:9px 14px;font-weight:600;font-size:14.5px;cursor:pointer;min-height:44px;max-width:100%;overflow-wrap:anywhere;text-wrap:balance}
   .chip:hover{background:var(--surface-2)}
+  /* type instead of speaking: above the controls */
+  .typebar{display:flex;align-items:center;gap:6px;width:100%}
+  .typebar input{flex:1;min-width:0;min-height:46px;padding:10px 16px;border-radius:999px;border:2px solid transparent;background:#fff;color:#1F1A3A;font-size:17px}
+  .typebar input::placeholder{color:#5A5670} .typebar input:disabled{opacity:.55}
+  .typebar input:focus-visible{outline:none;border-color:var(--gold);border-radius:999px}
+  .typecount{flex:none;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--gold)}
+  .sendbtn{flex:none;min-width:64px;min-height:46px;padding:0 16px;border:0;border-radius:999px;background:var(--gold);color:var(--on-gold);font-weight:700;cursor:pointer}
+  .sendbtn:disabled{opacity:.5;cursor:not-allowed}
   .livectl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%}
   .sbtn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.32);color:var(--on-cap);border-radius:12px;padding:4px 6px;font-weight:600;font-size:14.5px;line-height:1.15;cursor:pointer;min-height:44px}
   .sbtn[aria-pressed="true"]{background:var(--on-cap);color:#1F1A3A;border-color:var(--on-cap)} .sbtn:disabled{opacity:.5;cursor:not-allowed}
@@ -137,7 +145,7 @@
       <label class="mode"><input type="radio" name="callMode" value="free"><span><b>Free chat</b><small>Talk with Kim about whatever is on your mind.</small></span></label>
     </fieldset>
     <button class="btn btn-gold callbtn" type="button" id="liveBtn" data-livestart hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3z"/><path d="m16.5 10.5 4-2.5v8l-4-2.5"/></svg><span id="liveBtnTxt">Call Kim</span></button>
-    <p class="fine" id="permNote">A video call uses your camera and microphone, and your browser asks you first. What you say is sent to AI services so Kim can answer.</p>
+    <p class="fine" id="permNote">A video call uses your camera and microphone, and your browser asks you first. You can speak or type. What you say is sent to AI services so Kim can answer.</p>
     <div class="rowb prelinks">
       <button class="pill" type="button" id="storyBtn">Story 0/6</button>
       <button class="pill" type="button" id="logBtn">Transcript</button>
@@ -158,6 +166,7 @@
       <div class="chips livechips" id="liveChips" role="group" aria-label="Tap a reply" hidden></div>
       <p id="liveSub" aria-live="polite"></p>
       <div class="subrow"><span class="status"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="livePill" aria-live="polite">Connecting</span></span></div>
+      <form class="typebar" id="liveForm" autocomplete="off"><label class="vh" for="liveText">Type a message to Kim</label><input id="liveText" type="text" maxlength="1000" enterkeyhint="send" autocapitalize="sentences" placeholder="Or type to Kim…" disabled><span class="typecount" id="liveCount" aria-live="polite" hidden></span><button class="sendbtn" type="submit" id="liveSend" disabled>Send</button></form>
       <div class="livectl" role="group" aria-label="Call controls"><button class="sbtn" type="button" id="liveRepeat">Say that again</button><button class="sbtn" type="button" id="liveSlow" aria-pressed="false">Slower</button><button class="sbtn" type="button" id="livePause" aria-pressed="false">Pause</button><button class="sbtn" type="button" id="liveMute" aria-pressed="false">Mute</button><button class="sbtn" type="button" id="liveEnd">End</button></div>
       <p class="livefine">Your camera picture is sent to the AI each time you speak. Pictures and sound are not saved.</p>
       <p class="livefine">Use headphones so Kim doesn’t hear herself.</p>

@@ -1,6 +1,6 @@
 // The call with Kim, Eluvo's AI professional: a photoreal video call on the Eluvo website. The page
-// (artifact/c-quest.html) exposes window.CQuest; this file adds the camera, the hands-free microphone, the WebRTC
-// video and the live socket. There is no text-only chat: when video cannot run, the page says why.
+// (artifact/c-quest.html) exposes window.CQuest; this file adds the camera, the hands-free microphone, the text box,
+// the WebRTC video and the live socket. There is no text-only chat: when video cannot run, the page says why.
 // The message and turn logic is in live-state.js, the camera and voice detection in live-media.js.
 // Privacy: nothing here is stored. Audio and camera pictures are held in memory just long enough to send.
 (function () {
@@ -27,6 +27,7 @@
   var btn = $('liveBtn'), btnTxt = $('liveBtnTxt'), video = $('liveVideo'), audio = $('liveAudio'), selfView = $('selfView');
   var pill = $('livePill'), stage = $('liveStage'), muteBtn = $('liveMute'), chipsEl = $('liveChips');
   var repeatBtn = $('liveRepeat'), slowBtn = $('liveSlow'), pauseBtn = $('livePause');
+  var typeForm = $('liveForm'), typeIn = $('liveText'), typeSend = $('liveSend'), typeCount = $('liveCount');
   function pickedMode() {   // the call chosen before it starts: C-Quest or Free chat
     var r = document.querySelector('input[name="callMode"]:checked');
     return r && r.value === 'free' ? 'free' : 'quest';
@@ -118,6 +119,28 @@
     pauseBtn.disabled = !on.pause; slowBtn.disabled = !on.pace; repeatBtn.disabled = !on.repeat;
   }
 
+  // ---------- the text box: type instead of speaking ----------
+  function drawTyping(on) {   // live-state.js: enabled while the call is up, muted or paused included
+    typeIn.disabled = !on;
+    drawCount();
+  }
+  function drawCount() {   // Send needs something to send; the count shows only near the limit
+    var left = H.typedLeft(typeIn.value);
+    typeCount.hidden = left === null;
+    typeCount.textContent = left === null ? '' : left + ' left';
+    typeSend.disabled = typeIn.disabled || !typeIn.value.trim();
+  }
+  typeIn.addEventListener('input', drawCount);
+  typeForm.addEventListener('submit', function (e) {   // Enter, or Send
+    e.preventDefault();
+    var c = call; if (!c || c.ended || !c.st) return;
+    var wasPaused = c.st.s.paused;
+    var going = c.st.typed(typeIn.value, function () { return M.grabFrame(selfView); });
+    if (!going) return;   // not sent (a switch is on its way, or nothing to send): the words stay in the box
+    typeIn.value = ''; drawCount();
+    if (wasPaused) { applyMic(c); toggle(pauseBtn, false, 'Resume', 'Pause'); }   // typing resumed the call
+    sync(c); show(c);
+  });
 
   // ---------- Kim's video: WebRTC, receive only ----------
   function postJson(path, body) {
@@ -320,6 +343,7 @@
     btn.disabled = false;
     resetControls();
     modeBtn.disabled = true;
+    typeIn.value = ''; drawTyping(false);
     Q.setMode(pickedMode());   // the page shows the conversation of the call picked for next time
     Q.setLiveActive(false);
     drawClear();
@@ -339,7 +363,7 @@
       q: Q, send: function (m) { send(c, m); }, mode: mode, name: guide.name,
       openers: function () { return Q.openers ? Q.openers() : []; },
       ui: { note: note, end: function (m, nc) { end(c, m, nc); }, show: function () { show(c); }, chips: function (list) { drawChips(c, list); },
-        controls: drawControls, mode: function (m) { drawMode(c, m); } }
+        controls: drawControls, typing: drawTyping, mode: function (m) { drawMode(c, m); } }
     });
     btn.disabled = true;
     drawClear();
@@ -402,6 +426,7 @@
   window.addEventListener('pagehide', function () { end(call, ''); });
 
   // ---------- can Kim take a call? The page asks the server (and asks again on Try again), and says so when she cannot ----------
+  drawTyping(false);
   Q.onHealth(function (h) {
     health = h;
     var on = !!h && h.live === true;
