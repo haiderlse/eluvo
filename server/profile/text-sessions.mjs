@@ -10,7 +10,7 @@ const notOwner = () => new Error('not_owner');
 
 // onStarting(userId): a new session is about to open. onEnded(sessionId): one has ended.
 export function createTextSessions({ store, now = Date.now, idleMs = IDLE_MS, onEnded = () => {}, onStarting = () => {} }) {
-  const openOf = (userId) => store.sessionsOf(userId).filter((s) => s.channel === 'text' && s.endedAt === null);
+  const openOf = (userId) => store.openSessionsOf(userId, 'text');
   const idle = (session) => now() - Date.parse(store.lastTurnAt(session.id) ?? session.startedAt) >= idleMs;
 
   function end(session, reason) {
@@ -65,10 +65,18 @@ export function createTextSessions({ store, now = Date.now, idleMs = IDLE_MS, on
     for (const session of openOf(userId)) end(session, reason);
   }
 
+  // Ends one session, when it is this person's own open text session. True when it ended it.
+  function endOne(userId, sessionId, reason) {
+    const session = typeof sessionId === 'string' ? store.sessionById(sessionId) : null;
+    if (!session || session.userId !== userId || session.channel !== 'text' || session.endedAt !== null) return false;
+    end(session, reason);
+    return true;
+  }
+
   // Every text session with no message for idleMs is ended.
   function sweep() {
     for (const session of store.openSessions({ channel: 'text' })) if (idle(session)) end(session, 'idle');
   }
 
-  return { sessionFor, record, endFor, sweep };
+  return { sessionFor, record, endFor, endOne, sweep };
 }

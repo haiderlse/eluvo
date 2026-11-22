@@ -166,7 +166,13 @@ test('turns are numbered per session and kept in order; storyTurns spans a story
   assert.deepEqual(store.sessionsOf(u.id).map((s) => s.id), [a, b, f]);
   assert.deepEqual(store.openSessions().map((s) => s.id), [a, b, f, theirs]);
   assert.deepEqual(store.openSessions({ channel: 'text' }).map((s) => s.id), [b]);
+  // one person's open sessions, by channel, without reading their whole history
+  assert.deepEqual(store.openSessionsOf(u.id, 'text').map((s) => s.id), [b]);
+  assert.deepEqual(store.openSessionsOf(u.id, 'live').map((s) => s.id), [a, f]);
+  assert.deepEqual(store.openSessionsOf(u.id).map((s) => s.id), [a, b, f]);
+  assert.deepEqual(store.openSessionsOf('nobody', 'text'), []);
   store.endSession(a, 'ended');
+  assert.deepEqual(store.openSessionsOf(u.id, 'live').map((s) => s.id), [f]);
   assert.deepEqual(store.openSessions({ channel: 'live' }).map((s) => s.id), [f, theirs]);
   assert.throws(() => store.openSession({ userId: u.id, mode: 'chat', channel: 'live', persona: 'ali', storyId: quest.id }));
   assert.throws(() => store.openSession({ userId: u.id, mode: 'quest', channel: 'fax', persona: 'ali', storyId: quest.id }));

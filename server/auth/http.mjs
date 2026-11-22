@@ -71,7 +71,8 @@ export function parsePublicHosts(text) {
 // True when the browser says the request was sent by a page of this site: the Origin's host is the
 // request's Host, AND that name is this computer (localhost) or a configured public name. Origin and
 // Host agreeing is not enough on its own: another site's name pointed at this server (DNS rebinding)
-// sends its own name in both. Any method; a missing Origin is refused.
+// sends its own name in both. A request that came over https (isHttps) must also come from an https
+// page. Any method; a missing Origin is refused.
 export function sameSite(req, { publicHosts = [] } = {}) {
   const origin = req?.headers?.origin;
   if (typeof origin !== 'string' || !URL.canParse(origin)) return false;
@@ -79,6 +80,7 @@ export function sameSite(req, { publicHosts = [] } = {}) {
   if (url.origin === 'null') return false;
   const host = req.headers.host;
   if (typeof host !== 'string' || host === '' || url.host !== host.toLowerCase()) return false;
+  if (isHttps(req) && url.protocol !== 'https:') return false; // the same name over plain http is another origin
   return hostIsLocal(host) || (publicHosts ?? []).includes(url.host);
 }
 

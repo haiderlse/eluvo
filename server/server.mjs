@@ -145,7 +145,7 @@ function accountLimits() {
 }
 const ACCOUNT_LIMITS = accountLimits();
 const WINDOW_MS = 5 * 60 * 1000;
-const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup };
+const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, end: 30, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup };
 const hits = new Map();
 let day = "";
 let dayCount = 0;
@@ -384,8 +384,7 @@ async function userChat(req, user) {
   const turns = cleanTurns(body.turns);
   const text = turns[turns.length - 1].content;
   const state = cleanState(body.state);
-  const sessionId = textSessions.sessionFor(user, { mode: CHAT_MODE, persona: CHAT_PERSONA });
-  // The model's work is done first; saving is one short step afterwards.
+  // The model's work is done first. No session is opened until it has answered; saving is one short step afterwards.
   let rawReply = "";
   const brain = createBrain(brainEnvFor(user), { persona: CHAT_PERSONA, mode: CHAT_MODE });
   try {
@@ -399,13 +398,14 @@ async function userChat(req, user) {
   }
   rawReply = rawReply.trim();
   if (!rawReply) throw new HttpError(502, "upstream_error", "Claude sent back nothing.");
+  let sessionId;
   try {
-    textSessions.record(sessionId, { userId: user.id, userText: text, rawReply });
+    sessionId = textSessions.record(textSessions.sessionFor(user, { mode: CHAT_MODE, persona: CHAT_PERSONA }), { userId: user.id, userText: text, rawReply });
   } catch (err) {
     if (err?.message !== "no_user" && err?.message !== "not_owner") throw err;
     throw new HttpError(401, "need_signin", "Sign in to talk to Ali."); // the account was deleted meanwhile
   }
-  return { text: rawReply };
+  return { text: rawReply, sessionId }; // the id is what the page's end beacon sends back
 }
 
 // ---------- Ali's voice ----------
@@ -589,10 +589,15 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
     if (accounts && pathname === "/api/session/end") {
-      // The page is closing (navigator.sendBeacon, which cannot send the access code): the person's typed chat ends.
+      // The page is closing (navigator.sendBeacon, which cannot send the access code): the typed chat this tab was
+      // using ends. Body: { "sessionId": "<the id /api/chat gave>" }. Only that session, and only when it is this
+      // person's own open text session; anything else ends nothing and is answered the same.
       const leaving = accounts.requireUser(req);
       accounts.requireOrigin(req);
-      textSessions.endFor(leaving.id, "page_closed");
+      limit(req, "end", { daily: false });
+      const { sessionId } = (await readJson(req, 2000)) ?? {};
+      if (typeof sessionId !== "string" || !/^[0-9a-f-]{36}$/.test(sessionId)) throw new HttpError(400, "bad_request", "Send the session to end.");
+      textSessions.endOne(leaving.id, sessionId, "page_closed");
       res.writeHead(204, { "cache-control": "no-store" });
       return res.end();
     }
@@ -671,8 +676,11 @@ export const started = new Promise((resolve) => {
   server.listen({ port: PORT, host: HOST || undefined }, () => {
     const port = server.address().port; // the real port, which matters when PORT is 0
     console.log(`Eluvo server on http://localhost:${port}/quest.html`);
-    // Live on Claude Code does not need the key; only typing to the cartoon Ali does.
-    const brainLine = hasChat ? "ready" : LIVE && LIVE_BRAIN === "claude-code" ? "Live replies use Claude Code; typing needs ANTHROPIC_API_KEY" : "MISSING: set ANTHROPIC_API_KEY";
+    // Live on Claude Code does not need the key; with no accounts, only typing does.
+    // With accounts on, the owner's own replies (Live and typed) use Claude Code; everyone else needs the key.
+    const brainLine = hasChat ? "ready"
+      : ACCOUNTS && LIVE_BRAIN === "claude-code" ? "the owner's replies use Claude Code; everyone else needs ANTHROPIC_API_KEY"
+      : LIVE && LIVE_BRAIN === "claude-code" ? "Live replies use Claude Code; typing needs ANTHROPIC_API_KEY" : "MISSING: set ANTHROPIC_API_KEY";
     console.log(`  Ali's brain  (Claude ${MODEL}): ${brainLine}`);
     console.log(`  Ali's voice  (ElevenLabs):     ${hasTts ? "ready" : "off: set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID"}`);
     console.log(`  Ali's ears   (${STT_PROVIDER || "none"}):${" ".repeat(Math.max(1, 16 - (STT_PROVIDER || "none").length))}${hasStt ? "ready" : "off: set ELEVENLABS_API_KEY or OPENAI_API_KEY"}`);

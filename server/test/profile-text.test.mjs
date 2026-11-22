@@ -41,7 +41,10 @@ test('the owner\'s typed chat goes through Claude Code, not the API key', async 
   assert.deepEqual([await health(undefined), await health(cookie), await health(await s.join())], [true, true, false]);
   const r = await s.chat(cookie, 'I feel stuck');
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { text: FIXED }); // the whole reply, markers and all: the page parses it
+  const first = await r.json();
+  const ownerId = s.store.userByEmail('owner@example.com').id;
+  // the whole reply, markers and all (the page parses it), and the id of the session it was saved in, for the page's end beacon
+  assert.deepEqual(first, { text: FIXED, sessionId: s.store.sessionsOf(ownerId)[0].id });
   // what the brain was given is the last message, with the turns before it as history
   const echo = await server({ FAKE_CLAUDE_MODE: 'echo' });
   const said = await (await echo.chat(await echo.owner(), 'ignored', { turns: [{ role: 'user', content: 'first' }, { role: 'assistant', content: 'reply' }, { role: 'user', content: 'the last one' }] })).json();
@@ -81,30 +84,50 @@ test('a reply that fails saves nothing and answers 502; a bad request answers 40
   const bad = await api(s.base, '/api/chat', { method: 'POST', cookie, body: { turns: 'nope' } });
   assert.deepEqual([bad.status, (await bad.json()).error], [400, 'bad_request']);
   const id = s.store.userByEmail('owner@example.com').id;
-  assert.equal(s.store.sessionsOf(id).reduce((n, x) => n + s.store.turnsOf(x.id).length, 0), 0);
+  assert.deepEqual(s.store.sessionsOf(id), [], 'no session is opened until the model has answered');
 });
 
-test('the page-close beacon ends the open text session', async () => {
+test('the page-close beacon ends the session the tab was given, and only that person\'s own', async () => {
   const s = await server({ ACCESS_CODE: 'let-me-in' });
   const cookie = await s.owner();
   const id = s.store.userByEmail('owner@example.com').id;
-  assert.equal((await s.chat(cookie, 'I feel stuck')).status, 200);
-  const beacon = (opts) => api(s.base, '/api/session/end', { method: 'POST', body: {}, ...opts }); // a beacon cannot send the access code
+  const first = (await (await s.chat(cookie, 'I feel stuck')).json()).sessionId;
+  assert.equal(first, s.store.sessionsOf(id)[0].id);
+  const beacon = (opts, body = { sessionId: first }) => api(s.base, '/api/session/end', { method: 'POST', body, ...opts }); // a beacon cannot send the access code
   assert.equal((await beacon({})).status, 401);
   assert.equal((await beacon({ cookie, origin: 'https://evil.example' })).status, 403);
   assert.equal((await beacon({ cookie, origin: null })).status, 403);
+  // no id, or something that is not one: refused, and nothing ends
+  for (const body of [{}, { sessionId: 7 }, { sessionId: 'x'.repeat(200) }, { sessionId: '../etc' }, []]) assert.equal((await beacon({ cookie }, body)).status, 400, JSON.stringify(body));
   assert.equal(s.store.sessionsOf(id)[0].endedAt, null);
+  // someone else, sending this session's id: answered the same, and nothing ends
+  const sam = await s.join();
+  assert.equal((await beacon({ cookie: sam })).status, 204);
+  assert.equal(s.store.sessionsOf(id)[0].endedAt, null);
+
   const r = await beacon({ cookie });
   assert.equal(r.status, 204);
   assert.equal(await r.text(), '');
   const [ended] = s.store.sessionsOf(id);
   assert.equal(ended.endReason, 'page_closed');
-  assert.equal((await beacon({ cookie })).status, 204); // nothing open: still fine
+  assert.equal((await beacon({ cookie })).status, 204); // already ended: still fine
   // the next message opens a new session, in the same story
-  assert.equal((await s.chat(cookie, 'Back again')).status, 200);
+  const second = (await (await s.chat(cookie, 'Back again')).json()).sessionId;
   const [, next] = s.store.sessionsOf(id);
-  assert.deepEqual([next.endedAt, next.storyId], [null, ended.storyId]);
+  assert.deepEqual([next.id, next.endedAt, next.storyId], [second, null, ended.storyId]);
   assert.deepEqual(lines(s.store, next.id), ['user: Back again', 'assistant: Hello there. Nice to see you.']);
+  // an old tab closing (it was given the first session) does not end the one another tab is using
+  assert.equal((await beacon({ cookie })).status, 204);
+  assert.equal(s.store.sessionById(second).endedAt, null);
+  // a live call is not a text session: its id ends nothing here
+  const call = s.store.openSession({ userId: id, mode: 'quest', channel: 'live', persona: 'kim', storyId: null });
+  assert.equal((await beacon({ cookie }, { sessionId: call })).status, 204);
+  assert.equal(s.store.sessionById(call).endedAt, null);
+
+  // the beacon is limited per visitor
+  let limited = 0;
+  for (let i = 0; i < 40; i += 1) if ((await beacon({ cookie })).status === 429) limited += 1;
+  assert.ok(limited > 0 && limited < 40, `limited ${limited} of 40`);
 });
 
 test('a non-owner with no API key gets 503 not_configured; with consent_ai off, 403 no_ai_consent', async () => {
@@ -184,6 +207,16 @@ test('30 minutes with no message ends the session (idle) and the next message op
   assert.equal(f.store.sessionById(call).endedAt, null, 'a live call is not a text session');
   f.text.endFor(li.id, 'page_closed'); // nothing open
   assert.deepEqual(f.ended.length, 3);
+
+  // endOne ends one session, only for its own person, only a text session, only once
+  const mine = f.text.sessionFor(f.user);
+  assert.equal(f.text.endOne(li.id, mine, 'page_closed'), false);
+  assert.equal(f.text.endOne(f.user.id, call, 'page_closed'), false);
+  assert.equal(f.text.endOne(f.user.id, 'made-up', 'page_closed'), false);
+  assert.equal(f.store.sessionById(mine).endedAt, null);
+  assert.equal(f.text.endOne(f.user.id, mine, 'page_closed'), true);
+  assert.equal(f.text.endOne(f.user.id, mine, 'page_closed'), false);
+  assert.deepEqual([f.store.sessionById(mine).endReason, f.ended.at(-1), f.ended.length], ['page_closed', mine, 4]);
 });
 
 test('a text session is only ever written by its own person, and both turns are saved together or not at all', () => {

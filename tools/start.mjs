@@ -114,6 +114,9 @@ if (process.stdin.isTTY && (askAll || !has("ANTHROPIC_API_KEY"))) {
       envText = setEnv(envText, "OWNER_SETUP_TOKEN", saved.OWNER_SETUP_TOKEN);
       console.log("    A setup code was saved as OWNER_SETUP_TOKEN in server/.env. To make your owner account, open\n    account/signup.html?setup=1 on the site, sign up with this email, and paste that code.");
     }
+    if (saved.OWNER_EMAIL && !(saved.PUBLIC_HOST || "").trim()) {
+      console.log("    People can sign in on this computer only. For a tunnel or a host, add PUBLIC_HOST to server/.env:\n    the name people reach the site by, such as quest.example.com.");
+    }
   }
   rl.close();
   console.log("");

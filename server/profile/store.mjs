@@ -299,6 +299,13 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
       : sql('SELECT * FROM sessions WHERE ended_at IS NULL AND channel = ? ORDER BY started_at, rowid').all(channel);
     return rows.map(toSession);
   }
+  // One person's sessions that have not ended, of one channel when it is given.
+  function openSessionsOf(userId, channel) {
+    const rows = channel === undefined
+      ? sql('SELECT * FROM sessions WHERE user_id = ? AND ended_at IS NULL ORDER BY started_at, rowid').all(userId)
+      : sql('SELECT * FROM sessions WHERE user_id = ? AND ended_at IS NULL AND channel = ? ORDER BY started_at, rowid').all(userId, channel);
+    return rows.map(toSession);
+  }
   // Ended sessions still waiting for a summary: never tried, or failed fewer than three times.
   function summaryQueue() {
     return sql(
@@ -399,7 +406,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     getFields, setField, clearField,
     addRecord, updateRecord, deleteRecord, recordsOf,
     currentStory, saveStoryState, closeStory,
-    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, openSessions, summaryQueue, markSummary,
+    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, openSessions, openSessionsOf, summaryQueue, markSummary,
     addToken, tokenByHash, extendToken, deleteToken, deleteTokensOf,
     addFile, filesOf, fileById, deleteFile,
     logAccess, accessLog, logDeletion,

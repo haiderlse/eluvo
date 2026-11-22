@@ -372,7 +372,7 @@ test('the cookie is HttpOnly and SameSite=Strict, and logout ends the session', 
   assert.equal((await api(s.base, '/api/me', { cookie })).status, 200);
 
   // behind the tunnel (https at the visitor's end) the cookie is Secure and has the __Host- prefix
-  const https = { headers: { 'x-forwarded-proto': 'https' } };
+  const https = { headers: { 'x-forwarded-proto': 'https' }, origin: s.base.replace('http:', 'https:') }; // the page itself was loaded over https
   const secure = await post(s.base, '/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' }, https);
   assert.match(secure.headers.getSetCookie()[0], /^__Host-eluvo_sid=[A-Za-z0-9_-]{43}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=2592000; Secure$/);
   const strict = cookieOf(secure);
@@ -446,6 +446,17 @@ test('reset: a one-time link sets the password, ends every other sign-in, and si
   const stale = newToken();
   store.addToken({ userId: user.id, hash: stale.hash, kind: 'reset', expiresAt: new Date(Date.now() - 1000).toISOString() });
   assert.equal((await post(s.base, '/api/auth/reset', { token: stale.token, password: 'yet another password' })).status, 400);
+});
+
+test('the start-up lines and the set-up notes say what accounts need: who is answered by what, and PUBLIC_HOST for a tunnel', async () => {
+  const s = await server();
+  assert.match(s.output(), /the owner's replies use Claude Code; everyone else needs ANTHROPIC_API_KEY/);
+  assert.ok(!/typing needs ANTHROPIC_API_KEY|MISSING/.test(s.output()), 'the owner can type with no API key');
+  assert.match(s.output(), /set PUBLIC_HOST in server\/\.env/);
+  const read = (file) => fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+  assert.match(read('tools/start.mjs'), /PUBLIC_HOST/);
+  assert.match(read('server/README.md'), /`PUBLIC_HOST`[^\n]*tunnel/);
+  assert.match(read('server/.env.example'), /PUBLIC_HOST/);
 });
 
 test('the legal texts are served with their versions, and wrong methods are refused', async () => {
@@ -671,7 +682,9 @@ test('X-Forwarded-Proto from a peer that is not this computer does not make the 
   assert.match(await login({ headers: https, remoteAddress: '203.0.113.9' }), /^eluvo_sid=[A-Za-z0-9_-]{43}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=2592000$/);
   assert.match(await login({ headers: https, remoteAddress: '192.168.1.7' }), /^eluvo_sid=/);
   // the tunnel on this computer is believed
-  assert.match(await login({ headers: https, remoteAddress: '127.0.0.1' }), /^__Host-eluvo_sid=[A-Za-z0-9_-]{43}; .*; Secure$/);
+  assert.match(await login({ headers: { ...https, origin: 'https://localhost:8787' }, remoteAddress: '127.0.0.1' }), /^__Host-eluvo_sid=[A-Za-z0-9_-]{43}; .*; Secure$/);
+  // and then the page must have been an https page too: the same name over plain http is refused (m-6)
+  await assert.rejects(login({ headers: https, remoteAddress: '127.0.0.1' }), (e) => e.code === 'bad_origin');
   assert.match(await login({ headers: {}, remoteAddress: '127.0.0.1' }), /^eluvo_sid=/);
 });
 

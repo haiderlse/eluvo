@@ -73,6 +73,8 @@ The instructions are built from the page (`artifact/c-quest.html`) by `node tool
 | `OPENAI_STT_MODEL` | `whisper-1` | The OpenAI speech-to-text model. OpenAI has announced that `whisper-1` shuts down on 26 February 2027. |
 | `PORT` | `8787` | The port to listen on. |
 | `HOST` | all addresses | Which address to listen on. `tools/start.mjs` sets `127.0.0.1` (this computer only); a host needs the default. |
+| `OWNER_EMAIL` | none | Turns accounts on: people sign up and sign in before they talk, and this email is the owner. Needs `OWNER_SETUP_TOKEN` (24 characters or more) to make the owner account. |
+| `PUBLIC_HOST` | none | The name people reach the site by when it is not this computer, such as `quest.example.com` (several: separate with commas). With accounts on, sign-in is refused from any other name, so set it for a tunnel or a host. |
 
 If a safety check declines a request, the Anthropic API retries it once on a fallback model (the `fallbacks: "default"` option). This applies to the default model and is skipped for models that do not support it.
 
@@ -222,6 +224,7 @@ Live runs on your computer, so someone else needs a way in. Do all of these:
 3. Add a TURN server to `AVATAR_ICE_SERVERS` (Cloudflare's TURN service works). The tunnel does not carry the video, so without TURN the face may not appear.
 4. Set `ACCESS_CODE`. Without a code, Live only answers this computer itself. Anyone arriving through a tunnel or proxy needs the code.
 5. Set `ALLOWED_ORIGINS` to the tunnel address.
+6. With accounts on (`OWNER_EMAIL`), set `PUBLIC_HOST` to the tunnel's name, such as `quest.example.com`. Without it people can only sign in on this computer.
 
 Only one person can use Live at a time.
 

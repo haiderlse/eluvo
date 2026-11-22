@@ -427,6 +427,14 @@ test('the same name in Origin and Host is only this site when the name is this c
   assert.equal(sameSite(req('GET', 'https://quest.example.com', 'quest.example.com'), pub), true);
   assert.equal(sameSite(req('GET', 'https://quest.example.com', 'quest.example.com')), false);
   assert.equal(sameSite({ method: 'GET', headers: { origin: 'http://localhost:8787' } }), false);
+  // a request that came over https (TLS here, or the tunnel on this machine saying so) must come from an https page
+  const tunnel = (origin) => ({ method: 'POST', socket: { remoteAddress: '127.0.0.1' }, headers: { origin, host: 'quest.example.com', 'x-forwarded-proto': 'https' } });
+  assert.equal(sameSite(tunnel('https://quest.example.com'), pub), true);
+  assert.equal(sameSite(tunnel('http://quest.example.com'), pub), false, 'the same name over plain http is another origin');
+  assert.equal(sameSite({ method: 'POST', socket: { encrypted: true }, headers: { origin: 'http://quest.example.com', host: 'quest.example.com' } }, pub), false);
+  assert.equal(sameSite({ method: 'POST', socket: { encrypted: true }, headers: { origin: 'https://quest.example.com', host: 'quest.example.com' } }, pub), true);
+  // a forwarded-proto header from anywhere but this machine is not believed, so nothing more is asked of the scheme
+  assert.equal(sameSite({ method: 'POST', socket: { remoteAddress: '203.0.113.9' }, headers: { origin: 'http://quest.example.com', host: 'quest.example.com', 'x-forwarded-proto': 'https' } }, pub), true);
 
   assert.deepEqual(parsePublicHosts(undefined), []);
   assert.deepEqual(parsePublicHosts(''), []);
