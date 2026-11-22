@@ -328,7 +328,7 @@
   // Signed in on the site (accounts on), the story and the free chat are the account's: they come from the server
   // (GET /api/story) and every call is saved there as it happens, so nothing is written to this browser.
   var serverStory=false;
-  function save(){if(serverStory)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+  function save(){if(serverStory)return;try{S.savedAt=Date.now();localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}   // savedAt: when, for the offer to bring it into an account
   function wipe(){try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY)}catch(e){}}
   // A free chat is kept apart from the story: its own text turns and a small state.
   var FREE_KEY='cquest-free-v1',MODE='quest';
@@ -351,6 +351,9 @@
     F=blankFree();F.turns=turnsFrom(f.turns);keepFree(f.state);
     $('supportBox').hidden=true;redrawLog();renderStory();
   }
+  // The sign-in has ended while the page was open: the account's story leaves the screen and the page's memory. A
+  // story kept in this browser from before the account stays where it is.
+  function forgetStory(){S={started:false,turns:[],state:blank(),chips:[]};F=blankFree();emptyLog();$('supportBox').hidden=true;note('');renderStory()}
   var $=function(id){return document.getElementById(id)};
   var log=$('log');
   var site={base:null,code:'',health:null};
@@ -506,42 +509,67 @@
     if(typeof window.ELUVO_API!=='string'){unavailable(navigator.onLine===false?'offline':'nosite');return}   // config.js is never kept offline
     site.base=window.ELUVO_API.replace(/\/+$/,'');try{site.code=sessionStorage.getItem('eluvo-code')||''}catch(e){}
     // With accounts on (h.accounts), a call is for a signed-in person: nobody signed in is told so, with the two ways in.
+    // The account pages are the server's own (site.base): from a copy of this page served somewhere else (GitHub Pages)
+    // the links go to the server's address, and next brings the person back to the server's own quest.html.
+    function accountUrl(page){return (site.base?site.base+'/':'')+'account/'+page}
     function needSignIn(again){   // again: a call was open and the sign-in ended (signed out here or elsewhere)
       var o=$('offline');liveAvail=false;liveStarts();o.hidden=false;o.textContent='';
       ['profileBtn','signOutBtn','importBox'].forEach(function(id){var b=$(id);if(b)b.remove()});
+      if(again)forgetStory();   // what is on the screen and in memory was the account's
       o.appendChild(node('b','',again?'You are signed out':'Sign in to call Kim'));o.appendChild(node('span','',again?'Your call has ended. Sign in again to carry on with Kim.':'You need an account to talk to Kim. Making one takes a minute.'));
-      var a=node('a','btn btn-gold','Sign in');a.href='account/index.html?next=/quest.html';o.appendChild(a);
-      var b=node('a','btn btn-line','Make an account');b.href='account/signup.html?next=/quest.html';o.appendChild(b);
+      var a=node('a','btn btn-gold','Sign in');a.href=accountUrl('index.html?next=/quest.html');o.appendChild(a);
+      var b=node('a','btn btn-line','Make an account');b.href=accountUrl('signup.html?next=/quest.html');o.appendChild(b);
       if(again&&a.focus)a.focus();
     }
     window.CQuest.needSignIn=function(){needSignIn(true)};   // the call script: the server said need_signin during a call
-    // A story saved in this browser before there were accounts is offered to the account once, when the account's own
-    // story is empty. Either answer is remembered (one flag for this browser), so it is never asked twice.
-    function offerImport(j){
-      var FLAG='cquest-imported',old=load(),done=true;
+    // A story saved in this browser before there were accounts is offered to the signed-in person while their account's
+    // story is empty. The browser may be shared, so the offer says what the story is (when it was saved, how it starts)
+    // and has three answers: bring it in, not now (asked again on the next visit), or it is not theirs (it leaves this
+    // browser). An answer is remembered per person (cquest-imported:<their id>), and only once it is settled: the
+    // server took the story (201) or said the account already has one (409, it allows one import per account), or the
+    // person said it is not theirs. Anything else leaves the offer as it was, to try again.
+    function offerImport(j,userId){
+      var FLAG='cquest-imported:'+userId,old=load(),done=true;
       try{done=localStorage.getItem(FLAG)==='1'}catch(e){}
-      if(done||!old||!old.started||!old.turns.length||(j&&j.quest&&j.quest.started)||$('importBox'))return;
-      var box=node('div','novideo'),row=node('div','rowb'),yes=node('button','btn btn-gold','Yes, bring it in'),no=node('button','btn btn-line','No thanks');
-      box.id='importBox';box.setAttribute('role','group');box.setAttribute('aria-label','Your saved story');yes.type='button';no.type='button';
-      box.appendChild(node('b','','Bring your saved story into your account?'));
-      box.appendChild(node('span','','This browser has a C-Quest story from before you signed in. Bring it in to carry on with Kim where you left off.'));
-      function settle(){try{localStorage.setItem(FLAG,'1')}catch(e){}box.remove();var c=$('liveBtn');if(c&&!c.hidden&&c.focus)c.focus()}
-      no.addEventListener('click',settle);
+      if(!userId||done||site.importLater||!old||!old.started||!old.turns.length||(j&&j.quest&&j.quest.started)||$('importBox'))return;
+      function btn(cls,text){var b=node('button',cls,text);b.type='button';return b}
+      function show(box){box.id='importBox';box.setAttribute('role','group');box.setAttribute('aria-label','A story saved in this browser');var o=$('offline');if(o.parentNode)o.parentNode.insertBefore(box,o)}
+      function close(box){box.remove();var c=$('liveBtn');if(c&&!c.hidden&&c.focus)c.focus()}
+      function settled(){try{localStorage.setItem(FLAG,'1')}catch(e){}}
+      function removed(box){wipe();close(box);note('That story has been removed from this browser.')}
+      var first=old.turns.filter(function(t){return t&&t.role==='user'&&typeof t.content==='string'&&t.content.trim()})[0],line=first?first.content.trim():'';
+      var when='Saved before you signed in.';
+      try{if(typeof old.savedAt==='number')when='Saved on '+new Date(old.savedAt).toLocaleDateString('en-AU',{day:'numeric',month:'long',year:'numeric'})+'.'}catch(e){}
+      var box=node('div','novideo'),row=node('div','rowb'),yes=btn('btn btn-gold','Bring it in'),later=btn('btn btn-line','Not now'),notMine=btn('btn btn-line','It’s not mine: remove it from this browser');
+      box.appendChild(node('b','','This browser has a saved C-Quest story'));
+      box.appendChild(node('span','','Only bring it in if this story is yours. It becomes part of your account.'));
+      box.appendChild(node('span','muted small',when+(line?' It starts: “'+line.slice(0,80)+(line.length>80?'…':'')+'”':'')));
+      function busy(on){[yes,later,notMine].forEach(function(b){b.disabled=on})}
+      function retry(){busy(false);note('That story could not be brought in just now. Nothing has changed. Try again in a moment.');if(yes.focus)yes.focus()}
+      function already(){   // the account has had its one story: the copy here can go or stay
+        var b2=node('div','novideo'),r2=node('div','rowb'),rm=btn('btn btn-line','Remove it from this browser'),keep=btn('btn btn-line','Keep it here');
+        b2.appendChild(node('b','','Your account already has a story'));
+        b2.appendChild(node('span','','So the saved one was not brought in. It is still in this browser.'));
+        rm.addEventListener('click',function(){removed(b2)});keep.addEventListener('click',function(){close(b2)});
+        r2.appendChild(rm);r2.appendChild(keep);b2.appendChild(r2);box.remove();show(b2);if(keep.focus)keep.focus();
+      }
+      later.addEventListener('click',function(){site.importLater=true;close(box)});
+      notMine.addEventListener('click',function(){settled();removed(box)});
       yes.addEventListener('click',function(){
-        yes.disabled=true;no.disabled=true;
+        busy(true);
         var turns=old.turns.slice(-60).filter(function(t){return t&&typeof t.content==='string'}).map(function(t){return {role:t.role,content:t.role==='assistant'?shown(t.content):t.content}});
         siteFetch('/api/story/import',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({turns:turns,state:old.state})}).then(function(r){
-          settle();   // the server answered: brought in, or the account already has a story
-          if(r.ok)wipe();   // it is in the account now: the copy in this browser goes
-          return siteFetch('/api/story',{cache:'no-store'}).then(function(s){return s.ok?s.json():Promise.reject()}).then(function(now){useServerStory(now);note(r.ok?'Your saved story is in your account now. Call Kim to carry on.':'Your account already has a story, so the saved one was not brought in.')});
-        }).catch(function(){yes.disabled=false;no.disabled=false;note('That story could not be brought in just now. Check your connection and try again.')});
+          if(r.status===409){settled();already();return}
+          if(r.status!==201){retry();return}
+          settled();wipe();close(box);   // it is in the account now: the copy in this browser goes
+          return siteFetch('/api/story',{cache:'no-store'}).then(function(s){return s.ok?s.json():Promise.reject()}).then(function(now){useServerStory(now);note('Your saved story is in your account now. Call Kim to carry on.')},function(){note('Your saved story is in your account now. Reload this page to see it.')});
+        },retry);
       });
-      row.appendChild(yes);row.appendChild(no);box.appendChild(row);
-      var o=$('offline');if(o.parentNode)o.parentNode.insertBefore(box,o);
+      row.appendChild(yes);row.appendChild(later);row.appendChild(notMine);box.appendChild(row);show(box);
     }
     function signedIn(){   // Your profile and a Sign out button in the top bar, once
       if($('signOutBtn')||!window.EluvoApp||!window.EluvoApp.action)return;
-      window.EluvoApp.action('Your profile',[['circle',{cx:12,cy:8.5,r:3.6}],['path',{d:'M4.5 20c.6-3.9 3.4-6 7.5-6s6.9 2.1 7.5 6'}]],function(){location.assign('account/profile.html')}).id='profileBtn';
+      window.EluvoApp.action('Your profile',[['circle',{cx:12,cy:8.5,r:3.6}],['path',{d:'M4.5 20c.6-3.9 3.4-6 7.5-6s6.9 2.1 7.5 6'}]],function(){location.assign(accountUrl('profile.html'))}).id='profileBtn';
       window.EluvoApp.action('Sign out',[['path',{d:'M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l4-4-4-4M14 12H4'}]],function(){
         // signing out also drops the kept copy of the app's shell (sw.js), then the page starts again as nobody
         var again=function(){location.reload()};
@@ -557,7 +585,10 @@
         if(!r.ok)return Promise.reject();
         signedIn();
         // signed in: the story and the free chat come from the account, then the page is ready
-        return siteFetch('/api/story',{cache:'no-store'}).then(function(s){return s.ok?s.json():Promise.reject()}).then(function(j){useServerStory(j);offerImport(j);siteReady(h)});
+        return r.json().then(function(m){
+          var userId=m&&m.user&&typeof m.user.id==='string'?m.user.id:'';
+          return siteFetch('/api/story',{cache:'no-store'}).then(function(s){return s.ok?s.json():Promise.reject()}).then(function(j){useServerStory(j);offerImport(j,userId);siteReady(h)});
+        });
       }).catch(function(){unavailable(navigator.onLine===false?'offline':'server')});
     }
     siteFetch('/api/health',{cache:'no-store'}).then(function(r){return r.ok?r.json():Promise.reject()}).then(function(h){

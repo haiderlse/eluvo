@@ -223,9 +223,9 @@ test('the call page asks for sign-in in one place: where it asks the server how 
     assert.match(boot, /h\.accounts/);
     assert.match(boot, /\/api\/me/);
     assert.ok(boot.includes('Sign in to call Kim'), file);
-    assert.ok(boot.includes('account/index.html?next=/quest.html') && boot.includes('account/signup.html?next=/quest.html'), file); // both links keep the way back
+    assert.ok(boot.includes("accountUrl('index.html?next=/quest.html')") && boot.includes("accountUrl('signup.html?next=/quest.html')"), file); // both links keep the way back
     assert.ok(boot.includes('Sign out'), file);
-    assert.match(boot, /EluvoApp\.action\('Your profile',[^;]*location\.assign\('account\/profile\.html'\)/, `${file}: Your profile is in the top bar once signed in`);
+    assert.match(boot, /EluvoApp\.action\('Your profile',[^;]*location\.assign\(accountUrl\('profile\.html'\)\)/, `${file}: Your profile is in the top bar once signed in`);
     assert.match(boot, /\/api\/auth\/logout/);
     assert.match(boot, /EluvoApp\.forgetShell\(\)/, `${file}: signing out drops the kept shell`);
     // nothing about accounts anywhere else in the page: the sign-in gate is one place, where the page asks the server how it is set up
@@ -341,7 +341,7 @@ test('GET /api/schema/stage1 returns the sheet\'s labels', async () => {
 // bootSite() as the page has it, run against stand-ins for the page around it. The result says what the
 // page did, in order; boot() runs it again (what the code box does once the code is right); actions are
 // the top bar's buttons the page added, by label.
-function bootWith(file, { health, me = 401, code = '', story = { quest: { started: false, turns: [], state: {} }, free: { turns: [], state: {} } }, local = null, flags = {} }) {
+function bootWith(file, { health, me = 401, code = '', story = { quest: { started: false, turns: [], state: {} }, free: { turns: [], state: {} } }, local = null, flags = {}, api = '', userId = 'u1', importStatus = 201 }) {
   const html = read(file);
   const at = html.indexOf('function bootSite(');
   let depth = 0;
@@ -351,7 +351,7 @@ function bootWith(file, { health, me = 401, code = '', story = { quest: { starte
     else if (html[i] === '}' && (depth -= 1) === 0) { end = i + 1; break; }
   }
   const did = [];
-  const el = () => ({ hidden: false, textContent: '', style: {}, children: [], attrs: {}, on: {}, appendChild(c) { this.children.push(c); }, addEventListener(type, fn) { this.on[type] = fn; }, setAttribute(k, v) { this.attrs[k] = v; }, remove() { this.removed = true; }, focus() {} });
+  const el = () => ({ hidden: false, disabled: false, textContent: '', style: {}, children: [], attrs: {}, on: {}, appendChild(c) { this.children.push(c); }, addEventListener(type, fn) { this.on[type] = fn; }, setAttribute(k, v) { this.attrs[k] = v; }, remove() { this.removed = true; }, focus() { if (this.textContent) did.push(`focus:${this.textContent}`); } });
   const offline = el();
   const shownBoxes = []; // what the page put in front of the "offline" box (the offer to bring a saved story in)
   offline.parentNode = { insertBefore: (box) => shownBoxes.push(box) };
@@ -363,8 +363,12 @@ function bootWith(file, { health, me = 401, code = '', story = { quest: { starte
     if (pathname === '/api/health') return Promise.resolve({ ok: true, status: 200, json: async () => health });
     if (pathname === '/api/auth/logout') return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
     if (pathname === '/api/story') return Promise.resolve({ ok: story !== null, status: story === null ? 500 : 200, json: async () => story });
-    if (pathname === '/api/story/import') { did.push('import:' + JSON.parse(opts.body).turns.map((t) => `${t.role}=${t.content}`).join('|')); return Promise.resolve({ ok: true, status: 201, json: async () => ({ ok: true }) }); }
-    return Promise.resolve({ ok: me === 200, status: me, json: async () => ({}) });
+    if (pathname === '/api/story/import') {
+      did.push('import:' + JSON.parse(opts.body).turns.map((t) => `${t.role}=${t.content}`).join('|'));
+      if (importStatus === 0) return Promise.reject(new Error('offline'));
+      return Promise.resolve({ ok: importStatus === 201, status: importStatus, json: async () => ({}) });
+    }
+    return Promise.resolve({ ok: me === 200, status: me, json: async () => ({ user: { id: userId } }) });
   };
   const EluvoApp = {
     action(label, shapes, onClick) { did.push(`action:${label}`); actions[label] = onClick; signOut = { id: '', remove() { this.id = ''; } }; return signOut; },
@@ -372,10 +376,10 @@ function bootWith(file, { health, me = 401, code = '', story = { quest: { starte
   };
   const CQuest = {};
   const env = {
-    window: { ELUVO_API: '', EluvoApp, CQuest }, sessionStorage: { getItem: () => code }, site, siteFetch, navigator: { onLine: true },
-    document: { createTextNode: (t) => ({ textContent: t }) }, location: { protocol: 'https:', reload() { did.push('reload'); } },
+    window: { ELUVO_API: api, EluvoApp, CQuest }, sessionStorage: { getItem: () => code }, site, siteFetch, navigator: { onLine: true },
+    document: { createTextNode: (t) => ({ textContent: t }) }, location: { protocol: 'https:', reload() { did.push('reload'); }, assign(to) { did.push(`go:${to}`); } },
     $: (id) => (id === 'offline' ? offline : id === 'signOutBtn' ? (signOut?.id === 'signOutBtn' ? signOut : null) : id === 'importBox' ? (shownBoxes.find((b) => !b.removed) ?? null) : id === 'profileBtn' ? null : el()), node: (tag, cls, text) => Object.assign(el(), { tag, className: cls, textContent: text ?? '' }),
-    liveAvail: true, liveStarts: () => {},
+    liveAvail: true, liveStarts: () => {}, forgetStory: () => did.push('forgetStory'),
     // the story: what GET /api/story gave goes to useServerStory; a story saved in this browser (local) may be offered once
     useServerStory: (j) => did.push(`story:${j.quest.started ? 'started' : 'empty'}`), load: () => local, shown: (t) => t.replace(/@@.*$/s, '').trim(), wipe: () => did.push('wipe'), note: (t) => did.push(`note:${t}`),
     localStorage: { getItem: (k) => flags[k] ?? null, setItem: (k, v) => { flags[k] = v; did.push(`flag:${k}=${v}`); } },
@@ -436,9 +440,9 @@ test('with an access code and accounts both on, a new visitor is asked for the c
   for (const file of ['artifact/c-quest.html', 'quest.html']) assert.match(read(file), /sessionStorage\.setItem\('eluvo-code',v\)\}catch\(x\)\{\}bootSite\(\);/, file);
 });
 
-test('Task 9: signed in, the page takes the story from the server; a story saved in the browser is offered to the account once, and either answer is remembered', async () => {
+test('Task 9: signed in, the page takes the story from the server; a story saved in the browser is offered to that person with three choices, and only a settled answer is remembered', async () => {
   const health = { live: true, locked: false, unlocked: true, accounts: true };
-  const saved = { started: true, turns: [{ role: 'user', content: 'I feel stuck' }, { role: 'assistant', content: 'Tell me more.\n@@STATE {"step":2}' }], state: { step: 2 } };
+  const saved = { started: true, savedAt: Date.UTC(2026, 10, 3, 12), turns: [{ role: 'user', content: 'I feel stuck' }, { role: 'assistant', content: 'Tell me more.\n@@STATE {"step":2}' }], state: { step: 2 } };
   const serverStory = { quest: { started: true, turns: [{ role: 'user', content: 'hello' }], state: { step: 1 } }, free: { turns: [], state: {} } };
   for (const file of ['artifact/c-quest.html', 'quest.html']) {
     // the account has a story: it is used, and nothing is offered even with a story in the browser
@@ -446,31 +450,78 @@ test('Task 9: signed in, the page takes the story from the server; a story saved
     await has.settle();
     assert.deepEqual(has.did, ['fetch:/api/health', 'fetch:/api/me', 'action:Your profile', 'action:Sign out', 'fetch:/api/story', 'story:started', 'siteReady'], file);
     assert.equal(has.shownBoxes.length, 0, file);
-    // the account's story is empty and the browser has one: offered, with two buttons
+    // the account's story is empty and the browser has one: offered, with what it is and three choices
     const offer = bootWith(file, { health, me: 200, local: saved });
     await offer.settle();
     assert.equal(offer.shownBoxes.length, 1, file);
     const [box] = offer.shownBoxes;
-    assert.equal(box.children[0].textContent, 'Bring your saved story into your account?', file);
-    const [yes, no] = box.children[2].children;
-    assert.deepEqual([yes.textContent, no.textContent], ['Yes, bring it in', 'No thanks'], file);
-    // Yes: the turns go up (the guide's lines without their markers), the flag is set, the browser's copy goes, the story is read again
+    assert.deepEqual(box.children.slice(0, 3).map((c) => c.textContent), ['This browser has a saved C-Quest story', 'Only bring it in if this story is yours. It becomes part of your account.', 'Saved on 3 November 2026. It starts: “I feel stuck”'], file);
+    const [yes, later, notMine] = box.children[3].children;
+    assert.deepEqual([yes.textContent, later.textContent, notMine.textContent], ['Bring it in', 'Not now', 'It’s not mine: remove it from this browser'], file);
+    // Bring it in, and the server takes it (201): the turns go up (Kim's lines without their markers), this person's flag is set, the browser's copy goes, the story is read again
     offer.did.length = 0;
     yes.on.click();
     await offer.settle();
-    assert.deepEqual(offer.did, ['fetch:/api/story/import', 'import:user=I feel stuck|assistant=Tell me more.', 'flag:cquest-imported=1', 'wipe', 'fetch:/api/story', 'story:empty', 'note:Your saved story is in your account now. Call Kim to carry on.'], file);
+    assert.deepEqual(offer.did, ['fetch:/api/story/import', 'import:user=I feel stuck|assistant=Tell me more.', 'flag:cquest-imported:u1=1', 'wipe', 'fetch:/api/story', 'story:empty', 'note:Your saved story is in your account now. Call Kim to carry on.'], file);
     assert.equal(box.removed, true, file);
-    // No: only the flag; nothing is sent, nothing is removed from the browser
+    // Not now: nothing is sent, removed or remembered; the offer is not made again on this page, and is on the next visit
+    const wait = bootWith(file, { health, me: 200, local: saved });
+    await wait.settle();
+    wait.did.length = 0;
+    wait.shownBoxes[0].children[3].children[1].on.click();
+    assert.deepEqual([wait.did, wait.shownBoxes[0].removed, wait.flags], [[], true, {}], file);
+    wait.boot();
+    await wait.settle();
+    assert.equal(wait.shownBoxes.length, 1, `${file}: not asked again on this page`);
+    // It's not mine: the copy in this browser goes and this person is never asked again; nothing is sent
     const refuse = bootWith(file, { health, me: 200, local: saved });
     await refuse.settle();
     refuse.did.length = 0;
-    refuse.shownBoxes[0].children[2].children[1].on.click();
+    refuse.shownBoxes[0].children[3].children[2].on.click();
     await refuse.settle();
-    assert.deepEqual(refuse.did, ['flag:cquest-imported=1'], file);
-    // asked once: with the flag set there is no offer
-    const asked = bootWith(file, { health, me: 200, local: saved, flags: { 'cquest-imported': '1' } });
+    assert.deepEqual(refuse.did, ['flag:cquest-imported:u1=1', 'wipe', 'note:That story has been removed from this browser.'], file);
+    assert.equal(refuse.shownBoxes[0].removed, true, file);
+    // the flag is this person's own: set, there is no offer; another person's flag (a shared browser), or the old one for the whole browser, hides nothing
+    const asked = bootWith(file, { health, me: 200, local: saved, flags: { 'cquest-imported:u1': '1' } });
     await asked.settle();
     assert.equal(asked.shownBoxes.length, 0, file);
+    const shared = bootWith(file, { health, me: 200, local: saved, userId: 'u2', flags: { 'cquest-imported:u1': '1', 'cquest-imported': '1' } });
+    await shared.settle();
+    assert.equal(shared.shownBoxes.length, 1, file);
+    // a story saved before dates were kept says so, and a long first line is cut
+    const old = bootWith(file, { health, me: 200, local: { started: true, turns: [{ role: 'assistant', content: 'Hello.' }, { role: 'user', content: 'x'.repeat(200) }], state: {} } });
+    await old.settle();
+    assert.equal(old.shownBoxes[0].children[2].textContent, `Saved before you signed in. It starts: “${'x'.repeat(80)}…”`, file);
+    // I5: the server says the account already has a story (409): settled, the buttons are not left dead, and the copy in this browser can be removed or kept
+    for (const [pick, did] of [[0, ['wipe', 'note:That story has been removed from this browser.']], [1, []]]) {
+      const full = bootWith(file, { health, me: 200, local: saved, importStatus: 409 });
+      await full.settle();
+      full.did.length = 0;
+      full.shownBoxes[0].children[3].children[0].on.click();
+      await full.settle();
+      assert.deepEqual(full.did.slice(0, 3), ['fetch:/api/story/import', 'import:user=I feel stuck|assistant=Tell me more.', 'flag:cquest-imported:u1=1'], file);
+      assert.ok(!full.did.includes('wipe'), `${file}: nothing is removed until the person says so`);
+      assert.equal(full.shownBoxes.length, 2, file);
+      const [, second] = full.shownBoxes;
+      assert.equal(full.shownBoxes[0].removed, true, file);
+      assert.deepEqual(second.children.slice(0, 2).map((c) => c.textContent), ['Your account already has a story', 'So the saved one was not brought in. It is still in this browser.'], file);
+      assert.deepEqual(second.children[2].children.map((c) => c.textContent), ['Remove it from this browser', 'Keep it here'], file);
+      full.did.length = 0;
+      second.children[2].children[pick].on.click();
+      assert.deepEqual([full.did, second.removed], [did, true], file);
+    }
+    // I5: any other answer (too many requests, a server fault, no connection) settles nothing: the buttons work again, with a plain message
+    for (const importStatus of [429, 500, 0]) {
+      const failed = bootWith(file, { health, me: 200, local: saved, importStatus });
+      await failed.settle();
+      failed.did.length = 0;
+      const buttons = failed.shownBoxes[0].children[3].children;
+      buttons[0].on.click();
+      assert.deepEqual(buttons.map((b) => b.disabled), [true, true, true], `${file}: no second tap while it is being sent`);
+      await failed.settle();
+      assert.deepEqual(failed.did, ['fetch:/api/story/import', 'import:user=I feel stuck|assistant=Tell me more.', 'note:That story could not be brought in just now. Nothing has changed. Try again in a moment.', 'focus:Bring it in'], `${file}: ${importStatus}`);
+      assert.deepEqual([buttons.map((b) => b.disabled), failed.shownBoxes[0].removed, failed.flags], [[false, false, false], undefined, {}], `${file}: ${importStatus}`);
+    }
     // no story in the browser: no offer; the story could not be read: "the server cannot be reached", never an empty story shown as theirs
     const none = bootWith(file, { health, me: 200 });
     await none.settle();
@@ -485,7 +536,7 @@ test('Task 9: signed in, the page takes the story from the server; a story saved
 
     const html = read(file);
     // signed in, nothing of the story is written to the browser; "Start over" and "Clear free chat" also tell the server
-    assert.match(html, /function save\(\)\{if\(serverStory\)return;/, file);
+    assert.match(html, /function save\(\)\{if\(serverStory\)return;try\{S\.savedAt=Date\.now\(\);/, `${file}: a story saved in the browser keeps when`);
     assert.match(html, /function saveFree\(\)\{if\(serverStory\)return;/, file);
     assert.match(html, /function tellServer\(pathname\)\{\s*if\(!serverStory\)return;/, file);
     assert.match(html, /renderStory\(\);closeSide\(\);\s*tellServer\('\/api\/story\/reset'\);/, file);
@@ -494,12 +545,42 @@ test('Task 9: signed in, the page takes the story from the server; a story saved
   }
 });
 
+test('I2: on a page served from somewhere else, the account links go to the server\'s own address, and come back to its quest.html', async () => {
+  const health = { live: true, locked: false, unlocked: true, accounts: true };
+  for (const file of ['artifact/c-quest.html', 'quest.html']) {
+    // nobody signed in: both ways in are on the server (config.js names it, here with a slash at the end)
+    const out = bootWith(file, { health, api: 'https://eluvo.example/' });
+    await out.settle();
+    assert.deepEqual(out.offline.children.filter((c) => c.href).map((c) => c.href), ['https://eluvo.example/account/index.html?next=/quest.html', 'https://eluvo.example/account/signup.html?next=/quest.html'], file);
+    // signed in: Your profile is the server's page too
+    const signed = bootWith(file, { health, me: 200, api: 'https://eluvo.example' });
+    await signed.settle();
+    signed.did.length = 0;
+    signed.actions['Your profile']();
+    assert.deepEqual(signed.did, ['go:https://eluvo.example/account/profile.html'], file);
+    // the call ended signed out: the same
+    signed.CQuest.needSignIn();
+    assert.deepEqual(signed.offline.children.filter((c) => c.href).map((c) => c.href), ['https://eluvo.example/account/index.html?next=/quest.html', 'https://eluvo.example/account/signup.html?next=/quest.html'], file);
+    // on the server's own pages the links stay beside the page, as before
+    const home = bootWith(file, { health, me: 200 });
+    await home.settle();
+    home.did.length = 0;
+    home.actions['Your profile']();
+    assert.deepEqual(home.did, ['go:account/profile.html'], file);
+  }
+  assert.match(read('server/README.md'), /With accounts on, people use the server’s own address|With accounts on, people use the server's own address/);
+});
+
 test('a call that ends because the person is signed out shows the sign-in prompt, and the top bar\'s account buttons go', async () => {
   for (const file of ['artifact/c-quest.html', 'quest.html']) {
     const page = bootWith(file, { health: { live: true, locked: false, unlocked: true, accounts: true }, me: 200 });
     await page.settle();
     assert.equal(typeof page.CQuest.needSignIn, 'function', file);
+    assert.ok(!page.did.includes('forgetStory'), file);
     page.CQuest.needSignIn();
+    assert.ok(page.did.includes('forgetStory'), `${file}: M2: the story on the screen and in memory goes with the sign-in`);
+    assert.match(read(file), /function forgetStory\(\)\{S=\{started:false,turns:\[\],state:blank\(\),chips:\[\]\};F=blankFree\(\);emptyLog\(\);\$\('supportBox'\)\.hidden=true;note\(''\);renderStory\(\)\}/, file);
+    assert.doesNotMatch(/function forgetStory\(\)\{[^\n]*\}/.exec(read(file))[0], /wipe|localStorage/, `${file}: a story saved in this browser before the account is not touched`);
     assert.deepEqual(page.offline.children.map((c) => c.textContent), ['You are signed out', 'Your call has ended. Sign in again to carry on with Kim.', 'Sign in', 'Make an account'], file);
     assert.equal(page.offline.hidden, false, file);
   }
