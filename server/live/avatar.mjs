@@ -23,7 +23,7 @@ export function parseEmoMap(str) {
   return map;
 }
 
-// Ali's speech speed per mood. These are absolute speeds, sent with every live /say, so they override the `speed` in
+// The guide's speech speed per mood. These are absolute speeds, sent with every live /say, so they override the `speed` in
 // avatars.json (which applies only when no speed is sent). AVATAR_SPEED_MAP overrides any of them, in the same
 // name:number format as AVATAR_EMO_MAP; a value outside 0.8..1.3 (what the avatar accepts) is ignored.
 export const SPEEDS = Object.freeze({ neutral: 1.08, warm: 1.08, happy: 1.12, concerned: 1.02, surprised: 1.12 });
@@ -38,9 +38,9 @@ export function parseSpeedMap(str) {
   return map;
 }
 
-// Each guide's pace: the mood speeds above are tuned for Ali, whose own speed is 1.08. Another guide's are scaled by
-// their own speed over his (Kim, 1.05: about 0.99 to 1.09). Ali's come back unchanged; a missing or impossible speed
-// changes nothing. The session still keeps every speed inside what the avatar accepts.
+// Each guide's pace: the mood speeds above are tuned for a guide whose own speed is 1.08 (BASE_SPEED). A guide's are
+// scaled by their own speed over that (Kim, 1.05: about 0.99 to 1.09). At 1.08 they come back unchanged; a missing or
+// impossible speed changes nothing. The session still keeps every speed inside what the avatar accepts.
 export const BASE_SPEED = 1.08;
 export function scaleSpeedMap(map, speed) {
   if (typeof speed !== 'number' || !(speed >= 0.5 && speed <= 2)) return { ...map };

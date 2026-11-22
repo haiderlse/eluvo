@@ -97,7 +97,7 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn, rulesPath = RULE
   }
 
   function start() {
-    cwd ??= fs.mkdtempSync(path.join(os.tmpdir(), 'live-ali-'));
+    cwd ??= fs.mkdtempSync(path.join(os.tmpdir(), 'live-kim-'));
     // Use the subscription login, not an API key that may be set for stage 2.
     const child = spawn(env.CLAUDE_BIN || 'claude', buildArgs(env, rulesPath), { cwd, env: childEnv(env), stdio: ['pipe', 'pipe', 'pipe'] });
     const p = { child, fresh: true };

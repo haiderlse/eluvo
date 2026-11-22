@@ -37,7 +37,7 @@ The call runs on your own computer's graphics card. It needs an NVIDIA graphics 
 node tools/start.mjs --live
 ```
 
-The setup, settings, privacy rules, how to show it to someone else, and what has been tested are in `server/README.md` (parts of it still describe the earlier site, with Ali and the cartoon stage).
+The setup, settings, privacy rules, how to show it to someone else, and what has been tested are in `server/README.md` (parts of it still describe the earlier site, with its typed chat and cartoon stage).
 
 ## The app
 

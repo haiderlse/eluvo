@@ -4,11 +4,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const ALI = /\bAli\b/g;
+// live/docker-compose.live.yml with its comments taken out, at the app-shell change: only its comments may be reworded
+const COMPOSE_SHA = 'f3fa0fa0d2fb6e1799bcae677bc9cbe442e2cf5f393da1dae573780b9471d681';
 const around = (text, re) => [...text.matchAll(re)].map((m) => text.slice(Math.max(0, m.index - 30), m.index + 30).replace(/\s+/g, ' '));
 
 // What a person sees or hears, and what the AI reads: the built pages, the scripts they load, the app's own files,
@@ -56,4 +59,29 @@ test('wherever a page names Kim as the AI, it says she is an AI and not Kim hers
   assert.match(read('index.html'), /Kim is an AI modelled on Kim’s coaching approach, and is not Kim herself\./);
   assert.match(read('more.html'), /Kim is an AI professional, modelled on Kim’s coaching approach\. She is not Kim herself and not a person\./);
   assert.match(read('coaches.html'), /It is an AI modelled on Kim’s coaching approach, not Kim herself\./);
+});
+
+// ---------- the words for developers, too: the guide is Kim in the docs, the comments, the defaults and the fixtures ----------
+test('the READMEs, the env example, the Live scripts\' comments and the avatar tools name Kim, not Ali', () => {
+  for (const f of ['server/README.md', 'live/README.md', 'server/.env.example', 'live/docker-compose.live.yml', 'live/avatar-probe.py', 'live/emo-renders.py',
+    'server/live/avatar.mjs', 'live.js', 'live-state.js', 'live-media.js', 'live-turn.js', 'server/test/avatar.test.mjs']) {
+    assert.deepEqual(around(read(f), ALI), [], f);
+    assert.deepEqual(around(read(f), /["'`]ali["'`]|\bali\.png|--avatar ali\b|aliTalking/g), [], f + ': no ali id, portrait or name');
+  }
+  // the main README: only the human coach, by her full name
+  const main = read('README.md');
+  assert.equal(around(main, ALI).length, main.split('Kim Ali').length - 1, around(main, ALI).join(' | '));
+  // the brain's tests still say Ali is gone (no rules for ali, no "Ali:" line); their fixtures are Kim
+  const brain = read('server/test/brain.test.mjs');
+  assert.ok(!brain.includes('I am Ali'));
+  assert.ok(brain.includes("['ali', 'quest'], ['ali', 'free']"), 'ali has no rules');
+});
+
+test('the defaults are Kim: the avatar tools, and the brain\'s scratch folder', () => {
+  assert.match(read('live/avatar-probe.py'), /"\/v1\/sessions", \{"avatar": "kim"\}/);
+  assert.match(read('live/emo-renders.py'), /add_argument\("--avatar", default="kim"\)/);
+  assert.match(read('server/live/brain-claude-code.mjs'), /mkdtempSync\(path\.join\(os\.tmpdir\(\), 'live-kim-'\)\)/);
+  // comments only in the compose file: every service line is as it was
+  const yml = read('live/docker-compose.live.yml').split('\n').map((l) => l.replace(/\s+#.*$|^\s*#.*$/, '')).filter(Boolean).join('\n');
+  assert.equal(crypto.createHash('sha256').update(yml).digest('hex'), COMPOSE_SHA, 'a service definition or env changed');
 });

@@ -1,4 +1,4 @@
-// Live Ali, the end-of-turn check: has the person finished speaking, or only paused mid-thought? It feeds the
+// Live Kim, the end-of-turn check: has the person finished speaking, or only paused mid-thought? It feeds the
 // Smart Turn model (pipecat-ai/smart-turn v3.2, BSD-2) the Whisper log-mel features of the speech segment so far,
 // and ends the segment early when the model says the turn is complete. No browser here: the features and the
 // decision also run under Node for tests. The model session itself is made in live-media.js. Nothing is stored:

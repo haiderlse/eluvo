@@ -283,7 +283,7 @@ const IMAGE = { type: 'image', source: { type: 'base64', media_type: 'image/jpeg
 test('anthropic brain drops a leading assistant turn (the greeting)', async () => {
   const { client, rec } = fakeClient();
   const brain = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client });
-  const history = [{ role: 'assistant', content: 'Hi, I am Ali.' }];
+  const history = [{ role: 'assistant', content: 'Hi, I am Kim.' }];
   await collect(brain.reply(turn({ history, text: 'hello', frame: 'QUJD' })));
   assert.deepEqual(rec.params.messages, [{ role: 'user', content: [{ type: 'text', text: STATE_LINE + 'hello' }, IMAGE] }]);
   assertWellFormed(rec.params.messages);

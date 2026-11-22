@@ -104,7 +104,7 @@ async def main(a) -> int:
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--base", default="http://127.0.0.1:4040")
-    p.add_argument("--avatar", default="ali")
+    p.add_argument("--avatar", default="kim")
     p.add_argument("--text", default="That sounds like a lot. Tell me more.")
     p.add_argument("--out", default="/live/data/emo")
     sys.exit(asyncio.run(main(p.parse_args())))
