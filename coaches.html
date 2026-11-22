@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Eluvo for coaches · Coach more people without more hours</title>
+<link rel="manifest" href="manifest.webmanifest">
+<title>Professionals · Eluvo</title>
 <meta name="description" content="Train an AI coach on your method in about an hour. It handles daily practice in your voice; you keep your clients, your playbook and your price.">
 <meta name="theme-color" content="#3B2E6B">
 <meta property="og:type" content="website">
@@ -16,6 +17,7 @@
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
 <style>
   :root{
     --ink:#1F1A3A; --plum:#3B2E6B; --gold:#F4B205; --gold-deep:#8A6100; --gold-tint:#FFF1C2;
@@ -99,11 +101,11 @@
   .sent{background:var(--fern-tint);color:#1E5A40;border-radius:10px;padding:12px 14px;font-size:14.5px;font-weight:600}
   footer{padding:28px 0;font-size:13.5px;color:var(--slate)} footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center} footer .sp{flex:1}
   [hidden]{display:none!important}
-  @media (max-width:980px){
+  @media all{   /* was max-width:980px: the app column is always narrow */
     .hero .wrap,.cta .wrap{grid-template-columns:1fr} .g3,.g4{grid-template-columns:1fr 1fr} .stats{grid-template-columns:1fr 1fr} .stat:nth-child(2){border-right:0} .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
     .hdr nav{display:none} .hdr .wrap>.btn{margin-left:auto}
   }
-  @media (max-width:600px){
+  @media all{   /* was max-width:600px */
     .g3,.g4,.privacy,form .row{grid-template-columns:1fr} section{padding:48px 0} .hero .wrap{padding:44px 24px 48px}
     .logo small{display:none} .chrome .ttl{display:none} .hero .acts .btn{flex:1}
   }
@@ -123,28 +125,49 @@
   summary{cursor:pointer;font-family:var(--display);font-weight:700;font-size:18px;padding:16px 0;list-style:none;display:flex;justify-content:space-between;gap:16px}
   summary::-webkit-details-marker{display:none} summary::after{content:"+";color:var(--gold-deep);font-size:22px;line-height:1} details[open] summary::after{content:"–"}
   details p{color:var(--slate);padding:0 0 18px;max-width:64ch}
-  @media (max-width:600px){ .two{grid-template-columns:1fr} }
+  @media all{   /* was max-width:600px */ .two{grid-template-columns:1fr} }
+
+  /* ---------- inside the app shell (app.css): one phone-width column ---------- */
+  body.app{font-size:16px} h1{font-size:34px} h2{font-size:26px}
+  .wrap{padding:0 18px} .hero .wrap{padding:32px 18px 36px;gap:28px} section{padding:36px 0}
+  .g3,.g4,.stats{grid-template-columns:1fr} .stat{border-right:0;border-bottom:1px solid var(--line)} .stat:last-child{border-bottom:0}
+  .cta .wrap{gap:24px} .btn{white-space:normal;text-align:center;min-height:44px} form .row{gap:14px}
+  summary{min-height:44px;align-items:center} footer{padding:24px 0 28px} footer a{display:inline-flex;align-items:center;min-height:44px}
+  input,select{max-width:100%;min-height:44px}
+  .talkp{padding:24px 0 28px} .talkp h1{font-size:28px} h2.h1{font-size:34px;font-weight:800} .hero h2.h1 em{font-style:normal;color:var(--gold)}
+  .pro{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:16px;display:grid;gap:12px}
+  .ptop{display:flex;gap:14px;align-items:center} .ptop img{width:72px;height:72px;border-radius:20px;object-fit:cover;flex:none}
+  .pro h2{font-size:19px} .phead{font-weight:600;font-size:15px} .ploc,.pcreds,.pnote{font-size:14.5px;color:var(--slate)}
+  .ptags{display:flex;flex-wrap:wrap;gap:6px} .pro>p{font-size:15px} .pnote a{color:var(--gold-deep);font-weight:700}
+  .psoon{margin-top:14px;font-size:14.5px;color:var(--slate)}
+  .two{grid-template-columns:1fr}
 </style>
 </head>
-<body>
+<body class="app" data-page="pros" data-title="Professionals">
+<script src="app.js"></script>
+<main class="app-main" id="main" tabindex="-1">
 
-<div class="chrome"><div class="wrap">
-  <span class="mk">Mockup</span><span class="ttl">Eluvo · page for coaches</span><span class="sp"></span>
-  <a href="index.html">Student site</a>
-</div></div>
+<section class="talkp" id="talk" aria-labelledby="talkH"><div class="wrap">
+  <p class="eyebrow">Talk to a professional</p>
+  <h1 id="talkH" style="margin-top:8px">A real coach, when you want a person</h1>
+  <article class="pro">
+    <div class="ptop"><img src="kim-avatar.jpg" alt="Kim Ali" width="72" height="72">
+      <div><h2>Kim Ali</h2><p class="phead">Employment, confidence and career coach</p><p class="ploc">Canberra · Online, Australia-wide</p></div></div>
+    <p class="ptags"><span class="tag ok">Verified</span><span class="tag gold">Co-founder</span><span class="tag">Free 30-min first call</span></p>
+    <p>Kim spent 16 years in HR and recruitment, including Country Head of HR at Abudawood and career coach at Telstra, before coaching full time. She now works with young job seekers every day and has sat on the hiring side of the table, so she knows what employers reject and why.</p>
+    <p class="pcreds">Advanced Practitioner of Coaching (ICI) · Certified Career Coach (IAP) · MBA · 16 years in HR and recruitment</p>
+    <a class="btn btn-gold" href="https://cal.com/coach-kim/let-s-talk">Book a free 30-min call with the real Kim</a>
+    <p class="pnote">Rather start now? <a href="quest.html">Call Kim’s AI</a>. It is an AI modelled on Kim’s coaching approach, not Kim herself.</p>
+  </article>
+  <p class="psoon"><span class="tag">Coming soon</span> More verified professionals.</p>
+</div></section>
 
-<header class="hdr"><div class="wrap">
-  <a class="logo" href="index.html" aria-label="Eluvo home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#3B2E6B"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#1F1A3A"/></svg>eluvo<small>for coaches</small></a>
-  <nav><a href="#how">How it works</a><a href="#keep">What you keep</a><a href="#faq">Questions</a><a href="providers.html">For organisations</a><a href="index.html">For students</a></nav>
-  <a class="btn btn-gold sm" href="#join">Join the waitlist</a>
-</div></header>
-
-<section class="hero" style="padding:0"><div class="wrap">
+<section class="hero" id="forcoaches" style="padding:0"><div class="wrap">
   <div>
     <p class="eyebrow">For coaches</p>
-    <h1 style="margin-top:10px">Coach 500 people <em>without working more hours.</em></h1>
+    <h2 class="h1" style="margin-top:10px">Coach 500 people <em>without working more hours.</em></h2>
     <p class="lede">Train an AI coach on your method in about an hour. It does the daily practice in your voice. You do the sessions that need you.</p>
-    <div class="acts"><a class="btn btn-gold" href="#join">Join the coach waitlist</a><a class="btn btn-ghost" href="index.html">Try Coach Kim's AI</a></div>
+    <div class="acts"><a class="btn btn-gold" href="#join">Join the coach waitlist</a><a class="btn btn-ghost" href="quest.html">Try Coach Kim's AI</a></div>
   </div>
   <div class="fix">
     <div class="lbl"><span>Teaching your AI</span><span class="num">Sample reply 4 of 10</span></div>
@@ -214,7 +237,8 @@
   </form>
 </div></section>
 
-<footer><div class="wrap"><a class="logo" href="index.html" style="font-size:19px"><svg style="width:22px;height:22px" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#3B2E6B"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#1F1A3A"/></svg>eluvo</a><span>Grow forward.</span><span class="sp"></span><a href="index.html">For students</a><a href="providers.html">For organisations</a><a href="brand-guide.html">Brand guide</a></div></footer>
+<footer><div class="wrap"><a class="logo" href="index.html" style="font-size:19px"><svg style="width:22px;height:22px" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#3B2E6B"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#1F1A3A"/></svg>eluvo</a><span>Grow forward.</span><span class="sp"></span><a href="index.html">Home</a><a href="providers.html">For organisations</a><a href="brand-guide.html">Brand guide</a></div></footer>
+</main>
 
 <script>
 document.getElementById('cform').addEventListener('submit',function(e){e.preventDefault();document.getElementById('sent').hidden=false});

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Offline · Eluvo</title>
+<meta name="description" content="Eluvo needs a connection.">
+<meta name="theme-color" content="#3B2E6B">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Eluvo">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Eluvo">
+<meta property="og:title" content="Offline · Eluvo">
+<meta property="og:description" content="Eluvo needs a connection.">
+<meta property="og:image" content="https://haiderlse.github.io/eluvo/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Eluvo">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+<style>
+  .off{min-height:100%;display:grid;align-content:center;justify-items:center;gap:12px;text-align:center}
+  .off svg{width:56px;height:56px;color:var(--app-plum)} .off p{margin:0;max-width:30ch}
+</style>
+</head>
+<body class="app" data-page="" data-title="Offline">
+<script src="app.js"></script>
+<main class="app-main" id="main" tabindex="-1">
+  <div class="app-pad off">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 9.5a13 13 0 0 1 4.5-2.8M21 9.5a13 13 0 0 0-8-3.4M6.5 13a8 8 0 0 1 3-1.8M17.5 13a8 8 0 0 0-2.3-1.5M9.8 16.3a3.2 3.2 0 0 1 4.4 0M12 19.5v.1M4 4l16 16"/></svg>
+    <h1 class="app-h1">You are offline</h1>
+    <p class="app-muted">Eluvo needs a connection to call Kim. Check your Wi-Fi or mobile data, then try again.</p>
+    <button class="app-btn app-btn-gold" type="button" id="again">Try again</button>
+  </div>
+</main>
+<script>document.getElementById('again').addEventListener('click',function(){location.reload()});</script>
+</body>
+</html>
