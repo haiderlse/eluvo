@@ -12,6 +12,7 @@ import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
 import { createSummarizer } from '../profile/summary.mjs';
 import { fieldOf } from '../profile/schema.mjs';
+import { startFakeAnthropic } from './fakes/fake-anthropic.mjs';
 
 const FAKE_CLAUDE = fileURLToPath(new URL('./fakes/fake-claude.mjs', import.meta.url));
 const SETUP = 'setup-token-0123456789abcdef';
@@ -239,12 +240,14 @@ test('turning off AI stops typed chat, and turning off parts work offers to dele
 
 test('turning off AI, or deleting the account, ends that person\'s live call at once, with the reason', async () => {
   const avatar = await startFakeAvatar();
+  const anthropic = await startFakeAnthropic();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-routes-live-'));
   const s = await server({ LIVE: '1', TMPDIR: tmp, AVATAR_BASE_URL: avatar.url, AVATAR_API_TOKEN: 'tok', AVATAR_PORTRAITS_DIR: path.join(tmp, 'none'), AVATAR_THUMBS_DIR: path.join(tmp, 'thumbs'),
-    CLAUDE_BIN: process.execPath, CLAUDE_ARGS_PREFIX: FAKE_CLAUDE, LIVE_NUDGE_MS: '0', PROFILE_CLAUDE_BIN: '/nowhere/claude' });
-  cleanups.push(async () => { await avatar.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+    CLAUDE_BIN: process.execPath, CLAUDE_ARGS_PREFIX: FAKE_CLAUDE, LIVE_NUDGE_MS: '0', PROFILE_CLAUDE_BIN: '/nowhere/claude', ANTHROPIC_API_KEY: 'sk-ant-fake', ANTHROPIC_BASE_URL: anthropic.url });
+  cleanups.push(async () => { await avatar.close(); await anthropic.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
   const owner = await s.join({ email: 'owner@example.com', setup_token: SETUP });
-  const calling = async () => {
+  const sam = await s.join();
+  const calling = async (owner) => {
     const made = (await s.call('/avatar/sessions', { cookie: owner.cookie, method: 'POST', body: {} })).json;
     const ws = new WebSocket(`ws://127.0.0.1:${s.port}/api/live`, { headers: { cookie: owner.cookie }, origin: s.base });
     cleanups.push(() => ws.terminate());
@@ -261,7 +264,7 @@ test('turning off AI, or deleting the account, ends that person\'s live call at 
     await until((m) => m.type === 'state' && m.state === 'listening' && typeof m.canRepeat === 'boolean');
     return { msgs, closed };
   };
-  const first = await calling();
+  const first = await calling(owner);
   assert.equal((await s.call('/api/consents', { cookie: owner.cookie, method: 'PUT', body: { kind: 'ai', value: 'No' } })).status, 200);
   await first.closed;
   assert.equal(first.msgs.at(-1).type, 'error');
@@ -270,13 +273,19 @@ test('turning off AI, or deleting the account, ends that person\'s live call at 
   assert.equal(live()[0].endReason, 'consent_withdrawn');
 
   assert.equal((await s.call('/api/consents', { cookie: owner.cookie, method: 'PUT', body: { kind: 'ai', value: 'Yes' } })).status, 200);
-  const second = await calling();
-  assert.equal((await s.call('/api/account/delete', { cookie: owner.cookie, method: 'POST', body: { confirm: 'DELETE' } })).status, 204);
+  // the owner's own account cannot be deleted from the page (M-1): the account stays, and so does the sign-in
+  const refused = await s.call('/api/account/delete', { cookie: owner.cookie, method: 'POST', body: { confirm: 'DELETE' } });
+  assert.deepEqual([refused.status, refused.json.error], [409, 'owner_cannot_delete']);
+  assert.ok(s.store.userById(owner.id) && s.store.ownerExists());
+  assert.equal((await s.call('/api/me', { cookie: owner.cookie })).status, 200, 'still signed in');
+  // anyone else's goes, and their call with it
+  const second = await calling(sam);
+  assert.equal((await s.call('/api/account/delete', { cookie: sam.cookie, method: 'POST', body: { confirm: 'DELETE' } })).status, 204);
   await second.closed;
   await new Promise((r) => setTimeout(r, 100));
-  for (const table of ['users', 'sessions', 'turns', 'profile_fields', 'profile_records', 'consents', 'stories', 'auth_tokens']) assert.equal(s.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0, table);
-  assert.equal(s.store.userById(owner.id), null);
-  assert.deepEqual(s.store.openSessions(), [], 'no row of the call came back after the account went');
+  for (const table of ['sessions', 'turns', 'profile_fields', 'profile_records', 'consents', 'stories', 'auth_tokens']) assert.equal(s.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`).get(sam.id).n, 0, table);
+  assert.equal(s.store.userById(sam.id), null);
+  assert.deepEqual(s.store.openSessions().filter((x) => x.userId !== owner.id), [], 'no row of the call came back after the account went');
 });
 
 test('export is a download of every row of this person, with the support notes plainly labelled, and records when it was asked for', async () => {
@@ -413,4 +422,24 @@ test('nothing in the accounts area may be kept by a browser or a proxy: every an
   }
   // the rest of the site is as before
   assert.equal((await fetch(`${s.base}/index.html`)).headers.get('cache-control'), 'no-cache');
+});
+
+test('M-1: once the owner account exists, start-up says OWNER_SETUP_TOKEN can be removed, and never prints it', async () => {
+  const s = await server();
+  assert.match(s.output(), /Owner account: not made yet\. Open account\/signup\.html\?setup=1/);
+  assert.ok(!s.output().includes('OWNER_SETUP_TOKEN is still set'));
+  await s.join({ email: 'owner@example.com', setup_token: SETUP });
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-owner-'));
+  cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const first = await startServer({ ...OWNER, DATA_DIR: dataDir });
+  const made = await api(first.base, '/api/auth/signup', { method: 'POST', body: goodSignup({ email: 'owner@example.com', setup_token: SETUP }) });
+  assert.equal(made.status, 201);
+  await new Promise((resolve) => { first.child.once('exit', resolve); first.child.kill(); });
+  const again = await startServer({ ...OWNER, DATA_DIR: dataDir });
+  assert.match(again.output(), /Owner account: made\. OWNER_SETUP_TOKEN is still set in server\/\.env\. It is not needed any more: remove that line\./);
+  assert.ok(!again.output().includes(SETUP) && !again.errors().includes(SETUP), 'the token itself is never printed');
+  await new Promise((resolve) => { again.child.once('exit', resolve); again.child.kill(); });
+  const clean = await startServer({ OWNER_EMAIL: 'owner@example.com', DATA_DIR: dataDir });
+  cleanups.push(clean.stop);
+  assert.ok(!clean.output().includes('Owner account:'), 'with the token gone there is nothing to say');
 });

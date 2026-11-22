@@ -488,9 +488,12 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
       files: filesOf(userId).map(({ id, kind, name, mime, size, createdAt }) => ({ id, kind, name, mime, size, createdAt })),
     };
   }
-  // One transaction: the user row goes and every linked row goes with it; a bare time is kept.
+  // One transaction: the user row goes and every linked row goes with it; a bare time is kept. The
+  // access log stays: its rows no longer name this person (migration 007). The owner account is
+  // never deleted here: with it would go the only account that can read that log.
   function deleteUser(userId) {
     transaction(() => {
+      if (sql('SELECT role FROM users WHERE id = ?').get(userId)?.role === 'owner') throw new Error('owner_cannot_delete');
       if (sql('DELETE FROM users WHERE id = ?').run(userId).changes > 0) logDeletion();
     });
   }

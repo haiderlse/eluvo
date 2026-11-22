@@ -22,7 +22,7 @@ function fresh() {
 const count = (db, table, where = '', ...args) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} ${where}`).get(...args).n;
 const person = (store, email = 'sam@example.com') => store.createUser({ email, passwordHash: 'scrypt$fake', role: 'user' });
 
-const MIGRATIONS = [1, 2, 3, 4, 5, 6]; // every migration, in order
+const MIGRATIONS = [1, 2, 3, 4, 5, 6, 7]; // every migration, in order
 
 test('openDb makes the file 0600 and the folder 0700, and migrates once', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cquest-db-'));
@@ -333,9 +333,10 @@ test('deleteUser removes every linked row in one go and keeps a content-free del
   assert.equal(store.userById(u.id), null);
   assert.equal(store.userByEmail('sam@example.com'), null);
   for (const table of USER_TABLES) assert.equal(count(db, table, 'WHERE user_id = ?', u.id), 0, table);
-  assert.equal(count(db, 'access_log', 'WHERE target_user_id = ? OR actor_id = ?', u.id, u.id), 0);
+  assert.equal(count(db, 'access_log', 'WHERE target_user_id = ? OR actor_id = ?', u.id, u.id), 0, 'the log no longer names the person');
   for (const table of USER_TABLES) assert.ok(count(db, table, 'WHERE user_id = ?', other.id) > 0, `${table} of the other person is kept`);
-  assert.equal(store.accessLog(10).length, 1);
+  // M-1: the log itself survives. That the owner looked, and when, stays; whose data it was is blanked.
+  assert.deepEqual(store.accessLog(10).map((e) => [e.actorId, e.action, e.targetUserId]).reverse(), [[owner.id, 'view_transcript', null], [owner.id, 'view_transcript', other.id]]);
 
   const rows = db.prepare('SELECT * FROM deletions').all();
   assert.equal(rows.length, 1);
@@ -670,4 +671,63 @@ test('the connection that saves live calls never checkpoints on its own; the mai
   assert.equal(done.busy, 0);
   assert.ok(done.log > 1000 && done.checkpointed === done.log, 'the main connection folds all of it back');
   assert.equal(createStore(main).turnsOf(session).length, 400);
+});
+
+test('M-1: the owner account cannot be deleted, and the access log outlives every account (the reviewer\'s probe)', () => {
+  const { db, store: s } = fresh();
+  const owner = s.createUser({ email: 'o@x.com', passwordHash: null, role: 'owner' });
+  const a = s.createUser({ email: 'a@x.com', passwordHash: null, role: 'user' });
+  const b = s.createUser({ email: 'b@x.com', passwordHash: null, role: 'user' });
+  s.logAccess({ actorId: owner.id, action: 'view_transcript', targetUserId: a.id });
+  s.logAccess({ actorId: owner.id, action: 'view_transcript', targetUserId: b.id });
+  s.deleteUser(a.id);
+  assert.equal(s.countAccessLog(), 2, 'after A deletes: both rows are still there');
+  assert.throws(() => s.deleteUser(owner.id), /owner_cannot_delete/);
+  assert.deepEqual([s.countAccessLog(), s.ownerExists(), s.userById(owner.id)?.role], [2, true, 'owner']);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM deletions').get().n, 1, 'only A\'s deletion was recorded');
+  // even an actor's row going (it cannot from the routes) would leave the log: the columns are blanked, not cascaded
+  db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(owner.id);
+  s.deleteUser(owner.id);
+  assert.deepEqual(s.accessLog(10).map((e) => [e.actorId, e.action, e.targetUserId]).reverse(), [[null, 'view_transcript', null], [null, 'view_transcript', b.id]]);
+  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length, 0);
+});
+
+test('M-1: migration 007 rebuilds the access log in place: every row, id and time is kept, and new ids carry on', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cquest-migrate-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const file = path.join(tmp, 'cquest.db');
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const old = new DatabaseSync(file);
+  old.exec('PRAGMA foreign_keys = ON');
+  old.exec('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)');
+  for (const [version, name] of [[1, '001-init'], [2, '002-login-lock'], [3, '003-typed-turns'], [4, '004-consent-text'], [5, '005-linkedin-sub'], [6, '006-extractions']]) {
+    old.exec(fs.readFileSync(path.join(root, `server/profile/migrations/${name}.sql`), 'utf8'));
+    old.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(version, '2026-11-20T00:00:00.000Z');
+  }
+  const user = (id, role) => old.prepare("INSERT INTO users (id, email, role, created_at, last_active_at) VALUES (?, ?, ?, 'c', 'c')").run(id, `${id}@x.com`, role);
+  user('own', 'owner');
+  user('sam', 'user');
+  const add = old.prepare('INSERT INTO access_log (actor_id, action, target_user_id, session_id, at) VALUES (?, ?, ?, ?, ?)');
+  add.run('own', 'view_person', 'sam', null, '2026-11-20T01:00:00.000Z');
+  add.run('own', 'view_transcript', 'sam', 'sess-1', '2026-11-20T02:00:00.000Z');
+  add.run('own', 'list_people', null, null, '2026-11-20T03:00:00.000Z');
+  old.prepare('DELETE FROM access_log WHERE id = 2').run(); // a gap in the ids, to show they are kept as they are
+  add.run('own', 'download_file', 'sam', null, '2026-11-20T04:00:00.000Z');
+  const before = old.prepare('SELECT * FROM access_log ORDER BY id').all();
+  old.close();
+
+  const db = openDb(file);
+  t.after(() => db.close());
+  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version), MIGRATIONS);
+  assert.deepEqual(db.prepare('SELECT * FROM access_log ORDER BY id').all(), before);
+  assert.deepEqual(before.map((r) => r.id), [1, 3, 4]);
+  assert.deepEqual(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'access_log%' ORDER BY name").all().map((r) => r.name), ['access_log'], 'no half-built table is left behind');
+  assert.deepEqual(db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'access_log' ORDER BY name").all().map((r) => r.name), ['idx_access_log_actor', 'idx_access_log_target']);
+  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length, 0);
+  const store = createStore(db);
+  store.logAccess({ actorId: 'own', action: 'view_person', targetUserId: 'sam' });
+  assert.equal(db.prepare('SELECT MAX(id) AS id FROM access_log').get().id, 5, 'ids carry on from where they were');
+  assert.throws(() => store.logAccess({ actorId: 'nobody', action: 'x' }), /no_user/, 'a row still cannot name someone who does not exist');
+  store.deleteUser('sam');
+  assert.deepEqual(db.prepare('SELECT id, actor_id, target_user_id FROM access_log ORDER BY id').all().map((r) => [r.id, r.actor_id, r.target_user_id]), [[1, 'own', null], [3, 'own', null], [4, 'own', null], [5, 'own', null]]);
 });

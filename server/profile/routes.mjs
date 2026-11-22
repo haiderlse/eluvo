@@ -237,6 +237,8 @@ export function createProfileRoutes({
 
   async function deleteAccount(req, res, user) {
     const data = await bodyOf(req);
+    // The owner account stays: it is the one that runs the site and can read the access log.
+    if (user.role === 'owner') throw new HttpError(409, 'owner_cannot_delete', 'The owner account cannot be deleted from here. It is the account that runs this site.');
     if (data.confirm !== 'DELETE') throw refuse('confirm', 'required', 'Type DELETE to confirm.');
     // The rows go first, in one transaction. Then whatever that person had open is closed: with the
     // account gone, nothing of the call can be saved again and no summary of it is ever started.

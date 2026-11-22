@@ -372,7 +372,11 @@ if (summaryWorker) {
 }
 // What to say at start-up while there is no owner account yet. The token itself is never printed.
 function ownerAccountLine() {
-  if (!store || store.ownerExists()) return "";
+  if (!store) return "";
+  if (store.ownerExists()) {
+    // The setup code has done its job. Left in the settings, it is one more secret to look after.
+    return OWNER_SETUP_TOKEN ? "  Owner account: made. OWNER_SETUP_TOKEN is still set in server/.env. It is not needed any more: remove that line." : "";
+  }
   if (OWNER_SETUP_TOKEN.length < MIN_SETUP_TOKEN) {
     return `  Owner account: not made yet, and OWNER_SETUP_TOKEN is missing or shorter than ${MIN_SETUP_TOKEN} characters. Set it in server/.env, then start again.`;
   }
