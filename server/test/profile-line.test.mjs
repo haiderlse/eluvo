@@ -73,7 +73,8 @@ test('both brains put the PROFILE line in the user message, on every turn', asyn
   assert.ok(!sent[0].system.includes('Sam'), 'the rules themselves are not changed');
   const plain = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client });
   for await (const delta of plain.reply({ state: {}, history: [], text: 'one' })) assert.equal(delta, 'ok');
-  assert.ok(!JSON.stringify(sent[2]).includes('PROFILE'));
+  assert.ok(!JSON.stringify(sent[2].messages).includes('PROFILE'), 'with no profile, no PROFILE: line is sent');
+  assert.equal(sent[2].system.split('Sometimes a line starting PROFILE: comes before their message.').length, 2, 'the rules say what such a line is, once (the rules are the same for everyone)');
   // Claude Code: the stand-in answers with the message it was given
   const cli = createBrain({ PATH: process.env.PATH, LLM_BACKEND: 'claude-code', CLAUDE_BIN: process.execPath, CLAUDE_ARGS_PREFIX: FAKE_CLAUDE, FAKE_CLAUDE_MODE: 'echo' }, { persona: 'kim', mode: 'free', profile: LINE });
   cleanups.push(() => cli.close());
