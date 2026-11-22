@@ -12,6 +12,8 @@ Eluvo is a brand that helps people with their working life: "Elevating lives". I
 4. **(owner)** In the call the person can speak or type.
 5. **(owner)** If video cannot run, the page says so. There is no text-only fallback chat.
 
+6. **(owner, 15:06)** "The app is Kim, basically." The installed app opens straight into Kim's screen (manifest start URL `quest.html`), and the AI professional tab is the first and default tab. The home page is the public front door: it is about the app and how to install it. Ali is removed; only Kim.
+
 ## Non-goals
 - No native app, and no store listing. No real content for Videos, Tests or Personality analysis.
 - No change to the brand's colours, fonts or logo (`brand-guide.html` is the reference).
