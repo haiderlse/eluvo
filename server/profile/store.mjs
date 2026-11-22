@@ -10,6 +10,7 @@ const LOGIN_MAX_FAILS = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
 
+const AsyncFunction = (async () => {}).constructor;
 const noUser = () => new Error('no_user');
 const isConstraint = (error, kind) => error?.code === 'ERR_SQLITE_ERROR' && String(error.message).includes(`${kind} constraint failed`);
 const json = (value) => JSON.stringify(value ?? null);
@@ -49,8 +50,11 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
 
   // Everything inside fn is saved together or not at all. Calls may nest. fn must be synchronous:
   // a promise would settle after the COMMIT, outside the transaction it was meant to be part of.
+  // An async function is refused before anything begins: it is never called, so nothing of it can
+  // run late. An ordinary function that hands back a promise is caught after it returns.
   let depth = 0;
   function transaction(fn) {
+    if (fn instanceof AsyncFunction) throw new Error('transaction must be synchronous');
     const outer = depth === 0;
     const name = `sp_${depth}`;
     db.exec(outer ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${name}`);

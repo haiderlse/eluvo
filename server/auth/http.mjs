@@ -27,19 +27,28 @@ export function parseCookies(header) {
 }
 
 const attributes = (maxAge, secure) => `HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+// Over https the cookie carries the __Host- prefix: a browser only accepts that name from this exact
+// host, over https, with Path=/ and no Domain, so another site on a sibling name cannot plant one.
+const cookieName = (secure) => (secure ? `__Host-${COOKIE}` : COOKIE);
 
 export function sessionCookie(token, { secure } = {}) {
-  return `${COOKIE}=${token}; ${attributes(MAX_AGE_S, secure)}`;
+  return `${cookieName(secure)}=${token}; ${attributes(MAX_AGE_S, secure)}`;
 }
 
 export function clearCookie({ secure } = {}) {
-  return `${COOKIE}=; ${attributes(0, secure)}`;
+  return `${cookieName(secure)}=; ${attributes(0, secure)}`;
 }
 
 // True over TLS, or when a proxy on this machine (the tunnel) says the visitor came over https.
 export function isHttps(req) {
   if (req?.socket?.encrypted) return true;
   return LOOPBACK.has(req?.socket?.remoteAddress) && req?.headers?.['x-forwarded-proto'] === 'https';
+}
+
+// The sign-in token a request carries: over https only the __Host- cookie is read, otherwise only
+// the plain one. undefined when there is none.
+export function sessionTokenOf(req) {
+  return parseCookies(req?.headers?.cookie)[cookieName(isHttps(req))];
 }
 
 // For requests that change something: the browser must say which site sent it, and that site must

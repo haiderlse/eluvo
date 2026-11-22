@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { normalizeEmail, emailOk, passwordProblem, hashPassword, verifyPassword } from '../auth/password.mjs';
 import { newToken, createSessions } from '../auth/tokens.mjs';
-import { parseCookies, sessionCookie, clearCookie, isHttps, originOk, createAddressGuard, ipGroup } from '../auth/http.mjs';
+import { parseCookies, sessionCookie, clearCookie, sessionTokenOf, isHttps, originOk, createAddressGuard, ipGroup } from '../auth/http.mjs';
 import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
 
@@ -134,9 +134,18 @@ test('a session token is stored only as its hash, expires after 30 days idle, an
 
 test('sessionCookie is HttpOnly, SameSite=Strict, and Secure only over https', () => {
   assert.equal(sessionCookie('tok', { secure: false }), 'eluvo_sid=tok; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000');
-  assert.equal(sessionCookie('tok', { secure: true }), 'eluvo_sid=tok; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000; Secure');
+  // over https the cookie has the __Host- prefix: a browser only takes it from this exact host, with Secure and Path=/
+  assert.equal(sessionCookie('tok', { secure: true }), '__Host-eluvo_sid=tok; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000; Secure');
   assert.equal(clearCookie({ secure: false }), 'eluvo_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
-  assert.equal(clearCookie({ secure: true }), 'eluvo_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure');
+  assert.equal(clearCookie({ secure: true }), '__Host-eluvo_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure');
+  // which cookie a request is read from: the prefixed one over https, the plain one otherwise, never the other
+  const from = (cookie, https) => sessionTokenOf({ socket: { encrypted: https, remoteAddress: '203.0.113.9' }, headers: { cookie } });
+  assert.equal(from('eluvo_sid=plain; __Host-eluvo_sid=strict', true), 'strict');
+  assert.equal(from('eluvo_sid=plain; __Host-eluvo_sid=strict', false), 'plain');
+  assert.equal(from('eluvo_sid=planted-by-a-sibling-site', true), undefined);
+  assert.equal(from('__Host-eluvo_sid=strict', false), undefined);
+  assert.equal(from(undefined, true), undefined);
+  assert.equal(sessionTokenOf({ socket: { remoteAddress: '127.0.0.1' }, headers: { cookie: '__Host-eluvo_sid=t', 'x-forwarded-proto': 'https' } }), 't'); // behind the tunnel
 
   assert.deepEqual({ ...parseCookies('eluvo_sid=abc; theme=dark;  x = 1 ; bad; =nokey; enc=a%20b; broken=%E0%A4%A') }, { eluvo_sid: 'abc', theme: 'dark', x: '1', enc: 'a b', broken: '%E0%A4%A' });
   assert.deepEqual({ ...parseCookies('a=1; a=2') }, { a: '1' }); // the first one wins

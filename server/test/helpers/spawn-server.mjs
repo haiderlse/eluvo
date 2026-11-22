@@ -61,10 +61,10 @@ export const goodSignup = (overrides = {}) => ({
   ...overrides,
 });
 
-// "eluvo_sid=..." from a response, ready to send back; '' when the response set none.
+// "eluvo_sid=..." (or "__Host-eluvo_sid=..." over https) from a response, ready to send back; '' when the response set none.
 export function cookieOf(response) {
   const set = response.headers.getSetCookie?.() ?? [];
-  const sid = set.find((c) => c.startsWith('eluvo_sid='));
+  const sid = set.find((c) => c.startsWith('eluvo_sid=') || c.startsWith('__Host-eluvo_sid='));
   return sid ? sid.split(';')[0] : '';
 }
 

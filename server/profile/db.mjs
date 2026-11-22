@@ -66,6 +66,7 @@ export function openDb(file) {
     db.exec('PRAGMA foreign_keys = ON');
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA busy_timeout = 2000');
+    db.exec('PRAGMA secure_delete = ON'); // a deleted row (a turn, a profile value, an account) is overwritten, not just unlinked
     migrate(db);
   } catch (error) {
     db.close();

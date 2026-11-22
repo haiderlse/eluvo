@@ -7,9 +7,8 @@ import { isOwner } from '../profile/backend.mjs';
 import crypto from 'node:crypto';
 import { normalizeEmail, emailOk, passwordProblem, hashPassword, verifyPassword } from './password.mjs';
 import { hashToken } from './tokens.mjs';
-import { parseCookies, sessionCookie, clearCookie, isHttps, originOk } from './http.mjs';
+import { sessionCookie, clearCookie, sessionTokenOf, isHttps, originOk } from './http.mjs';
 
-const COOKIE = 'eluvo_sid';
 const BODY_LIMIT = 20_000;
 const REQUIRED_ANSWERS = ['first_name', 'age_band', 'start_option', 'situation', 'experience_level', 'world'];
 const OPTIONAL_ANSWERS = ['pace_preference', 'accessibility_prefs', 'referral_source'];
@@ -48,7 +47,7 @@ export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, owne
     return crypto.timingSafeEqual(digest(given), digest(ownerSetupToken)) && !store.ownerExists();
   }
 
-  const tokenOf = (req) => parseCookies(req.headers.cookie)[COOKIE];
+  const tokenOf = sessionTokenOf;
   function userOf(req) {
     return sessions.userFor(tokenOf(req));
   }
@@ -67,7 +66,9 @@ export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, owne
     const fields = store.getFields(user.id);
     return { id: user.id, firstName: fields.first_name?.value ?? '', ageBand: fields.age_band?.value ?? '', owner: isOwner(user, owner) };
   }
+  // A new sign-in replaces the one this browser had: its old token stops working at once.
   function signIn(req, res, user, status) {
+    sessions.end(tokenOf(req));
     const token = sessions.start(user.id);
     store.touchUser(user.id);
     send(res, status, { user: publicUser(user) }, { 'set-cookie': sessionCookie(token, { secure: isHttps(req) }) });

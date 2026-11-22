@@ -543,3 +543,89 @@ test('a lock is kept in the database: it survives a restart, and goes with the a
   assert.equal(createStore(third).loginLock(u.id, at + 3), null);
   third.close();
 });
+
+test('an async function is refused before the transaction begins: it never runs, so nothing is written late', async () => {
+  const { db, store } = fresh();
+  const u = person(store);
+  let ran = false;
+  const begun = [];
+  const exec = db.exec.bind(db);
+  db.exec = (text) => { begun.push(text); return exec(text); };
+  assert.throws(() => store.transaction(async () => {
+    ran = true;
+    await null;
+    store.setField(u.id, 'purpose', 'late write', { source: 'form' }); // would land after the COMMIT
+  }), /transaction must be synchronous/);
+  assert.equal(ran, false);
+  assert.deepEqual(begun, [], 'no BEGIN was sent');
+  // nested too, and the outer transaction is undone
+  assert.throws(() => store.transaction(() => {
+    store.setField(u.id, 'purpose', 'x', { source: 'form' });
+    return store.transaction(async () => { ran = true; });
+  }), /transaction must be synchronous/);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ran, false);
+  assert.equal(db.isTransaction, false);
+  assert.deepEqual(store.getFields(u.id), {});
+  assert.equal(store.transaction(() => 1), 1);
+});
+
+test('deleted rows are overwritten on disk: secure_delete is on', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cquest-secure-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  for (const file of [':memory:', path.join(tmp, 'cquest.db')]) {
+    const db = openDb(file);
+    assert.equal(db.prepare('PRAGMA secure_delete').get().secure_delete, 1, file);
+    db.close();
+  }
+});
+
+test('migration 002 brings a version-1 database with people in it up to date, and loses nothing', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cquest-migrate-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const file = path.join(tmp, 'cquest.db');
+  // a database as migration 001 alone left it, with two people and their rows
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const old = new DatabaseSync(file);
+  old.exec('PRAGMA foreign_keys = ON');
+  old.exec('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)');
+  old.exec(fs.readFileSync(path.join(root, 'server/profile/migrations/001-init.sql'), 'utf8'));
+  old.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?)').run('2026-11-20T00:00:00.000Z');
+  const at = '2026-11-20T01:00:00.000Z';
+  for (const [id, email, role] of [['u1', 'sam@example.com', 'user'], ['u2', 'owner@example.com', 'owner']]) {
+    old.prepare('INSERT INTO users (id, email, password_hash, role, stage, created_at, last_active_at) VALUES (?, ?, ?, ?, 2, ?, ?)').run(id, email, 'scrypt$fake', role, at, at);
+  }
+  old.prepare("INSERT INTO profile_fields (user_id, field, value, source, updated_at) VALUES ('u1', 'first_name', '\"Sam\"', 'form', ?)").run(at);
+  old.prepare("INSERT INTO consents (user_id, kind, value, version, at) VALUES ('u1', 'ai', 'Yes', 'v1', ?)").run(at);
+  old.prepare("INSERT INTO stories (id, user_id, kind, started_at) VALUES ('st1', 'u1', 'quest', ?)").run(at);
+  old.prepare("INSERT INTO sessions (id, user_id, story_id, mode, channel, started_at) VALUES ('s1', 'u1', 'st1', 'quest', 'text', ?)").run(at);
+  old.prepare("INSERT INTO turns (session_id, idx, user_id, role, text, created_at) VALUES ('s1', 0, 'u1', 'user', 'hello', ?)").run(at);
+  old.prepare("INSERT INTO auth_tokens (hash, user_id, kind, expires_at, created_at) VALUES ('h1', 'u1', 'session', '2027-01-01T00:00:00.000Z', ?)").run(at);
+  assert.ok(!old.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'locked_until'));
+  old.close();
+
+  const db = openDb(file);
+  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version), [1, 2]);
+  const store = createStore(db);
+  assert.deepEqual(store.listUsers().map((u) => [u.id, u.email, u.role, u.stage, u.createdAt]), [['u1', 'sam@example.com', 'user', 2, at], ['u2', 'owner@example.com', 'owner', 2, at]]);
+  assert.deepEqual(db.prepare('SELECT id, failed_count, first_failed_at, locked_until FROM users ORDER BY id').all().map((r) => ({ ...r })), [
+    { id: 'u1', failed_count: 0, first_failed_at: null, locked_until: null }, { id: 'u2', failed_count: 0, first_failed_at: null, locked_until: null }]);
+  assert.equal(store.passwordHashOf('u1'), 'scrypt$fake');
+  assert.equal(store.getFields('u1').first_name.value, 'Sam');
+  assert.equal(store.consentsOf('u1').ai.value, 'Yes');
+  assert.deepEqual(store.turnsOf('s1').map((x) => x.text), ['hello']);
+  assert.deepEqual(store.storyTurns('st1'), [{ role: 'user', content: 'hello' }]);
+  assert.equal(store.tokenByHash('h1').userId, 'u1');
+  assert.equal(store.ownerExists(), true);
+  // and the new columns work for the people who were already there
+  const now = Date.parse('2026-11-21T00:00:00.000Z');
+  for (let i = 0; i < 5; i += 1) store.recordLoginFailure('u1', now);
+  assert.ok(store.loginLock('u1', now));
+  assert.equal(store.loginLock('u2', now), null);
+  // opening it again changes nothing
+  db.close();
+  const again = openDb(file);
+  assert.deepEqual(again.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version), [1, 2]);
+  assert.ok(createStore(again).loginLock('u1', now));
+  again.close();
+});

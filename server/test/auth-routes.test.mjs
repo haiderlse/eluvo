@@ -317,16 +317,51 @@ test('the cookie is HttpOnly and SameSite=Strict, and logout ends the session', 
   assert.equal(store.tokenByHash(token), null); // the database holds a hash, not the token
   assert.equal((await api(s.base, '/api/me', { cookie })).status, 200);
 
-  // behind the tunnel (https at the visitor's end) the cookie is Secure
-  const secure = await post(s.base, '/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' }, { headers: { 'x-forwarded-proto': 'https' } });
-  assert.match(secure.headers.getSetCookie()[0], /; Secure$/);
+  // behind the tunnel (https at the visitor's end) the cookie is Secure and has the __Host- prefix
+  const https = { headers: { 'x-forwarded-proto': 'https' } };
+  const secure = await post(s.base, '/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' }, https);
+  assert.match(secure.headers.getSetCookie()[0], /^__Host-eluvo_sid=[A-Za-z0-9_-]{43}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=2592000; Secure$/);
+  const strict = cookieOf(secure);
+  assert.equal((await api(s.base, '/api/me', { cookie: strict, ...https })).status, 200);
+  // over https only that cookie counts: the plain name (which a sibling site could plant) is not read, and the other way round
+  assert.equal((await api(s.base, '/api/me', { cookie, ...https })).status, 401);
+  assert.equal((await api(s.base, '/api/me', { cookie: strict })).status, 401);
+  assert.equal((await api(s.base, '/api/me', { cookie: strict.replace('__Host-', ''), ...https })).status, 401);
 
   const out = await post(s.base, '/api/auth/logout', {}, { cookie });
   assert.equal(out.status, 200);
   assert.match(out.headers.getSetCookie()[0], /^eluvo_sid=; HttpOnly; SameSite=Strict; Path=\/; Max-Age=0$/);
   assert.equal((await api(s.base, '/api/me', { cookie })).status, 401);
   assert.equal((await post(s.base, '/api/auth/logout', {})).status, 200); // logging out twice, or signed out, is fine
-  assert.equal((await api(s.base, '/api/me', { cookie: cookieOf(secure) })).status, 200); // the other sign-in is untouched
+  assert.equal((await api(s.base, '/api/me', { cookie: strict, ...https })).status, 200); // the other sign-in is untouched
+  // signing out over https clears the cookie by its own name, and ends that session
+  const gone = await post(s.base, '/api/auth/logout', {}, { cookie: strict, ...https });
+  assert.match(gone.headers.getSetCookie()[0], /^__Host-eluvo_sid=; HttpOnly; SameSite=Strict; Path=\/; Max-Age=0; Secure$/);
+  assert.equal((await api(s.base, '/api/me', { cookie: strict, ...https })).status, 401);
+});
+
+test('signing in again ends the sign-in this browser had before', async () => {
+  const s = await server();
+  const first = await signUp(s.base);
+  const store = storeOf(s);
+  const user = store.userByEmail('sam@example.com');
+  const count = () => { const db = openDb(path.join(s.dataDir, 'cquest.db')); try { return db.prepare("SELECT COUNT(*) AS n FROM auth_tokens WHERE user_id = ? AND kind = 'session'").get(user.id).n; } finally { db.close(); } };
+  assert.equal(count(), 1);
+  const again = await post(s.base, '/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' }, { cookie: first });
+  assert.equal(again.status, 200);
+  const second = cookieOf(again);
+  assert.notEqual(second, first);
+  assert.equal((await api(s.base, '/api/me', { cookie: first })).status, 401, 'the old token is dead');
+  assert.equal((await api(s.base, '/api/me', { cookie: second })).status, 200);
+  assert.equal(count(), 1);
+  // a sign-in from another browser (no cookie sent) leaves this one alone
+  const elsewhere = await post(s.base, '/api/auth/login', { email: 'sam@example.com', password: 'correct horse battery' });
+  assert.equal((await api(s.base, '/api/me', { cookie: second })).status, 200);
+  assert.equal((await api(s.base, '/api/me', { cookie: cookieOf(elsewhere) })).status, 200);
+  assert.equal(count(), 2);
+  // a wrong password with a cookie ends nothing
+  assert.equal((await post(s.base, '/api/auth/login', { email: 'sam@example.com', password: 'wrong password here' }, { cookie: second })).status, 401);
+  assert.equal((await api(s.base, '/api/me', { cookie: second })).status, 200);
 });
 
 test('reset: a one-time link sets the password, ends every other sign-in, and signs in', async () => {
