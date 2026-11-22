@@ -103,7 +103,7 @@ function connect(url, opts) {
 }
 const finished = (m) => m.type === 'state' && m.state === 'listening' && typeof m.canRepeat === 'boolean';
 
-test('the signed-in person\'s basics reach the guide in typed chat, at the start of a live call and after a mode switch, and are never logged', async () => {
+test('the signed-in person\'s basics reach the guide at the start of a live call and after a mode switch, and are never logged', async () => {
   const avatar = await startFakeAvatar();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-line-'));
   const s = await startServer({
@@ -115,9 +115,6 @@ test('the signed-in person\'s basics reach the guide in typed chat, at the start
   cleanups.push(async () => { await s.stop(); await avatar.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
   const owner = cookieOf(await api(s.base, '/api/auth/signup', { method: 'POST', body: goodSignup({ email: 'owner@example.com', setup_token: SETUP, first_name: 'Zadie', pace_preference: '' }) }));
   const mine = 'PROFILE: first name Zadie; age band 18 to 25; situation Studying; experience None yet; story world Office and admin (more to come)';
-
-  const typed = await (await api(s.base, '/api/chat', { method: 'POST', cookie: owner, body: { turns: [{ role: 'user', content: 'hello there' }], state: {} } })).json();
-  assert.equal(typed.text.split('\n')[0], mine);
 
   const made = await (await api(s.base, '/avatar/sessions', { method: 'POST', body: {}, cookie: owner })).json();
   const c = connect(`ws://127.0.0.1:${s.port}/api/live`, { headers: { cookie: owner }, origin: s.base });

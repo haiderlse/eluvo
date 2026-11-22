@@ -417,13 +417,6 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
       : sql('SELECT * FROM sessions WHERE ended_at IS NULL AND channel = ? ORDER BY started_at, rowid').all(channel);
     return rows.map(toSession);
   }
-  // One person's sessions that have not ended, of one channel when it is given.
-  function openSessionsOf(userId, channel) {
-    const rows = channel === undefined
-      ? sql('SELECT * FROM sessions WHERE user_id = ? AND ended_at IS NULL ORDER BY started_at, rowid').all(userId)
-      : sql('SELECT * FROM sessions WHERE user_id = ? AND ended_at IS NULL AND channel = ? ORDER BY started_at, rowid').all(userId, channel);
-    return rows.map(toSession);
-  }
   // Ended sessions still waiting for a summary, with a try left: never tried, failed fewer than
   // three times, or begun fewer than three times (a try is counted before the model is asked, so one
   // that takes the server down with it every time is still bounded).
@@ -568,7 +561,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     getFields, setField, clearField, valuesFromFile, removeValuesFromFile, suppress, unsuppress, suppressedOf, suppressedVersions,
     addRecord, updateRecord, deleteRecord, recordsOf, recordById, recordsPage, countRecords, openFlagsOf,
     currentStory, saveStoryState, closeStory, importedAt, markImported,
-    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, sessionsPage, countSessions, hasSession, turnsPage, countTurns, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, summaryStranded, beginSummary, markSummary,
+    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, sessionsPage, countSessions, hasSession, turnsPage, countTurns, openSessions, summaryQueue, summaryQueueOf, summaryStranded, beginSummary, markSummary,
     addToken, tokenByHash, extendToken, deleteToken, deleteTokensOf,
     addFile, filesOf, fileById, deleteFile, claimExtraction, releaseExtraction,
     logAccess, accessLog, accessLogPage, countAccessLog, logDeletion,

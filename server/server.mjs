@@ -23,7 +23,6 @@ import { createAddressGuard, parsePublicHosts } from "./auth/http.mjs";
 import { linkedinSettings, checkPublicUrl } from "./auth/linkedin.mjs";
 import { backendFor, canTalk } from "./profile/backend.mjs";
 import { createRecorder } from "./profile/recorder.mjs";
-import { createTextSessions } from "./profile/text-sessions.mjs";
 import { normalizeEmail, emailOk } from "./auth/password.mjs";
 import { readLimit, createWorkGate } from "./auth/limits.mjs";
 import { createSummarizer } from "./profile/summary.mjs";
@@ -158,7 +157,7 @@ function accountLimits() {
 }
 const ACCOUNT_LIMITS = accountLimits();
 const WINDOW_MS = 5 * 60 * 1000;
-const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, end: 30, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup, profile: 240, export: 10, upload: ACCOUNT_LIMITS.upload, files: ACCOUNT_LIMITS.files, admin: 600 };
+const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup, profile: 240, export: 10, upload: ACCOUNT_LIMITS.upload, files: ACCOUNT_LIMITS.files, admin: 600 };
 const hits = new Map();
 let day = "";
 let dayCount = 0;
@@ -305,7 +304,7 @@ const WHO = { ownerEmail: OWNER_EMAIL };
 const brainEnvFor = (user) => backendFor(user, env, WHO).env;
 const mayTalk = (user) => canTalk(user, store, env, WHO);
 // A brain for one person: their backend, and their sign-up basics as a PROFILE: line before every message.
-// The line is read when the brain is made (the start of a call, a mode switch, each typed message). Never logged.
+// The line is read when the brain is made (the start of a call, a mode switch). Never logged.
 const brainForUser = (user, { persona, mode }) => createBrain(brainEnvFor(user), { persona, mode, profile: profileLine(store.getFields(user.id)) });
 // Whether typing can work for whoever asks /api/health. With accounts on it depends on the person: a signed-in
 // person needs a brain of their own; before sign-in the page is told yes if anyone at all could be answered.
@@ -321,19 +320,6 @@ function chatFor(req) {
 const summarizer = ACCOUNTS ? createSummarizer({ store, modelFor: (user) => modelForUser(user, env, WHO) }) : null;
 const summaryWorker = ACCOUNTS ? createSummaryWorker({ store, summarizer }) : null;
 const profileHooks = summaryWorker ?? { sessionStarting() {}, sessionEnded() {} };
-// Typed chat is saved as text sessions: one ends after 30 minutes with no message, or when the page closes.
-const textSessions = ACCOUNTS
-  ? createTextSessions({ store, onStarting: (userId) => profileHooks.sessionStarting(userId), onEnded: (id) => profileHooks.sessionEnded(id) })
-  : null;
-if (textSessions) {
-  setInterval(() => {
-    try {
-      textSessions.sweep();
-    } catch (err) {
-      console.error("[profile] the idle sweep failed:", err?.code || err?.name || "error");
-    }
-  }, 60 * 1000).unref();
-}
 // Uploaded files (a CV, a LinkedIn PDF) are kept encrypted under DATA_DIR/files, which is never served. Without
 // FILES_KEY (64 hex characters) uploads are off and everything else works.
 function fileStore() {
@@ -356,7 +342,7 @@ const fileReads = createWorkGate({ max: 2, queue: 4 });
 const profileRoutes = accounts
   ? createProfileRoutes({
       store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin,
-      dataDir: DATA_DIR, legalFacts: LEGAL_FACTS, endLiveFor, textSessions, files,
+      dataDir: DATA_DIR, legalFacts: LEGAL_FACTS, endLiveFor, files,
     })
   : null;
 // The page's story and free chat, kept for the signed-in person (profile/story-routes.mjs). A story brought in from
@@ -398,7 +384,7 @@ function ownerAccountLine() {
 // "o***@example.com": enough to recognise in the start-up line, without printing the address.
 const maskEmail = (email) => email.replace(/^(.)[^@]*/, "$1***");
 
-// ---------- replies to /api/chat (the call has its own brain; with accounts on, a signed-in person's typed chat is userChat below) ----------
+// ---------- replies to /api/chat (no page uses it now; the call has its own brain. With accounts on it is gone: 410) ----------
 const STATE_KEYS = ["step", "setting", "voice", "fits", "reply", "skill", "action", "prediction", "sealed", "support", "emo"];
 function cleanState(state) {
   const out = {};
@@ -472,43 +458,6 @@ async function chat(body) {
   const text = response.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
   if (!text) throw new HttpError(502, "upstream_error", "Claude sent back nothing.");
   return { text, truncated: response.stop_reason === "max_tokens" };
-}
-
-// Typed chat with accounts on: the person's own brain (the owner's is Claude Code, everyone else's the API key),
-// with the same rules as a live call. The reply goes back whole, as before (the page parses it), and the message
-// and what was said are saved as turns of the person's text session. No turn text is logged.
-const CHAT_PERSONA = "kim"; // the site has one AI professional
-const CHAT_MODE = "quest";
-async function userChat(req, user) {
-  const refusal = mayTalk(user); // before the request is counted: a person who may not talk costs nothing
-  if (refusal) throw new HttpError(refusal.code === "not_configured" ? 503 : 403, refusal.code, refusal.message);
-  limit(req, "chat");
-  const body = await readJson(req);
-  const turns = cleanTurns(body.turns);
-  const text = turns[turns.length - 1].content;
-  const state = cleanState(body.state);
-  // The model's work is done first. No session is opened until it has answered; saving is one short step afterwards.
-  let rawReply = "";
-  const brain = brainForUser(user, { persona: CHAT_PERSONA, mode: CHAT_MODE });
-  try {
-    for await (const delta of brain.reply({ state, history: turns.slice(0, -1), text })) rawReply += delta;
-  } catch (err) {
-    if (err?.code === "refused") return { refused: true };
-    console.error("[chat] the reply failed:", err?.code || "error");
-    throw new HttpError(502, "upstream_error", "Claude had a problem. Try again.");
-  } finally {
-    Promise.resolve().then(() => brain.close()).catch(() => {});
-  }
-  rawReply = rawReply.trim();
-  if (!rawReply) throw new HttpError(502, "upstream_error", "Claude sent back nothing.");
-  let sessionId;
-  try {
-    sessionId = textSessions.record(textSessions.sessionFor(user, { mode: CHAT_MODE, persona: CHAT_PERSONA }), { userId: user.id, userText: text, rawReply });
-  } catch (err) {
-    if (err?.message !== "no_user" && err?.message !== "not_owner") throw err;
-    throw new HttpError(401, "need_signin", "Sign in to talk to Kim."); // the account was deleted meanwhile
-  }
-  return { text: rawReply, sessionId }; // the id is what the page's end beacon sends back
 }
 
 // ---------- /api/tts ----------
@@ -713,19 +662,6 @@ const server = http.createServer(async (req, res) => {
       if (result !== "ok") throw new HttpError(401, "need_code", "That code is not right.");
       return send(res, 200, { ok: true });
     }
-    if (accounts && pathname === "/api/session/end") {
-      // The page is closing (navigator.sendBeacon, which cannot send the access code): the typed chat this tab was
-      // using ends. Body: { "sessionId": "<the id /api/chat gave>" }. Only that session, and only when it is this
-      // person's own open text session; anything else ends nothing and is answered the same.
-      const leaving = accounts.requireUser(req);
-      accounts.requireOrigin(req);
-      limit(req, "end", { daily: false });
-      const { sessionId } = (await readJson(req, 2000)) ?? {};
-      if (typeof sessionId !== "string" || !/^[0-9a-f-]{36}$/.test(sessionId)) throw new HttpError(400, "bad_request", "Send the session to end.");
-      textSessions.endOne(leaving.id, sessionId, "page_closed");
-      res.writeHead(204, { "cache-control": "no-store" });
-      return res.end();
-    }
     requireAccess(req);
     let user = null;
     if (accounts) {
@@ -734,8 +670,9 @@ const server = http.createServer(async (req, res) => {
       accounts.requireOrigin(req);
     }
     if (pathname === "/api/chat") {
-      if (user) return send(res, 200, await userChat(req, user));
       limit(req, "chat");
+      // With accounts on there is no typed chat outside a call: a signed-in person types to Kim inside the call, where it is saved.
+      if (user) throw new HttpError(410, "gone", "Typing to Kim happens inside a call now. Call Kim and type there.");
       return send(res, 200, await chat(await readJson(req)));
     }
     if (pathname === "/api/tts") {

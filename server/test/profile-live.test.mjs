@@ -1245,12 +1245,6 @@ test('someone who is not the owner is always answered through the API key, never
   const sam = await s.join();
   const samId = s.store.userByEmail('sam@example.com').id;
 
-  // typed chat
-  const typed = await api(s.base, '/api/chat', { method: 'POST', cookie: sam, body: { turns: [{ role: 'user', content: 'hello' }], state: {} } });
-  assert.equal(typed.status, 200);
-  assert.match((await typed.json()).text, /This came from the API\./);
-  assert.equal(replies().length, 1);
-
   // a live call: the start, a turn, and a mode switch
   const made = await (await api(s.base, '/avatar/sessions', { method: 'POST', body: {}, cookie: sam })).json();
   const c = connect(s.ws, { headers: { cookie: sam }, origin: s.base });
@@ -1270,11 +1264,11 @@ test('someone who is not the owner is always answered through the API key, never
   await c.next(finished);
   c.ws.close(1000);
   await c.closed;
-  assert.equal(replies().length, 4);
+  assert.equal(replies().length, 3);
   assert.deepEqual([...new Set(anthropic.calls.map((call) => `${call.key} ${call.path}`))], ['sk-ant-fake /v1/messages']);
   assert.ok(!fs.existsSync(marks), 'Claude Code was never started for them');
   await until(() => s.store.sessionsOf(samId).filter((x) => x.endedAt).length === 2);
-  assert.deepEqual(s.store.sessionsOf(samId).map((x) => `${x.channel}:${x.mode}`), ['text:quest', 'live:quest', 'live:free']);
+  assert.deepEqual(s.store.sessionsOf(samId).map((x) => `${x.channel}:${x.mode}`), ['live:quest', 'live:free']);
   // and so are the summaries of the two ended calls
   await until(() => s.store.sessionsOf(samId).filter((x) => x.summaryStatus === 'done').length === 2, 8000);
   const summaries = anthropic.calls.filter((call) => !call.stream);
@@ -1290,9 +1284,18 @@ test('someone who is not the owner is always answered through the API key, never
   assert.equal(s.store.turnsOf(call.id)[1].typed, true);
 
   // the owner, on the same server, is answered by Claude Code: the subscription is the owner's alone
-  const mine = await api(s.base, '/api/chat', { method: 'POST', cookie: owner, body: { turns: [{ role: 'user', content: 'hello' }], state: {} } });
-  assert.match((await mine.json()).text, /Hello there\. Nice to see you\./);
-  assert.equal(replies().length, 4);
+  const mine = await (await api(s.base, '/avatar/sessions', { method: 'POST', body: {}, cookie: owner })).json();
+  const o = connect(s.ws, { headers: { cookie: owner }, origin: s.base });
+  assert.equal(await o.opened, 'open');
+  o.send({ type: 'auth', code: '' });
+  await o.next(ofType('ready'));
+  o.send({ type: 'start', avatarSessionId: mine.session_id });
+  o.send({ type: 'hello', state: {}, history: [] });
+  assert.equal((await o.next(ofType('reply_delta'))).text, 'Hello there.');
+  await o.next(finished);
+  o.ws.close(1000);
+  await o.closed;
+  assert.equal(replies().length, 3);
   assert.ok(fs.existsSync(marks));
 });
 

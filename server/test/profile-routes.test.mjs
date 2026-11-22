@@ -195,19 +195,14 @@ test('records: the person can add, change and remove their own; one person can n
   assert.deepEqual(s.store.recordsOf(sam.id, 'work_history'), []);
 });
 
-test('turning off AI stops typed chat, and turning off parts work offers to delete the stage 3 and 4 data, and only that', async () => {
+test('turning off AI is recorded (and ends an open call), and turning off parts work offers to delete the stage 3 and 4 data, and only that', async () => {
   const s = await server({ CLAUDE_BIN: process.execPath, CLAUDE_ARGS_PREFIX: FAKE_CLAUDE, ANTHROPIC_API_KEY: 'sk-ant-never-used' });
   const sam = await s.join();
   const consent = (body) => s.call('/api/consents', { cookie: sam.cookie, method: 'PUT', body });
-  // an open typed chat
-  const story = s.store.currentStory(sam.id, 'quest');
-  const open = s.store.openSession({ userId: sam.id, mode: 'quest', channel: 'text', storyId: story.id });
-  s.store.addTurn(open, 'user', 'hello');
+  // a call that is open when AI replies are turned off is ended by the live socket (profile-live.test.mjs)
   const off = await consent({ kind: 'ai', value: 'No' });
   assert.deepEqual([off.status, off.json.consents.ai.value], [200, 'No']);
-  assert.deepEqual([s.store.sessionById(open).endReason, s.store.consentsOf(sam.id).ai.value], ['consent_withdrawn', 'No']);
-  const chat = await s.call('/api/chat', { cookie: sam.cookie, method: 'POST', body: { turns: [{ role: 'user', content: 'hello' }], state: {} } });
-  assert.deepEqual([chat.status, chat.json.error], [403, 'no_ai_consent']);
+  assert.equal(s.store.consentsOf(sam.id).ai.value, 'No');
   const on = await consent({ kind: 'ai', value: 'Yes' });
   assert.equal(on.status, 200);
   const again = s.store.consentsOf(sam.id).ai;
@@ -406,7 +401,7 @@ export const ACCOUNT_ROUTES = [
   ['PUT', '/api/profile/field', { name: 'target_industry', value: 'Retail' }], ['PUT', '/api/profile/field', { name: 'nope', value: 1 }],
   ['POST', '/api/profile/record', { type: 'work_history', data: { role: 'Barista' } }], ['PUT', '/api/profile/record/abc', { data: {} }], ['DELETE', '/api/profile/record/abc'],
   ['PUT', '/api/consents', { kind: 'share_with_coach', value: 'Nothing' }], ['POST', '/api/profile/delete-parts-data', {}],
-  ['POST', '/api/session/end', { sessionId: '00000000-0000-4000-8000-000000000000' }], ['POST', '/api/auth/login', { email: 'sam@example.com', password: 'wrong password here' }],
+  ['POST', '/api/chat', { turns: [{ role: 'user', content: 'hi' }], state: {} }], ['POST', '/api/auth/login', { email: 'sam@example.com', password: 'wrong password here' }],
   ['GET', '/api/profile/nothing'], ['POST', '/api/profile', {}],
   ['GET', '/api/admin/users'], ['GET', '/api/admin/users/abc'], ['GET', '/api/admin/sessions/abc/turns'], ['GET', '/api/admin/access-log'], ['POST', '/api/admin/sessions/abc/resummarize', {}],
   ['PUT', '/api/admin/records/abc/status', { status: 'closed' }], ['POST', '/api/admin/users/abc/reset-link', {}],

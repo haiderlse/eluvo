@@ -43,7 +43,7 @@ const describe = (def) => ({
 const ownRecordTypes = () => Object.keys(loadSchema().records).filter((type) => !SAFETY.has(type));
 
 export function createProfileRoutes({
-  store, HttpError, readJson, send, limit, requireUser, requireOrigin, dataDir, legalFacts = {}, endLiveFor = () => 0, textSessions = null,
+  store, HttpError, readJson, send, limit, requireUser, requireOrigin, dataDir, legalFacts = {}, endLiveFor = () => 0,
   files = null, now = Date.now, verifyPassword: verify = verifyPassword,
 }) {
   const iso = () => new Date(now()).toISOString();
@@ -217,7 +217,6 @@ export function createProfileRoutes({
     });
     if (data.kind === 'ai' && value !== 'Yes') { // no more AI sessions from now: what is open ends
       endLiveFor(user.id, 'consent_withdrawn');
-      try { textSessions?.endFor(user.id, 'consent_withdrawn'); } catch { /* the idle sweep ends it */ }
     }
     const offer = data.kind === 'parts_work' && value !== 'Yes' ? { offerDelete: true } : {};
     return send(res, 200, { ok: true, consents: shownConsents(user.id), ...offer });
@@ -306,7 +305,6 @@ export function createProfileRoutes({
     // account gone, nothing of the call can be saved again and no summary of it is ever started.
     store.deleteUser(user.id);
     endLiveFor(user.id, 'account_deleted');
-    try { textSessions?.endFor(user.id, 'account_deleted'); } catch { /* nothing of theirs is left to end */ }
     try { removeFiles(user.id); } catch { /* the rows are gone; a file left behind is unreadable without them */ }
     res.writeHead(204, { 'cache-control': 'no-store', 'set-cookie': clearCookie({ secure: isHttps(req) }) });
     return res.end();

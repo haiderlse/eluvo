@@ -276,10 +276,10 @@ test('every /api route except health, unlock, auth and legal needs a signed-in c
     await r.arrayBuffer();
   }
   assert.equal((await post(s.base, '/api/unlock', { code: 'x' })).status, 200); // no access code is set: unlock answers as before
-  // signed in, the old routes answer as they did (no keys in this test)
+  // signed in, the voice routes answer as they did (no keys in this test); typed chat outside a call is gone
   const cookie = await signUp(s.base);
   const chat = await post(s.base, '/api/chat', { turns: [{ role: 'user', content: 'hi' }] }, { cookie });
-  assert.deepEqual([chat.status, (await chat.json()).error], [503, 'not_configured']);
+  assert.deepEqual([chat.status, (await chat.json()).error], [410, 'gone']);
   const tts = await post(s.base, '/api/tts', { text: 'hi' }, { cookie });
   assert.deepEqual([tts.status, (await tts.json()).error], [503, 'not_configured']);
   const none = await post(s.base, '/api/anything-else', {}, { cookie });
