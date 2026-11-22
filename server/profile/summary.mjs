@@ -84,7 +84,10 @@ export function capDocument(turns) {
 }
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const wordsOf = (text) => String(text ?? '').toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+// Every mark a keyboard, a phone or a speech service may put where an apostrophe goes is read as the
+// plain one, so "don’t" and "don't" are the same word.
+const APOSTROPHES = /[\u2018\u2019\u201A\u201B\u2032\u02BC\u02B9\u0060\u00B4\uFF07]/g;
+const wordsOf = (text) => String(text ?? '').replace(APOSTROPHES, "'").toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 // Case, spacing and punctuation folded, for "are these words in that line".
 const fold = (text) => wordsOf(text).join(' ');
 // What identifies a record of this type, as a hash: its type and its required values (or, for a
@@ -244,7 +247,9 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
     const fields = store.getFields(userId);
     const cleared = store.suppressedOf(userId); // what the person cleared or removed: it stays gone
     const drop = (why) => { dropped[why] += 1; };
-    const quoted = (def, value, turn) => !def.quote || stringsIn(value).every((s) => fold(s) !== '' && citable.get(turn).includes(fold(s)));
+    // The quoted words must be whole words of the line, in order: padded with spaces on both sides,
+    // like isEcho, so "art" is not found inside "start".
+    const quoted = (def, value, turn) => !def.quote || stringsIn(value).every((s) => fold(s) !== '' && ` ${citable.get(turn)} `.includes(` ${fold(s)} `));
     const kept = (row) => Boolean(row) && row.source !== source && (KEPT_SOURCES.has(row.source) || source === 'session');
 
     // cited: the model's items must cite a line of the person's; the story state's need not.
@@ -355,7 +360,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
     const user = session ? store.userById(session.userId) : null;
     if (!user) return done();
     const turns = store.turnsOf(sessionId);
-    if (!turns.some((t) => t.role === 'user')) return done(); // nothing of the person's: nothing to summarise
+    const spoke = turns.some((t) => t.role === 'user'); // with nothing of the person's there is nothing to summarise, but the safety flag below is still written
     const { lines, citable, words } = transcriptOf(turns, { mic: session.channel === 'live' });
 
     // First, in a short transaction of its own, what needs no model: the support flag the story state
@@ -367,6 +372,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
         if (!store.userById(user.id) || !store.sessionById(sessionId)) return null;
         const merge = merger({ userId: user.id, sessionId, source: 'session', citable, allowed: allowedForSummary(store.consentsOf(user.id)) });
         merge.add(stateSafety(user.id, sessionId, session.state));
+        if (!spoke) return merge.finish(); // the flag, and nothing else
         const fromState = stateToUpdates(session.state, { mode: session.mode });
         for (const item of fromState.fields) merge.field(item, { cited: false });
         const ids = {};
@@ -382,6 +388,7 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
       throw error;
     }
     if (!first) return done();
+    if (!spoke) return first;
 
     // Then the model, with no transaction open. Only with consent to AI, and only when there are words to read.
     const before = allowedForSummary(store.consentsOf(user.id));

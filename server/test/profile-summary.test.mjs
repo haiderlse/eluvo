@@ -233,9 +233,9 @@ test('consent_ai off: no model call, safety still recorded', async () => {
 test('a session with no line of the person\'s is skipped whole; one with only marks gets no model call', async () => {
   const f = fresh({ answer: out({ fields: [{ name: 'target_industry', value: 'Hospitality', turn: 0 }] }) });
   const greeting = f.session(['K: Hello Sam.'], { state: { voice: 'Doubter', support: true } });
-  assert.deepEqual(await f.summarizer.summarizeSession(greeting), { status: 'done', saved: 0, dropped: NO_DROPS });
+  assert.deepEqual(await f.summarizer.summarizeSession(greeting), { status: 'done', saved: 1, dropped: NO_DROPS }); // the support flag the state asks for, and only that (Low 1)
   assert.deepEqual(await f.summarizer.summarizeSession(f.session([])), { status: 'done', saved: 0, dropped: NO_DROPS });
-  assert.deepEqual([f.calls.length, f.store.recordsOf(f.user.id).length], [0, 0]);
+  assert.deepEqual([f.calls.length, f.store.recordsOf(f.user.id).map((r) => r.type)], [0, ['support_flags']], 'nothing of the story state is taken from a session the person said nothing in');
   const quiet = f.session(['K: Hello Sam.', 'P: (quiet)', 'K: Still with me?', 'P: (inaudible)'], { state: { action: 'Ask one cafe' } });
   assert.deepEqual(await f.summarizer.summarizeSession(quiet), { status: 'done', saved: 1, dropped: NO_DROPS });
   assert.equal(f.calls.length, 0, 'there are no words of theirs to read');
@@ -530,4 +530,36 @@ test('H-2: a long document is cut to 30,000 characters before the model sees it:
   assert.ok(sent.length < DOCUMENT_CHARS + 400 * 20, String(sent.length));
   assert.ok(sent.includes('[0] Person: "Line 0:') && sent.includes('[399] Person: "Line 399:') && !sent.includes('[200] Person:'));
   assert.deepEqual([result.saved, result.dropped.citation], [0, 1]);
+});
+
+test('Low 1: a session with no line of the person\'s still writes the support flag its story state asks for', async () => {
+  const f = fresh();
+  const id = f.session(['K: Hello. Are you there?', 'K: Take your time.'], { state: { support: true } });
+  const result = await f.summarizer.summarizeSession(id);
+  assert.deepEqual(f.store.recordsOf(f.user.id, 'support_flags').map((r) => [r.data.reason, r.data.status, r.source, r.sessionId]), [['asked for support', 'open', 'system', id]]);
+  assert.deepEqual([result.status, result.saved, f.calls.length], ['done', 1, 0], 'and no model is asked: there is nothing of the person\'s to read');
+  // with nothing asked for, nothing is written
+  const quiet = fresh();
+  assert.deepEqual([(await quiet.summarizer.summarizeSession(quiet.session(['K: Hello.']))).saved, quiet.store.recordsOf(quiet.user.id).length], [0, 0]);
+});
+
+test('Low 2 and 3: a quote must be whole words of the person\'s line, and a curly apostrophe is the same as a straight one', async () => {
+  const f = fresh();
+  const id = f.session(['K: What are you after?', 'P: I want to restart my career in a cafe. I don’t give up, and it`s my sister‘s idea.']);
+  f.answer = out({ fields: [{ name: 'goals', value: ['start my car'], turn: 1 }] });
+  const cut = await f.summarizer.summarizeSession(id);
+  assert.deepEqual([cut.saved, cut.dropped.citation, f.store.getFields(f.user.id).goals], [0, 1, undefined], '"start my car" is letters inside "restart my career", not words of the line');
+  f.answer = out({ fields: [{ name: 'goals', value: ['I don\'t give up', 'my sister\'s idea', 'it\'s my'], turn: 1 }] });
+  const whole = await f.summarizer.summarizeSession(id);
+  assert.deepEqual([whole.saved, whole.dropped.citation, f.store.getFields(f.user.id).goals.value], [1, 0, ['I don\'t give up', 'my sister\'s idea', 'it\'s my']]);
+  // and the other way round: the model writes the curly one, the person's line has the straight one
+  const g = fresh();
+  const other = g.session(['K: Go on.', 'P: I don\'t want to stay where I am.']);
+  g.answer = out({ fields: [{ name: 'goals', value: ['I don’t want to stay'], turn: 1 }] });
+  assert.equal((await g.summarizer.summarizeSession(other)).saved, 1);
+  // an echo is still told by whole words, with either apostrophe
+  const h = fresh();
+  const echo = h.session(['K: You don’t have to decide today, you know.', 'P: you don\'t have to decide today']);
+  h.answer = out({ fields: [{ name: 'goals', value: ['decide today'], turn: 1 }] });
+  assert.deepEqual([(await h.summarizer.summarizeSession(echo)).dropped.citation, h.calls[0].user.includes('may be Kim heard back')], [1, true]);
 });
