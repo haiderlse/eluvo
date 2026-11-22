@@ -7,9 +7,12 @@
 // stubborn (like hang, but ignores SIGTERM), env (replies with its environment's variable names), unset (fixed reply),
 // rules (the fixed reply, naming the file it was given as --system-prompt-file, so a test can tell which rules it got).
 
+import fs from 'node:fs';
 import readline from 'node:readline';
 import path from 'node:path';
 
+// FAKE_CLAUDE_MARK_FILE: a file that gets one line each time this stand-in is started, so a test can tell it ever ran.
+if (process.env.FAKE_CLAUDE_MARK_FILE) fs.appendFileSync(process.env.FAKE_CLAUDE_MARK_FILE, 'started\n');
 const mode = process.env.FAKE_CLAUDE_MODE || '';
 if (mode === 'stubborn') process.on('SIGTERM', () => {});
 const FIXED = '@@EMO warm\nHello there. Nice to see you.\n@@STATE {"step":1}';
