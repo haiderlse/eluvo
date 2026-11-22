@@ -44,12 +44,12 @@ const FULL_DATES = [
 // A full date this far back is taken to be a date of birth: nobody using this was born after it.
 const BIRTH_YEAR_BEFORE = 2012;
 
-// A run of 8 or more digits, alone or in groups. Groups are split by spaces of any kind, dashes of
-// any kind, brackets, commas or middle dots, or by a single dot, underscore or slash sitting directly
-// between two digits.
-const GROUP_GAP = '[\\p{Pd}\\p{Zs}(),·]';
-const DIGIT_RUN = new RegExp(`\\+?\\(?\\d(?:(?:${GROUP_GAP}{0,3}|[._/])\\d){7,}`, 'gu');
-const GROUPED = new RegExp(`\\d(?:${GROUP_GAP}+|[._/])\\d`, 'u');
+// A run of 8 or more digits, alone or in groups. Anything that is not a letter or a digit can sit
+// between two groups, up to four characters of it: spaces, tabs and line breaks, dashes, dots,
+// slashes, bars, colons, stars, and so on ("0412 -- 345 -- 678", "0412|345|678").
+const GAP = '[^\\p{L}\\p{N}]';
+const DIGIT_RUN = new RegExp(`[$€£]?\\+?\\(?\\d(?:${GAP}{0,4}\\d){7,}`, 'gu'); // a leading currency sign is kept, for the amounts below
+const GROUPED = new RegExp(`\\d${GAP}+\\d`, 'u');
 const AU_NUMBER = /^(?:61|0)[2-478]\d{8}$/;
 // An Australian phone number, mobile or landline with its area code, anywhere inside a longer run
 // of digits ("0061412345678").
@@ -65,11 +65,17 @@ const dateShape = (body) => new RegExp(`(?<!\\d)(?:${body})(?!\\d)`, 'gu');
 const DATE_SHAPES = [
   dateShape(`${MONTH_NUMBER}[/.]${YEAR}\\s*\\p{Pd}\\s*${MONTH_NUMBER}[/.]${YEAR}`),
   dateShape(`${YEAR}${SEP}${MONTH_NUMBER}${SEP}${DAY_NUMBER}|${DAY_NUMBER}${SEP}${MONTH_NUMBER}${SEP}${YEAR}`),
-  dateShape(`${YEAR}(?:\\s*[\\p{Pd}/,]\\s*${YEAR})+`),
+  dateShape(`${YEAR}(?:\\s*[^\\p{L}\\p{N}\\s]\\s*${YEAR})+`), // years in a row, with one mark between each two
 ];
-// A run with its dates swapped for "#": only dates, with at most a time or small count after the
-// last one ("2026-11-28 9am"). Any other digit beside a date makes the whole run a number, and then
-// the date's own digits are part of it.
+// Times of day are not numbers to ring either: "09:00 - 17:00".
+const TIME_SHAPE = /(?<![\d:.])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:.])/g;
+// Money and counts: one to three digits and then groups of exactly three after commas, with a
+// currency sign or not ("12,500,000", "$65,000"), or a plain amount after a currency sign ("$25.50").
+// A phone number written that way ("0,412,345,678", "$412 $345 $678") is not money: see withoutShapes.
+const AMOUNT_SHAPE = /(?<![\d,.])(?:[$€£]?\d{1,3}(?:,\d{3})+|[$€£]\d{1,6})(?:\.\d{1,2})?(?![\d,])/g;
+// A run with its dates, times and amounts swapped for "#": only those, with at most a time or small
+// count after the last one ("2026-11-28 9am"). Any other digit beside one makes the whole run a
+// number, and then the date's own digits are part of it.
 const ONLY_DATES = /^[^\d#]*(?:#[^\d#]*)+\d{0,2}$/;
 
 const STREET_WORDS = ['street', 'road', 'avenue', 'crescent', 'highway', 'terrace', 'parade', 'boulevard', 'esplanade'];
@@ -117,6 +123,15 @@ function plain(text) {
     });
 }
 
+// A run with its dates, times and amounts swapped for "#". The amounts are only set aside when
+// their digits, read together, are not an Australian phone number (with or without its first 0).
+function withoutShapes(raw) {
+  const timed = DATE_SHAPES.reduce((left, re) => left.replace(re, '#'), raw).replace(TIME_SHAPE, '#');
+  const digits = (timed.match(AMOUNT_SHAPE) ?? []).join('').replace(/\D/g, '');
+  const phone = AU_NUMBER.test(digits) || AU_NUMBER.test(`0${digits}`) || PHONE_INSIDE.test(digits);
+  return phone ? timed : timed.replace(AMOUNT_SHAPE, '#');
+}
+
 // 'phone', 'gov_id' or null for the digit runs in the text. A run that is only dates is skipped;
 // a date inside a longer run does not take its digits out of that run.
 function digitKind(text, { skipPhone = false } = {}) {
@@ -124,8 +139,8 @@ function digitKind(text, { skipPhone = false } = {}) {
     const raw = m[0];
     const digits = raw.replace(/\D/g, '');
     // The run is read as one number first: a phone number written to look like dates is still one.
-    if (!AU_NUMBER.test(digits) && ONLY_DATES.test(DATE_SHAPES.reduce((left, re) => left.replace(re, '#'), raw))) continue;
-    const phoneLike = raw.startsWith('+') || AU_NUMBER.test(digits) || PHONE_INSIDE.test(digits) || GROUPED.test(raw);
+    if (!AU_NUMBER.test(digits) && ONLY_DATES.test(withoutShapes(raw))) continue;
+    const phoneLike = /^[$€£]?\+/.test(raw) || AU_NUMBER.test(digits) || PHONE_INSIDE.test(digits) || GROUPED.test(raw);
     if (!phoneLike) return 'gov_id';
     if (!skipPhone) return 'phone';
   }
@@ -173,21 +188,26 @@ function decoded(part) {
 
 const weighted = (digits, weights) => weights.reduce((sum, w, i) => sum + w * Number(digits[i]), 0);
 
-// True when a plain number has the length or check digit of a government number: a tax file number
-// (8 or 9 digits), a Centrelink number (9), a job seeker id or Medicare number (10, or 11 with the
-// card's line number), or an ABN (11). Where a length has no public check digit, the length decides.
-// True when a number passes a real check digit: a tax file number (8 or 9 digits), a Medicare number
-// (10, or 11 with the card's line number) or an ABN (11).
+// The public check digits: a tax file number (8 or 9 digits), a Medicare number (10 digits, or 11
+// with the card's line number) and an ABN (11).
+const tfn8 = (digits) => weighted(digits, [10, 7, 8, 4, 6, 3, 5, 1]) % 11 === 0;
+const tfn9 = (digits) => weighted(digits, [1, 4, 3, 7, 5, 8, 6, 9, 10]) % 11 === 0;
+const medicare = (digits) => /^[2-6]/.test(digits) && weighted(digits, [1, 3, 7, 9, 1, 3, 7, 9]) % 10 === Number(digits[8]);
+const abn = (digits) => digits[0] !== '0' && weighted(String(Number(digits[0]) - 1) + digits.slice(1), [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19]) % 89 === 0;
+
+// True when a plain number passes a real check digit.
 function passesGovCheck(digits) {
-  if (digits.length === 8) return weighted(digits, [10, 7, 8, 4, 6, 3, 5, 1]) % 11 === 0;
-  if (digits.length === 9) return weighted(digits, [1, 4, 3, 7, 5, 8, 6, 9, 10]) % 11 === 0;
-  const medicare = /^[2-6]/.test(digits) && weighted(digits, [1, 3, 7, 9, 1, 3, 7, 9]) % 10 === Number(digits[8]);
-  if (digits.length === 10) return medicare;
-  if (digits.length === 11) {
-    const abn = weighted(String(Number(digits[0]) - 1) + digits.slice(1), [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19]);
-    return (digits[0] !== '0' && abn % 89 === 0) || medicare;
-  }
+  if (digits.length === 8) return tfn8(digits);
+  if (digits.length === 9) return tfn9(digits);
+  if (digits.length === 10) return medicare(digits);
+  if (digits.length === 11) return abn(digits) || medicare(digits);
   return false;
+}
+
+// True when a plain number has the length or check digit of a government number. A Centrelink
+// number (9 digits) and a job seeker id (10) have no public check digit, so there the length decides.
+function looksLikeGovId(digits) {
+  return digits.length === 9 || digits.length === 10 || passesGovCheck(digits);
 }
 
 // True when a known job board's id (digits, or hex) may be taken off the link: no run of 8 or more
@@ -195,17 +215,6 @@ function passesGovCheck(digits) {
 // alone does not decide, because their ids are 9 and 10 digits long.
 function plainBoardId(id) {
   return (id.match(/\d{8,}/g) ?? []).every((run) => !PHONE_INSIDE.test(run) && !passesGovCheck(run));
-}
-
-function looksLikeGovId(digits) {
-  if (digits.length === 8) return weighted(digits, [10, 7, 8, 4, 6, 3, 5, 1]) % 11 === 0;
-  if (digits.length === 9 || digits.length === 10) return true;
-  if (digits.length === 11) {
-    const abn = weighted(String(Number(digits[0]) - 1) + digits.slice(1), [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19]);
-    const medicare = /^[2-6]/.test(digits) && weighted(digits, [1, 3, 7, 9, 1, 3, 7, 9]) % 10 === Number(digits[8]);
-    return (digits[0] !== '0' && abn % 89 === 0) || medicare;
-  }
-  return false;
 }
 
 // A job ad's own id: one plain number that ends the path, as the whole last segment or as the end

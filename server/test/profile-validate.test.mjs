@@ -576,3 +576,33 @@ test('a phone number dressed as dates is still a phone number; real dates and ra
     'closes 1/1/2027', 'closes 31.12.2026'];
   for (const text of real) assert.equal(denyCheck(text), null, text);
 });
+
+test('a phone number split by any punctuation or white space is still a phone number', () => {
+  const hidden = ['0412\t345\t678', '0412\n345\n678', '0412 / 345 / 678', '0412 . 345 . 678', '0412 -- 345 -- 678', '0412|345|678', '0412;345;678', '0412:345:678', '0412*345*678', '0412~345~678',
+    '0412_345_678', '0412 | 345 | 678', '0412=345=678', '0412#345#678', '0412\r\n345\r\n678', '04:12:34:56:78'];
+  for (const number of hidden) {
+    assert.equal(denyCheck(`num ${number}`), 'phone', JSON.stringify(number));
+    assert.equal(validateField('part_job', `ring me on ${number} after five`).reason, 'denied:phone', JSON.stringify(number));
+    assert.equal(validateRecord('work_history', { role: 'Barista', main_tasks: `ring ${number}` }).reason, 'denied:phone', JSON.stringify(number));
+  }
+  // a number that is not a phone number, split the same ways, is still a run of digits: refused
+  for (const run of ['123|456|782', '1234;5678;9012']) assert.ok(denyCheck(`id ${run}`), run);
+});
+
+test('money, grouped thousands, times and lists of years are not phone numbers', () => {
+  const fine = ['12,500,000', '65,000 - 75,000', '$65,000-$75,000', '1,200 hours', 'between $65,000 and $75,000 a year', 'about 1,250,000 people', 'A$120,000 - A$135,000 plus super',
+    '65,000 – 75,000', '$1,000,000', 'shifts were 09:00 - 17:00', '9:30-17:30 most days', '2019; 2020; 2021', '2019 | 2021', 'grew sales from 120,000 to 185,000 in 2021',
+    '$25.50 - $30.75 an hour', 'from $1,250.50 to $2,400.75', '$500 - $650 - $800 a week'];
+  for (const text of fine) {
+    assert.equal(denyCheck(text), null, text);
+    assert.ok(validateField('part_job', text).ok, text);
+  }
+  // commas do not make a phone number into money
+  for (const number of ['0,412,345,678', '412,345,678', '$412,345,678', '61,412,345,678', '0412,345,678', '2,9876,5432', '65,000 0412 345 678', '$65,000 - 0412345678', '$412 $345 $678', '$0412 $345 $678', '$412.34 $56.78', '$41 $23 $45 $678']) {
+    assert.equal(denyCheck(`pay ${number}`), 'phone', number);
+  }
+  // nor does a colon make one into a time
+  for (const number of ['04:12:34:56:78', '0412:345:678']) assert.equal(denyCheck(number), 'phone', number);
+  // dates are still excused, and a phone number dressed as dates is still refused
+  for (const text of ['03/2019 - 08/2021', '2026-11-28', '28/11/2026', '2019-2021', '2019, 2020, 2021']) assert.equal(denyCheck(text), null, text);
+});
