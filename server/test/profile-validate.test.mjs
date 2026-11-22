@@ -557,3 +557,22 @@ test('a date shape does not excuse the digits around it', () => {
     assert.equal(denyCheck(text), null, text);
   }
 });
+
+test('a phone number dressed as dates is still a phone number; real dates and ranges still pass', () => {
+  const dressed = [
+    '04/12/34 56/78', '04/12/3456 78', // no real year in it
+    '04/1920 - 1/1934', '04/1920 - 3/2034', // "years" nobody worked in: 0419 201 193...
+    '03/2019 - 13/2021', '45/11/2026', '2026-13-45', '00/00/2020', '28/13/2026 10', // no such day or month
+    '04/12/2026 1234', '2019-2021 12 34',
+  ];
+  for (const text of dressed) {
+    assert.equal(denyCheck(text), 'phone', text);
+    assert.equal(validateField('part_job', `from ${text} ok`).reason, 'denied:phone', text);
+  }
+  // the whole run of digits is also read as one number before any date in it is set aside
+  assert.equal(denyCheck('02/04/2026 10'), 'phone'); // 02 0420 2610 has the shape of a landline: refused, though it may be a date and a time
+  const real = ['worked 03/2019 - 08/2021', 'worked 04/2019 - 3/2021', 'from 02/2020 - 12/2024', 'interview 28/11/2026 10am', 'due 2026-11-28 9am', 'due 02/04/2026', 'on 28.11.2026',
+    'in 2019, 2020, 2021 and 2022', 'in 2019, 2020, 2021, 2022', 'I worked there from 2019-2021', 'about 2019 – 2023', 'season 2019/2021', 'Year 12 in 2011', 'since 1998-2004',
+    'closes 1/1/2027', 'closes 31.12.2026'];
+  for (const text of real) assert.equal(denyCheck(text), null, text);
+});

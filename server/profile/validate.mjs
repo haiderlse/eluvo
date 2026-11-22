@@ -56,11 +56,15 @@ const AU_NUMBER = /^(?:61|0)[2-478]\d{8}$/;
 const PHONE_INSIDE = /(?:0|61)[2-478]\d{8}/;
 // Shapes that are dates, not numbers to ring: "03/2019 - 08/2021", "2026-11-28", "28/11/2026",
 // "2019-2021", "2019, 2020, 2021". See digitKind for when a date is set aside.
-const YEAR = '(?:19|20)\\d\\d';
+// Years someone using this could have studied or worked in; days and months that exist.
+const YEAR = '(?:19[5-9]\\d|20[0-4]\\d)';
+const MONTH_NUMBER = '(?:0?[1-9]|1[0-2])';
+const DAY_NUMBER = '(?:0?[1-9]|[12]\\d|3[01])';
+const SEP = '[\\p{Pd}/.]';
 const dateShape = (body) => new RegExp(`(?<!\\d)(?:${body})(?!\\d)`, 'gu');
 const DATE_SHAPES = [
-  dateShape(`\\d{1,2}[/.]${YEAR}\\s*\\p{Pd}\\s*\\d{1,2}[/.]${YEAR}`),
-  dateShape(`${YEAR}[\\p{Pd}/.]\\d{1,2}[\\p{Pd}/.]\\d{1,2}|\\d{1,2}[\\p{Pd}/.]\\d{1,2}[\\p{Pd}/.]${YEAR}`),
+  dateShape(`${MONTH_NUMBER}[/.]${YEAR}\\s*\\p{Pd}\\s*${MONTH_NUMBER}[/.]${YEAR}`),
+  dateShape(`${YEAR}${SEP}${MONTH_NUMBER}${SEP}${DAY_NUMBER}|${DAY_NUMBER}${SEP}${MONTH_NUMBER}${SEP}${YEAR}`),
   dateShape(`${YEAR}(?:\\s*[\\p{Pd}/,]\\s*${YEAR})+`),
 ];
 // A run with its dates swapped for "#": only dates, with at most a time or small count after the
@@ -119,7 +123,8 @@ function digitKind(text, { skipPhone = false } = {}) {
   for (const m of text.matchAll(DIGIT_RUN)) {
     const raw = m[0];
     const digits = raw.replace(/\D/g, '');
-    if (ONLY_DATES.test(DATE_SHAPES.reduce((left, re) => left.replace(re, '#'), raw))) continue;
+    // The run is read as one number first: a phone number written to look like dates is still one.
+    if (!AU_NUMBER.test(digits) && ONLY_DATES.test(DATE_SHAPES.reduce((left, re) => left.replace(re, '#'), raw))) continue;
     const phoneLike = raw.startsWith('+') || AU_NUMBER.test(digits) || PHONE_INSIDE.test(digits) || GROUPED.test(raw);
     if (!phoneLike) return 'gov_id';
     if (!skipPhone) return 'phone';
