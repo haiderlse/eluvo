@@ -206,18 +206,20 @@ const INAUDIBLE_LINE = 'In the conversation so far, (inaudible) means their word
 //    vision rule, the content line, the story, the format and the persona note are byte for byte as before.
 // 2. Kim's rules as a whole: C-Quest (rules.txt and rules-kim-quest.txt) and free chat. Removing Ali changed neither
 //    file by a byte; rules.txt, which was Ali's C-Quest set, is Kim's now. Change these pins only on purpose.
+//    Changed on purpose on 2026-11-23 (asked for by the owner): the state line gained the "expect" key ("short" or
+//    "long"), so the page can listen for a one-word answer differently from a long one. Nothing else in the rules moved.
 const frame = (r) => {
   const l = r.split('\n'), a = l.indexOf('HOW YOU TALK'), b = l.findIndex((x) => x.startsWith('Sometimes a camera picture comes with their message.'));
   assert.ok(a > 0 && b > a + 1);
   return l.filter((x, i) => !(i > a && i < b) && !x.startsWith('This is a free chat, not the C-Quest story.')).join('\n');
 };
 const FRAME_SHA = {
-  'kim-quest': '948f4bbdc749179092653736d6d0dfd79977e94c54b48991c2c94b4995ecbf3b',
-  'kim-free': '31f3242af9685ca3a3a4950bb30d67751a0d7cb2052e08262a820f2cfff382ed',
+  'kim-quest': '9da2ceb8bf473cc34cce2f5499394c514c831adbb91bdeedd4717254c6ac4830',
+  'kim-free': '2aa3c849349500c4c4dcf36f2a674807407b3c07918f834f0b66d2487806d0e4',
 };
 const RULES_SHA = {   // the whole files
-  'kim-quest': '60dc56c22c833db4b92531baaff2768430dd4dc787357c9c3b2c5f170cc90f3f',
-  'kim-free': '5db10bca60b237470cf04b1780f4110f94d2782474b7abec7d62513d4c856879',
+  'kim-quest': 'bf043f65167ce9d1ec9e933bc82de99a615afd7862ad46e32ba6c7a2a9ab8f3e',
+  'kim-free': '5f10dad1f9089c0a218a7ca61eef17e419d878c56672be41683a5cbe45bff5c8',
 };
 
 test('outside the speaking-style lines, every rules file is byte for byte what it was before the Task 4.1 rewrite', () => {
@@ -277,6 +279,7 @@ test('every rules file keeps the crisis rule word for word, the AI disclosure, h
     assert.match(r, /on a new final line, write the marker @@STATE/, at);
     assert.ok(r.includes('Carry forward everything already known.'), at + ': carry the state forward');
     assert.ok(r.includes('"chips": an array of up to 3 short replies the person might tap, each under 7 words, written in their voice'), at + ': chip rules');
+    assert.ok(r.includes('"expect": "short" when your message ends with a question'), at + ': how long an answer she expects');
   }
 });
 

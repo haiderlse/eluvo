@@ -260,7 +260,7 @@
       // One that looks like speech while the guide is quiet (rescuable, R3-2) is sent as a turn instead, marked
       // rescued, with its audio from our own ring: the detector heard a real answer only faintly.
       onMisfire: function (stats, clip, info) {
-        var guide = c.st.guide(), level = info && info.level, can = H.rescuable(stats, guide);
+        var guide = c.st.guide(), level = info && info.level, can = H.rescuable(stats, guide, c.st.expect());
         var samples = !c.muted && !c.ended && can && H.isPerson(level) && clip ? clip() : null;
         if (samples && samples.length) { segmentEnded(samples, { speechMs: info && info.speechMs, stats: stats, level: level }, true); return; }
         levels.settle(false);
@@ -273,6 +273,7 @@
     }).then(function (v) {
       if (c.ended) { M.destroyVad(v); return; }
       c.vad = v;
+      v.setExpect(c.st.expect());   // a reply may have ended while the detector was loading
     });
     // a segment that ended: sent as a turn through the same rules (shouldSendClip, merge), or dropped with its reason.
     // rescued: a misfire sent anyway (above); the server counts it, and gives no "missed" line if Whisper hears nothing.
@@ -287,6 +288,7 @@
       if (why) {
         var path = why === 'background' ? 'level' : why === 'too_short' ? 'short_clip' : 'not_wanted';
         send(c, { type: 'dropped', reason: why, diag: diag(path, info && info.stats, guide, level) });
+        c.st.dropped();   // it came to nothing: the wait for Kim's check-in starts again
         return;
       }
       var speechMs = info && typeof info.speechMs === 'number' ? info.speechMs : undefined;
@@ -369,6 +371,7 @@
       q: Q, send: function (m) { send(c, m); }, mode: mode, name: guide.name,
       openers: function () { return Q.openers ? Q.openers() : []; },
       ui: { note: note, end: function (m, nc) { end(c, m, nc); }, show: function () { show(c); }, chips: function (list) { drawChips(c, list); },
+        expect: function (mode) { if (c.vad && c.vad.setExpect) c.vad.setExpect(mode); },
         controls: drawControls, typing: drawTyping, mode: function (m) { drawMode(c, m); } }
     });
     btn.disabled = true;

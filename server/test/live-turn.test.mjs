@@ -449,8 +449,9 @@ test('the detector is a little more sensitive (0.45 / 0.3), but barge-in still n
 
 test('rescuable: a faint misfire while the guide is quiet is rescued (the owner\'s numbers)', () => {
   assert.equal(M.rescuable({ lenMs: 2080, n50: 5, n35: 11, peak: 0.75 }, 'quiet'), true);
-  assert.equal(M.rescuable({ lenMs: 450, n50: 0, n35: 6, peak: 0.6 }, 'quiet'), true);   // n35 >= 6
-  assert.equal(M.rescuable({ lenMs: 450, n50: 3, n35: 3, peak: 0.6 }, 'quiet'), true);   // or n50 >= 3
+  // one-word answers ("retail", "supermarket") on the owner's microphone, 23 Nov: all were dropped as too_short
+  for (const st of [{ lenMs: 1664, n50: 1, n35: 2, peak: 0.5 }, { lenMs: 1824, n50: 0, n35: 3, peak: 0.45 }, { lenMs: 1664, n50: 1, n35: 2, peak: 0.51 },
+    { lenMs: 1760, n50: 2, n35: 5, peak: 0.63 }, { lenMs: 2304, n50: 2, n35: 7, peak: 0.55 }]) assert.equal(M.rescuable(st, 'quiet'), true, JSON.stringify(st));
 });
 
 test('rescuable: the same misfire while the guide is audible or owed is not rescued (her voice, R3-1)', () => {
@@ -460,8 +461,8 @@ test('rescuable: the same misfire while the guide is audible or owed is not resc
 test('rescuable: a click, a breath or a weak noise is not rescued', () => {
   assert.equal(M.rescuable({ lenMs: 200, n50: 1, n35: 2, peak: 0.55 }, 'quiet'), false);    // a short click
   assert.equal(M.rescuable({ lenMs: 449, n50: 5, n35: 11, peak: 0.75 }, 'quiet'), false);   // too short
-  assert.equal(M.rescuable({ lenMs: 2080, n50: 2, n35: 5, peak: 0.75 }, 'quiet'), false);   // too few frames
-  assert.equal(M.rescuable({ lenMs: 2080, n50: 5, n35: 11, peak: 0.59 }, 'quiet'), false);  // too faint at its best
+  assert.equal(M.rescuable({ lenMs: 2080, n50: 0, n35: 1, peak: 0.75 }, 'quiet'), false);   // one frame only
+  assert.equal(M.rescuable({ lenMs: 2080, n50: 0, n35: 11, peak: 0.44 }, 'quiet'), false);  // too faint at its best
   assert.equal(M.rescuable(null, 'quiet'), false);
 });
 
@@ -512,4 +513,27 @@ test('the Smart Turn ring gives the same clip (clip()), and none once it is off'
   t.off();
   assert.equal(t.alive(), false);
   assert.equal(t.clip(), null);
+});
+
+// ---------- adaptive listening: Kim says whether her question wants a short or a long answer ----------
+test('LISTEN: a short answer is waited for less than a long one, untagged is in between, and the rescue bar is the same low one', () => {
+  const L = M.LISTEN;
+  assert.ok(L.short.redemptionMs < L.normal.redemptionMs && L.normal.redemptionMs < L.long.redemptionMs);
+  assert.equal(L.normal.redemptionMs, M.REDEMPTION_MS);
+  assert.ok(L.short.redemptionMs <= 700 && L.long.redemptionMs >= 2000);
+  for (const m of ['short', 'normal', 'long']) assert.deepEqual(L[m].rescue, { lenMs: 450, n35: 2, peak: 0.45 }, m);
+});
+
+test('rescuable: a one-word answer is rescued whatever Kim asked (an open question gets one-word answers too)', () => {
+  const word = { lenMs: 1664, n50: 1, n35: 2, peak: 0.5 };
+  for (const m of ['short', 'normal', 'long', 'nonsense', undefined]) assert.equal(M.rescuable(word, 'quiet', m), true, String(m));
+  assert.equal(M.rescuable(word, 'owed', 'short'), false);      // never over her voice
+});
+
+test('listenFor: the pause the detector waits, by mode, only while the end-of-turn check runs', () => {
+  assert.equal(M.listenFor('short', true), M.LISTEN.short.redemptionMs);
+  assert.equal(M.listenFor('long', true), M.LISTEN.long.redemptionMs);
+  assert.equal(M.listenFor('normal', true), M.REDEMPTION_MS);
+  assert.equal(M.listenFor(undefined, true), M.REDEMPTION_MS);
+  for (const m of ['short', 'long', 'normal']) assert.equal(M.listenFor(m, false), M.PLAIN_REDEMPTION_MS, m);   // without it, the plain pause
 });

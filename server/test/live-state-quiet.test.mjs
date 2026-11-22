@@ -136,14 +136,48 @@ test('the check-in waits for done_speaking: none while the guide is still speaki
   assert.deepEqual(r.pending(), [5000]);
 });
 
-test('any speech start cancels the check-in, and it is not asked for later in that silence', () => {
+test('any speech start cancels the check-in; a sound that came to nothing starts the wait again', () => {
+  // The owner's calls, 23 Nov: a one-word answer the page dropped cancelled the check-in for good, so Kim listened on
+  // and on. Now the wait starts again from the end of that sound, so she asks again.
   const r = rig();
   upWithGreeting(r);
   r.st.onSpeechStart();
-  assert.deepEqual(r.pending(), []);
-  r.st.onMisfire();   // only a cough
+  assert.deepEqual(r.pending(), []);   // while they make a sound: no check-in
+  r.st.onMisfire();   // only a cough, or a word the detector missed
+  assert.deepEqual(r.pending(), [5000]);
   r.fire();
-  assert.equal(r.of('nudge').length, 0);
+  assert.equal(r.of('nudge').length, 1);
+});
+
+test('a segment the page dropped (a voice further away, too short) also starts the wait again', () => {
+  const r = rig();
+  upWithGreeting(r);
+  r.st.onSpeechStart();
+  r.st.speechEnded(); r.st.dropped();
+  assert.deepEqual(r.pending(), [5000]);
+});
+
+test('a spoken turn that Whisper heard nothing in starts the wait again; a turn with words does not', () => {
+  const r = rig();
+  upWithGreeting(r);
+  r.st.onSpeechStart(); r.st.speechEnded();
+  r.st.turnSent(false);
+  assert.deepEqual(r.pending(), []);   // the turn is out
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });   // no transcript: it came to nothing
+  assert.deepEqual(r.pending(), [5000]);
+  r.fire();
+  assert.equal(r.of('nudge').length, 1);
+});
+
+test('no second check-in: a sound that came to nothing after the check-in itself starts no new wait', () => {
+  const r = rig();
+  upWithGreeting(r);
+  r.fire();
+  assert.equal(r.of('nudge').length, 1);
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true });
+  r.st.onSpeechStart(); r.st.onMisfire();
+  assert.deepEqual(r.pending(), []);
 });
 
 test('one check-in per silence: none after the check-in itself, until the person has had a turn', () => {

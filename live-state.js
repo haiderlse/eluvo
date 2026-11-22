@@ -52,6 +52,14 @@
       return { label: cut + '…', text: cut };
     });
   }
+  // What kind of answer a reply asked for, from its story: her own "expect" tag ("short": a word or two will do;
+  // "long": an open question), else "short" when it offers reply buttons, else "normal" (nothing known).
+  // The page listens to the next answer accordingly (live-media.js LISTEN).
+  function expectOf(story) {
+    if (!story || typeof story !== 'object') return 'normal';
+    if (story.expect === 'short' || story.expect === 'long') return story.expect;
+    return chipsOf(story.chips).length ? 'short' : 'normal';
+  }
   // The page's opening chips, as [label, text] pairs (the label can be shorter than what it sends).
   function openersOf(list) {
     if (!Array.isArray(list)) return [];
@@ -99,7 +107,7 @@
       replay: null, paused: false, slow: false, busyAtStart: null, ready: false, canRepeat: false, aside: null,
       repeatAsked: false, stopSeen: false, ctl: '', thinkingCap: false, userLine: null, mergeable: false, merging: false,
       pending: false, olderEnd: false, stopSent: false, mode: MODES[o.mode] ? o.mode : 'quest', switching: null, uiMode: '', uiType: null,
-      barged: false, nudgeMs: 0, nudgeTimer: null, nudged: false, muted: false, support: false, awaitTranscript: false, heldTyped: null };
+      barged: false, expect: 'normal', nudgeMs: 0, nudgeTimer: null, nudgeRec: null, nudged: false, muted: false, support: false, awaitTranscript: false, heldTyped: null };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
@@ -225,7 +233,7 @@
       }
       send({ type: 'done_speaking' });
       offerChips(r.reply);   // she has said it all: the reply buttons can cover the lower part of the video now
-      armNudge(r);
+      s.nudgeRec = r; armNudge(r);
     }
 
     function nextPieceText() {   // the avatar plays in order: the oldest piece not yet begun is the one starting now
@@ -340,6 +348,7 @@
           if (!s.ignoring) restoreAside(m);
           if (s.newReply) unthink();   // no reply came for the turn asked for
           if (own) settled();   // a spoken turn that ended with no transcript: nothing more to wait for
+          if (own) rearmNudge();   // and if it came to nothing, the check-in wait starts again
         }
       } else if (t === 'reply_delta') {
         if (s.ignoring && m.replay === true && s.repeatAsked && s.stopSeen) { s.ignoring = false; s.repeatAsked = false; }
@@ -367,6 +376,7 @@
           return;
         }
         s.support = !!(m.state && m.state.support === true);
+        s.expect = expectOf(m.state); if (ui.expect) ui.expect(s.expect);   // how to listen for the answer to this reply
         if (s.reply && s.reply.asked && !s.reply.offered) s.reply.chips = chipsOf(m.state && m.state.chips);
         commit(m.state || null);
       }
@@ -591,6 +601,10 @@
       if (NO_NUDGE.test(said)) return;
       s.nudgeTimer = setT(nudgeNow, s.nudgeMs);
     }
+    // A sound that came to nothing (a cough, a word the detector or Whisper missed, a voice further away) cancelled the
+    // wait when it started. It starts again from here, so she still asks again: without this she listened on and on
+    // after a one-word answer that was dropped. Still one check-in per silence (s.nudged).
+    function rearmNudge() { if (s.nudgeRec && s.nudgeTimer === null) armNudge(s.nudgeRec); }
     function nudgeNow() {
       s.nudgeTimer = null;
       if (s.nudged || !quiet()) return;
@@ -605,8 +619,9 @@
     return {
       s: s, COPY: COPY, repeat: repeat, pause: pause, resume: resume, pace: pace,
       onServer: function (m) { onServer(m); controls(); }, onAvatar: function (m) { onAvatar(m); controls(); }, onSpeechStart: onSpeechStart,
-      onSpeechRealStart: onSpeechRealStart, onMisfire: speechEnded, speechEnded: speechEnded, shouldSendClip: shouldSendClip,
+      onSpeechRealStart: onSpeechRealStart, onMisfire: function () { speechEnded(); rearmNudge(); }, dropped: rearmNudge, speechEnded: speechEnded, shouldSendClip: shouldSendClip,
       barged: function () { return s.barged; },
+      expect: function () { return s.expect; },   // short, long or normal: what her last reply asked for
       // for the reason line of a dropped segment: her voice plays now, or more is owed, or all is quiet
       guide: function () { return s.audible ? 'audible' : guideTalking() ? 'owed' : 'quiet'; },   // ask before speechEnded(), as shouldSendClip
       // for the pill: she is speaking until every piece of her reply has ended, the short pauses between pieces
@@ -656,7 +671,7 @@
     };
   }
 
-  var api = { createCallState: createCallState, MAX_TEXT: MAX_TEXT, MAX_TYPED: MAX_TYPED, typedLeft: typedLeft, guideFor: guideFor };
+  var api = { createCallState: createCallState, MAX_TEXT: MAX_TEXT, MAX_TYPED: MAX_TYPED, typedLeft: typedLeft, guideFor: guideFor, expectOf: expectOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') root.LiveHelpers = Object.assign(root.LiveHelpers || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

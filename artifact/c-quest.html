@@ -304,10 +304,10 @@
 'Then write your message to the person. Then, on a new final line, write the marker @@STATE followed by one JSON object on a single line with exactly these keys:'
     ]
   };
-  var KEY_SUPPORT='"support": true or false',KEY_EMO='"emo": the same word you used on the @@EMO line',KEY_CHIPS='"chips": an array of up to 3 short replies the person might tap, each under 7 words, written in their voice, or [] when a free answer is better';
+  var KEY_SUPPORT='"support": true or false',KEY_EMO='"emo": the same word you used on the @@EMO line',KEY_EXPECT='"expect": "short" when your message ends with a question that one or two words can answer (a choice between things, yes or no, a name, a number), otherwise "long"',KEY_CHIPS='"chips": an array of up to 3 short replies the person might tap, each under 7 words, written in their voice, or [] when a free answer is better';
   var KEYS={
-    quest:'{"step": the arc step number you are on, "setting": string or null, "voice": one of the six voice names or null, "fits": true, false or null, "reply": their kind reply in their words or null, "skill": one of the eight skill names or null, "action": their small real action in their words or null, "prediction": what the voice predicts or null, "sealed": true or false, '+[KEY_SUPPORT,KEY_EMO,KEY_CHIPS].join(', ')+'}',
-    free:'{'+[KEY_EMO,KEY_SUPPORT,KEY_CHIPS].join(', ')+'}'
+    quest:'{"step": the arc step number you are on, "setting": string or null, "voice": one of the six voice names or null, "fits": true, false or null, "reply": their kind reply in their words or null, "skill": one of the eight skill names or null, "action": their small real action in their words or null, "prediction": what the voice predicts or null, "sealed": true or false, '+[KEY_SUPPORT,KEY_EMO,KEY_CHIPS,KEY_EXPECT].join(', ')+'}',
+    free:'{'+[KEY_EMO,KEY_SUPPORT,KEY_CHIPS,KEY_EXPECT].join(', ')+'}'
   };
   var CARRY='Carry forward everything already known.',CARRY_QUEST=' Set "voice" only after you have reflected it, and "fits" only after they answer. Set "sealed" to true at step 10 and keep it true.',CHIP_RULES=' Chips are optional helpers and never the "right" answer; when you ask something hard, include "I\'m not sure" as one of them. Never mention the marker or the JSON to the person.';
   function rulesFor(persona,mode){   // one persona's rules for one mode, as one text

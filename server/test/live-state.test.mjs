@@ -1799,3 +1799,31 @@ test('a story from the old mode during a switch keeps its state in the old mode,
   assert.equal(r.log.kept.length, 1);
   assert.ok(!r.log.lines.some((l) => l[0] === 'quest'));
 });
+
+// ---------- adaptive listening: what kind of answer Kim's last reply asked for ----------
+const { expectOf } = createRequire(import.meta.url)('../../live-state.js');
+test('expectOf: her own tag wins; without one, reply buttons mean a short answer, and nothing means untagged', () => {
+  assert.equal(expectOf({ expect: 'short', chips: [] }), 'short');
+  assert.equal(expectOf({ expect: 'long', chips: ['Retail', 'Office'] }), 'long');
+  assert.equal(expectOf({ chips: ['Retail', 'Office'] }), 'short');
+  assert.equal(expectOf({ expect: 'tiny', chips: ['Retail'] }), 'short');
+  assert.equal(expectOf({ expect: 'tiny', chips: [] }), 'normal');
+  assert.equal(expectOf({ chips: [' ', 7] }), 'normal');
+  for (const v of [null, undefined, 'short', {}]) assert.equal(expectOf(v), 'normal');
+});
+
+test('the call tells the page how to listen after each reply, and goes back to untagged when a reply has no story', () => {
+  const seen = [];
+  const { st } = rig();
+  const q = { showSupport() {}, addUser() {}, addGuide() {}, setSubtitle() {}, getState: () => ({}), getHistory: () => [] };
+  const call = createCallState({ q, send() {}, ui: { note() {}, end() {}, show() {}, expect: (m) => seen.push(m) }, openers: () => [] });
+  assert.equal(call.expect(), 'normal');
+  call.onServer({ type: 'story', state: { step: 1, expect: 'short', chips: [] } });
+  assert.equal(call.expect(), 'short');
+  call.onServer({ type: 'story', state: { step: 2, expect: 'long', chips: [] } });
+  assert.equal(call.expect(), 'long');
+  call.onServer({ type: 'story', state: null });
+  assert.equal(call.expect(), 'normal');
+  assert.deepEqual(seen, ['short', 'long', 'normal']);
+  assert.equal(st.expect(), 'normal');   // the usual rig has no ui.expect: nothing breaks
+});

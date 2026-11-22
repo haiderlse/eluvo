@@ -98,12 +98,33 @@
   }
   // R3-2: a segment the detector calls a misfire (under its minimum of speech frames) is still sent as a turn when it
   // looks like speech: the guide is quiet (not audible, nothing owed: over her voice the rules stay as they are), it lasts
-  // RESCUE.lenMs or more, it has RESCUE.n35 frames of 0.35 or more or RESCUE.n50 of 0.5 or more, and its peak is
-  // RESCUE.peak or more. Whisper is then the judge: an empty transcript is only counted, with no "missed" line.
-  var RESCUE = { lenMs: 450, n35: 6, n50: 3, peak: 0.6 };
-  function rescuable(st, guide) {
-    return guide === 'quiet' && !!st && st.lenMs >= RESCUE.lenMs && (st.n35 >= RESCUE.n35 || st.n50 >= RESCUE.n50) && st.peak >= RESCUE.peak;
+  // rescue.lenMs or more, it has rescue.n35 frames of 0.35 or more, and its peak is rescue.peak or more. The page also
+  // asks that it is the person's level, clearly above the room (isPerson). Whisper is then the judge: an empty
+  // transcript is only counted, with no "missed" line.
+  // How the page listens depends on what Kim's last reply asked for (live-state.js expectOf: her "expect" tag, or
+  // reply buttons on screen):
+  //   short   a word or two will do ("Retail or an office?"): a faint one-word answer is rescued, and the detector
+  //           ends the turn after a short pause. On the owner's microphone "retail" and "supermarket" scored 2-3
+  //           frames of 0.35 and a peak of 0.45-0.51; the old bar (6 frames, peak 0.6) dropped them, and Kim went on
+  //           listening.
+  //   long    an open question: a pause to think must not end the turn, so the detector waits longer.
+  //   normal  nothing known (no tag, no buttons): the wait as it was.
+  // The bar for a rescue is the same low one in every mode: people answer an open question in one word too ("What do
+  // you enjoy doing?" "Retail."), Kim tags such questions long, and a higher bar there would drop that answer again.
+  // redemptionMs applies only while the end-of-turn check runs (listenFor); without it the plain pause stays.
+  var LISTEN = {
+    short: { redemptionMs: 700, rescue: { lenMs: 450, n35: 2, peak: 0.45 } },
+    normal: { redemptionMs: REDEMPTION_MS, rescue: { lenMs: 450, n35: 2, peak: 0.45 } },
+    long: { redemptionMs: 2000, rescue: { lenMs: 450, n35: 2, peak: 0.45 } }
+  };
+  function listenMode(expect) { return LISTEN.hasOwnProperty(expect) ? LISTEN[expect] : LISTEN.normal; }
+  var RESCUE = LISTEN.normal.rescue;
+  function rescuable(st, guide, expect) {
+    var r = listenMode(expect).rescue;
+    return guide === 'quiet' && !!st && st.lenMs >= r.lenMs && st.n35 >= r.n35 && st.peak >= r.peak;
   }
+  // the silence the detector waits before it ends a turn itself. smart: the end-of-turn check is running.
+  function listenFor(expect, smart) { return smart ? listenMode(expect).redemptionMs : PLAIN_REDEMPTION_MS; }
   // The audio of the last segment, for a rescued misfire (the detector gives none): the last `seconds` of 16 kHz
   // microphone audio, in memory only, overwritten as the call goes on. start(): a segment starts on the frame just
   // pushed, with preFrames of pad before it (as the detector's own pad). clip(): from there to now, or null.
@@ -302,7 +323,7 @@
   }
   var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers,
     joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS, createBarge: createBarge, createVoiced: createVoiced, createSegStats: createSegStats, PRE_SPEECH_MS: PRE_SPEECH_MS,
-    POSITIVE_P: POSITIVE_P, NEGATIVE_P: NEGATIVE_P, BARGE_P: BARGE_P, RESCUE: RESCUE, rescuable: rescuable, createClipRing: createClipRing,
+    POSITIVE_P: POSITIVE_P, NEGATIVE_P: NEGATIVE_P, BARGE_P: BARGE_P, RESCUE: RESCUE, LISTEN: LISTEN, listenFor: listenFor, rescuable: rescuable, createClipRing: createClipRing,
     LEVEL: LEVEL, frameDb: frameDb, createLevels: createLevels, isPerson: isPerson, dropReason: dropReason,
     TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, TURN_TIMEOUT_MS: TURN_TIMEOUT_MS, MIN_SPEECH_MS: MIN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
@@ -414,9 +435,11 @@
       var preFrames = Math.floor(PRE_SPEECH_MS / FRAME_MS), spare = null;   // spare: the clip ring while Smart Turn is off
       function ownRing() { return !turn || !turn.alive(); }
       function misfireClip() { return turn && turn.alive() ? turn.clip() : spare ? spare.clip() : null; }
+      var expect = 'normal', smart = false;   // what Kim's last reply asked for; whether the end-of-turn check runs
+      function wait() { try { if (det) det.setOptions({ redemptionMs: listenFor(expect, smart) }); } catch (e) {} }
       function plain(why) {   // back to the plain pause, for the rest of this call
         if (turn) turn.off();
-        try { if (det) det.setOptions({ redemptionMs: PLAIN_REDEMPTION_MS }); } catch (e) {}
+        smart = false; wait();
         console.warn('Live: end-of-turn check off for this call (' + why + ')');
       }
       if (root.LiveTurn) {
@@ -438,7 +461,7 @@
         }
         loadTurn().then(function (sess) {
           if (!sess || cb.ended()) { turn.off(); return; }
-          v.setOptions({ redemptionMs: REDEMPTION_MS });
+          smart = true; wait();
           turn.setModel(predictor(sess));
         });
       }
@@ -479,7 +502,12 @@
           if (p.isSpeech >= 0.5) { silent = 0; paused = false; }
           else if (p.isSpeech < 0.35) { silent += FRAME_MS; if (silent >= PAUSE_MS && !paused) { paused = true; cb.onPause(); } }
         }
-      }).then(function (v) { v.resetSpeech = resetSpeech; v.turn = turn; det = v; useTurn(v); return v; });
+      }).then(function (v) {
+        v.resetSpeech = resetSpeech; v.turn = turn; det = v;
+        // how to listen for the next answer (short, long or normal): the page calls it after each of Kim's replies
+        v.setExpect = function (mode) { expect = mode; wait(); };
+        useTurn(v); return v;
+      });
     }).then(function (v) {
       if (cb.ended()) return gone(v, false);   // End was pressed while it was loading
       return v.start().then(function () { return cb.ended() ? gone(v, true) : v; });
