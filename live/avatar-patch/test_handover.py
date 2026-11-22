@@ -83,7 +83,7 @@ def test_park_on_the_idle_loop_returns_its_pose_and_waits_close_to_it():
     assert np.allclose(t["exit"], d.a.poses[10]) and t["entry"][1] is None
     shown = run(d, 10, 40)                                  # until speech starts, a small window around frame 10
     assert shown[0] == 10 and min(shown) >= 10 and max(shown) <= 10 + G.Director.PARK_W
-    assert len(set(shown)) > 1                              # not frozen
+    assert 1 < len(set(shown)) <= G.Director.PARK_W         # not frozen, and at most PARK_W frames of motion
     win = [d.a.poses[i] for i in set(shown)]
     assert all(abs(p[0] - t["entry"][0][0]) <= G.Director.PARK_THR for p in win)
     assert d.park() is t                                    # a second piece of the reply: the same targets
@@ -202,16 +202,285 @@ def test_speech_before_the_think_clip_started_cancels_it():
     assert d.pending is None
 
 
-def test_a_stop_while_thinking_eases_out_of_the_look():
-    d = Director(_assets(anchors=(0,)))
-    _thinking(d)
-    run(d, 0, 40)
-    d.set_state("listening")                                 # e.g. the turn failed
-    shown = run(d, 40, 80)
+def _eases_out(d, t0):
+    shown = run(d, t0, 80)
     n = len(d.a.clips["think"][0])
     assert (100 + n - 1) % 256 in shown                      # plays its ramp out to the end
     end = shown.index((100 + n - 1) % 256)
     assert shown[end + 1] == n                               # then the idle frame it ends on (anchor 0 + n)
+    assert d.clip is None and d.parked is None and d.think_at is None
+
+
+def test_another_state_while_thinking_eases_out_of_the_look():
+    d = Director(_assets(anchors=(0,)))
+    _thinking(d)
+    run(d, 0, 40)
+    d.set_state("listening")                                 # e.g. the turn failed
+    _eases_out(d, 40)
+
+
+def test_a_stop_while_thinking_eases_out_of_the_look():
+    from test_smooth_motion import _Pool, _Sess, _service
+    svc = _service(None)
+    svc.pool = _Pool()
+    sess = _Sess(Timeline())
+    d = sess.director = Director(_assets(anchors=(0,)), busy=lambda: sess.timeline.busy)
+    _thinking(d)
+    run(d, 0, 40)
+    svc.stop(sess)                                           # /stop: a barge-in while the reply is worked out
+    assert d.mode == "idle"
+    _eases_out(d, 40)
+
+
+def test_a_stop_after_the_reply_parked_in_the_look_eases_out_of_it():
+    from test_smooth_motion import _Pool, _Sess, _service
+    svc = _service(None)
+    svc.pool = _Pool()
+    sess = _Sess(Timeline())
+    d = sess.director = Director(_assets(anchors=(0,)), busy=lambda: sess.timeline.busy)
+    _thinking(d)
+    run(d, 0, 40)
+    svc.speak(sess, np.zeros(24000, np.float32), 24000, "x", 1, None)
+    assert d.parked["where"] == "clip"
+    run(d, 40, 10)
+    svc.stop(sess)
+    _eases_out(d, 50)
+
+
+# ---------------------------------------------------------------- the question tilt, then the look
+def _starts(events):
+    return [(e["clip"], e["start_ms"] // 40) for e in events if e.get("clip") and "start_ms" in e]
+
+
+def test_a_question_tilt_then_thinking_plays_the_tilt_and_then_the_look():
+    events = []
+    d = Director(_assets(anchors=(0,)), on_event=events.append)
+    assert d.set_state("probe")["clip"] == "tilt"
+    assert d.set_state("silent_thinking")["clip"] == "think"   # a few ms later (server/live/session.mjs)
+    assert d.pending["clip"] == "tilt"                       # the tilt is not thrown away
+    run(d, 0, 200)
+    (c1, t1), (c2, t2) = _starts(events)
+    assert (c1, c2) == ("tilt", "think")
+    assert t2 >= t1 + len(d.a.clips["tilt"][0])              # the whole tilt, then the look
+    assert d.clip is not None and d.clip["name"] == "think"  # held
+    lo, hi = d.a.holds["think"]
+    assert lo <= d.clip["j"] <= hi
+
+
+def test_a_reply_during_the_question_tilt_starts_from_the_tilt_and_shows_no_look_afterwards():
+    events = []
+    busy = [False]
+    d = Director(_assets(anchors=(0,)), busy=lambda: busy[0], on_event=events.append)
+    d.set_state("probe")
+    d.set_state("silent_thinking")
+    run(d, 0, 20)                                            # the tilt is on its plateau
+    busy[0] = True
+    t = d.park()
+    assert d.parked["where"] == "clip" and d.clip["name"] == "tilt"
+    run(d, 20, 5)
+    busy[0] = False
+    shown = run(d, 60, 60)
+    assert shown[0] == t["exit_idx"] and all(v < 100 for v in shown)
+    assert [c for c, _ in _starts(events)] == ["tilt"]
+
+
+def test_thinking_replaces_a_random_listening_gesture_that_has_not_started():
+    d = Director(_assets(anchors=(0,)))
+    d.pending = {"clip": "nod", "state": None, "at": 0, "wait_from": None}    # as frame() queues one while listening
+    _thinking(d)
+    assert d.pending["clip"] == "think"
+
+
+def test_thinking_asked_twice_does_not_put_the_look_off():
+    def first_start(again):
+        events = []
+        d = Director(_assets(anchors=(0,)), on_event=events.append)
+        _thinking(d)
+        run(d, 0, 5)
+        if again:
+            _thinking(d)
+        run(d, 5, 60)
+        return _starts(events)[0][1]
+    assert first_start(True) == first_start(False)
+
+
+def test_thinking_while_a_reply_is_parked_queues_nothing_and_says_so():
+    d = Director(_assets(anchors=(0,)), busy=lambda: True)
+    run(d, 0, 10)
+    d.park()
+    r = d.set_state("silent_thinking")
+    assert r["status"] != "pending" and r["clip"] is None and d.pending is None
+
+
+def test_the_think_clip_follows_the_gesture_scale():
+    one, two = G.clip_controls("think", 1.0), G.clip_controls("think", 2.0)
+    k = len(one) // 2
+    assert two[k]["add_yaw"] == pytest.approx(2 * one[k]["add_yaw"]) and one[k]["add_yaw"] != 0
+    assert np.allclose(two[k]["add_exp"], 2 * one[k]["add_exp"])
+
+
+# ---------------------------------------------------------------- a park that speech never follows
+def test_a_render_that_fails_after_the_park_does_not_leave_the_idle_loop_parked():
+    busy = [True]
+    d = Director(_assets(), busy=lambda: busy[0])
+    run(d, 0, 10)
+    d.park()
+    run(d, 10, 20)
+    busy[0] = False                                          # the utterance was dropped; no speech frame was shown
+    shown = run(d, 30, 30)                                   # no gap in ticks
+    assert d.parked is None
+    assert shown[-1] > 10 + G.Director.PARK_W and shown == sorted(shown)    # the idle loop goes on from there
+    assert abs(shown[1] - shown[0]) <= 1
+
+
+def test_a_render_that_fails_after_a_park_in_the_thinking_look_releases_the_look():
+    busy = [False]
+    d = Director(_assets(anchors=(0,)), busy=lambda: busy[0])
+    d.set_state("listening")
+    _thinking(d)
+    run(d, 0, 40)
+    busy[0] = True
+    d.park()
+    run(d, 40, 10)
+    busy[0] = False
+    _eases_out(d, 50)
+    assert d.mode == "listening"
+
+
+def test_listening_while_parked_in_the_look_with_nothing_to_say_releases_it():
+    busy = [False]
+    d = Director(_assets(anchors=(0,)), busy=lambda: busy[0])
+    _thinking(d)
+    run(d, 0, 40)
+    busy[0] = True
+    d.park()
+    run(d, 40, 10)
+    busy[0] = False
+    d.set_state("listening")                                 # the server: the turn failed, no speech
+    assert d.parked is None and d.clip["loop"] is False
+    _eases_out(d, 50)
+
+
+def test_listening_while_parked_in_the_look_keeps_it_when_the_reply_is_still_coming():
+    d = Director(_assets(anchors=(0,)), busy=lambda: True)
+    d.busy = lambda: False
+    _thinking(d)
+    run(d, 0, 40)
+    d.busy = lambda: True
+    t = d.park()
+    d.set_state("listening")
+    assert d.parked is not None
+    f = t["exit_idx"]
+    assert all(100 + f <= v <= 100 + f + G.Director.PARK_W for v in run(d, 40, 20))
+
+
+def test_an_utterance_finished_with_no_frames_unparks():
+    from test_smooth_motion import _Pool, _Sess, _service
+    svc = _service(None)
+    svc.pool = _Pool()
+    sess = _Sess(Timeline())
+    d = sess.director = Director(_assets(anchors=(0,)), busy=lambda: sess.timeline.busy)
+    _thinking(d)
+    run(d, 0, 40)
+    u = svc.speak(sess, np.zeros(24000, np.float32), 24000, "x", 1, None)
+    run(d, 40, 5)
+    sess.timeline.finish(u, 0)                               # the render gave nothing
+    assert not sess.timeline.busy
+    _eases_out(d, 45)
+
+
+@pytest.mark.parametrize("fail_at", ["setup", "after_next"])
+def test_a_render_that_fails_before_any_frame_drops_its_utterances_and_unparks(fail_at):
+    """An exception before `on_segment` (in the SDK's setup, or between taking a sentence and placing it): its
+    utterances must leave the timeline, or it stays busy (and the director parked) until the next /stop."""
+    from test_smooth_motion import _Pool, _Sess, _service
+
+    class R:
+        loaded = True
+
+        def stream(self, avatar, feed, on_segment, on_frame, emo=None, linger_s=1.0):
+            if fail_at == "after_next":
+                key, _ = feed.next(0)
+                feed.current = key                           # as DittoRenderer.stream marks it
+            raise RuntimeError("render failed")
+
+    svc = _service(R())
+    svc.pool = _Pool()
+    sess = _Sess(Timeline())
+    d = sess.director = Director(_assets(), busy=lambda: sess.timeline.busy)
+    run(d, 0, 10)
+    svc.speak(sess, np.zeros(24000, np.float32), 24000, "x", 1, None)
+    assert d.parked is not None
+    run(d, 10, 5)
+    svc._run_turn(*svc.pool.jobs[-1])
+    assert not sess.timeline.busy and sess.feed is None
+    run(d, 15, 3)
+    assert d.parked is None
+
+
+def test_the_stream_marks_the_sentence_it_took_before_anything_can_fail():
+    from avatar_service.ditto_engine import TurnFeed
+    sdk = _SDK()
+    feed = TurnFeed()
+    feed.motion = {"entry": ("not a pose", None), "exit": np.zeros(6, np.float32), "exit_idx": 0}   # _ease_entry raises
+    feed.put(("a", 0.3 * np.ones(10 * 640, np.float32)))
+    with pytest.raises(Exception):
+        _renderer(sdk).stream(_Avatar(), feed, lambda k, f, n: None, lambda g, img: None, linger_s=0.05)
+    assert feed.current == "a"
+
+
+# ---------------------------------------------------------------- parking in a clip without a plateau, or past it
+def test_a_reply_during_a_nod_parks_on_the_nod_frame_showing_not_after_its_end():
+    busy = [False]
+    d = Director(_assets(anchors=(0,)), busy=lambda: busy[0])
+    d.set_state("backchannel")
+    run(d, 0, 8)                                             # 8 frames into the nod
+    assert d.clip["name"] == "nod"
+    j = d.clip["j"]
+    busy[0] = True
+    t = d.park()
+    assert d.parked["where"] == "clip" and t["exit_idx"] == j
+    assert np.allclose(t["entry"][0], d.a.clip_poses["nod"][0][j], atol=G.Director.PARK_THR)
+    assert np.allclose(t["exit"], d.a.poses[j])
+    shown = run(d, 8, 30)
+    assert all(100 + j <= v <= 100 + j + G.Director.PARK_W for v in shown)   # waits there, not at the nod's end
+    busy[0] = False
+    assert run(d, 60, 2) == [j, j + 1]
+
+
+def test_a_reply_while_the_look_eases_out_parks_on_the_frame_showing_with_what_is_left_of_the_look():
+    busy = [False]
+    d = Director(_assets(anchors=(0,)), busy=lambda: busy[0])
+    _thinking(d)
+    run(d, 0, 40)
+    d.set_state("listening")
+    lo, hi = d.a.holds["think"]
+    while d.clip is not None and d.clip["j"] <= hi + 3:
+        d.frame(d.tick + 1)
+    j = d.clip["j"]
+    busy[0] = True
+    t = d.park()
+    assert t["exit_idx"] == j and t["entry"][1] is not None
+    full = np.abs(d.a.clip_exp["think"][hi]).max()
+    assert 0 < np.abs(t["entry"][1]).max() < full
+
+
+# ---------------------------------------------------------------- no recorded poses
+def test_without_poses_a_reply_ends_the_thinking_look_instead_of_showing_it_afterwards():
+    busy = [False]
+    events = []
+    a = _assets(anchors=(0,))
+    a.poses = None
+    d = Director(a, busy=lambda: busy[0], on_event=events.append, listen_interval=(1000.0, 1000.0))
+    d.set_state("listening")
+    _thinking(d)
+    run(d, 0, 3)
+    busy[0] = True
+    assert d.park() is None
+    assert d.pending is None and d.think_at is None and d.mode == "listening"
+    busy[0] = False
+    shown = run(d, 80, 60)
+    assert all(v < 100 for v in shown) and not _starts(events)
 
 
 def test_the_look_is_released_after_a_long_think():
@@ -314,6 +583,48 @@ def test_a_new_stream_starts_at_the_parked_pose_and_eases_into_speech():
     assert float(ci[end]["fade_dst"]["pitch"][0]) == 4 and float(ci[end]["fade_dst"]["roll"][0]) == 6
 
 
+def _play(ci, motion, n):
+    """What Ditto's fade makes of the controls: per frame, (pitch shown, weight of the expression offset)."""
+    out, dst = [], None
+    for g in range(n):
+        c = ci.get(g, {})
+        dst = c.get("fade_dst", dst)
+        a = c.get("fade_alpha")
+        pose = motion if a is None else motion * a + float(dst["pitch"][0]) * (1 - a)
+        e = c.get("add_exp")
+        out.append((pose, 0.0 if e is None else float(np.abs(e).max())))
+    return out
+
+
+def test_a_piece_shorter_than_the_entry_ease_does_not_snap_the_pose_or_the_look():
+    from avatar_service.ditto_engine import ENTRY_FRAMES, TurnFeed
+    sdk = _SDK()
+    feed = TurnFeed()
+    exp = np.full((1, 63), 1.0, np.float32)
+    feed.motion = _targets(exp)                              # entry pitch 1, exit pitch 4
+    a = np.zeros(4 * 640, np.float32)                        # "Yes.": 1 frame of lead silence, 3 of voice
+    a[640:] = 0.3 * np.sin(np.arange(3 * 640) / 5.0)
+    assert 4 < ENTRY_FRAMES
+    feed.put(("a", a))
+    _renderer(sdk).stream(_Avatar(), feed, lambda k, f, n: None, lambda g, img: None, linger_s=0.05)
+    ci = sdk.ctrl_info
+    # where the closing pause's ease meets the entry ease: both carry on
+    a1 = 0.5 - 0.5 * np.cos(np.pi * 4 / ENTRY_FRAMES)        # the entry ease at frame 4
+    c = ci[4]
+    al = c["fade_alpha"] / a1                                # the pause's own ease there
+    assert 0.5 < al < 1
+    assert float(c["fade_dst"]["pitch"][0]) == pytest.approx((al * (1 - a1) * 1 + (1 - al) * 4) / (1 - al * a1), abs=1e-4)
+    assert c["fade_dst"]["pitch"].dtype == np.float32 and c["fade_dst"]["t"].shape == (1, 3)
+    assert np.allclose(c["add_exp"], exp * (1 - a1) * al, atol=1e-5)
+    for motion in (0.0, 1.0, 6.0):                           # whatever the model's own motion is
+        shown = _play(ci, motion, max(ci) + 1)             # to the end of the flush (nothing is rendered past it)
+        steps = [abs(q[0] - p[0]) for p, q in zip(shown, shown[1:])]
+        assert max(steps) < 0.3 * (3 + abs(motion - 1)), (motion, steps)    # 3: entry -> exit; an ease, not a jump
+        drops = [p[1] - q[1] for p, q in zip(shown, shown[1:])]
+        assert max(drops) < 0.3 and shown[0][1] == pytest.approx(1.0) and shown[-1][1] == 0
+        assert shown[-1][0] == pytest.approx(4.0, abs=1e-4)  # it ends on the exit pose
+
+
 def test_a_stream_without_targets_is_unchanged():
     from avatar_service.ditto_engine import TurnFeed
     sdk = _SDK()
@@ -329,21 +640,36 @@ def _fake_ditto_module():
     """A module shaped like Ditto's motion_stitch: a module-level ctrl_motion called by MotionStitch.__call__."""
     m = types.ModuleType("fake_motion_stitch")
     src = '''
+import copy
 import numpy as np
+def bin66_to_degree(pred):
+    if pred.ndim > 1 and pred.shape[1] == 66:
+        e = np.exp(pred - pred.max(1, keepdims=True))
+        return np.sum(e / e.sum(1, keepdims=True) * np.arange(66), axis=1) * 3 - 97.5
+    return pred
 def ctrl_motion(x_d_info, **kw):
     for kk in ("delta_pitch", "delta_yaw", "delta_roll"):
         if kk in kw:
-            x_d_info[kk[6:]] = np.asarray(x_d_info[kk[6:]], np.float32).reshape(-1)[:1] + kw[kk]
+            x_d_info[kk[6:]] = bin66_to_degree(x_d_info[kk[6:]]) + kw[kk]
+    return x_d_info
+def fade(x_d_info, dst, alpha, keys=None):
+    for k in (x_d_info.keys() if keys is None else keys):
+        x_d_info[k] = x_d_info[k] * alpha + dst[k] * (1 - alpha)
     return x_d_info
 class MotionStitch:
     overall_ctrl_info = {"delta_pitch": 2}
     d0 = None
     idx = 0
     fade_dst = None
+    fade_type = "d0"
     def __call__(self, x_s_info, x_d_info, **kw):
         x = dict(x_d_info)
         kw = {**{k: v for k, v in self.overall_ctrl_info.items() if k not in kw}, **kw}
         x = ctrl_motion(x, **kw)
+        if self.fade_type == "d0" and self.fade_dst is None:
+            self.fade_dst = copy.deepcopy(x)
+        if "fade_alpha" in kw:
+            x = fade(x, self.fade_dst, kw["fade_alpha"], kw.get("fade_out_keys"))
         self.idx += 1
         self.last_kw = kw
         return x, self.fade_dst
@@ -370,6 +696,39 @@ def test_the_motion_stitch_always_works_in_degrees_and_records_the_rendered_pose
     dst = {"pitch": np.array([9.0], np.float32)}
     _, used = ms({}, x, fade_dst=dst)
     assert used is dst and "fade_dst" not in ms.last_kw     # set on the stitcher, not passed on to Ditto
+
+
+def _bins(deg):
+    """Ditto's pose logits (66 bins of 3 degrees) for an angle that is a bin centre."""
+    b = np.full((1, 66), -50.0, np.float32)
+    b[0, int(round((deg + 97.5) / 3))] = 50.0
+    return b
+
+
+def test_a_fade_target_frame_fades_in_degrees_from_ditto_s_pose_bins():
+    from avatar_service.ditto_engine import FADE_POSE_KEYS, patch_motion_stitch, pose_dst
+    m = _fake_ditto_module()
+    ms = m.MotionStitch()
+    patch_motion_stitch(ms)
+    ms.overall_ctrl_info = {}
+
+    def x():
+        return {"pitch": _bins(4.5), "yaw": _bins(-1.5), "roll": _bins(1.5),
+                "t": np.array([[0.1, 0.2, 0.3]], np.float32), "exp": np.zeros((1, 63), np.float32)}
+    dst = pose_dst(np.array([10.5, 4.5, -4.5, 0.3, 0.4, 0.5], np.float32))
+    ms.pose_recorder = []
+    out, _ = ms({}, x(), fade_dst=dst, fade_alpha=0.25, fade_out_keys=FADE_POSE_KEYS)
+    assert float(np.ravel(out["pitch"])[0]) == pytest.approx(0.25 * 4.5 + 0.75 * 10.5, abs=1e-3)     # degrees, linear
+    assert float(np.ravel(out["yaw"])[0]) == pytest.approx(0.25 * -1.5 + 0.75 * 4.5, abs=1e-3)
+    assert float(np.ravel(out["roll"])[0]) == pytest.approx(0.25 * 1.5 + 0.75 * -4.5, abs=1e-3)
+    assert np.allclose(out["t"], 0.25 * np.array([[0.1, 0.2, 0.3]]) + 0.75 * np.array([[0.3, 0.4, 0.5]]), atol=1e-5)
+    (p,) = ms.pose_recorder                                  # recorded as rendered (Ditto fades in place): degrees
+    assert p[:3] == pytest.approx([9.0, 3.0, -3.0], abs=1e-3)
+    out, _ = ms({}, x(), fade_alpha=0.0, fade_out_keys=FADE_POSE_KEYS)     # the target stays set: fully on it
+    assert float(np.ravel(out["pitch"])[0]) == pytest.approx(10.5, abs=1e-3)
+    ms.pose_recorder = None
+    out, _ = ms({}, x())                                     # a plain frame is untouched: still Ditto's bins
+    assert np.asarray(out["pitch"]).size == 66
 
 
 # ---------------------------------------------------------------- the service: targets go with the stream
