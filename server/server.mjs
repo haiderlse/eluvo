@@ -400,11 +400,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === "/api/health" && req.method === "GET") {
       const on = LIVE && liveAllowed(req);
-      const live = on && (await proxy.healthy());
-      // why a video call cannot run, for the page's message: Live is off here, or the avatar service is not ready yet
-      const liveWhy = live ? undefined : on ? "not_ready" : "off";
+      const up = on && (await proxy.healthy());
       // the guides a live call can have: on the avatar service, and with rules here
-      const avatars = live ? (await proxy.avatars()).filter((a) => isPersona(a.id)).map((a) => ({ id: a.id, name: PERSONAS[a.id].name, image: THUMBS[a.id] ? `live/thumbs/${a.id}.jpg` : "" })) : undefined;
+      const list = up ? (await proxy.avatars()).filter((a) => isPersona(a.id)).map((a) => ({ id: a.id, name: PERSONAS[a.id].name, image: THUMBS[a.id] ? `live/thumbs/${a.id}.jpg` : "" })) : [];
+      // a call is with Kim: with no Kim on the avatar service, there is no call to offer
+      const live = up && list.some((a) => a.id === "kim");
+      // why a video call cannot run, for the page's message: the avatar service has no Kim, or is not ready yet; or Live
+      // needs an access code here (asked for with none set, or this visitor is not on this computer); or Live is off
+      const liveWhy = live ? undefined : up ? "no_avatar" : on ? "not_ready" : LIVE || LIVE_REFUSED ? "need_code" : "off";
+      const avatars = live ? list : undefined;
       return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, liveWhy, avatars });
     }
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });

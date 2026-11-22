@@ -481,8 +481,11 @@
     nosite:['Kim isn’t switched on for this site yet','Video calls need the Eluvo server, and this site has not been pointed at one.'],
     server:['Kim can’t be reached right now','The call goes through the Eluvo server, and it is not answering. Check your internet connection, then try again.'],
     off:['Video calls are switched off right now','Kim can only talk on a video call, and calls are not switched on for this site at the moment. Please try again later.'+(mine?' On your own computer: close the Eluvo window, then start it again with Live (node tools/start.mjs --live).':'')],
-    not_ready:['Kim’s video is still starting up','It can take a minute or two after the site starts. Wait a little, then try again.']
+    not_ready:['Kim’s video is still starting up','It can take a minute or two after the site starts. Wait a little, then try again.'],
+    no_avatar:['Kim’s video isn’t set up yet','The video service is running, but Kim has not been added to it, so she can’t take a call.'+(mine?' On your own computer: put her portrait at live/models/avatars/kim.png, then start the avatar again (live/README.md says how).':' Please try again later.')],
+    need_code:['Video calls need an access code on this server','Other computers can reach this server, so video calls stay off until it has an access code.'+(mine?' On your own computer: set ACCESS_CODE in server/.env, then start Eluvo again.':' Please try again later.')]
   };
+  var LIVE_WHY={off:1,not_ready:1,no_avatar:1,need_code:1};
   function unavailable(why){
     var w=WHY[why]||WHY.server,o=$('offline');
     liveAvail=false;liveStarts();
@@ -492,7 +495,7 @@
   }
   function siteReady(h){
     $('offline').hidden=true;
-    if(h.live!==true){tellHealth(h);unavailable(h.liveWhy==='not_ready'?'not_ready':'off');return}
+    if(h.live!==true){tellHealth(h);unavailable(LIVE_WHY[h.liveWhy]?h.liveWhy:'off');return}
     tellHealth(h);
     if(S.started)note(sealedOpen()?'Welcome back. Have you done your small action? Call Kim and tell her.':'Welcome back. Call Kim to carry on where you left off.');
   }

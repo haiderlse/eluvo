@@ -1103,6 +1103,16 @@ test('health says why a video call cannot run: the avatar service is not ready, 
   assert.equal(o.liveWhy, 'off');
 });
 
+test('health says no call can run when the avatar service is up but has no Kim: live false, no_avatar', async () => {
+  for (const avatars of [['ali', 'zed'], []]) {
+    const { server } = await liveStack({ avatarOpts: { avatars } });
+    const h = await (await fetch(server.http + '/api/health')).json();
+    assert.equal(h.live, false, JSON.stringify(avatars));
+    assert.equal(h.liveWhy, 'no_avatar');
+    assert.equal(h.avatars, undefined);
+  }
+});
+
 test('the call page gets a small thumbnail of Kim\'s face, made at start-up from the portrait, and never the portrait', { skip: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0 && 'no ffmpeg' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-portraits-'));
   cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));

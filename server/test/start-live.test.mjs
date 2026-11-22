@@ -14,7 +14,8 @@ const cleanups = [];
 after(async () => { for (const c of cleanups.reverse()) await c(); });
 
 function stub(status) {
-  const s = http.createServer((req, res) => { res.writeHead(status); res.end(); });
+  // a stand-in avatar service too: asked for its avatars, it has Kim (a call needs her: see /api/health)
+  const s = http.createServer((req, res) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(status === 200 ? '{"avatars":[{"id":"kim","name":"Kim"}]}' : ''); });
   return new Promise((resolve) => s.listen(0, '127.0.0.1', () => {
     cleanups.push(() => new Promise((r) => { s.closeAllConnections?.(); s.close(r); }));
     resolve(`http://127.0.0.1:${s.address().port}/health`);
@@ -211,6 +212,7 @@ test('server: LIVE=1 on an open address with no ACCESS_CODE stays off', async ()
   });
   const health = await (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
   assert.equal(health.live, false);
+  assert.equal(health.liveWhy, 'need_code', 'the page says a code is needed, not that calls are switched off');
   await new Promise((r) => setTimeout(r, 50));
   assert.ok(out.includes('Live needs an access code when other computers can reach this server. Set ACCESS_CODE in server/.env.'));
 });
@@ -280,6 +282,9 @@ test('server: without a code, Live answers only this computer itself', async () 
   assert.equal(body.error, 'need_code');
   assert.equal(body.message, 'Live needs an access code when other computers can reach this server.');
   assert.equal(await health(port, { 'x-forwarded-for': '8.8.8.8' }), false);
+  const why = await (await fetch(`http://127.0.0.1:${port}/api/health`, { headers: { 'x-forwarded-for': '8.8.8.8' } })).json();
+  assert.equal(why.liveWhy, 'need_code');
+  assert.equal(why.avatars, undefined);
   assert.equal(await health(port), true);
   for (const h of [{ 'cf-connecting-ip': '8.8.8.8' }, { forwarded: 'for=8.8.8.8' }]) {
     const r = await postSession(port, h);

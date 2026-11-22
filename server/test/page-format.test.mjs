@@ -74,11 +74,15 @@ test('the cartoon stage, its typed chat, the voice and dictation code and the gu
 
 test('when video cannot run the page says what is wrong and how to fix it, with a retry and no text chat', () => {
   const un = body('unavailable'), ready = body('siteReady'), boot = body('bootSite');
-  for (const why of ['file', 'offline', 'nosite', 'server', 'off', 'not_ready']) assert.match(html, new RegExp(`\\n    ${why}:\\['[^']+','[^']+'`), why + ': a heading and what to do');
+  for (const why of ['file', 'offline', 'nosite', 'server', 'off', 'not_ready', 'no_avatar', 'need_code']) assert.match(html, new RegExp(`\\n    ${why}:\\['[^']+','[^']+'`), why + ': a heading and what to do');
   assert.match(un, /node\('button','btn btn-line','Try again'\)/);
   assert.match(un, /b\.addEventListener\('click',function\(\)\{[^\n]*bootSite\(\)\}\)/, 'Try again asks the server again');
   assert.match(un, /liveAvail=false;liveStarts\(\)/, 'no Call button while she cannot take one');
-  assert.match(ready, /if\(h\.live!==true\)\{tellHealth\(h\);unavailable\(h\.liveWhy==='not_ready'\?'not_ready':'off'\);return\}/);
+  assert.match(ready, /if\(h\.live!==true\)\{tellHealth\(h\);unavailable\(LIVE_WHY\[h\.liveWhy\]\?h\.liveWhy:'off'\);return\}/, 'the server\'s reason, or "off"');
+  assert.match(html, /var LIVE_WHY=\{off:1,not_ready:1,no_avatar:1,need_code:1\};/);
+  assert.match(html, /\n    no_avatar:\['Kim’s video isn’t set up yet'/);
+  assert.match(html, /\n    need_code:\['Video calls need an access code on this server'/, 'the access-code case has its own message');
+  assert.ok(!/need_code:\['[^']*switched off/.test(html));
   assert.match(boot, /\.catch\(function\(\)\{unavailable\(navigator\.onLine===false\?'offline':'server'\)\}\)/);
   assert.match(html, /<div class="novideo" id="offline" role="alert" hidden><\/div>/);
   const live = fs.readFileSync('live.js', 'utf8');
