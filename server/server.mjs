@@ -222,6 +222,10 @@ function publicHosts() {
   }
 }
 const PUBLIC_HOSTS = ACCOUNTS ? publicHosts() : [];
+// Ends a person's live call from outside it: when they sign out, and (for the profile routes) when they delete
+// their account ("account_deleted") or turn off AI replies ("consent_withdrawn"). The live socket is attached below.
+let liveSockets = null;
+const endLiveFor = (userId, why) => liveSockets?.closeUser(userId, why) ?? 0;
 // What the privacy notice says about speech and the voice, from what is really switched on (profile/legal.mjs).
 // "On our own server" is only said for a service at this computer's own address.
 function onThisMachine(url) {
@@ -252,6 +256,7 @@ const accounts = ACCOUNTS
       requireAccess,
       publicHosts: PUBLIC_HOSTS,
       legalFacts: LEGAL_FACTS,
+      onSignedOut: endLiveFor,
       send,
       visitor, // the address failed logins are counted under: the socket's peer, or what TRUST_PROXY allows
     })
@@ -630,7 +635,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (LIVE) {
-  attachLive(server, {
+  liveSockets = attachLive(server, {
     origins: ORIGINS,
     limitWindow: (req, kind) => limit(req, kind, { daily: false }),
     checkCode,

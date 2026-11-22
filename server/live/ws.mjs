@@ -56,6 +56,7 @@ export function parseNudgeMs(v) {
   return n <= 60000 ? n : NUDGE_MS;
 }
 const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
+const SIGNED_OUT_MESSAGE = 'You are signed out. Sign in to carry on.';
 
 const logError = (err) => console.error('[live] handler error:', err?.name, err?.code || '');
 
@@ -78,7 +79,7 @@ function b64(value, { required }) {
 //   originOk?(req) -> boolean   replaces the origin rule below at the upgrade (a missing Origin can be refused);
 //   userOf?(req) -> user | null the signed-in person, asked after the origin check; null is refused with 401;
 //   canTalk?(user) -> null | { code, message }   asked in start: a refusal ends the call, and closes and releases the
-//     video session that was made for it;
+//     video session that was made for it; asked again at a mode switch, where a refusal also ends the call;
 //   createBrain({ persona, mode, user })   also gets the person;
 //   record?({ user, mode, persona }) -> { observe(msg), mergeStop?(), merge?(), cancelMerge?(), end(reason) }   made in
 //     start after the brain: it sees every message the session sends, after the page has been sent it, is told when the page stops the guide for a
@@ -97,6 +98,9 @@ function callLine(c) {
 export function attachLive(server, deps) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   let active = false; // only one live session per server process
+  // The open sockets of each signed-in person, so they can be closed when that person signs out, deletes their
+  // account or withdraws consent to AI replies (closeUser).
+  const socketsOf = new Map(); // user id -> Set of { end(why) }
 
   function originAllowed(req) {
     const origin = req.headers.origin;
@@ -158,6 +162,12 @@ export function attachLive(server, deps) {
     let lastSwitch = -Infinity;
     let recorder = null; // saves the call for the signed-in person (deps.record)
     let endReason = null; // why the server itself closed the call: cap or heartbeat
+    // Closes this socket from outside the call: the page is told to sign in, and the call is saved with the reason.
+    const entry = { end(why) { endReason = why; fail('need_signin', SIGNED_OUT_MESSAGE); ws.close(1000, 'signed_out'); } };
+    if (user?.id !== undefined) {
+      if (!socketsOf.has(user.id)) socketsOf.set(user.id, new Set());
+      socketsOf.get(user.id).add(entry);
+    }
     const brainFor = (who, want) => deps.createBrain(user ? { persona: who, mode: want, user } : { persona: who, mode: want });
     // Saving never delays or breaks the call. Whatever the recorder is told waits in a line and is handed over after
     // the messages of this moment have gone to the page, in the order it happened; an error there is only logged.
@@ -403,6 +413,15 @@ export function attachLive(server, deps) {
         return no('bad_request', 'That message was not understood.');
       }
       if (session.isPaused()) return no('paused', 'The call is paused.');
+      // Whether this person may still talk is asked again here: AI replies turned off during the call end it.
+      const refusal = user && deps.canTalk ? deps.canTalk(user) : null;
+      if (refusal) {
+        endReason = 'refused';
+        fail(refusal.code, refusal.message);
+        send({ type: 'mode', value: mode, ok: false });
+        ws.close(1000, 'refused');
+        return undefined;
+      }
       const at = Date.now();
       if (at - lastSwitch < (deps.switchMs ?? SWITCH_GAP_MS)) return no('rate_limited', 'Wait a moment before switching again.');
       let next;
@@ -501,6 +520,11 @@ export function attachLive(server, deps) {
     });
     ws.on('error', () => {});
     ws.on('close', async (code) => {
+      const mine = user?.id !== undefined ? socketsOf.get(user.id) : null;
+      if (mine) {
+        mine.delete(entry);
+        if (!mine.size) socketsOf.delete(user.id);
+      }
       // what was said is saved first, with why the call ended: the server's own reason, or the page closing it, or a drop
       toRecorder(() => recorder?.end(endReason ?? (code === 1000 || code === 1001 ? 'ended' : 'dropped')));
       runJobs();
@@ -519,5 +543,13 @@ export function attachLive(server, deps) {
     });
   }
 
-  return { close: () => wss.close() };
+  // Closes every live socket of one person. why: the reason their call is saved with (signed_out, account_deleted,
+  // consent_withdrawn). Gives back how many were closed.
+  function closeUser(userId, why = 'signed_out') {
+    const mine = [...(socketsOf.get(userId) ?? [])];
+    for (const entry of mine) entry.end(why);
+    return mine.length;
+  }
+
+  return { close: () => wss.close(), closeUser };
 }

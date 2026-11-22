@@ -446,7 +446,7 @@ async function inProcess(deps = {}) {
     ...deps,
   });
   cleanups.push(() => { live.close(); srv.closeAllConnections?.(); return new Promise((r) => srv.close(r)); });
-  return { ws: `ws://127.0.0.1:${srv.address().port}/api/live`, slots };
+  return { ws: `ws://127.0.0.1:${srv.address().port}/api/live`, slots, live };
 }
 async function begin(stack, opts, start = {}) {
   const c = connect(stack.ws, opts);
@@ -532,6 +532,72 @@ test('ws: createBrain receives the user, at the start and at a mode switch', asy
   const plain = await inProcess({ createBrain: (opts) => { before.push(opts); return standInBrain(); } });
   await (await begin(plain)).next(() => true, 200).catch(() => {});
   assert.deepEqual(before, [{ persona: 'ali', mode: 'quest' }]);
+});
+
+test('ws: the live sockets of one person can be closed from outside (sign-out, a deleted account, AI consent withdrawn) (m-2)', async () => {
+  const sam = { id: 'sam' };
+  const li = { id: 'li' };
+  const reasons = [];
+  const stack = await inProcess({
+    userOf: (req) => (req.headers.cookie === 'who=li' ? li : sam),
+    record: () => ({ observe() {}, end: (reason) => reasons.push(reason) }),
+  });
+  const call = await begin(stack, { headers: { cookie: 'who=sam' } });
+  call.send({ type: 'hello', state: {}, history: [] });
+  await call.next(finished);
+  const idle = connect(stack.ws, { headers: { cookie: 'who=sam' } }); // a second tab: connected, not in a call
+  assert.equal(await idle.opened, 'open');
+  const other = connect(stack.ws, { headers: { cookie: 'who=li' } });
+  assert.equal(await other.opened, 'open');
+  other.send({ type: 'auth', code: 'x' });
+  await other.next(ofType('ready'));
+
+  assert.equal(stack.live.closeUser('nobody', 'signed_out'), 0);
+  assert.equal(stack.live.closeUser('sam', 'signed_out'), 2);
+  assert.deepEqual(await call.next(ofType('error')), { type: 'error', code: 'need_signin', message: 'You are signed out. Sign in to carry on.' });
+  assert.deepEqual([await call.closed, await idle.closed], [1000, 1000]);
+  await until(() => reasons.length === 1);
+  assert.deepEqual(reasons, ['signed_out'], 'the call is saved as ended by the sign-out');
+  // the other person is untouched, and the one live slot is free for them
+  other.send({ type: 'start', avatarSessionId: 'v2' });
+  other.send({ type: 'hello', state: {}, history: [] });
+  await other.next(finished);
+  assert.equal(stack.live.closeUser('sam', 'signed_out'), 0, 'closed sockets are forgotten');
+  assert.equal(stack.live.closeUser('li', 'account_deleted'), 1);
+  assert.equal(await other.closed, 1000);
+  await until(() => reasons.length === 2);
+  assert.equal(reasons[1], 'account_deleted');
+  // with no accounts there is nobody to close
+  const plain = await inProcess();
+  await begin(plain);
+  assert.equal(plain.live.closeUser(undefined, 'signed_out'), 0);
+});
+
+test('ws: canTalk is asked again at a mode switch; a refusal there ends the call (m-2)', async () => {
+  let allow = true;
+  const made = [];
+  const reasons = [];
+  const stack = await inProcess({
+    userOf: () => ({ id: 'u1' }),
+    canTalk: () => (allow ? null : { code: 'no_ai_consent', message: 'You turned off AI replies.' }),
+    createBrain: (opts) => { made.push(opts.mode); return standInBrain(); },
+    record: () => ({ observe() {}, end: (reason) => reasons.push(reason) }),
+  });
+  const c = await begin(stack);
+  c.send({ type: 'hello', state: {}, history: [] });
+  await c.next(finished);
+  c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  await c.next((m) => m.type === 'mode' && m.ok === true);
+  await c.next(finished);
+  allow = false; // AI replies were turned off during the call
+  await new Promise((r) => setTimeout(r, 5));
+  c.send({ type: 'mode', value: 'quest', state: {}, history: [] });
+  assert.deepEqual(await c.next(ofType('error')), { type: 'error', code: 'no_ai_consent', message: 'You turned off AI replies.' });
+  assert.deepEqual(await c.next(ofType('mode')), { type: 'mode', value: 'free', ok: false });
+  assert.equal(await c.closed, 1000);
+  assert.deepEqual(made, ['quest', 'free'], 'no brain was made for the refused switch');
+  await until(() => reasons.length === 1);
+  assert.deepEqual(reasons, ['refused']);
 });
 
 // A stack whose calls are recorded in a real store.
@@ -720,7 +786,7 @@ async function liveAccounts(env = {}) {
 
 test('with accounts on, the video routes and the live socket need a signed-in person and this site\'s own Origin', async () => {
   const s = await liveAccounts();
-  const owner = await s.join({ email: 'owner@example.com', setup_token: SETUP });
+  let owner = await s.join({ email: 'owner@example.com', setup_token: SETUP });
   assert.ok(owner);
   // the video session routes
   for (const method of ['POST', 'DELETE']) {
@@ -761,6 +827,23 @@ test('with accounts on, the video routes and the live socket need a signed-in pe
   assert.ok(!s.output().includes('I feel stuck') && !s.errors().includes('I feel stuck'), 'turn text is never logged');
   assert.ok(!s.output().includes('Nice to see you') && !s.errors().includes('Nice to see you'));
 
+  // signing out ends that person's live call at once, and it is saved as ended by the sign-out
+  const second = await (await api(s.base, '/avatar/sessions', { method: 'POST', body: {}, cookie: owner })).json();
+  const e = connect(s.ws, { headers: { cookie: owner }, origin: s.base });
+  assert.equal(await e.opened, 'open');
+  e.send({ type: 'auth', code: '' });
+  await e.next(ofType('ready'));
+  e.send({ type: 'start', avatarSessionId: second.session_id });
+  e.send({ type: 'hello', state: {}, history: [] });
+  await e.next(finished);
+  assert.equal((await api(s.base, '/api/auth/logout', { method: 'POST', body: {}, cookie: owner })).status, 200);
+  assert.equal((await e.next(ofType('error'))).code, 'need_signin');
+  assert.equal(await e.closed, 1000);
+  await until(() => s.store.sessionsOf(ownerId)[1]?.endedAt);
+  assert.equal(s.store.sessionsOf(ownerId)[1].endReason, 'signed_out');
+  owner = cookieOf(await api(s.base, '/api/auth/login', { method: 'POST', body: { email: 'owner@example.com', password: 'correct horse battery' } }));
+  assert.ok(owner);
+
   // someone who is not the owner never reaches the subscription: with no API key no video session is even made for them
   const sam = await s.join();
   const before = s.avatar.calls.filter((call) => call.method === 'POST' && call.path === '/v1/sessions').length;
@@ -782,7 +865,7 @@ test('with accounts on, the video routes and the live socket need a signed-in pe
   assert.equal((await d.next(ofType('error'))).code, 'no_ai_consent');
   assert.equal(await d.closed, 1000);
   await until(() => s.avatar.calls.some((call) => call.method === 'DELETE' && call.path === `/v1/sessions/${mine.session_id}`));
-  assert.equal(s.store.sessionsOf(ownerId).length, 1, 'nothing new was saved');
+  assert.equal(s.store.sessionsOf(ownerId).length, 2, 'nothing new was saved');
   // ending a video session is still allowed (the page tidies up), and the released one is gone
   assert.equal((await api(s.base, `/avatar/sessions/${mine.session_id}`, { method: 'DELETE', cookie: owner })).status, 404);
 });

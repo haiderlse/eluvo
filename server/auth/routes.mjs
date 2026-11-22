@@ -45,7 +45,7 @@ const badAnswer = (field, reason, message = 'Check this answer and try again.') 
 
 export function createAuthRoutes({
   store, sessions, loginGuard, ownerEmail, ownerSetupToken = '', HttpError, readJson, limit, requireAccess, publicHosts = [], send, visitor = () => '',
-  signupsPerDay = 200, now = Date.now, legalFacts = {}, verifyPassword: verify = verifyPassword, hashPassword: makeHash = hashPassword,
+  signupsPerDay = 200, now = Date.now, legalFacts = {}, onSignedOut = () => {}, verifyPassword: verify = verifyPassword, hashPassword: makeHash = hashPassword,
 }) {
   const owner = normalizeEmail(ownerEmail);
 
@@ -199,8 +199,11 @@ export function createAuthRoutes({
     signIn(req, res, user, 200);
   }
 
+  // Signing out also ends what that person has open (their live call): onSignedOut(userId, why).
   function logout(req, res) {
+    const leaving = userOf(req);
     sessions.end(tokenOf(req));
+    if (leaving) onSignedOut(leaving.id, 'signed_out');
     send(res, 200, { ok: true }, { 'set-cookie': clearCookie({ secure: isHttps(req) }) });
   }
 
@@ -223,6 +226,7 @@ export function createAuthRoutes({
       store.deleteTokensOf(user.id); // the link itself, and every sign-in made with the old password
       store.clearLoginFailures(user.id);
     });
+    onSignedOut(user.id, 'signed_out'); // every sign-in made with the old password has ended
     signIn(req, res, user, 200);
   }
 
