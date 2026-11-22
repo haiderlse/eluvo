@@ -1,0 +1,1454 @@
+{
+  "source": "C-Quest user information. Data dictionary by stage. Draft 2, 15 November 2026.",
+  "stages": [
+    {
+      "id": 1,
+      "name": "Initial information"
+    },
+    {
+      "id": 2,
+      "name": "Foundations"
+    },
+    {
+      "id": 3,
+      "name": "Parts"
+    },
+    {
+      "id": 4,
+      "name": "The 8 C's"
+    },
+    {
+      "id": 5,
+      "name": "Career strategy"
+    },
+    {
+      "id": 6,
+      "name": "Tasks and progress"
+    },
+    {
+      "id": 0,
+      "name": "All stages"
+    }
+  ],
+  "fields": [
+    {
+      "name": "email",
+      "stage": 1,
+      "label": "Email",
+      "type": "email",
+      "requirement": "Essential",
+      "sensitivity": "Personal",
+      "collected": "Sign-up"
+    },
+    {
+      "name": "first_name",
+      "stage": 1,
+      "label": "What should I call you?",
+      "type": "text",
+      "maxLength": 24,
+      "requirement": "Essential",
+      "sensitivity": "Personal",
+      "collected": "Sign-up"
+    },
+    {
+      "name": "age_band",
+      "stage": 1,
+      "label": "How old are you?",
+      "type": "choice",
+      "requirement": "Essential",
+      "sensitivity": "Personal",
+      "collected": "Sign-up",
+      "values": [
+        "17 and under",
+        "18 to 25",
+        "26 to 40",
+        "41 and over"
+      ]
+    },
+    {
+      "name": "consent_terms",
+      "stage": 1,
+      "label": "I agree to the terms",
+      "type": "consent",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Sign-up",
+      "values": [
+        "Yes"
+      ]
+    },
+    {
+      "name": "consent_privacy",
+      "stage": 1,
+      "label": "I have read the privacy notice",
+      "type": "consent",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Sign-up",
+      "values": [
+        "Yes"
+      ]
+    },
+    {
+      "name": "consent_ai",
+      "stage": 1,
+      "label": "Allow the AI guide to read what I type",
+      "type": "consent",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Sign-up, changeable any time",
+      "values": [
+        "Yes",
+        "No"
+      ]
+    },
+    {
+      "name": "guardian_consent",
+      "stage": 1,
+      "label": "A parent or guardian agrees",
+      "type": "consent",
+      "requirement": "Optional",
+      "sensitivity": "Personal",
+      "collected": "Sign-up, 17 and under only",
+      "values": [
+        "Yes",
+        "No"
+      ]
+    },
+    {
+      "name": "start_option",
+      "stage": 1,
+      "label": "Where do you want to start?",
+      "type": "choice",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "First screen",
+      "values": [
+        "I want to know what I want",
+        "I want to grow my confidence",
+        "I want to get a job ASAP",
+        "I want to grow my career"
+      ]
+    },
+    {
+      "name": "situation",
+      "stage": 1,
+      "label": "What are you doing right now?",
+      "type": "choice",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "First screens",
+      "values": [
+        "Studying",
+        "Working",
+        "Looking for work",
+        "Something else"
+      ]
+    },
+    {
+      "name": "experience_level",
+      "stage": 1,
+      "label": "How much work experience do you have?",
+      "type": "choice",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "First screens",
+      "values": [
+        "None yet",
+        "Some casual or part-time",
+        "A year or more",
+        "Several years"
+      ]
+    },
+    {
+      "name": "world",
+      "stage": 1,
+      "label": "Which kind of work would you like to try on?",
+      "type": "choice",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "First screens",
+      "values": [
+        "Retail",
+        "Hospitality",
+        "Office and admin (more to come)"
+      ]
+    },
+    {
+      "name": "pace_preference",
+      "stage": 1,
+      "label": "How would you like to go?",
+      "type": "choice",
+      "requirement": "Optional",
+      "sensitivity": "No",
+      "collected": "First screens",
+      "values": [
+        "Slow and steady",
+        "Normal",
+        "I like to move fast"
+      ]
+    },
+    {
+      "name": "accessibility_prefs",
+      "stage": 1,
+      "label": "What makes this easier to use?",
+      "type": "multi",
+      "requirement": "Optional",
+      "sensitivity": "No",
+      "collected": "First screens or settings",
+      "values": [
+        "Larger text",
+        "Read aloud",
+        "Less movement on screen",
+        "Shorter questions"
+      ]
+    },
+    {
+      "name": "referral_source",
+      "stage": 1,
+      "label": "How did you hear about us?",
+      "type": "choice",
+      "requirement": "Optional",
+      "sensitivity": "No",
+      "collected": "Sign-up, skippable",
+      "values": [
+        "Partner organisation (code)",
+        "Friend",
+        "Social media",
+        "School or uni",
+        "Other"
+      ]
+    },
+    {
+      "name": "know_values",
+      "stage": 2,
+      "label": "Do you know your values?",
+      "type": "choice",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Check-in",
+      "values": [
+        "Yes, I know",
+        "I have a rough idea",
+        "Not yet"
+      ]
+    },
+    {
+      "name": "know_purpose",
+      "stage": 2,
+      "label": "Do you know your purpose, your why?",
+      "type": "choice",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Check-in",
+      "values": [
+        "Yes, I know",
+        "I have a rough idea",
+        "Not yet"
+      ]
+    },
+    {
+      "name": "know_goals",
+      "stage": 2,
+      "label": "Do you have goals for the next year or so?",
+      "type": "choice",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Check-in",
+      "values": [
+        "Yes, I know",
+        "I have a rough idea",
+        "Not yet"
+      ]
+    },
+    {
+      "name": "foundation_status",
+      "stage": 2,
+      "label": "(shown as progress)",
+      "type": "map",
+      "of": "choice",
+      "requirement": "Built in the game",
+      "sensitivity": "No",
+      "collected": "Throughout stage 2",
+      "values": [
+        "Not started",
+        "Exploring",
+        "Drafted",
+        "Confirmed"
+      ],
+      "keys": [
+        "Values",
+        "Purpose",
+        "Goals"
+      ]
+    },
+    {
+      "name": "foundation_quests",
+      "stage": 2,
+      "label": "Quests",
+      "type": "record",
+      "requirement": "Built in the game",
+      "sensitivity": "Sensitive by default",
+      "collected": "Throughout stage 2"
+    },
+    {
+      "name": "values",
+      "stage": 2,
+      "label": "Your values",
+      "type": "list",
+      "maxItems": 3,
+      "requirement": "Built in the game",
+      "sensitivity": "No",
+      "collected": "End of the values quests",
+      "maxLength": 120
+    },
+    {
+      "name": "values_evidence",
+      "stage": 2,
+      "label": "Times this value showed up",
+      "type": "list",
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "Values quests",
+      "quote": true,
+      "maxLength": 120,
+      "maxItems": 10
+    },
+    {
+      "name": "purpose",
+      "stage": 2,
+      "label": "Your purpose",
+      "type": "text",
+      "maxLength": 200,
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "End of the purpose quests"
+    },
+    {
+      "name": "goals",
+      "stage": 2,
+      "label": "Your goals",
+      "type": "list",
+      "maxItems": 3,
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "End of the goal quests",
+      "quote": true,
+      "maxLength": 120
+    },
+    {
+      "name": "foundation_confidence",
+      "stage": 2,
+      "label": "How sure do you feel about this?",
+      "type": "map",
+      "of": "choice",
+      "requirement": "Built in the game",
+      "sensitivity": "No",
+      "collected": "End of each foundation",
+      "values": [
+        "Not sure yet",
+        "Fairly sure",
+        "Sure"
+      ],
+      "keys": [
+        "Values",
+        "Purpose",
+        "Goals"
+      ]
+    },
+    {
+      "name": "consent_parts_work",
+      "stage": 3,
+      "label": "I'm okay to look at what holds me back",
+      "type": "consent",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Start of stage 3",
+      "values": [
+        "Yes",
+        "Not now"
+      ]
+    },
+    {
+      "name": "parts",
+      "stage": 3,
+      "label": "Your parts",
+      "type": "record",
+      "requirement": "Built in the game",
+      "sensitivity": "Sensitive",
+      "collected": "Throughout stage 3"
+    },
+    {
+      "name": "part_voice",
+      "stage": 3,
+      "label": "Which voice is this?",
+      "type": "choice",
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "Parts quests",
+      "values": [
+        "Over-thinker",
+        "Overwhelmed",
+        "Pleaser",
+        "Doubter",
+        "Comparer",
+        "Snooze Button",
+        "Something else"
+      ],
+      "record": "parts"
+    },
+    {
+      "name": "part_name",
+      "stage": 3,
+      "label": "A name for it",
+      "type": "text",
+      "maxLength": 30,
+      "requirement": "Optional",
+      "sensitivity": "No",
+      "collected": "Parts quests",
+      "record": "parts"
+    },
+    {
+      "name": "part_says",
+      "stage": 3,
+      "label": "What does it say?",
+      "type": "list",
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "Parts quests",
+      "record": "parts",
+      "quote": true,
+      "maxLength": 120,
+      "maxItems": 10
+    },
+    {
+      "name": "part_triggers",
+      "stage": 3,
+      "label": "When does it show up?",
+      "type": "multi",
+      "allowOther": true,
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "Parts quests",
+      "values": [
+        "Applying",
+        "Interviews",
+        "Speaking up",
+        "Feedback",
+        "Rejection",
+        "Deciding",
+        "New people",
+        "Something else"
+      ],
+      "record": "parts",
+      "maxLength": 120
+    },
+    {
+      "name": "part_job",
+      "stage": 3,
+      "label": "What is it trying to do for you?",
+      "type": "text",
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "Parts quests",
+      "record": "parts",
+      "maxLength": 200
+    },
+    {
+      "name": "part_fear",
+      "stage": 3,
+      "label": "What is it afraid would happen if it stepped back?",
+      "type": "text",
+      "requirement": "Built in the game",
+      "sensitivity": "Sensitive",
+      "collected": "Parts quests",
+      "record": "parts",
+      "maxLength": 200,
+      "quote": true
+    },
+    {
+      "name": "part_loudness",
+      "stage": 3,
+      "label": "How loud is it right now?",
+      "type": "choice",
+      "requirement": "Built in the game",
+      "sensitivity": "No",
+      "collected": "Parts quests, repeated in stage 4",
+      "values": [
+        "Quiet",
+        "Noticeable",
+        "Loud",
+        "Very loud"
+      ],
+      "record": "parts"
+    },
+    {
+      "name": "feeling_toward_part",
+      "stage": 3,
+      "label": "How do you feel toward it?",
+      "type": "choice",
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "Parts quests, repeated in stage 4",
+      "values": [
+        "Annoyed",
+        "Scared of it",
+        "Tired of it",
+        "Curious",
+        "Grateful",
+        "Not sure"
+      ],
+      "record": "parts"
+    },
+    {
+      "name": "out_of_scope_flag",
+      "stage": 3,
+      "label": "(not shown)",
+      "type": "consent",
+      "requirement": "System",
+      "sensitivity": "Sensitive",
+      "collected": "Any time in stages 3 and 4",
+      "values": [
+        "Yes",
+        "No"
+      ]
+    },
+    {
+      "name": "c_kit",
+      "stage": 4,
+      "label": "The C's you already have",
+      "type": "list",
+      "maxItems": 3,
+      "requirement": "Built in the game",
+      "sensitivity": "No",
+      "collected": "Start of stage 4",
+      "values": [
+        "Calm",
+        "Curiosity",
+        "Clarity",
+        "Compassion",
+        "Confidence",
+        "Courage",
+        "Creativity",
+        "Connectedness"
+      ],
+      "maxLength": 120
+    },
+    {
+      "name": "c_to_build",
+      "stage": 4,
+      "label": "The C you are building",
+      "type": "choice",
+      "requirement": "Built in the game",
+      "sensitivity": "No",
+      "collected": "Start of stage 4",
+      "values": [
+        "Calm",
+        "Curiosity",
+        "Clarity",
+        "Compassion",
+        "Confidence",
+        "Courage",
+        "Creativity",
+        "Connectedness"
+      ]
+    },
+    {
+      "name": "c_stories",
+      "stage": 4,
+      "label": "Stories",
+      "type": "record",
+      "requirement": "Built in the game",
+      "sensitivity": "Sensitive by default",
+      "collected": "Throughout stage 4"
+    },
+    {
+      "name": "c_level",
+      "stage": 4,
+      "label": "(shown as progress)",
+      "type": "map",
+      "of": "number",
+      "requirement": "Built in the game",
+      "sensitivity": "No",
+      "collected": "After each story",
+      "min": 0,
+      "keys": [
+        "Calm",
+        "Curiosity",
+        "Clarity",
+        "Compassion",
+        "Confidence",
+        "Courage",
+        "Creativity",
+        "Connectedness"
+      ]
+    },
+    {
+      "name": "leader_led_rate",
+      "stage": 4,
+      "label": "(shown as progress)",
+      "type": "percent",
+      "requirement": "System",
+      "sensitivity": "No",
+      "collected": "After each story"
+    },
+    {
+      "name": "kind_reply",
+      "stage": 4,
+      "label": "Your reply to the part",
+      "type": "text",
+      "maxLength": 200,
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "Stage 4"
+    },
+    {
+      "name": "target_industry",
+      "stage": 5,
+      "label": "Which industry do you want to work in?",
+      "type": "choice",
+      "allowOther": true,
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Start of stage 5",
+      "maxLength": 60
+    },
+    {
+      "name": "target_roles",
+      "stage": 5,
+      "label": "Which roles are you interested in?",
+      "type": "list",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Start of stage 5",
+      "maxLength": 120,
+      "maxItems": 10
+    },
+    {
+      "name": "work_history",
+      "stage": 5,
+      "label": "What work have you done?",
+      "type": "record",
+      "requirement": "Essential",
+      "sensitivity": "Personal",
+      "collected": "Stage 5"
+    },
+    {
+      "name": "highest_qualification",
+      "stage": 5,
+      "label": "What is the highest level you have finished?",
+      "type": "choice",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Stage 5",
+      "values": [
+        "Below Year 10",
+        "Year 10",
+        "Year 12",
+        "Certificate I or II",
+        "Certificate III or IV",
+        "Diploma",
+        "Degree or higher",
+        "Other",
+        "Prefer not to say"
+      ]
+    },
+    {
+      "name": "field_of_study",
+      "stage": 5,
+      "label": "What have you studied or trained in?",
+      "type": "text",
+      "requirement": "Optional",
+      "sensitivity": "No",
+      "collected": "Stage 5",
+      "maxLength": 100
+    },
+    {
+      "name": "tickets_licences",
+      "stage": 5,
+      "label": "Do you have any of these?",
+      "type": "multi",
+      "allowOther": true,
+      "requirement": "Optional",
+      "sensitivity": "No",
+      "collected": "Stage 5",
+      "values": [
+        "Driver's licence",
+        "RSA",
+        "White Card",
+        "Working with Children Check",
+        "First aid",
+        "Other"
+      ],
+      "maxLength": 120
+    },
+    {
+      "name": "has_resume",
+      "stage": 5,
+      "label": "Do you have a resume?",
+      "type": "choice",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Stage 5",
+      "values": [
+        "Yes, up to date",
+        "Yes, but it needs work",
+        "No"
+      ]
+    },
+    {
+      "name": "resume_file",
+      "stage": 5,
+      "label": "Upload your resume",
+      "type": "file",
+      "requirement": "Optional",
+      "sensitivity": "Sensitive by default",
+      "collected": "Stage 5, only if they want help with it"
+    },
+    {
+      "name": "has_linkedin",
+      "stage": 5,
+      "label": "Do you have a LinkedIn profile?",
+      "type": "choice",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Stage 5",
+      "values": [
+        "Yes",
+        "No",
+        "What's that?"
+      ]
+    },
+    {
+      "name": "linkedin_url",
+      "stage": 5,
+      "label": "Your LinkedIn link",
+      "type": "url",
+      "requirement": "Optional",
+      "sensitivity": "Personal",
+      "collected": "Stage 5",
+      "host": "linkedin.com",
+      "maxLength": 200
+    },
+    {
+      "name": "has_cover_letter",
+      "stage": 5,
+      "label": "Have you written a cover letter before?",
+      "type": "choice",
+      "requirement": "Optional",
+      "sensitivity": "No",
+      "collected": "Stage 5",
+      "values": [
+        "Yes",
+        "No"
+      ]
+    },
+    {
+      "name": "interview_experience",
+      "stage": 5,
+      "label": "Have you had a job interview before?",
+      "type": "choice",
+      "requirement": "Optional",
+      "sensitivity": "No",
+      "collected": "Stage 5",
+      "values": [
+        "None",
+        "One or two",
+        "Several"
+      ]
+    },
+    {
+      "name": "region",
+      "stage": 5,
+      "label": "Where are you based?",
+      "type": "postcode",
+      "requirement": "Optional",
+      "sensitivity": "Personal",
+      "collected": "Stage 5"
+    },
+    {
+      "name": "availability",
+      "stage": 5,
+      "label": "What hours are you looking for?",
+      "type": "choice",
+      "requirement": "Optional",
+      "sensitivity": "No",
+      "collected": "Stage 5",
+      "values": [
+        "Full-time",
+        "Part-time",
+        "Casual",
+        "Not sure"
+      ]
+    },
+    {
+      "name": "transport",
+      "stage": 5,
+      "label": "How do you get around?",
+      "type": "choice",
+      "requirement": "Optional",
+      "sensitivity": "No",
+      "collected": "Stage 5",
+      "values": [
+        "Car",
+        "Public transport",
+        "Walk or ride",
+        "Other"
+      ]
+    },
+    {
+      "name": "support_needs",
+      "stage": 5,
+      "label": "Is there anything that helps you at work or study?",
+      "type": "text",
+      "requirement": "Optional",
+      "sensitivity": "Sensitive",
+      "collected": "Stage 5 or settings",
+      "maxLength": 300
+    },
+    {
+      "name": "strategy_summary",
+      "stage": 5,
+      "label": "Your strategy",
+      "type": "text",
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "End of stage 5",
+      "maxLength": 600
+    },
+    {
+      "name": "weekly_commitment",
+      "stage": 6,
+      "label": "How many applications will you commit to this week?",
+      "type": "text",
+      "requirement": "Essential",
+      "sensitivity": "No",
+      "collected": "Start of each week",
+      "maxLength": 200
+    },
+    {
+      "name": "roles_shared",
+      "stage": 6,
+      "label": "Roles you are interested in",
+      "type": "record",
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "Any time in stage 6"
+    },
+    {
+      "name": "tasks",
+      "stage": 6,
+      "label": "Your tasks",
+      "type": "record",
+      "requirement": "Built in the game",
+      "sensitivity": "No",
+      "collected": "Throughout stage 6"
+    },
+    {
+      "name": "task_inner_log",
+      "stage": 6,
+      "label": "What showed up?",
+      "type": "record",
+      "requirement": "Built in the game",
+      "sensitivity": "Sensitive by default",
+      "collected": "After each task"
+    },
+    {
+      "name": "documents_made",
+      "stage": 6,
+      "label": "(saved work)",
+      "type": "file",
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "Throughout stage 6"
+    },
+    {
+      "name": "outcomes",
+      "stage": 6,
+      "label": "What happened?",
+      "type": "record",
+      "requirement": "Built in the game",
+      "sensitivity": "Personal",
+      "collected": "Throughout stage 6 and check-ins"
+    },
+    {
+      "name": "user_id",
+      "stage": 0,
+      "label": "(not shown)",
+      "type": "id",
+      "requirement": "System",
+      "sensitivity": "No",
+      "collected": "Sign-up"
+    },
+    {
+      "name": "stage",
+      "stage": 0,
+      "label": "(shown as progress)",
+      "type": "number",
+      "requirement": "System",
+      "sensitivity": "No",
+      "collected": "Throughout",
+      "min": 1,
+      "max": 6
+    },
+    {
+      "name": "support_flags",
+      "stage": 0,
+      "label": "Ask for support",
+      "type": "record",
+      "requirement": "Built in the game",
+      "sensitivity": "Sensitive",
+      "collected": "Any time"
+    },
+    {
+      "name": "contact_method",
+      "stage": 0,
+      "label": "If you ask for support, how should we reach you?",
+      "type": "choice",
+      "requirement": "Optional",
+      "sensitivity": "Personal",
+      "collected": "First support request",
+      "values": [
+        "Email",
+        "Text message",
+        "Phone call",
+        "Do not contact me"
+      ]
+    },
+    {
+      "name": "phone",
+      "stage": 0,
+      "label": "Mobile number",
+      "type": "phone",
+      "requirement": "Optional",
+      "sensitivity": "Personal",
+      "collected": "Only if they choose text or phone"
+    },
+    {
+      "name": "share_with_coach",
+      "stage": 0,
+      "label": "Share my profile with a coach",
+      "type": "consent",
+      "requirement": "Optional",
+      "sensitivity": "No",
+      "collected": "Settings, any time",
+      "values": [
+        "Nothing",
+        "Career details only",
+        "Everything"
+      ]
+    },
+    {
+      "name": "demographics",
+      "stage": 0,
+      "label": "About you (optional)",
+      "type": "map",
+      "of": "text",
+      "requirement": "Optional",
+      "sensitivity": "Sensitive",
+      "collected": "Only if a funder or partner needs it",
+      "keys": [
+        "Gender",
+        "Aboriginal and/or Torres Strait Islander status",
+        "language at home",
+        "disability (each with Prefer not to say)"
+      ]
+    },
+    {
+      "name": "last_active_at",
+      "stage": 0,
+      "label": "(not shown)",
+      "type": "datetime",
+      "requirement": "System",
+      "sensitivity": "No",
+      "collected": "Each visit"
+    },
+    {
+      "name": "data_export_requested_at",
+      "stage": 0,
+      "label": "Download my data",
+      "type": "datetime",
+      "requirement": "System",
+      "sensitivity": "No",
+      "collected": "When they ask"
+    },
+    {
+      "name": "deletion_requested_at",
+      "stage": 0,
+      "label": "Delete my account",
+      "type": "datetime",
+      "requirement": "System",
+      "sensitivity": "No",
+      "collected": "When they ask"
+    }
+  ],
+  "records": {
+    "foundation_quests": {
+      "fields": {
+        "foundation": {
+          "name": "foundation",
+          "label": "Foundation",
+          "type": "choice",
+          "values": [
+            "Values",
+            "Purpose",
+            "Goals"
+          ]
+        },
+        "quest_type": {
+          "name": "quest_type",
+          "label": "quest type",
+          "type": "choice",
+          "values": [
+            "questions",
+            "story scene",
+            "real-life task"
+          ]
+        },
+        "response": {
+          "name": "response",
+          "label": "their response",
+          "type": "text",
+          "maxLength": 500,
+          "quote": true
+        },
+        "date": {
+          "name": "date",
+          "label": "date done",
+          "type": "datetime"
+        }
+      }
+    },
+    "parts": {
+      "fields": {
+        "part_voice": {
+          "name": "part_voice",
+          "label": "Which voice is this?",
+          "type": "choice",
+          "values": [
+            "Over-thinker",
+            "Overwhelmed",
+            "Pleaser",
+            "Doubter",
+            "Comparer",
+            "Snooze Button",
+            "Something else"
+          ]
+        },
+        "part_name": {
+          "name": "part_name",
+          "label": "A name for it",
+          "type": "text",
+          "maxLength": 30
+        },
+        "part_says": {
+          "name": "part_says",
+          "label": "What does it say?",
+          "type": "list",
+          "quote": true,
+          "maxLength": 120,
+          "maxItems": 10
+        },
+        "part_triggers": {
+          "name": "part_triggers",
+          "label": "When does it show up?",
+          "type": "multi",
+          "allowOther": true,
+          "values": [
+            "Applying",
+            "Interviews",
+            "Speaking up",
+            "Feedback",
+            "Rejection",
+            "Deciding",
+            "New people",
+            "Something else"
+          ],
+          "maxLength": 120
+        },
+        "part_job": {
+          "name": "part_job",
+          "label": "What is it trying to do for you?",
+          "type": "text",
+          "maxLength": 200
+        },
+        "part_fear": {
+          "name": "part_fear",
+          "label": "What is it afraid would happen if it stepped back?",
+          "type": "text",
+          "maxLength": 200,
+          "quote": true
+        },
+        "part_loudness": {
+          "name": "part_loudness",
+          "label": "How loud is it right now?",
+          "type": "choice",
+          "values": [
+            "Quiet",
+            "Noticeable",
+            "Loud",
+            "Very loud"
+          ]
+        },
+        "feeling_toward_part": {
+          "name": "feeling_toward_part",
+          "label": "How do you feel toward it?",
+          "type": "choice",
+          "values": [
+            "Annoyed",
+            "Scared of it",
+            "Tired of it",
+            "Curious",
+            "Grateful",
+            "Not sure"
+          ]
+        },
+        "c_to_build": {
+          "name": "c_to_build",
+          "label": "The C you are building",
+          "type": "choice",
+          "values": [
+            "Calm",
+            "Curiosity",
+            "Clarity",
+            "Compassion",
+            "Confidence",
+            "Courage",
+            "Creativity",
+            "Connectedness"
+          ]
+        }
+      }
+    },
+    "c_stories": {
+      "fields": {
+        "part": {
+          "name": "part",
+          "label": "Part involved",
+          "type": "text",
+          "maxLength": 30
+        },
+        "c_used": {
+          "name": "c_used",
+          "label": "C used",
+          "type": "choice",
+          "values": [
+            "Calm",
+            "Curiosity",
+            "Clarity",
+            "Compassion",
+            "Confidence",
+            "Courage",
+            "Creativity",
+            "Connectedness"
+          ]
+        },
+        "led_by": {
+          "name": "led_by",
+          "label": "who led",
+          "type": "choice",
+          "values": [
+            "the part",
+            "the Leader",
+            "shared"
+          ]
+        },
+        "what_happened": {
+          "name": "what_happened",
+          "label": "what happened",
+          "type": "text",
+          "maxLength": 300
+        },
+        "reflection": {
+          "name": "reflection",
+          "label": "their reflection",
+          "type": "text",
+          "maxLength": 300,
+          "quote": true
+        },
+        "date": {
+          "name": "date",
+          "label": "date",
+          "type": "datetime"
+        }
+      }
+    },
+    "work_history": {
+      "fields": {
+        "role": {
+          "name": "role",
+          "label": "Role",
+          "type": "text",
+          "maxLength": 60
+        },
+        "workplace_type": {
+          "name": "workplace_type",
+          "label": "type of workplace",
+          "type": "text",
+          "maxLength": 60
+        },
+        "how_long": {
+          "name": "how_long",
+          "label": "how long",
+          "type": "text",
+          "maxLength": 40
+        },
+        "main_tasks": {
+          "name": "main_tasks",
+          "label": "main tasks",
+          "type": "text",
+          "maxLength": 200
+        }
+      }
+    },
+    "roles_shared": {
+      "fields": {
+        "job_title": {
+          "name": "job_title",
+          "label": "Job title",
+          "type": "text",
+          "maxLength": 60
+        },
+        "employer": {
+          "name": "employer",
+          "label": "employer",
+          "type": "text",
+          "maxLength": 80
+        },
+        "link": {
+          "name": "link",
+          "label": "link or pasted ad",
+          "type": "text",
+          "maxLength": 300
+        },
+        "closing_date": {
+          "name": "closing_date",
+          "label": "closing date",
+          "type": "datetime"
+        },
+        "status": {
+          "name": "status",
+          "label": "status",
+          "type": "choice",
+          "values": [
+            "interested",
+            "applying",
+            "applied",
+            "interview",
+            "offer",
+            "not this time"
+          ]
+        }
+      }
+    },
+    "tasks": {
+      "fields": {
+        "type": {
+          "name": "type",
+          "label": "Type",
+          "type": "choice",
+          "values": [
+            "application",
+            "cover letter",
+            "resume",
+            "LinkedIn",
+            "practice interview",
+            "conversation",
+            "Small action"
+          ]
+        },
+        "description": {
+          "name": "description",
+          "label": "description",
+          "type": "text",
+          "maxLength": 200
+        },
+        "linked_role": {
+          "name": "linked_role",
+          "label": "linked role",
+          "type": "text",
+          "maxLength": 60
+        },
+        "due_date": {
+          "name": "due_date",
+          "label": "due date",
+          "type": "datetime"
+        },
+        "status": {
+          "name": "status",
+          "label": "status",
+          "type": "choice",
+          "values": [
+            "to do",
+            "done",
+            "skipped"
+          ]
+        }
+      }
+    },
+    "task_inner_log": {
+      "fields": {
+        "task_id": {
+          "name": "task_id",
+          "label": "task",
+          "type": "id"
+        },
+        "part": {
+          "name": "part",
+          "label": "Part that showed up",
+          "type": "text",
+          "maxLength": 30
+        },
+        "c_used": {
+          "name": "c_used",
+          "label": "C used",
+          "type": "choice",
+          "values": [
+            "Calm",
+            "Curiosity",
+            "Clarity",
+            "Compassion",
+            "Confidence",
+            "Courage",
+            "Creativity",
+            "Connectedness"
+          ]
+        },
+        "predicted": {
+          "name": "predicted",
+          "label": "what the part predicted",
+          "type": "text",
+          "maxLength": 200
+        },
+        "what_happened": {
+          "name": "what_happened",
+          "label": "what happened",
+          "type": "text",
+          "maxLength": 200
+        }
+      }
+    },
+    "outcomes": {
+      "fields": {
+        "kind": {
+          "name": "kind",
+          "label": "outcome",
+          "type": "choice",
+          "values": [
+            "Applications sent",
+            "Interviews",
+            "Offers",
+            "Started a job",
+            "Still in the job at 90 days"
+          ]
+        },
+        "count": {
+          "name": "count",
+          "label": "count",
+          "type": "number",
+          "min": 0
+        },
+        "date": {
+          "name": "date",
+          "label": "date",
+          "type": "datetime"
+        }
+      }
+    },
+    "support_flags": {
+      "fields": {
+        "date": {
+          "name": "date",
+          "label": "Date",
+          "type": "datetime"
+        },
+        "stage": {
+          "name": "stage",
+          "label": "stage",
+          "type": "number",
+          "min": 1,
+          "max": 6
+        },
+        "reason": {
+          "name": "reason",
+          "label": "reason",
+          "type": "choice",
+          "values": [
+            "asked for support",
+            "did not know",
+            "safety",
+            "out of scope"
+          ]
+        },
+        "status": {
+          "name": "status",
+          "label": "status",
+          "type": "choice",
+          "values": [
+            "open",
+            "contacted",
+            "closed"
+          ]
+        },
+        "responder": {
+          "name": "responder",
+          "label": "who responded",
+          "type": "text",
+          "maxLength": 60
+        }
+      }
+    }
+  },
+  "denyList": [
+    {
+      "information": "Date of birth",
+      "why": "An age band is enough to shape the experience.",
+      "onlyIf": "A partner contract requires exact age checks."
+    },
+    {
+      "information": "Surname",
+      "why": "The story only needs a first name or nickname.",
+      "onlyIf": "A feature needs it, such as a certificate. It will appear inside an uploaded resume."
+    },
+    {
+      "information": "Home address",
+      "why": "A postcode or region is enough for local job information.",
+      "onlyIf": "Something is posted to them."
+    },
+    {
+      "information": "Government identifiers (tax file, Centrelink or job seeker numbers)",
+      "why": "High risk if leaked, and not needed.",
+      "onlyIf": "Never. Partners keep these in their own systems."
+    },
+    {
+      "information": "Diagnoses and medication",
+      "why": "This is a career tool, not a health service. Ask what helps instead.",
+      "onlyIf": "Never."
+    },
+    {
+      "information": "Where a fear came from, childhood events or past harm",
+      "why": "This is therapy territory. The parts stage stays with work and study.",
+      "onlyIf": "Never. Offer support options instead."
+    },
+    {
+      "information": "Criminal history",
+      "why": "Not needed, and harmful if exposed.",
+      "onlyIf": "Never."
+    },
+    {
+      "information": "Visa or immigration status",
+      "why": "Not needed for self-reflection or job-search tasks.",
+      "onlyIf": "Never."
+    },
+    {
+      "information": "Photos or identity documents",
+      "why": "Nothing in the game uses them.",
+      "onlyIf": "Never."
+    },
+    {
+      "information": "Emergency contact",
+      "why": "The game is not an emergency service and shows support lines instead.",
+      "onlyIf": "A staffed support process is in place to use it."
+    }
+  ]
+}
