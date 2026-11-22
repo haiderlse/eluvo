@@ -2,7 +2,7 @@
 // Nothing here logs an email, a password, a token or a profile value.
 import { validateField } from '../profile/validate.mjs';
 import { loadSchema, fieldOf } from '../profile/schema.mjs';
-import { CONSENT_VERSIONS, legalText } from '../profile/legal.mjs';
+import { CONSENT_VERSIONS, legalText, noticeHash as hashOfNotice } from '../profile/legal.mjs';
 import { isOwner } from '../profile/backend.mjs';
 import crypto from 'node:crypto';
 import { normalizeEmail, emailOk, passwordProblem, hashPassword, verifyPassword } from './password.mjs';
@@ -50,7 +50,7 @@ export function createAuthRoutes({
   const owner = normalizeEmail(ownerEmail);
   // The SHA-256 of the exact notice text this server is serving now: kept with each consent, so it
   // can be shown later which words the person agreed to.
-  const noticeHash = (kind) => crypto.createHash('sha256').update(legalText(kind, legalFacts).text, 'utf8').digest('hex');
+  const noticeHash = (kind) => hashOfNotice(kind, legalFacts);
 
   // Password work is gated (auth/password.mjs). When the gate is full the answer is "try again":
   // nobody's password was checked, so nothing is counted against an account or an address.

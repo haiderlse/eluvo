@@ -29,6 +29,7 @@ import { createSummarizer } from "./profile/summary.mjs";
 import { createSummaryWorker } from "./profile/worker.mjs";
 import { modelForUser } from "./profile/model.mjs";
 import { profileLine } from "./profile/profile-line.mjs";
+import { createProfileRoutes } from "./profile/routes.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.resolve(here, "..");
@@ -149,7 +150,7 @@ function accountLimits() {
 }
 const ACCOUNT_LIMITS = accountLimits();
 const WINDOW_MS = 5 * 60 * 1000;
-const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, end: 30, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup };
+const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, end: 30, login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup, profile: 240, export: 10, upload: 10, admin: 600 };
 const hits = new Map();
 let day = "";
 let dayCount = 0;
@@ -312,6 +313,13 @@ if (textSessions) {
     }
   }, 60 * 1000).unref();
 }
+// Your profile: what a signed-in person can see, change, download and delete (profile/routes.mjs).
+const profileRoutes = accounts
+  ? createProfileRoutes({
+      store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin,
+      dataDir: DATA_DIR, legalFacts: LEGAL_FACTS, endLiveFor, textSessions,
+    })
+  : null;
 // A live call still open in the database whose person has no live socket any more is ended and summarised
 // (profile/worker.mjs sweepLive). The socket registry knows who is connected.
 if (summaryWorker) {
@@ -552,7 +560,8 @@ function serveFile(req, res, pathname) {
   const file = path.join(siteRoot, ...parts);
   const type = TYPES[path.extname(file).toLowerCase()];
   if (!type || !file.startsWith(siteRoot + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: "not_found" });
-  res.writeHead(200, { "content-type": type, "cache-control": "no-cache" });
+  // The account pages (sign-in, your profile, the owner's page) are never kept by a browser or anything in between.
+  res.writeHead(200, { "content-type": type, "cache-control": parts[0].toLowerCase() === "account" ? "no-store" : "no-cache" });
   if (req.method === "HEAD") return res.end();
   fs.createReadStream(file).pipe(res);
 }
@@ -619,6 +628,7 @@ const server = http.createServer(async (req, res) => {
     }
     // Sign-up, sign-in, /api/me and the legal texts answer for themselves.
     if (accounts && (await accounts.route(req, res, pathname))) return;
+    if (profileRoutes && (await profileRoutes.route(req, res, pathname))) return;
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
     if (pathname === "/api/unlock") {
       const body = await readJson(req, 2000);

@@ -1,6 +1,7 @@
 // The plain-language terms and privacy notice, as versioned text files beside this one.
 // A sign-up records the version the person agreed to; an older version is refused.
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 
 export const CONSENT_VERSIONS = Object.freeze({ terms: 'v1', privacy: 'v1' });
 
@@ -52,4 +53,11 @@ export function legalText(kind, facts) {
   }
   const { version, text } = cache.get(kind);
   return { version, text: text.replace('{{SPEECH}}', () => speechLines(facts)) };
+}
+
+// The SHA-256 (hex) of the exact text of a notice as this server serves it now (its own facts filled
+// in). Kept with each consent, so it can be shown later which words the person agreed to.
+export function noticeHash(kind, facts) {
+  const notice = legalText(kind, facts);
+  return notice ? crypto.createHash('sha256').update(notice.text, 'utf8').digest('hex') : null;
 }
