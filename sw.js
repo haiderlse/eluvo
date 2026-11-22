@@ -1,18 +1,28 @@
-// The Eluvo service worker: the app's shell (pages, styles, scripts, icons) opens fast and, with no connection, an
-// offline page says so. It is deliberately small.
+// The Eluvo service worker: the app's shell (pages, styles, scripts, icons) opens with no connection, and an offline
+// page says so. It is deliberately small. Pages, styles and scripts always come from the network when there is one.
+// It keeps the shell's own pages only (SHELL): no other page, and no answer marked no-store or private.
 // It NEVER answers, and never caches: /api/* and /avatar/* (the server and the video service), the avatar's pictures
 // (live/), the voice models (vendor/), config.js, anything that is not a GET, any media, range or event-stream request,
 // and anything on another origin. Those requests are left alone, so they always go to the network. WebSockets and
 // WebRTC never pass through a service worker at all.
 // VERSION is a hash of the shell's files, stamped by tools/build-site.mjs: a release replaces the old cache.
-const VERSION = '49cf822824cf';
+const VERSION = 'f992e56f80c4';
 const SHELL = ['index.html', 'quest.html', 'coaches.html', 'providers.html', 'more.html', 'offline.html', 'app.css', 'app.js', 'manifest.webmanifest', 'favicon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'kim-avatar.jpg'];
 const PREFIX = 'eluvo-shell-', CACHE = PREFIX + VERSION;
 const NEVER = /(^|\/)(api|avatar|live|vendor|server|tools)(\/|$)/;   // whole folders the worker stays out of
 const KEPT = /\.(html|css|js|png|jpg|jpeg|svg|webp|ico|webmanifest)$/;   // the only kinds of file it keeps
 const MEDIA = { audio: 1, video: 1, track: 1 };
 
-// 'page', 'file', or null: null means "not mine", and the browser handles the request as if there were no worker.
+const PAGES = SHELL.filter((f) => f.endsWith('.html'));   // the only pages it keeps
+const IMAGE = /\.(png|jpg|jpeg|svg|webp|ico)$/;
+
+// What the worker does with a request, or null: "not mine", and the browser handles it as if there were no worker.
+//   'page'   one of the shell's own pages: the network first, kept for offline
+//   'other'  any other page of the site: the network only, never kept (so a page about one person is never stored);
+//            with no connection, the offline page
+//   'fresh'  styles, scripts and the manifest: the network first, so a new page is never paired with an old app.css or
+//            app.js; the kept copy only when the network fails
+//   'kept'   images, and the Live scripts (their address carries a hash of their contents, ?v=): the kept copy first
 function kind(request) {
   if (request.method !== 'GET') return null;
   const url = new URL(request.url), scope = new URL(self.registration.scope);
@@ -22,14 +32,21 @@ function kind(request) {
   if ((request.headers.get('accept') || '').includes('text/event-stream')) return null;
   const rel = url.pathname.slice(scope.pathname.length);
   if (rel === 'config.js') return null;   // where the server lives: always the current one
-  if (rel === '' || rel.endsWith('/')) return request.mode === 'navigate' ? 'page' : null;
+  if (rel === '' || PAGES.includes(rel)) return rel === '' && request.mode !== 'navigate' ? null : 'page';
+  if (rel.endsWith('/') || rel.endsWith('.html')) return request.mode === 'navigate' ? 'other' : null;
   if (!KEPT.test(rel)) return null;
-  return request.mode === 'navigate' || rel.endsWith('.html') ? 'page' : 'file';
+  return IMAGE.test(rel) || url.searchParams.has('v') ? 'kept' : 'fresh';
 }
 
-const keep = (cache, request, response) => (response && response.ok && response.type === 'basic' ? cache.put(request, response.clone()) : Promise.resolve());
+// Only a plain, good answer from this site is kept, and never one the server marks no-store or private.
+function keep(cache, request, response) {
+  if (!response || !response.ok || response.type !== 'basic') return Promise.resolve();
+  if (/no-store|private/i.test((response.headers && response.headers.get('cache-control')) || '')) return Promise.resolve();
+  return cache.put(request, response.clone());
+}
+const offlinePage = (cache) => cache.match(new URL('offline.html', self.registration.scope).href);
 
-// A page: the network first, so it is never stale while there is a connection; then the kept copy; then the offline page.
+// A shell page: the network first, so it is never stale while there is a connection; then the kept copy; then the offline page.
 async function page(request) {
   const cache = await caches.open(CACHE);
   try {
@@ -39,12 +56,35 @@ async function page(request) {
   } catch {
     const scope = new URL(self.registration.scope), url = new URL(request.url);
     const home = url.pathname.endsWith('/') ? await cache.match(new URL('index.html', scope).href) : undefined;
-    return (await cache.match(request, { ignoreSearch: true })) || home || (await cache.match(new URL('offline.html', scope).href));
+    return (await cache.match(request, { ignoreSearch: true })) || home || (await offlinePage(cache));
   }
 }
 
-// A shell file: the kept copy, or the network once (the Live scripts carry a hash of their contents in their address).
-async function file(request) {
+// Any other page: the network, and nothing is kept; with no connection, the offline page.
+async function other(request) {
+  try {
+    return await fetch(request);
+  } catch {
+    return offlinePage(await caches.open(CACHE));
+  }
+}
+
+// Styles and scripts: the network first; the kept copy only when the network fails (and then the failure, if there is none).
+async function fresh(request) {
+  const cache = await caches.open(CACHE);
+  try {
+    const response = await fetch(request);
+    await keep(cache, request, response);
+    return response;
+  } catch (err) {
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    throw err;
+  }
+}
+
+// Images and the hashed Live scripts: the kept copy, or the network once.
+async function kept(request) {
   const cache = await caches.open(CACHE);
   const hit = await cache.match(request);
   if (hit) return hit;
@@ -52,9 +92,11 @@ async function file(request) {
   await keep(cache, request, response);
   return response;
 }
+const HOW = { page, other, fresh, kept };
 
+// The shell is fetched past the browser's own HTTP cache ('reload'), so a new worker never precaches an old copy.
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL.map((f) => new URL(f, self.registration.scope).href))).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL.map((f) => new Request(new URL(f, self.registration.scope).href, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys()
@@ -64,5 +106,5 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const k = kind(event.request);
   if (!k) return;   // not ours: no respondWith, so it goes to the network untouched
-  event.respondWith(k === 'page' ? page(event.request) : file(event.request));
+  event.respondWith(HOW[k](event.request));
 });

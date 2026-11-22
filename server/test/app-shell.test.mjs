@@ -32,21 +32,24 @@ test('every page is in the shell: app.css, app.js first in the body, the manifes
   assert.match(read('providers.html'), /<body class="app" data-page="more" data-title="[^"]+" data-subpage>/, 'providers sits under More');
 });
 
-test('the shell draws four tabs as real links, the AI professional first, with aria-current on the page\'s own', () => {
-  const made = [];
+// app.js run against a small stand-in for the page: { body, nav, tabs, win }
+function shell(page, { sub = false, caches } = {}) {
   const node = (tag) => ({ tag, attrs: {}, kids: [], className: '', classList: { add() {}, remove() {}, toggle() {} },
     setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; }, hasAttribute(k) { return k in this.attrs; },
     appendChild(c) { this.kids.push(c); return c; }, insertBefore(c) { this.kids.push(c); return c; }, addEventListener() {}, querySelector() { return null; } });
-  const run = (page, sub) => {
-    const body = node('body');
-    body.attrs['data-page'] = page; body.attrs['data-title'] = 'T';
-    if (sub) body.attrs['data-subpage'] = '';
-    const win = { navigator: { userAgent: 'x' }, location: { protocol: 'file:' }, addEventListener() {}, matchMedia: () => ({ matches: false }) };
-    const doc = { body, documentElement: node('html'), createElement: (t) => { const n = node(t); made.push(n); return n; }, addEventListener() {}, querySelectorAll: () => [] };
-    vm.runInNewContext(read('app.js'), { window: win, document: doc });
-    const nav = body.kids.find((k) => k.tag === 'nav');
-    return { body, nav, tabs: nav.kids, win };
-  };
+  const body = node('body');
+  body.attrs['data-page'] = page; body.attrs['data-title'] = 'T';
+  if (sub) body.attrs['data-subpage'] = '';
+  const win = { navigator: { userAgent: 'x' }, location: { protocol: 'file:' }, addEventListener() {}, matchMedia: () => ({ matches: false }) };
+  if (caches) win.caches = caches;
+  const doc = { body, documentElement: node('html'), createElement: (t) => node(t), addEventListener() {}, querySelectorAll: () => [] };
+  vm.runInNewContext(read('app.js'), { window: win, document: doc, Promise });
+  const nav = body.kids.find((k) => k.tag === 'nav');
+  return { body, nav, tabs: nav.kids, win };
+}
+
+test('the shell draws four tabs as real links, the AI professional first, with aria-current on the page\'s own', () => {
+  const run = (page, sub) => shell(page, { sub });
   const { body, nav, tabs, win } = run('ai');
   assert.deepEqual(body.kids.map((k) => k.tag), ['a', 'header', 'nav'], 'skip link, top bar, tab bar');
   assert.equal(nav.attrs['aria-label'], 'Sections');
@@ -93,15 +96,13 @@ test('the manifest makes the site installable, and the installed app opens on Ki
 });
 
 // ---------- the service worker ----------
-function worker({ online = true } = {}) {
-  const listeners = {}, store = new Map(), fetched = [], deleted = [];
+function worker({ online = true, headers = {} } = {}) {
+  const listeners = {}, store = new Map(), fetched = [], deleted = [], precached = [];
+  const abs = (u) => new URL(typeof u === 'string' ? u : u.url, 'https://x.test/eluvo/').href;
   const cache = {
-    addAll: async (list) => { for (const u of list) store.set(new URL(u, 'https://x.test/eluvo/').href, { cached: new URL(u, 'https://x.test/eluvo/').pathname.replace('/eluvo/', '') }); },
-    put: async (req, res) => { store.set(typeof req === 'string' ? new URL(req, 'https://x.test/eluvo/').href : req.url, res); },
-    match: async (req, opts) => {
-      const url = typeof req === 'string' ? new URL(req, 'https://x.test/eluvo/').href : req.url;
-      return store.get(url) ?? (opts?.ignoreSearch ? store.get(url.split('?')[0]) : undefined);
-    },
+    addAll: async (list) => { for (const u of list) { precached.push(u); store.set(abs(u), { cached: new URL(abs(u)).pathname.replace('/eluvo/', '') }); } },
+    put: async (req, res) => { store.set(abs(req), res); },
+    match: async (req, opts) => { const url = abs(req); return store.get(url) ?? (opts?.ignoreSearch ? store.get(url.split('?')[0]) : undefined); },
   };
   const names = new Set(['eluvo-shell-old', 'something-else']);
   const self = {
@@ -109,9 +110,16 @@ function worker({ online = true } = {}) {
     addEventListener: (t, f) => { listeners[t] = f; }, skipWaiting: async () => {}, clients: { claim: async () => {} },
   };
   const ctx = {
-    self, URL, Promise,
+    self, URL, Promise, Request,
     caches: { open: async (n) => { names.add(n); return cache; }, keys: async () => [...names], delete: async (n) => { deleted.push(n); names.delete(n); }, match: (r, o) => cache.match(r, o) },
-    fetch: async (req) => { fetched.push(req.url ?? req); if (!online) throw new TypeError('offline'); return { ok: true, status: 200, type: 'basic', from: 'network', clone() { return { ...this, cloned: true }; } }; },
+    // the network's answer: headers maps a path to its Cache-Control
+    fetch: async (req) => {
+      const url = req.url ?? req;
+      fetched.push(url);
+      if (!online) throw new TypeError('offline');
+      const cc = headers[new URL(url).pathname.replace('/eluvo/', '')] ?? 'no-cache';
+      return { ok: true, status: 200, type: 'basic', from: 'network', headers: { get: (k) => (k.toLowerCase() === 'cache-control' ? cc : null) }, clone() { return { ...this, cloned: true }; } };
+    },
   };
   vm.runInNewContext(read('sw.js'), ctx);
   const req = (url, o = {}) => ({ url: new URL(url, 'https://x.test/eluvo/').href, method: o.method || 'GET', mode: o.mode || 'no-cors', destination: o.destination || '',
@@ -125,7 +133,7 @@ function worker({ online = true } = {}) {
     return { handled: !!p, response };
   };
   const life = async (t) => { const waits = []; listeners[t]({ waitUntil: (x) => waits.push(x) }); await Promise.all(waits); };
-  return { listeners, store, fetched, deleted, names, fetchEvent, life, ctx };
+  return { listeners, store, fetched, deleted, precached, names, fetchEvent, life, ctx, has: (f) => store.has(abs(f)) };
 }
 
 test('the service worker never answers /api, /avatar, the avatar\'s pictures, models, media, or anything that is not a plain GET of a site file', async () => {
@@ -164,21 +172,34 @@ test('the service worker precaches the shell under a versioned name, and a new v
   await w.life('install');
   assert.ok(w.names.has('eluvo-shell-' + version));
   assert.equal(w.store.size, shell.length);
+  // each file is asked for past the browser's own HTTP cache, so a new worker never precaches an old copy
+  assert.equal(w.precached.length, shell.length);
+  for (const r of w.precached) { assert.ok(r instanceof Request, 'a Request'); assert.equal(r.cache, 'reload', r.url); }
   await w.life('activate');
   assert.deepEqual(w.deleted, ['eluvo-shell-old'], 'only Eluvo\'s old shell caches go');
 });
 
-test('pages come from the network first, then the cache, then the offline page; shell files come from the cache', async () => {
+test('pages, styles and scripts come from the network first, then the cache; pages fall back to the offline page; images and the hashed Live scripts come from the cache', async () => {
   const on = worker();
   await on.life('install');
   const page = await on.fetchEvent('quest.html', { mode: 'navigate' });
   assert.equal(page.handled, true);
   assert.equal(page.response.from, 'network', 'a page is fresh whenever the network answers');
-  const css = await on.fetchEvent('app.css');
-  assert.deepEqual(css.response, { cached: 'app.css' });
+  // after a release: the old cache is still there (the old worker, or a new one mid-install), and the new page asks
+  // for app.js and app.css. It must get the new ones, never the kept copies.
+  for (const f of ['app.js', 'app.css', 'manifest.webmanifest']) {
+    assert.deepEqual(await on.ctx.caches.match(f), { cached: f }, f + ' is in the old cache');
+    const r = await on.fetchEvent(f, { destination: f.endsWith('.js') ? 'script' : f.endsWith('.css') ? 'style' : 'manifest' });
+    assert.equal(r.response.from, 'network', f + ': the network\'s copy, not the kept one');
+    assert.equal((await on.ctx.caches.match(f)).cloned, true, f + ': and the kept copy is replaced');
+  }
+  on.fetched.length = 0;
+  for (const f of ['kim-avatar.jpg', 'icon-192.png', 'favicon.png']) assert.deepEqual((await on.fetchEvent(f, { destination: 'image' })).response, { cached: f }, f);
+  assert.deepEqual(on.fetched, [], 'an image is not asked for again');
   const live = await on.fetchEvent('live.js?v=0123abcd', { destination: 'script' });   // a hashed script: fetched once, then kept
   assert.equal(live.response.from, 'network');
   assert.equal((await on.fetchEvent('live.js?v=0123abcd', { destination: 'script' })).response.cloned, true);
+  assert.equal(on.fetched.length, 1, 'the hashed script was fetched once');
 
   const off = worker({ online: false });
   await off.life('install');
@@ -186,6 +207,43 @@ test('pages come from the network first, then the cache, then the offline page; 
   assert.deepEqual((await off.fetchEvent('quest.html?source=pwa', { mode: 'navigate' })).response, { cached: 'quest.html' });
   assert.deepEqual((await off.fetchEvent('./', { mode: 'navigate' })).response, { cached: 'index.html' });
   assert.deepEqual((await off.fetchEvent('nowhere.html', { mode: 'navigate' })).response, { cached: 'offline.html' });
+  assert.deepEqual((await off.fetchEvent('app.js', { destination: 'script' })).response, { cached: 'app.js' }, 'offline: the kept script');
+  assert.deepEqual((await off.fetchEvent('app.css', { destination: 'style' })).response, { cached: 'app.css' }, 'offline: the kept styles');
+  await assert.rejects(off.fetchEvent('other.js', { destination: 'script' }), 'offline with no kept copy: the request fails, as with no worker');
+});
+
+test('the service worker keeps only the shell\'s pages: another page is never cached, nor is anything marked no-store or private', async () => {
+  const w = worker({ headers: { 'quest.html': 'no-store', 'more.html': 'private, max-age=0', 'app.js': 'no-store', 'live.js': 'private' } });
+  await w.life('install');
+  const size = w.store.size, shellQuest = w.store.get('https://x.test/eluvo/quest.html');
+  // a page outside the shell (the brand guide, or one the profiles branch adds): fetched, never kept
+  for (const f of ['brand-guide.html', 'profile.html', 'account/', 'account/me.html']) {
+    const r = await w.fetchEvent(f, { mode: 'navigate' });
+    if (r.handled) assert.equal(r.response.from, 'network', f);
+    assert.equal(w.has(f), false, f + ' must not be cached');
+  }
+  assert.equal((await w.fetchEvent('brand-guide.html')).handled, false, 'a fetch() of one is left to the browser');
+  // no-store and private answers are passed on, and never kept
+  for (const [f, o] of [['quest.html', { mode: 'navigate' }], ['more.html', { mode: 'navigate' }], ['app.js', { destination: 'script' }], ['live.js?v=11112222', { destination: 'script' }]]) {
+    const r = await w.fetchEvent(f, o);
+    assert.equal(r.response.from, 'network', f);
+    assert.equal(r.response.cloned, undefined, f);
+  }
+  assert.equal(w.store.size, size, 'nothing was added');
+  assert.equal(w.store.get('https://x.test/eluvo/quest.html'), shellQuest, 'and no kept copy was replaced');
+  assert.equal(w.has('live.js?v=11112222'), false);
+  // a shell page with an ordinary answer is kept, as before
+  assert.equal((await w.fetchEvent('coaches.html', { mode: 'navigate' })).response.from, 'network');
+  assert.equal(w.store.get('https://x.test/eluvo/coaches.html').cloned, true);
+});
+
+test('the page can drop the kept shell (for a sign-out): EluvoApp.forgetShell deletes Eluvo\'s caches only', async () => {
+  const names = new Set(['eluvo-shell-abc', 'eluvo-shell-def', 'something-else']);
+  const { win } = shell('home', { caches: { keys: async () => [...names], delete: async (n) => names.delete(n) } });
+  assert.equal(await win.EluvoApp.forgetShell(), 2);
+  assert.deepEqual([...names], ['something-else']);
+  const none = shell('home').win;   // a browser with no Cache API
+  assert.equal(await none.EluvoApp.forgetShell(), 0);
 });
 
 // ---------- the server serves the new files ----------

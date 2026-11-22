@@ -86,6 +86,15 @@
       top.appendChild(b);
       return b;
     },
+    // Drops the kept copy of the shell (sw.js), for a sign-out: resolves with how many caches went. Only Eluvo's own.
+    forgetShell: function () {
+      var c = window.caches;
+      if (!c || !c.keys) return Promise.resolve(0);
+      return c.keys().then(function (names) {
+        var mine = names.filter(function (n) { return n.indexOf('eluvo-shell-') === 0; });
+        return Promise.all(mine.map(function (n) { return c.delete(n); })).then(function () { return mine.length; });
+      }).catch(function () { return 0; });
+    },
     setTitle: function (t) { var p = top.querySelector('.app-title'); if (p) p.textContent = t; },
     inCall: function (on) { body.classList.toggle('app-incall', !!on); }
   };
