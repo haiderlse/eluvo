@@ -98,6 +98,6 @@ test('the account pages and everything the server says or is told about itself n
   }
   // the words a person reads on the way in
   assert.match(read('account/index.html'), /Sign in to talk to Kim/);
-  assert.match(read('account/signup.html'), /Your answers help Kim, your AI guide/);
+  assert.match(read('account/signup.html'), /Your answers help Kim, your AI professional/);
   assert.match(read('server/profile/privacy-v2.txt'), /conversations with Kim/);
 });

@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { startServer, api, signUp } from './helpers/spawn-server.mjs';
 import { loadSchema, fieldOf } from '../profile/schema.mjs';
 import { legalText } from '../profile/legal.mjs';
+import { fakeDocument, toHtml } from './helpers/fake-dom.mjs';
 
 const Account = createRequire(import.meta.url)('../../account/account.js');
 // A page, with the script that is its own (account/<name>.page.js) after it: the page's words and its code are checked together.
@@ -15,6 +16,9 @@ const read = (file) => {
   const own = file.replace(/\.html$/, '.page.js');
   return /^account\/[a-z]+\.html$/.test(file) && fs.existsSync(own) ? `${text}\n${fs.readFileSync(own, 'utf8')}` : text;
 };
+// The sign-up form as markup: what Account.signupForm builds with DOM methods, written out with everything escaped.
+const esc = (text) => String(text).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const formHtml = (fields, options) => toHtml(Account.signupForm(fakeDocument(), fields, options));
 const cleanups = [];
 after(async () => { for (const fn of cleanups.reverse()) await fn(); });
 
@@ -129,24 +133,27 @@ function checkForm(html, name) {
 test('the sign-up page has a label for every input and a legend for every group', () => {
   const page = read('account/signup.html');
   const fields = stage1();
-  const built = Account.signupFormHtml(fields);
+  const built = formHtml(fields);
   assert.ok(page.includes('id="signupForm"') && page.includes('id="fields"'));
   const { sets } = checkForm(built, 'the sign-up form');
   assert.ok(sets >= 10, `${sets} groups`);
 
   // the sheet's wording, never retyped: every label and value shown comes from the fields
-  for (const f of fields) assert.ok(built.includes(Account.escapeHtml(f.label)), f.label);
+  for (const f of fields) assert.ok(built.includes(esc(f.label)), f.label);
   for (const name of ['age_band', 'start_option', 'situation', 'experience_level', 'world', 'pace_preference', 'accessibility_prefs', 'referral_source', 'consent_parts_work']) {
-    for (const value of fieldOf(name).values) assert.ok(built.includes(`value="${Account.escapeHtml(value)}"`), `${name}: ${value}`);
+    for (const value of fieldOf(name).values) assert.ok(built.includes(`value="${esc(value)}"`), `${name}: ${value}`);
   }
   for (const value of ['Office and admin (more to come)', 'I want to get a job ASAP', 'What should I call you?']) assert.ok(!page.includes(value), `"${value}" is not typed into the page`);
-  assert.equal(Account.escapeHtml(`<b a="1">&'`), '&lt;b a=&quot;1&quot;&gt;&amp;&#39;');
-  assert.ok(Account.signupFormHtml([{ name: 'first_name', label: '<img src=x onerror=alert(1)>', type: 'text', requirement: 'Essential', stage: 1 }]).includes('&lt;img'));
+  // nothing is ever parsed as markup: a label that looks like a tag is text, and the form is built with no HTML at all
+  const evilLabel = Account.signupForm(fakeDocument(), [{ name: 'first_name', label: '<img src=x onerror=alert(1)>', type: 'text', requirement: 'Essential', stage: 1 }]);
+  assert.ok(toHtml(evilLabel).includes('&lt;img') && !toHtml(evilLabel).includes('<img'));
+  assert.equal(Account.signupFormHtml, undefined, 'no builder of markup is left');
+  assert.equal(Account.escapeHtml, undefined);
   // a field's name is escaped too, wherever it lands: an id, a name attribute, a for
   for (const name of ['first_name', 'age_band', 'consent_terms', 'consent_parts_work', 'world', 'email']) {
     const evil = fields.map((f) => (f.name === name ? { ...f, name: `${name}"><script>alert(1)</script>` } : f));
-    const out = Account.signupFormHtml(Object.assign(evil, {}));
-    const direct = Account.signupFormHtml([{ ...fields.find((f) => f.name === name), name: `x"><script>alert(1)</script>` }]);
+    const out = formHtml(Object.assign(evil, {}));
+    const direct = formHtml([{ ...fields.find((f) => f.name === name), name: `x"><script>alert(1)</script>` }]);
     assert.ok(!out.includes('<script>') && !direct.includes('<script>'), name);
   }
   // a group of radio buttons is a radiogroup named by its legend
@@ -163,7 +170,7 @@ test('the sign-up page has a label for every input and a legend for every group'
   assert.match(built, /<fieldset id="guardian" hidden>/); // shown only for "17 and under"
   // the owner's setup code is asked for only when the page is opened with ?setup=1
   assert.ok(!built.includes('setup_token'));
-  const withSetup = Account.signupFormHtml(fields, { setup: true });
+  const withSetup = formHtml(fields, { setup: true });
   checkForm(withSetup, 'the sign-up form with a setup code');
   assert.match(withSetup, /<label for="f-setup_token">Setup code<\/label>/);
   assert.match(withSetup, /<input type="password" id="f-setup_token" name="setup_token" autocomplete="off"/);
@@ -195,9 +202,7 @@ test('the sign-in page is a labelled form with a way to sign up and a line about
   for (const html of [page, legal, read('account/signup.html')]) {
     assert.ok(!/—/.test(html));
     assert.ok(!/\son[a-z]+="/.test(html), 'no inline handlers');
-    // what the server sends is put on the page as text; the one innerHTML is the form built from escaped fields
-    const raw = html.match(/\.innerHTML\s*=[^;]*;/g) ?? [];
-    assert.ok(raw.every((line) => line.includes('Account.signupFormHtml(')), JSON.stringify(raw));
+    assert.ok(!/innerHTML/.test(html), 'what the server sends is put on the page as text: no markup is ever built from it');
   }
 });
 
@@ -545,16 +550,17 @@ test('a problem marks its input, or the whole group for radio buttons, and ties 
 test('the pages show the server\'s own words for a 429, which say how long to wait', () => {
   for (const file of ['account/index.html', 'account/signup.html']) {
     const page = read(file);
-    assert.ok(!/rate_limited/.test(page), `${file}: no wait of its own`);
     assert.match(page, /message: b\.message \|\|/, file);
+    // the one place a page has words of its own for it: a LinkedIn sign-in sent back here as #error=rate_limited
+    assert.ok(!/rate_limited/.test(page.replace(/^\s*rate_limited: 'Too many tries\. Wait 15 minutes, then try again\.'\s*$/m, '')), `${file}: no wait of its own`);
   }
 });
 
 test('Low 7: the account pages are sent with a strict content policy and no referrer, and they keep to it: no script in the page itself, nothing loaded from anywhere but this site and the font service', async () => {
   const s = await startServer({ OWNER_EMAIL: 'owner@example.com' });
   try {
-    const CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
-    for (const p of ['/account/', '/account/index.html', '/account/signup.html', '/account/legal.html', '/account/account.js', '/account/index.page.js', '/account/signup.page.js', '/account/legal.page.js']) {
+    const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    for (const p of ['/account/', '/account/index.html', '/account/signup.html', '/account/legal.html', '/account/account.css', '/account/account.js', '/account/index.page.js', '/account/signup.page.js', '/account/legal.page.js']) {
       const r = await fetch(s.base + p);
       await r.arrayBuffer();
       assert.deepEqual([r.status, r.headers.get('content-security-policy'), r.headers.get('referrer-policy'), r.headers.get('x-content-type-options'), r.headers.get('cache-control')], [200, CSP, 'no-referrer', 'nosniff', 'no-store'], p);
@@ -566,10 +572,13 @@ test('Low 7: the account pages are sent with a strict content policy and no refe
     await s.stop();
   }
   // what the pages are made of, so the policy is not broken by the pages it protects
+  const EXTRA_SCRIPTS = {};
   for (const name of ['index', 'signup', 'legal']) {
     const html = fs.readFileSync(`account/${name}.html`, 'utf8');
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
-    assert.deepEqual(scripts.map((m) => [m[1].trim(), m[2].trim()]), [['src="account.js"', ''], [`src="${name}.page.js"`, '']], `${name}.html: every script is a file of this site`);
+    assert.deepEqual(scripts.map((m) => [m[1].trim(), m[2].trim()]), [['src="../app.js"', ''], ['src="account.js"', ''], ...(EXTRA_SCRIPTS[name] ?? []).map((f) => [`src="${f}"`, '']), [`src="${name}.page.js"`, '']], `${name}.html: every script is a file of this site`);
+    assert.ok(!/<style\b|\sstyle="/.test(html), `${name}.html: its styles are files too (../app.css and account.css), none written in the page`);
+    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((m) => m[1]).filter((u) => !u.startsWith('https:')), ['../app.css', 'account.css'], name);
     assert.ok(!/\son[a-z]+\s*=/i.test(html.replace(/<style[\s\S]*?<\/style>/g, '')), `${name}.html: no inline handlers`);
     assert.ok(!/javascript:/i.test(html));
     const loaded = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => /^(https?:)?\/\//.test(u));

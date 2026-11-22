@@ -4,7 +4,8 @@
 //   quest.html                 "Call an AI professional": the source page inside the app shell, with the Live scripts
 //   server/rules-kim-<mode>.txt  Kim's instructions for C-Quest and for free chat, used by the server on a call
 //   server/rules.txt           the C-Quest set again, for /api/chat
-//   every page                 the top bar and the tab bar, copied in from tools/shell.html
+//   every page                 the top bar and the tab bar, copied in from tools/shell.html (the account pages too,
+//                              with the site's addresses one folder up)
 //   sw.js                      only its VERSION line: a hash of the shell's files, so a release replaces the old cache
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -42,14 +43,19 @@ const shellPart = (name) => {
 };
 const SHELL_TOP = shellPart("top"), SHELL_TABS = shellPart("tabs");
 const APP_JS = '<script src="app.js"></script>';
-function withShell(html, file) {
+// The account pages live one folder down (account/): the same two parts, with each of the site's own addresses one
+// level up (index.html becomes ../index.html; the skip link's #main stays).
+const up = (html) => html.replace(/\b(href|src)="(?![a-z]+:|#|\/|\.\.\/)([^"]+)"/g, '$1="../$2"');
+function withShell(html, file, { deep = false } = {}) {
+  const appJs = deep ? up(APP_JS) : APP_JS, top = deep ? up(SHELL_TOP) : SHELL_TOP, tabs = deep ? up(SHELL_TABS) : SHELL_TABS;
   const bare = html.replace(/<!-- shell:(top|tabs) -->[\s\S]*?<!-- \/shell:\1 -->\n?/g, "");
-  if (bare.split(APP_JS).length !== 2 || bare.split("</main>").length !== 2) throw new Error(`${file} needs one ${APP_JS} and one </main>`);
-  return bare.replace(APP_JS, () => SHELL_TOP + "\n" + APP_JS).replace("</main>", () => "</main>\n" + SHELL_TABS);
+  if (bare.split(appJs).length !== 2 || bare.split("</main>").length !== 2) throw new Error(`${file} needs one ${appJs} and one </main>`);
+  return bare.replace(appJs, () => top + "\n" + appJs).replace("</main>", () => "</main>\n" + tabs);
 }
 const STATIC_PAGES = ["index.html", "coaches.html", "providers.html", "more.html", "offline.html"];   // written by hand
-for (const f of STATIC_PAGES) {
-  const file = path.join(root, f), html = fs.readFileSync(file, "utf8"), next = withShell(html, f);
+const ACCOUNT_PAGES = ["account/index.html", "account/signup.html", "account/legal.html"];   // written by hand, one folder down
+for (const f of [...STATIC_PAGES, ...ACCOUNT_PAGES]) {
+  const file = path.join(root, f), html = fs.readFileSync(file, "utf8"), next = withShell(html, f, { deep: ACCOUNT_PAGES.includes(f) });
   if (next !== html) fs.writeFileSync(file, next);
 }
 

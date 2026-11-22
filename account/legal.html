@@ -4,61 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#3B2E6B">
 <link rel="icon" type="image/png" href="../favicon.png">
-<title>Terms and privacy · Eluvo C-Quest</title>
+<title>Terms and privacy · Eluvo</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Figtree:wght@400;500;600;700&display=swap">
-<style>
-  :root{--bg:#FBF9F5;--surface:#FFFFFF;--surface-2:#F1EEF8;--ink:#1F1A3A;--muted:#5A5670;--line:#E7E3DA;--band:#3B2E6B;--on-band:#FFFFFF;--accent:#3B2E6B;--gold:#F4B205;--on-gold:#1F1A3A;--warn-soft:#FBE7E2;--warn-ink:#7A2414;--warn-line:#F1B9AD;
-    --display:"Outfit","Segoe UI",Helvetica,Arial,sans-serif;--text:"Figtree","Segoe UI",Helvetica,Arial,sans-serif;color-scheme:light}
-  @media (prefers-color-scheme: dark){:root{--bg:#15112A;--surface:#201A3B;--surface-2:#2A2349;--ink:#F3F0FA;--muted:#B8B2CF;--line:#3A3259;--band:#241C47;--accent:#C3B8F0;--warn-soft:#45201B;--warn-ink:#F6C3B8;--warn-line:#7A3A30;color-scheme:dark}}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--text)}
-  [hidden]{display:none!important}
-  .bar{background:var(--band);color:var(--on-band)}
-  .bar .in{max-width:680px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:8px}
-  .logo{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:800;font-size:1.2rem;color:inherit;text-decoration:none}
-  .logo svg{width:26px;height:26px}
-  .logo span{font-weight:600;opacity:.85}
-  main{max-width:680px;margin:0 auto;padding:24px 16px 64px}
-  h1{font-family:var(--display);font-size:1.7rem;line-height:1.2;margin:0 0 6px}
-  h2{font-family:var(--display);font-size:1.25rem;margin:28px 0 8px}
-  p{margin:0 0 12px}
-  .muted,.hint{color:var(--muted)}
-  .hint{font-size:.92rem;margin:0 0 6px}
-  .opt{font-weight:400;color:var(--muted)}
-  a{color:var(--accent);font-weight:600}
-  fieldset{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:14px 16px 16px;margin:18px 0 0;min-width:0}
-  fieldset fieldset{border:0;padding:0;margin:14px 0 0;background:none}
-  legend{font-family:var(--display);font-weight:700;font-size:1.08rem;padding:0 6px}
-  fieldset fieldset legend{font-family:var(--text);font-size:1rem;padding:0;margin-bottom:4px}
-  .row{margin-top:12px}
-  .row label{display:block;font-weight:600;margin-bottom:4px}
-  input[type=text],input[type=email],input[type=password]{width:100%;font:inherit;color:inherit;background:var(--surface);border:2px solid var(--line);border-radius:10px;padding:10px 12px;min-height:46px}
-  .pick{display:flex;align-items:flex-start;gap:10px;padding:6px 0;flex-wrap:wrap}
-  .pick input{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:var(--band)}
-  .pick label{flex:1;min-width:0}
-  .pick a{flex-basis:100%;margin-left:32px;font-size:.92rem}
-  :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-  [aria-invalid=true]{border-color:var(--warn-ink)!important}
-  .btn{display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:700;padding:12px 22px;border-radius:12px;border:2px solid transparent;cursor:pointer;min-height:48px;background:var(--gold);color:var(--on-gold);margin-top:22px}
-  .btn[disabled]{opacity:.6;cursor:default}
-  #errors{margin-top:16px}
-  #errors.on{background:var(--warn-soft);color:var(--warn-ink);border:1px solid var(--warn-line);border-radius:12px;padding:12px 14px}
-  #errors ul{margin:6px 0 0;padding-left:20px}
-  #errors a{color:inherit}
-  .legal{white-space:pre-wrap;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
-</style>
+<link rel="stylesheet" href="../app.css">
+<link rel="stylesheet" href="account.css">
 </head>
-<body>
-<header class="bar"><div class="in"><a class="logo" href="../index.html" aria-label="Eluvo home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#B9AEE6"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#FFFFFF"/></svg>eluvo <span>C-Quest</span></a></div></header>
-<main>
-  <h1>Terms and privacy</h1>
-  <p class="muted">Plain words on what you agree to and what happens to what you tell us. <a href="signup.html">Back to sign-up</a></p>
-  <h2 id="terms" tabindex="-1">Terms <span class="opt" id="termsVersion"></span></h2>
-  <div class="legal" id="termsText">Loading…</div>
-  <h2 id="privacy" tabindex="-1">Privacy notice <span class="opt" id="privacyVersion"></span></h2>
-  <div class="legal" id="privacyText">Loading…</div>
+<body class="app" data-page="more" data-title="Terms and privacy" data-subpage>
+<!-- shell:top -->
+<a class="app-skip" href="#main">Skip to content</a>
+<header class="app-top"><a class="app-logo" href="../index.html" aria-label="Eluvo home"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#B9AEE6"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#FFFFFF"/></svg><span>eluvo</span></a><p class="app-title"></p></header>
+<!-- /shell:top -->
+<script src="../app.js"></script>
+<main class="app-main" id="main" tabindex="-1">
+  <div class="app-pad acct">
+    <h1 class="app-h1">Terms and privacy</h1>
+    <p class="lead">Plain words on what you agree to and what happens to what you tell us. <a href="signup.html">Back to sign-up</a></p>
+    <section class="app-card stack" aria-labelledby="terms">
+      <h2 class="app-h2" id="terms" tabindex="-1">Terms <span class="opt" id="termsVersion"></span></h2>
+      <div class="legal" id="termsText">Loading…</div>
+    </section>
+    <section class="app-card stack" aria-labelledby="privacy">
+      <h2 class="app-h2" id="privacy" tabindex="-1">Privacy notice <span class="opt" id="privacyVersion"></span></h2>
+      <div class="legal" id="privacyText">Loading…</div>
+    </section>
+  </div>
 </main>
+<!-- shell:tabs -->
+<nav class="app-tabs" aria-label="Sections">
+<a class="app-tab" href="../quest.html" data-tab="ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3z"/><path d="m16.5 10.5 4-2.5v8l-4-2.5"/></svg><span>AI professional</span></a>
+<a class="app-tab" href="../index.html" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 11.2 12 4l8 7.2"/><path d="M6.2 9.8V19a1 1 0 0 0 1 1h9.6a1 1 0 0 0 1-1V9.8"/><path d="M10 20v-5h4v5"/></svg><span>Home</span></a>
+<a class="app-tab" href="../coaches.html" data-tab="pros"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.4-3.3 2.8-5.2 6-5.2s5.6 1.9 6 5.2"/><circle cx="17" cy="9.5" r="2.5"/><path d="M17.2 14.3c2.2.2 3.6 1.7 3.9 4.2"/></svg><span>Professionals</span></a>
+<a class="app-tab" href="../more.html" data-tab="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></a>
+</nav>
+<!-- /shell:tabs -->
 <script src="account.js"></script>
 <script src="legal.page.js"></script>
 </body>

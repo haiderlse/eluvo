@@ -70,7 +70,10 @@
 
   // ---------- the service worker: the shell opens fast, and offline says so (never /api, /avatar or media: see sw.js) ----------
   if ('serviceWorker' in window.navigator && /^https?:$/.test(window.location.protocol)) {
-    window.addEventListener('load', function () { window.navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    // sw.js sits beside this file, wherever the page is (the account pages are one folder down), so its scope is the whole site
+    var swUrl = 'sw.js';
+    try { if (d.currentScript && d.currentScript.src) swUrl = new URL('sw.js', d.currentScript.src).href; } catch (e) {}
+    window.addEventListener('load', function () { window.navigator.serviceWorker.register(swUrl).catch(function () {}); });
   }
 
   window.EluvoApp = {
