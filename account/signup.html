@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="../favicon.png">
+<title>Sign up · Eluvo C-Quest</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+  :root{--bg:#FBF9F5;--surface:#FFFFFF;--surface-2:#F1EEF8;--ink:#1F1A3A;--muted:#5A5670;--line:#E7E3DA;--band:#3B2E6B;--on-band:#FFFFFF;--accent:#3B2E6B;--gold:#F4B205;--on-gold:#1F1A3A;--warn-soft:#FBE7E2;--warn-ink:#7A2414;--warn-line:#F1B9AD;
+    --display:"Outfit","Segoe UI",Helvetica,Arial,sans-serif;--text:"Figtree","Segoe UI",Helvetica,Arial,sans-serif;color-scheme:light}
+  @media (prefers-color-scheme: dark){:root{--bg:#15112A;--surface:#201A3B;--surface-2:#2A2349;--ink:#F3F0FA;--muted:#B8B2CF;--line:#3A3259;--band:#241C47;--accent:#C3B8F0;--warn-soft:#45201B;--warn-ink:#F6C3B8;--warn-line:#7A3A30;color-scheme:dark}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--text)}
+  [hidden]{display:none!important}
+  .bar{background:var(--band);color:var(--on-band)}
+  .bar .in{max-width:680px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:8px}
+  .logo{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:800;font-size:1.2rem;color:inherit;text-decoration:none}
+  .logo svg{width:26px;height:26px}
+  .logo span{font-weight:600;opacity:.85}
+  main{max-width:680px;margin:0 auto;padding:24px 16px 64px}
+  h1{font-family:var(--display);font-size:1.7rem;line-height:1.2;margin:0 0 6px}
+  h2{font-family:var(--display);font-size:1.25rem;margin:28px 0 8px}
+  p{margin:0 0 12px}
+  .muted,.hint{color:var(--muted)}
+  .hint{font-size:.92rem;margin:0 0 6px}
+  .opt{font-weight:400;color:var(--muted)}
+  a{color:var(--accent);font-weight:600}
+  fieldset{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:14px 16px 16px;margin:18px 0 0;min-width:0}
+  fieldset fieldset{border:0;padding:0;margin:14px 0 0;background:none}
+  legend{font-family:var(--display);font-weight:700;font-size:1.08rem;padding:0 6px}
+  fieldset fieldset legend{font-family:var(--text);font-size:1rem;padding:0;margin-bottom:4px}
+  .row{margin-top:12px}
+  .row label{display:block;font-weight:600;margin-bottom:4px}
+  input[type=text],input[type=email],input[type=password]{width:100%;font:inherit;color:inherit;background:var(--surface);border:2px solid var(--line);border-radius:10px;padding:10px 12px;min-height:46px}
+  .pick{display:flex;align-items:flex-start;gap:10px;padding:6px 0;flex-wrap:wrap}
+  .pick input{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:var(--band)}
+  .pick label{flex:1;min-width:0}
+  .pick a{flex-basis:100%;margin-left:32px;font-size:.92rem}
+  :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+  [aria-invalid=true]{border-color:var(--warn-ink)!important}
+  .btn{display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:700;padding:12px 22px;border-radius:12px;border:2px solid transparent;cursor:pointer;min-height:48px;background:var(--gold);color:var(--on-gold);margin-top:22px}
+  .btn[disabled]{opacity:.6;cursor:default}
+  #errors{margin-top:16px}
+  #errors.on{background:var(--warn-soft);color:var(--warn-ink);border:1px solid var(--warn-line);border-radius:12px;padding:12px 14px}
+  #errors ul{margin:6px 0 0;padding-left:20px}
+  #errors a{color:inherit}
+  .legal{white-space:pre-wrap;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+</style>
+</head>
+<body>
+<header class="bar"><div class="in"><a class="logo" href="../index.html" aria-label="Eluvo home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="20" width="8" height="10" rx="2.2" fill="#F4B205"/><rect x="12" y="12" width="8" height="18" rx="2.2" fill="#B9AEE6"/><rect x="22" y="3" width="8" height="27" rx="2.2" fill="#FFFFFF"/></svg>eluvo <span>C-Quest</span></a></div></header>
+<main>
+  <h1>Make your account</h1>
+  <p class="muted">Your answers help Ali, your AI guide, talk with you in a way that fits. Already have an account? <a href="index.html" id="toSignin">Sign in</a>.</p>
+  <form id="signupForm" novalidate>
+    <div id="fields"><p class="muted" id="loading">Loading the questions…</p></div>
+    <div id="errors" role="alert" aria-live="assertive" tabindex="-1"></div>
+    <button class="btn" type="submit" id="go" disabled>Make my account</button>
+  </form>
+</main>
+<script src="account.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  // Problems go in the live region as a list; each one links to its input. Text is set as text.
+  function showProblems(problems, targetOf) {
+    var box = $('errors');
+    box.textContent = '';
+    box.className = problems.length ? 'on' : '';
+    Array.prototype.forEach.call(document.querySelectorAll('[aria-invalid]'), function (el) { el.removeAttribute('aria-invalid'); });
+    if (!problems.length) return;
+    var lead = document.createElement('strong');
+    lead.textContent = problems.length === 1 ? 'One thing to fix:' : problems.length + ' things to fix:';
+    var list = document.createElement('ul');
+    var first = null;
+    problems.forEach(function (p) {
+      var target = targetOf(p.field);
+      var item = document.createElement('li');
+      if (target) {
+        var link = document.createElement('a');
+        link.href = '#' + target.id;
+        link.textContent = p.message;
+        link.addEventListener('click', function (e) { e.preventDefault(); target.focus(); });
+        item.appendChild(link);
+        target.setAttribute('aria-invalid', 'true');
+        first = first || target;
+      } else item.textContent = p.message;
+      list.appendChild(item);
+    });
+    box.appendChild(lead);
+    box.appendChild(list);
+    if (first) first.focus(); else box.scrollIntoView();
+  }
+  // A pilot may sit behind an access code. It is entered on the quest page and kept for this tab.
+  function needCode() {
+    return [{ field: '', message: 'This preview is by invitation. Open the quest page, enter your access code, then come back here.' }];
+  }
+  var form = $('signupForm');
+  var fields = [];
+  var versions = {};
+  var search = location.search;
+  $('toSignin').href = 'index.html' + (new URLSearchParams(search).get('next') ? '?next=' + encodeURIComponent(Account.nextUrl(search)) : '');
+
+  function picked(name) {
+    var el = form.querySelector('input[name="' + name + '"]:checked');
+    return el ? el.value : '';
+  }
+  function pickedAll(name) {
+    return Array.prototype.map.call(form.querySelectorAll('input[name="' + name + '"]:checked'), function (el) { return el.value; });
+  }
+  function ticked(id) {
+    var el = $(id);
+    return Boolean(el && el.checked);
+  }
+  function value(id) {
+    var el = $(id);
+    return el ? el.value : '';
+  }
+  function read() {
+    var data = {
+      email: value('f-email').trim(), password: value('f-password'), first_name: value('f-first_name').trim(), age_band: picked('age_band'),
+      start_option: picked('start_option'), situation: picked('situation'), experience_level: picked('experience_level'), world: picked('world'),
+      pace_preference: picked('pace_preference'), accessibility_prefs: pickedAll('accessibility_prefs'), referral_source: picked('referral_source'),
+      consents: { terms: ticked('f-consent_terms'), privacy: ticked('f-consent_privacy'), ai: ticked('f-consent_ai'), parts_work: picked('consent_parts_work') },
+      versions: versions
+    };
+    if (data.age_band === '17 and under') data.guardian = { name: value('f-guardian_name').trim(), agreed: ticked('f-guardian_consent') };
+    if ($('f-setup_token')) data.setup_token = value('f-setup_token').trim();
+    return data;
+  }
+  // The input to send someone to for a field's problem: its own box, or the first answer of its group.
+  function targetOf(field) {
+    if (field === 'guardian_consent') return $('f-guardian_name');
+    return $('f-' + field) || form.querySelector('input[name="' + field + '"]');
+  }
+  function showGuardian() {
+    var box = $('guardian');
+    if (box) box.hidden = picked('age_band') !== '17 and under';
+  }
+
+  Promise.all([Account.api('/api/schema/stage1'), Account.api('/api/legal/terms'), Account.api('/api/legal/privacy')]).then(function (r) {
+    if (!r[0].ok || !r[1].ok || !r[2].ok) {
+      $('loading').textContent = 'Sign-up is not switched on for this site yet.';
+      return;
+    }
+    fields = r[0].body.fields;
+    versions = { terms: r[1].body.version, privacy: r[2].body.version };
+    // Built from the server's own field list; every label and value is escaped by signupFormHtml.
+    $('fields').innerHTML = Account.signupFormHtml(fields, { setup: new URLSearchParams(search).get('setup') === '1' });
+    $('go').disabled = false;
+    form.addEventListener('change', showGuardian);
+    showGuardian();
+  });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var data = read();
+    var problems = Account.signupProblems(data, fields);
+    showProblems(problems, targetOf);
+    if (problems.length) return;
+    $('go').disabled = true;
+    Account.api('/api/auth/signup', { body: data }).then(function (r) {
+      if (r.ok) {
+        location.assign(Account.nextUrl(search));
+        return;
+      }
+      $('go').disabled = false;
+      var b = r.body || {};
+      if (b.error === 'need_code') showProblems(needCode(), targetOf);
+      else if (b.error === 'consent_outdated') showProblems([{ field: 'consent_terms', message: 'The terms have changed. Load this page again to read the new ones.' }], targetOf);
+      else if (b.error === 'email_taken') showProblems([{ field: 'email', message: 'There is already an account for that email. Sign in instead.' }], targetOf);
+      else if (b.error === 'rate_limited') showProblems([{ field: '', message: 'Too many tries. Wait a few minutes, then try again.' }], targetOf);
+      else showProblems([{ field: b.field || '', message: b.message || 'That did not work. Check your answers and try again.' }], targetOf);
+    });
+  });
+})();
+</script>
+</body>
+</html>

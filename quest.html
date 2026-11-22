@@ -848,9 +848,30 @@
   function bootSite(){
     if(typeof window.ELUVO_API!=='string'){unavailable();return}
     site.base=window.ELUVO_API.replace(/\/+$/,'');try{site.code=sessionStorage.getItem('eluvo-code')||''}catch(e){}
+    function enter(h){if(h.locked&&!h.unlocked)askCode();else siteReady(h)}
+    function needSignIn(){   // accounts are on and nobody is signed in: say so, and stop
+      composer.hidden=true;var o=$('offline');o.hidden=false;o.textContent='Sign in to talk to Ali. ';
+      var a=node('a','linkb','Sign in');a.href='account/index.html?next=/quest.html';o.appendChild(a);o.appendChild(document.createTextNode(' · '));
+      var b=node('a','linkb','Make an account');b.href='account/signup.html';o.appendChild(b);
+    }
+    function signedIn(){   // two small links in the top bar
+      var help=$('helpBtn'),p=node('a','tool','Your profile'),out=node('button','tool','Sign out');
+      p.href='account/profile.html';p.style.cssText='text-decoration:none;display:inline-flex;align-items:center;box-sizing:border-box';out.type='button';
+      out.addEventListener('click',function(){
+        var again=function(){location.reload()};
+        siteFetch('/api/auth/logout',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(again,again);
+      });
+      help.parentNode.insertBefore(p,help);help.parentNode.insertBefore(out,help);
+    }
     siteFetch('/api/health').then(function(r){return r.ok?r.json():Promise.reject()}).then(function(h){
       if(!h||(!h.chat&&h.live!==true)){unavailable('nokey');return}
-      site.health=h;if(h.locked&&!h.unlocked)askCode();else siteReady(h);
+      site.health=h;
+      if(!h.accounts){enter(h);return}
+      return siteFetch('/api/me').then(function(r){
+        if(r.status===401){needSignIn();return}
+        if(!r.ok)return Promise.reject();
+        signedIn();enter(h);
+      });
     }).catch(unavailable);
   }
 

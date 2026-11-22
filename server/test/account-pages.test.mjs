@@ -1,0 +1,271 @@
+// The sign-up and sign-in pages, their helpers, the legal texts and the page's sign-in gate.
+// Run from the repo root, as the other page tests are.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { startServer, api, signUp } from './helpers/spawn-server.mjs';
+import { loadSchema, fieldOf } from '../profile/schema.mjs';
+import { legalText } from '../profile/legal.mjs';
+
+const Account = createRequire(import.meta.url)('../../account/account.js');
+const read = (file) => fs.readFileSync(file, 'utf8');
+const cleanups = [];
+after(async () => { for (const fn of cleanups.reverse()) await fn(); });
+
+const stage1 = () => [...loadSchema().fields.filter((f) => f.stage === 1), fieldOf('consent_parts_work')];
+const good = (overrides = {}) => ({
+  email: 'sam@example.com', password: 'correct horse battery', first_name: 'Sam', age_band: '18 to 25', start_option: 'I want to grow my confidence',
+  situation: 'Studying', experience_level: 'None yet', world: 'Retail', consents: { terms: true, privacy: true, ai: true, parts_work: 'Yes' }, ...overrides,
+});
+
+test('signupProblems flags a missing answer, a short password and a missing guardian, with the sheet\'s labels', () => {
+  const fields = stage1();
+  assert.deepEqual(Account.signupProblems(good(), fields), []);
+  assert.deepEqual(Account.signupProblems(good({ pace_preference: 'Normal', accessibility_prefs: ['Larger text'], referral_source: 'Friend' }), fields), []);
+
+  const one = (overrides) => {
+    const problems = Account.signupProblems(good(overrides), fields);
+    assert.equal(problems.length, 1, JSON.stringify(problems));
+    return problems[0];
+  };
+  const missing = one({ world: '' });
+  assert.equal(missing.field, 'world');
+  assert.ok(missing.message.includes(fieldOf('world').label), missing.message); // the sheet's own question
+  assert.equal(one({ first_name: '   ' }).field, 'first_name');
+  assert.ok(one({ first_name: undefined }).message.includes('What should I call you?'));
+  assert.equal(one({ first_name: 'x'.repeat(25) }).field, 'first_name');
+  assert.equal(one({ age_band: '18-25' }).field, 'age_band');
+  assert.equal(one({ pace_preference: 'Warp speed' }).field, 'pace_preference');
+  assert.equal(one({ accessibility_prefs: ['Dark mode'] }).field, 'accessibility_prefs');
+
+  const short = one({ password: 'short' });
+  assert.equal(short.field, 'password');
+  assert.match(short.message, /10/);
+  assert.equal(one({ password: ' '.repeat(12) }).field, 'password');
+  assert.equal(one({ password: 'x'.repeat(201) }).field, 'password');
+  assert.equal(one({ password: 'sam@example.com' }).field, 'password');
+  assert.equal(one({ email: 'sam@example' }).field, 'email');
+  assert.equal(one({ email: '' }).field, 'email');
+
+  const young = { age_band: '17 and under' };
+  const guardian = one(young);
+  assert.equal(guardian.field, 'guardian_consent');
+  assert.ok(guardian.message.includes('parent or guardian'), guardian.message);
+  assert.equal(one({ ...young, guardian: { name: 'Kim Lee', agreed: false } }).field, 'guardian_consent');
+  assert.equal(one({ ...young, guardian: { name: '  ', agreed: true } }).field, 'guardian_consent');
+  assert.equal(one({ ...young, guardian: { name: 'x'.repeat(61), agreed: true } }).field, 'guardian_consent');
+  assert.deepEqual(Account.signupProblems(good({ ...young, guardian: { name: 'Kim Lee', agreed: true } }), fields), []);
+  assert.deepEqual(Account.signupProblems(good({ guardian: undefined }), fields), []); // an adult needs none
+
+  for (const kind of ['terms', 'privacy', 'ai']) {
+    const p = one({ consents: { terms: true, privacy: true, ai: true, parts_work: 'Yes', [kind]: false } });
+    assert.equal(p.field, `consent_${kind}`);
+    assert.ok(p.message.includes(fieldOf(`consent_${kind}`).label), p.message);
+  }
+  assert.equal(one({ consents: { terms: true, privacy: true, ai: true } }).field, 'consent_parts_work');
+  assert.equal(one({ consents: { terms: true, privacy: true, ai: true, parts_work: 'Maybe' } }).field, 'consent_parts_work');
+
+  // everything wrong at once: one problem per answer, in the order of the form
+  const all = Account.signupProblems({}, fields).map((p) => p.field);
+  assert.deepEqual(all, ['email', 'password', 'first_name', 'age_band', 'consent_terms', 'consent_privacy', 'consent_ai', 'consent_parts_work', 'start_option', 'situation', 'experience_level', 'world']);
+  assert.deepEqual(Account.signupProblems(null, fields).map((p) => p.field), all);
+});
+
+test('signupProblems agrees with the server on which answer is wrong', async () => {
+  const s = await startServer({ OWNER_EMAIL: 'owner@example.com' });
+  cleanups.push(s.stop);
+  const fields = (await (await api(s.base, '/api/schema/stage1')).json()).fields;
+  const cases = [{ world: 'Mining' }, { first_name: 'x'.repeat(25) }, { password: 'short' }, { age_band: '17 and under' }, { email: 'nope' },
+    { consents: { terms: true, privacy: false, ai: true, parts_work: 'Yes' } }, { consents: { terms: true, privacy: true, ai: true } }, { accessibility_prefs: ['Dark mode'] }];
+  for (const overrides of cases) {
+    const form = { ...good(overrides), versions: { terms: 'v1', privacy: 'v1' } };
+    const r = await api(s.base, '/api/auth/signup', { method: 'POST', body: form });
+    assert.equal(r.status, 400, JSON.stringify(overrides));
+    assert.equal((await r.json()).field, Account.signupProblems(form, fields)[0].field, JSON.stringify(overrides));
+  }
+});
+
+test('nextUrl refuses "//evil.com", "https://evil.com" and "javascript:"', () => {
+  const home = '/quest.html';
+  assert.equal(Account.nextUrl('?next=/quest.html'), '/quest.html');
+  assert.equal(Account.nextUrl('?next=%2Faccount%2Fprofile.html'), '/account/profile.html');
+  assert.equal(Account.nextUrl('?a=1&next=/quest.html?x=1%23top'), '/quest.html?x=1#top');
+  const safe = (got) => got.startsWith('/') && !got.startsWith('//') && !/[\\\u0000-\u001f]/.test(got) && new URL(got, 'https://site.example').origin === 'https://site.example';
+  for (const bad of ['//evil.com', 'https://evil.com', 'javascript:alert(1)', '/\\evil.com', '\\\\evil.com', '/%5Cevil.com', '%2F%2Fevil.com', '/\t/evil.com', '/\n/evil.com', ' /quest.html',
+    'quest.html', 'evil.com', '', '/', '/%2F%2Fevil.com/../..//evil.com', 'data:text/html,x', '/quest.html\u0000', '///evil.com', '/.//evil.com/..//evil.com', '/a/..//evil.com']) {
+    const got = Account.nextUrl(`?next=${encodeURIComponent(bad)}`);
+    assert.ok(got === home || safe(got), `${JSON.stringify(bad)} -> ${got}`);
+  }
+  for (const bad of ['//evil.com', 'https://evil.com', 'javascript:alert(1)', '/\\evil.com', '', '/a/..//evil.com']) assert.equal(Account.nextUrl(`?next=${encodeURIComponent(bad)}`), home, bad);
+  assert.equal(Account.nextUrl('?next=//evil.com'), home);
+  assert.equal(Account.nextUrl(''), home);
+  assert.equal(Account.nextUrl(undefined), home);
+  assert.equal(Account.nextUrl('?next=/a&next=//evil.com'), '/a'); // the first one, as the page reads it
+});
+
+// Every input, select and textarea has an id and a <label for> it; every fieldset has a legend.
+function checkForm(html, name) {
+  const labelled = new Set([...html.matchAll(/<label\b[^>]*\bfor="([^"]+)"/g)].map((m) => m[1]));
+  const controls = [...html.matchAll(/<(input|select|textarea)\b([^>]*)>/g)].filter((m) => !/\btype="hidden"/.test(m[2]));
+  assert.ok(controls.length > 0, `${name} has inputs`);
+  for (const [, tag, attrs] of controls) {
+    const id = /\bid="([^"]+)"/.exec(attrs)?.[1];
+    assert.ok(id, `${name}: ${tag} has an id`);
+    assert.ok(labelled.has(id), `${name}: #${id} has a label`);
+  }
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, `${name}: ids are unique`);
+  const sets = html.match(/<fieldset\b/g)?.length ?? 0;
+  assert.equal((html.match(/<fieldset\b[^>]*>\s*<legend\b/g) ?? []).length, sets, `${name}: every fieldset starts with a legend`);
+  return { controls, sets };
+}
+
+test('the sign-up page has a label for every input and a legend for every group', () => {
+  const page = read('account/signup.html');
+  const fields = stage1();
+  const built = Account.signupFormHtml(fields);
+  assert.ok(page.includes('id="signupForm"') && page.includes('id="fields"'));
+  const { sets } = checkForm(built, 'the sign-up form');
+  assert.ok(sets >= 10, `${sets} groups`);
+
+  // the sheet's wording, never retyped: every label and value shown comes from the fields
+  for (const f of fields) assert.ok(built.includes(Account.escapeHtml(f.label)), f.label);
+  for (const name of ['age_band', 'start_option', 'situation', 'experience_level', 'world', 'pace_preference', 'accessibility_prefs', 'referral_source', 'consent_parts_work']) {
+    for (const value of fieldOf(name).values) assert.ok(built.includes(`value="${Account.escapeHtml(value)}"`), `${name}: ${value}`);
+  }
+  for (const value of ['Office and admin (more to come)', 'I want to get a job ASAP', 'What should I call you?']) assert.ok(!page.includes(value), `"${value}" is not typed into the page`);
+  assert.equal(Account.escapeHtml(`<b a="1">&'`), '&lt;b a=&quot;1&quot;&gt;&amp;&#39;');
+  assert.ok(Account.signupFormHtml([{ name: 'first_name', label: '<img src=x onerror=alert(1)>', type: 'text', requirement: 'Essential', stage: 1 }]).includes('&lt;img'));
+
+  // the order of spec 6.3: account, name, age, agreements, guardian, the stage-1 choices
+  const order = ['id="f-email"', 'id="f-password"', 'id="f-first_name"', 'name="age_band"', 'id="f-consent_terms"', 'id="f-consent_privacy"', 'id="f-consent_ai"', 'name="consent_parts_work"',
+    'id="guardian"', 'name="start_option"', 'name="situation"', 'name="experience_level"', 'name="world"', 'name="pace_preference"', 'name="accessibility_prefs"', 'name="referral_source"'];
+  const at = order.map((mark) => built.indexOf(mark));
+  assert.ok(at.every((i) => i >= 0), JSON.stringify(order.filter((_, i) => at[i] < 0)));
+  assert.deepEqual([...at].sort((a, b) => a - b), at);
+
+  assert.match(built, /<fieldset id="guardian" hidden>/); // shown only for "17 and under"
+  // the owner's setup code is asked for only when the page is opened with ?setup=1
+  assert.ok(!built.includes('setup_token'));
+  const withSetup = Account.signupFormHtml(fields, { setup: true });
+  checkForm(withSetup, 'the sign-up form with a setup code');
+  assert.match(withSetup, /<label for="f-setup_token">Setup code<\/label>/);
+  assert.match(withSetup, /<input type="password" id="f-setup_token" name="setup_token" autocomplete="off"/);
+  assert.match(page, /get\('setup'\) === '1'/);
+
+  assert.match(built, /href="legal\.html#terms"/);
+  assert.match(built, /href="legal\.html#privacy"/);
+  assert.ok(built.includes('This part looks at the voices that hold you back at work or study. You can change this later.'));
+  assert.match(built, /<input type="password" id="f-password"[^>]*autocomplete="new-password"/);
+  assert.match(built, /<input type="email" id="f-email"[^>]*autocomplete="email"/);
+  assert.match(page, /<div[^>]*id="errors"[^>]*aria-live="(polite|assertive)"/);
+  assert.match(page, /<script src="account\.js"><\/script>/);
+  assert.match(page, /<html lang="en">/);
+  assert.ok(!/—/.test(page + built), 'no em dashes in what people read');
+});
+
+test('the sign-in page is a labelled form with a way to sign up and a line about forgotten passwords', () => {
+  const page = read('account/index.html');
+  checkForm(page, 'the sign-in page');
+  assert.match(page, /<input type="email" id="email"[^>]*autocomplete="email"/);
+  assert.match(page, /<input type="password" id="password"[^>]*autocomplete="current-password"/);
+  assert.match(page, /href="signup\.html"/);
+  assert.ok(page.includes('Forgot your password? Ask the person who runs this pilot for a reset link.'));
+  assert.ok(page.includes("That email or password didn't work. If you've tried several times, wait 15 minutes and try again.")); // one message for every failure
+  assert.match(page, /<div[^>]*id="errors"[^>]*aria-live=/);
+  const legal = read('account/legal.html');
+  assert.match(legal, /id="terms"/);
+  assert.match(legal, /id="privacy"/);
+  for (const html of [page, legal, read('account/signup.html')]) {
+    assert.ok(!/—/.test(html));
+    assert.ok(!/\son[a-z]+="/.test(html), 'no inline handlers');
+    // what the server sends is put on the page as text; the one innerHTML is the form built from escaped fields
+    const raw = html.match(/\.innerHTML\s*=[^;]*;/g) ?? [];
+    assert.ok(raw.every((line) => line.includes('Account.signupFormHtml(')), JSON.stringify(raw));
+  }
+});
+
+test('the page asks for sign-in only on the site, never in the artifact', () => {
+  const body = (html, name) => {
+    const at = html.indexOf(`function ${name}(`);
+    assert.ok(at >= 0, `${name}() not found`);
+    let depth = 0;
+    for (let i = html.indexOf('{', at); i < html.length; i += 1) {
+      if (html[i] === '{') depth += 1;
+      else if (html[i] === '}' && (depth -= 1) === 0) return html.slice(at, i + 1);
+    }
+    throw new Error(`${name}() is not closed`);
+  };
+  for (const file of ['artifact/c-quest.html', 'quest.html']) {
+    const html = read(file);
+    const boot = body(html, 'bootSite');
+    assert.match(boot, /h\.accounts/);
+    assert.match(boot, /\/api\/me/);
+    assert.ok(boot.includes('Sign in to talk to Ali.'), file);
+    assert.ok(boot.includes('account/index.html?next=/quest.html') && boot.includes('account/signup.html'), file);
+    assert.ok(boot.includes('account/profile.html') && boot.includes('Your profile') && boot.includes('Sign out'), file);
+    assert.match(boot, /\/api\/auth\/logout/);
+    // nothing about accounts anywhere else: the artifact path (window.claude) never reaches bootSite
+    const rest = html.replace(boot, '');
+    for (const mark of ['/api/me', 'h.accounts', 'Sign in to talk to Ali.', 'account/', '/api/auth/']) assert.ok(!rest.includes(mark), `${file}: "${mark}" outside bootSite`);
+    assert.match(rest, /if\(!c\|\|typeof c\.use!=='function'\)\{bootSite\(\);return\}/); // inside Claude, bootSite is never called
+  }
+  assert.equal(body(read('quest.html'), 'bootSite'), body(read('artifact/c-quest.html'), 'bootSite'), 'quest.html is rebuilt');
+});
+
+test('the privacy text says draft, names Anthropic, says pictures and audio are not stored, and says how to delete', () => {
+  const { version, text } = legalText('privacy');
+  assert.equal(version, 'v1');
+  assert.equal(text.split('\n')[0], 'Draft. Needs legal review before any pilot.');
+  const flat = text.replace(/\s+/g, ' ');
+  assert.match(flat, /Anthropic/);
+  assert.match(flat, /to write Ali's replies/);
+  assert.match(flat, /summary of each session/);
+  assert.match(flat, /Camera pictures and audio are not stored/);
+  assert.match(flat, /kept until you delete your account/); // how long the conversation text is kept
+  assert.match(flat, /Who can see it/);
+  assert.match(flat, /Every time the owner opens a conversation it is logged/);
+  assert.match(flat, /Download my data/);
+  assert.match(flat, /Delete my account/);
+  assert.match(flat, /\bCV\b/);
+  assert.match(flat, /LinkedIn/);
+  assert.match(flat, /The picture is thrown away/);
+  const terms = legalText('terms');
+  assert.equal(terms.text.split('\n')[0], 'Draft. Needs legal review before any pilot.');
+  assert.ok(terms.text.length > 400);
+  assert.match(terms.text, /not therapy/i);
+  for (const t of [text, terms.text]) {
+    assert.ok(!/—/.test(t), 'no em dashes');
+    assert.ok(!/\b(utilize|pursuant|herein|aforementioned)\b/i.test(t));
+    assert.ok(Math.max(...t.split('\n').map((l) => l.length)) <= 110, 'short lines');
+  }
+});
+
+test('GET /api/schema/stage1 returns the sheet\'s labels', async () => {
+  const s = await startServer({ OWNER_EMAIL: 'owner@example.com' });
+  cleanups.push(s.stop);
+  const r = await api(s.base, '/api/schema/stage1', { origin: null }); // no sign-in, no Origin: the sign-up page needs it first
+  assert.equal(r.status, 200);
+  const { fields } = await r.json();
+  assert.deepEqual(fields, JSON.parse(JSON.stringify(stage1())));
+  assert.deepEqual(fields.map((f) => f.name), ['email', 'first_name', 'age_band', 'consent_terms', 'consent_privacy', 'consent_ai', 'guardian_consent', 'start_option', 'situation',
+    'experience_level', 'world', 'pace_preference', 'accessibility_prefs', 'referral_source', 'consent_parts_work']);
+  assert.equal(fields.find((f) => f.name === 'world').label, 'Which kind of work would you like to try on?');
+  assert.equal((await api(s.base, '/api/schema/stage1', { method: 'POST', body: {} })).status, 405);
+  for (const p of ['/api/schema/stage5', '/api/schema/', '/api/schema']) {
+    const other = await api(s.base, p);
+    assert.ok([401, 404, 405].includes(other.status), `${p} ${other.status}`);
+    assert.ok(!(await other.text()).includes('linkedin_url'), p); // nothing but stage 1 is public
+  }
+
+  // the pages themselves are served, and a signed-up person can then be recognised
+  for (const [p, type] of [['/account/', 'text/html'], ['/account/index.html', 'text/html'], ['/account/signup.html', 'text/html'], ['/account/legal.html', 'text/html'], ['/account/account.js', 'text/javascript']]) {
+    const page = await fetch(s.base + p);
+    assert.equal(page.status, 200, p);
+    assert.ok(page.headers.get('content-type').startsWith(type), p);
+    await page.arrayBuffer();
+  }
+  const cookie = await signUp(s.base);
+  assert.equal((await api(s.base, '/api/me', { cookie })).status, 200);
+});

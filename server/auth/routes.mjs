@@ -1,6 +1,7 @@
-// Sign-up, sign-in, sign-out, password reset, "who am I" and the legal texts.
+// Sign-up, sign-in, sign-out, password reset, "who am I", the sign-up questions and the legal texts.
 // Nothing here logs an email, a password, a token or a profile value.
 import { validateField } from '../profile/validate.mjs';
+import { loadSchema, fieldOf } from '../profile/schema.mjs';
 import { CONSENT_VERSIONS, legalText } from '../profile/legal.mjs';
 import { isOwner } from '../profile/backend.mjs';
 import crypto from 'node:crypto';
@@ -16,6 +17,10 @@ const REQUIRED_CONSENTS = ['terms', 'privacy', 'ai'];
 const UNDER_18 = '17 and under';
 const MIN_SETUP_TOKEN = 24;
 const BAD_LOGIN = "That email or password didn't work. If you've tried several times, wait 15 minutes and try again.";
+
+// What the sign-up page asks: the sheet's stage-1 fields and the parts-work consent, with their
+// labels and allowed values, so the page never retypes them.
+const signupFields = () => [...loadSchema().fields.filter((f) => f.stage === 1), fieldOf('consent_parts_work')];
 
 const digest = (text) => crypto.createHash('sha256').update(text, 'utf8').digest();
 
@@ -208,13 +213,14 @@ export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, owne
     if (pathname.startsWith('/api/auth/')) return send(res, 404, { error: 'not_found' });
     if (req.method !== 'GET') return send(res, 405, { error: 'method_not_allowed' });
     if (pathname === '/api/me') return me(req, res);
+    if (pathname === '/api/schema/stage1') return send(res, 200, { fields: signupFields() });
     const text = legalText(pathname.slice('/api/legal/'.length));
     return text ? send(res, 200, text) : send(res, 404, { error: 'not_found' });
   }
 
   // True when the path is one of ours (and it has been answered); false for every other path.
   async function route(req, res, pathname) {
-    if (pathname !== '/api/me' && !pathname.startsWith('/api/auth/') && !pathname.startsWith('/api/legal/')) return false;
+    if (pathname !== '/api/me' && pathname !== '/api/schema/stage1' && !pathname.startsWith('/api/auth/') && !pathname.startsWith('/api/legal/')) return false;
     try {
       await handle(req, res, pathname);
     } catch (error) {

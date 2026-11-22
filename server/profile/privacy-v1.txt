@@ -1,1 +1,52 @@
 Draft. Needs legal review before any pilot.
+
+C-Quest privacy notice (version 1)
+
+What we store
+- Your email address, and your password in a scrambled form that we cannot read.
+- Your answers at sign-up, and the choices you make about consent.
+- The text of your conversations with Ali, typed or spoken. This is kept until you delete your
+  account.
+- Your profile: details that are filled in from what you say, such as your goals, the voices
+  that hold you back, and work you have done. You can see, change or clear every one of them.
+- If you are 17 or under: the name of the parent or guardian who agreed, and when.
+
+What we do not store
+- Camera pictures and audio are not stored. In a live call your picture and voice are used to
+  work out what you said and to reply, and then they are gone.
+- We do not ask for, and we refuse to save, your date of birth, home address, phone number in
+  free text, government numbers, or health details.
+
+Where what you say goes
+What you say is sent to Anthropic, the company that makes the AI model, for two things:
+to write Ali's replies, and to write a summary of each session that fills in your profile.
+In a live call your voice is also turned into text by a speech service so Ali can read it.
+
+Who can see it
+- You can see all of it in Your profile.
+- The person who runs this site (the owner) can see your profile and your conversations, to
+  keep the service safe and working. Every time the owner opens a conversation it is logged:
+  who looked, at whose, and when.
+- Nobody else. One person's information is never shown to another person.
+
+Your CV and LinkedIn
+- If you upload a CV, the file is kept in a private place on the server until you remove it or
+  delete your account. Only you and the owner can download it.
+- We read the CV to fill in your work history, study and tickets. We do not copy out your
+  surname, address, phone number, date of birth, photo or referees.
+- If you sign in with LinkedIn, LinkedIn gives us your name, email and profile picture. We use
+  the email for your account. The picture is thrown away.
+- If you paste your LinkedIn link, we keep the link. We cannot read your LinkedIn profile.
+
+How to download or delete it
+- Download: in Your profile, choose "Download my data". You get one file with everything linked
+  to you.
+- Delete: in Your profile, choose "Delete my account". Everything linked to you is removed
+  straight away, and you are signed out. We keep only the time that an account was deleted.
+
+Changing your mind
+You can change your consent choices in Your profile at any time. If you turn off AI replies,
+Ali cannot talk with you until you turn them back on.
+
+Questions
+Ask the person who gave you access to this pilot.
