@@ -3,11 +3,11 @@ Draft. Needs legal review before any pilot.
 C-Quest terms (version 1)
 
 What C-Quest is
-C-Quest is a guided conversation with Ali, an AI character made by Eluvo. Ali helps you notice
+C-Quest is a guided conversation with Kim, an AI professional made by Eluvo. Kim helps you notice
 the inner voices that hold you back at work or study, and try one small step.
 
-Ali is not a person
-Ali is an AI. What Ali says is written by an AI model. It can be wrong. Use your own judgement.
+Kim is not a person
+Kim is an AI. What Kim says is written by an AI model. It can be wrong. Use your own judgement.
 
 Not therapy, and not for emergencies
 C-Quest is not therapy, counselling or medical advice. It cannot connect you to a person in this

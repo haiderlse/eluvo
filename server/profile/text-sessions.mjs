@@ -20,7 +20,7 @@ export function createTextSessions({ store, now = Date.now, idleMs = IDLE_MS, on
 
   // The person's open text session in this mode, or a new one. An idle one is ended first (idle),
   // and so is one left open in the other mode (mode_switch).
-  function sessionFor(user, { mode = 'quest', persona = 'ali' } = {}) {
+  function sessionFor(user, { mode = 'quest', persona = 'kim' } = {}) {
     const kind = kindOf(mode);
     let found = null;
     for (const session of openOf(user.id)) {

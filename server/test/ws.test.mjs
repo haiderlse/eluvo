@@ -790,7 +790,7 @@ test('pace slow multiplies the speed on the next /say, and normal puts it back',
   c.send({ type: 'pace', value: 'normal' });
   c.send(textMsg('Go on'));
   await collectTurn(c);
-  assert.deepEqual(speeds(), [0.972, 1.08]); // the fake replies warm, 1.08 by default
+  assert.deepEqual(speeds(), [0.945, 1.05]); // the fake replies warm: 1.05 for Kim, the default guide
 });
 
 test('pause_call and resume_call set the avatar paused and listening', async () => {
@@ -877,18 +877,18 @@ async function openAs(server, avatar) {
   return { c, sid };
 }
 
-test('start picks the rules: C-Quest with Ali by default, free chat with mode free', async () => {
+test('start picks the rules: C-Quest with Kim by default, free chat with mode free', async () => {
   const { server } = await liveStack({ env: RULES_ENV });
   const a = await openCall(server);
   a.c.send({ type: 'start', avatarSessionId: a.sid });
   greet(a.c);
-  assert.equal(await rulesOf(a.c), 'rules-ali-quest.txt');
+  assert.equal(await rulesOf(a.c), 'rules-kim-quest.txt');
   a.c.ws.close();
   await a.c.closed;
   const b = await openCall(server);
   b.c.send({ type: 'start', avatarSessionId: b.sid, mode: 'free' });
   greet(b.c);
-  assert.equal(await rulesOf(b.c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(b.c), 'rules-kim-free.txt');
 });
 
 test('a bad mode on start gets bad_request and does not use up the video session', async () => {
@@ -900,7 +900,7 @@ test('a bad mode on start gets bad_request and does not use up the video session
   }
   c.send({ type: 'start', avatarSessionId: sid, mode: 'free' });
   greet(c);
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
 });
 
 test('a mode switch says mode, then greets with the other rules; the turns after it use them too', async () => {
@@ -908,16 +908,16 @@ test('a mode switch says mode, then greets with the other rules; the turns after
   const { c, sid } = await openCall(server);
   c.send({ type: 'start', avatarSessionId: sid });
   greet(c);
-  assert.equal(await rulesOf(c), 'rules-ali-quest.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-quest.txt');
   await c.next(isListening);
   c.drain();
   c.send({ type: 'mode', value: 'free', state: { emo: 'warm', support: false }, history: [{ role: 'user', content: 'hi' }], frame: FRAME });
   assert.deepEqual(await c.next(), { type: 'mode', value: 'free', ok: true });
   assert.deepEqual(await c.next(), { type: 'state', state: 'thinking' });   // a greeting: no transcript
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
   await c.next(isListening);
   c.send(textMsg('tell me about space'));
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
 });
 
 test('a switch to the mode already on is answered with the mode, not ok, and is not counted', async () => {
@@ -932,10 +932,10 @@ test('a switch to the mode already on is answered with the mode, not ok, and is 
   await sleepMs(200);
   assert.deepEqual(c.drain(), []);
   c.send(textMsg('one'));   // 4
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
   await c.next(isListening);
   c.send(textMsg('two'));   // 5
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
 });
 
 test('a second switch within 5 s is refused with rate_limited then listening, and the mode stays', async () => {
@@ -953,7 +953,7 @@ test('a second switch within 5 s is refused with rate_limited then listening, an
   assert.deepEqual(await c.next(), LISTENING);
   assert.deepEqual(await c.next(), { type: 'mode', value: 'free', ok: false });
   c.send(textMsg('still free?'));
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
 });
 
 test('a switch counts against the daily limit; refused, it changes nothing', async () => {

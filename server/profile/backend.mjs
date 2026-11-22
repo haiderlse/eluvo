@@ -3,8 +3,8 @@
 // without a key they cannot start a session.
 import { normalizeEmail } from '../auth/password.mjs';
 
-const NOT_CONFIGURED = 'Ali is not available for this account yet.';
-const NO_AI_CONSENT = 'You turned off AI replies. Turn them back on in Your profile to talk to Ali.';
+const NOT_CONFIGURED = 'Kim is not available for this account yet.';
+const NO_AI_CONSENT = 'You turned off AI replies. Turn them back on in Your profile to talk to Kim.';
 
 // The owner is the account whose stored role is 'owner' AND whose email is OWNER_EMAIL. Both must
 // hold: the role is only ever given at sign-up with the setup token (auth/routes.mjs), so changing

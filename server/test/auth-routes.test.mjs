@@ -527,15 +527,15 @@ test('backendFor: the owner gets LLM_BACKEND, others get anthropic, and no API k
   assert.equal(forOther.env.LLM_BACKEND, 'anthropic');
   assert.equal(forOther.env.OTHER, '1');
   assert.equal(env.LLM_BACKEND, 'claude-code'); // the caller's env is not changed
-  assert.throws(() => backendFor(other, { LLM_BACKEND: 'claude-code' }, opts), (e) => e.code === 'not_configured' && e.message === 'Ali is not available for this account yet.');
+  assert.throws(() => backendFor(other, { LLM_BACKEND: 'claude-code' }, opts), (e) => e.code === 'not_configured' && e.message === 'Kim is not available for this account yet.');
   assert.throws(() => backendFor(other, { ANTHROPIC_API_KEY: '' }, opts), (e) => e.code === 'not_configured');
   assert.equal(backendFor(owner, env, { ownerEmail: '' }).backend, 'anthropic'); // with no owner set, nobody is the owner
 
   const consents = (value) => ({ consentsOf: () => (value === undefined ? {} : { ai: { value } }) });
   assert.equal(canTalk(other, consents('Yes'), env, opts), null);
-  assert.deepEqual(canTalk(other, consents('No'), env, opts), { code: 'no_ai_consent', message: 'You turned off AI replies. Turn them back on in Your profile to talk to Ali.' });
+  assert.deepEqual(canTalk(other, consents('No'), env, opts), { code: 'no_ai_consent', message: 'You turned off AI replies. Turn them back on in Your profile to talk to Kim.' });
   assert.equal(canTalk(other, consents(undefined), env, opts).code, 'no_ai_consent');
-  assert.deepEqual(canTalk(other, consents('Yes'), {}, opts), { code: 'not_configured', message: 'Ali is not available for this account yet.' });
+  assert.deepEqual(canTalk(other, consents('Yes'), {}, opts), { code: 'not_configured', message: 'Kim is not available for this account yet.' });
   assert.equal(canTalk(owner, consents('Yes'), {}, opts), null);
 });
 

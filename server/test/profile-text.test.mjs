@@ -50,6 +50,9 @@ test('the owner\'s typed chat goes through Claude Code, not the API key', async 
   const said = await (await echo.chat(await echo.owner(), 'ignored', { turns: [{ role: 'user', content: 'first' }, { role: 'assistant', content: 'reply' }, { role: 'user', content: 'the last one' }] })).json();
   assert.match(said.text, /the last one/);
   assert.ok(!/ignored/.test(said.text));
+  // the one AI professional is Kim: her C-Quest rules answer typed chat
+  const rules = await server({ FAKE_CLAUDE_MODE: 'rules' });
+  assert.match((await (await rules.chat(await rules.owner(), 'hello')).json()).text, /Rules rules-kim-quest\.txt here\./);
 });
 
 test('each message and reply is saved as turns of one text session, the reply without its markers', async () => {
@@ -61,7 +64,7 @@ test('each message and reply is saved as turns of one text session, the reply wi
   const sessions = s.store.sessionsOf(id);
   assert.equal(sessions.length, 1);
   const [session] = sessions;
-  assert.deepEqual([session.channel, session.mode, session.persona, session.endedAt], ['text', 'quest', 'ali', null]);
+  assert.deepEqual([session.channel, session.mode, session.persona, session.endedAt], ['text', 'quest', 'kim', null]);
   assert.deepEqual(lines(s.store, session.id), ['user:   I feel stuck  ', 'assistant: Hello there. Nice to see you.', 'user: It is about work', 'assistant: Hello there. Nice to see you.']); // the person's words exactly as sent
   const story = s.store.currentStory(id, 'quest');
   assert.equal(session.storyId, story.id);
@@ -171,6 +174,7 @@ test('30 minutes with no message ends the session (idle) and the next message op
   const f = fresh();
   const first = f.text.sessionFor(f.user);
   assert.equal(f.text.sessionFor(f.user), first, 'the open session is used again');
+  assert.equal(f.store.sessionById(first).persona, 'kim', 'Kim unless told otherwise');
   assert.deepEqual(f.starting, [f.user.id], 'starting is told once for a session');
   f.text.record(first, { userId: f.user.id, userText: 'hello', rawReply: '@@EMO warm\nHi Sam.\n@@STATE {"step":2,"voice":"Doubter"}' });
   f.advance(29 * MINUTE);

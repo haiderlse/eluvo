@@ -30,7 +30,7 @@ export const defaultsFor = (port) => ({
 });
 const WAIT_MS = 900_000;
 const PROGRESS_MS = 30_000;
-const LABELS = { kokoro: "Kokoro (his voice)", whisper: "Whisper (his hearing)", avatar: "the avatar (his face)" };
+const LABELS = { kokoro: "Kokoro (her voice)", whisper: "Whisper (her hearing)", avatar: "the avatar (her face)" };
 
 // Which Compose is installed: the plugin (`docker compose`) or the standalone `docker-compose` program.
 function detectCompose(run) {
@@ -44,7 +44,7 @@ function detectCompose(run) {
 export async function bringUpLive({ run, waitForParts, exists, log, env, saved = {} }) {
   const off = (why) => {
     log(why);
-    log("Starting without Live. The cartoon Ali still works.");
+    log("Starting without Live. The typed version still works.");
     env.LIVE = "0";
     return { live: false, why };
   };
@@ -62,12 +62,12 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
   if (!Object.keys(TURN_HASHES).every((name) => exists(path.join(turnDir, name)))) {
     log("Live: fetching the end-of-turn model (one time)...");
     const r = run(process.execPath, [path.join(root, "tools", "live", "fetch-turn.mjs")]);
-    if (r.status !== 0) log("Live could not get its end-of-turn model, so Ali will wait for a plain pause before answering. To add it later, run: node tools/live/fetch-turn.mjs");
+    if (r.status !== 0) log("Live could not get its end-of-turn model, so Kim will wait for a plain pause before answering. To add it later, run: node tools/live/fetch-turn.mjs");
   }
 
   if (run("docker", ["--version"]).status !== 0) return off("Live needs Docker, and Docker was not found on this computer. Install Docker with the NVIDIA runtime, then try again.");
 
-  log("Live: starting Ali's face, voice and hearing with Docker.");
+  log("Live: starting Kim's face, voice and hearing with Docker.");
   log("The first start builds engines and takes 5 to 15 minutes. Later starts are much quicker.");
   // Compose reads its settings from the environment, so the owner's server/.env values must be passed to it.
   // The avatar container shares the computer's network, so it always gets a password: a random one for this run if none is set.
@@ -96,6 +96,6 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
     if (!env[key] && !saved[key]) env[key] = value;
   }
   env.LIVE = "1";
-  log("Ali's face (Live): ready");
+  log("Kim's face (Live): ready");
   return { live: true };
 }

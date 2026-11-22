@@ -79,7 +79,7 @@ export function createAuthRoutes({
   }
   function requireUser(req) {
     const user = userOf(req);
-    if (!user) throw new HttpError(401, 'need_signin', 'Sign in to talk to Ali.');
+    if (!user) throw new HttpError(401, 'need_signin', 'Sign in to talk to Kim.');
     return user;
   }
   // Accounts only work on the site itself: a request that changes something must be sent by one of

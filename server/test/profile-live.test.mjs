@@ -531,7 +531,7 @@ test('ws: createBrain receives the user, at the start and at a mode switch', asy
   const before = [];
   const plain = await inProcess({ createBrain: (opts) => { before.push(opts); return standInBrain(); } });
   await (await begin(plain)).next(() => true, 200).catch(() => {});
-  assert.deepEqual(before, [{ persona: 'ali', mode: 'quest' }]);
+  assert.deepEqual(before, [{ persona: 'kim', mode: 'quest' }]); // Kim is the default guide
 });
 
 test('ws: the live sockets of one person can be closed from outside (sign-out, a deleted account, AI consent withdrawn) (m-2)', async () => {
@@ -821,7 +821,7 @@ test('with accounts on, the video routes and the live socket need a signed-in pe
   const ownerId = s.store.userByEmail('owner@example.com').id;
   await until(() => s.store.sessionsOf(ownerId)[0]?.endedAt);
   const [session] = s.store.sessionsOf(ownerId);
-  assert.deepEqual([session.channel, session.mode, session.persona, session.endReason], ['live', 'quest', 'ali', 'ended']);
+  assert.deepEqual([session.channel, session.mode, session.persona, session.endReason], ['live', 'quest', 'kim', 'ended']);
   assert.deepEqual(lines(s.store, session.id), ['assistant: Hello there. Nice to see you.', 'user: I feel stuck', 'assistant: Hello there. Nice to see you.']);
   assert.equal(s.store.currentStory(ownerId, 'quest').state.step, 1);
   assert.ok(!s.output().includes('I feel stuck') && !s.errors().includes('I feel stuck'), 'turn text is never logged');

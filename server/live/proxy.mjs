@@ -13,7 +13,7 @@ const AUTH_MESSAGE = "Ali's video service refused the server's key.";
 const AUTH_LOG = '[live] the avatar service rejected AVATAR_API_TOKEN. If the containers were started by an earlier --live run, restart them or set AVATAR_API_TOKEN in server/.env.';
 
 // defaultAvatar: the persona of a session asked for with no avatar, when the service does not say which it used.
-export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, limit, readJson, sessionTtlMs = SESSION_TTL_MS, log = console.error, defaultAvatar = 'ali' }) {
+export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, limit, readJson, sessionTtlMs = SESSION_TTL_MS, log = console.error, defaultAvatar = 'kim' }) {
   const sessions = new Map(); // id -> { claimed, timer, avatar }
   let health = { at: 0, value: false };
   let listing = { at: 0, value: null };

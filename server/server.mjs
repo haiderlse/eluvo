@@ -49,7 +49,7 @@ const ACCESS_CODE = env.ACCESS_CODE || "";
 const TRUST_PROXY = env.TRUST_PROXY === "cloudflare" ? "cloudflare" : "xff"; // which proxy header names the visitor
 const ORIGINS = (env.ALLOWED_ORIGINS || "https://haiderlse.github.io").split(",").map((s) => s.trim()).filter(Boolean);
 const DAILY_LIMIT = Number(env.DAILY_LIMIT || 600); // all requests, all visitors, per day
-// Accounts are on exactly when OWNER_EMAIL is set. Then Ali needs a signed-in person (see auth/routes.mjs).
+// Accounts are on exactly when OWNER_EMAIL is set. Then Kim needs a signed-in person (see auth/routes.mjs).
 const OWNER_EMAIL = normalizeEmail(env.OWNER_EMAIL);
 const ACCOUNTS = Boolean(OWNER_EMAIL);
 const DATA_DIR = env.DATA_DIR ? path.resolve(env.DATA_DIR) : path.join(here, "data");
@@ -379,7 +379,7 @@ async function chat(body) {
 // Typed chat with accounts on: the person's own brain (the owner's is Claude Code, everyone else's the API key),
 // with the same rules as a live call. The reply goes back whole, as before (the page parses it), and the message
 // and what was said are saved as turns of the person's text session. No turn text is logged.
-const CHAT_PERSONA = "ali";
+const CHAT_PERSONA = "kim"; // the site has one AI professional
 const CHAT_MODE = "quest";
 async function userChat(req, user) {
   const refusal = mayTalk(user); // before the request is counted: a person who may not talk costs nothing
@@ -408,7 +408,7 @@ async function userChat(req, user) {
     sessionId = textSessions.record(textSessions.sessionFor(user, { mode: CHAT_MODE, persona: CHAT_PERSONA }), { userId: user.id, userText: text, rawReply });
   } catch (err) {
     if (err?.message !== "no_user" && err?.message !== "not_owner") throw err;
-    throw new HttpError(401, "need_signin", "Sign in to talk to Ali."); // the account was deleted meanwhile
+    throw new HttpError(401, "need_signin", "Sign in to talk to Kim."); // the account was deleted meanwhile
   }
   return { text: rawReply, sessionId }; // the id is what the page's end beacon sends back
 }
@@ -686,11 +686,11 @@ export const started = new Promise((resolve) => {
     const brainLine = hasChat ? "ready"
       : ACCOUNTS && LIVE_BRAIN === "claude-code" ? "the owner's replies use Claude Code; everyone else needs ANTHROPIC_API_KEY"
       : LIVE && LIVE_BRAIN === "claude-code" ? "Live replies use Claude Code; typing needs ANTHROPIC_API_KEY" : "MISSING: set ANTHROPIC_API_KEY";
-    console.log(`  Ali's brain  (Claude ${MODEL}): ${brainLine}`);
-    console.log(`  Ali's voice  (ElevenLabs):     ${hasTts ? "ready" : "off: set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID"}`);
-    console.log(`  Ali's ears   (${STT_PROVIDER || "none"}):${" ".repeat(Math.max(1, 16 - (STT_PROVIDER || "none").length))}${hasStt ? "ready" : "off: set ELEVENLABS_API_KEY or OPENAI_API_KEY"}`);
+    console.log(`  Kim's brain  (Claude ${MODEL}): ${brainLine}`);
+    console.log(`  Kim's voice  (ElevenLabs):     ${hasTts ? "ready" : "off: set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID"}`);
+    console.log(`  Kim's ears   (${STT_PROVIDER || "none"}):${" ".repeat(Math.max(1, 16 - (STT_PROVIDER || "none").length))}${hasStt ? "ready" : "off: set ELEVENLABS_API_KEY or OPENAI_API_KEY"}`);
     console.log(`  Access code: ${ACCESS_CODE ? "on" : "off"}   Allowed sites: ${ORIGINS.join(", ")}   Reachable from: ${HOST === "127.0.0.1" || HOST === "localhost" ? "this computer only" : "any computer that can reach this one"}`);
-    console.log(`  Ali's face   (Live):           ${LIVE ? `on (liveBrain: ${LIVE_BRAIN})` : LIVE_REFUSED ? "off: needs an access code" : "off"}`);
+    console.log(`  Kim's face   (Live):           ${LIVE ? `on (liveBrain: ${LIVE_BRAIN})` : LIVE_REFUSED ? "off: needs an access code" : "off"}`);
     const ownerLine = ownerAccountLine();
     if (ownerLine) console.log(ownerLine);
     if (ACCOUNTS && !PUBLIC_HOSTS.length) console.log("  Public name: none set, so people can only sign in on this computer. For a tunnel or a host, set PUBLIC_HOST in server/.env.");

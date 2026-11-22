@@ -18,6 +18,7 @@ const MAX_VAD_MS = 5000;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const MAX_TEXT = 300; // a tapped reply
 const PACES = new Set(['slow', 'normal']);
+const DEFAULT_PERSONA = 'kim'; // the site has one AI professional
 const SWITCH_GAP_MS = 5000; // a mode switch at most once in this long, per call
 const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'turn_text', 'interrupt', 'speech_start', 'pause', 'spoke', 'done_speaking',
   'repeat', 'pace', 'pause_call', 'resume_call', 'mode', 'nudge', 'dropped']);
@@ -86,7 +87,7 @@ function b64(value, { required }) {
 //     merge (mergeStop), when an accepted turn replaces the one before it (merge), and when a turn is refused before it
 //     reached the session (cancelMerge), and is ended with the reason the call closed (cap, heartbeat, ended: the page
 //     closed it, or dropped).
-// start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'ali' (default) | 'kim' }. A call keeps its persona;
+// start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'kim' (default) | 'ali' }. A call keeps its persona;
 // its mode can change with { type: 'mode', value, state, history, frame }.
 // One line of counts when a call ends: numbers and reason names only.
 function callLine(c) {
@@ -158,7 +159,7 @@ export function attachLive(server, deps) {
     let unlogged = null; // the turn whose timing line is not printed yet
     let greeted = false;
     let mode = 'quest'; // C-Quest or free chat: which rules the brain has, and which greeting
-    let persona = 'ali';
+    let persona = DEFAULT_PERSONA;
     let lastSwitch = -Infinity;
     let recorder = null; // saves the call for the signed-in person (deps.record)
     let endReason = null; // why the server itself closed the call: cap or heartbeat
@@ -243,7 +244,7 @@ export function attachLive(server, deps) {
     function start(msg) {
       if (session) throw bad('already started');
       const want = msg.mode === undefined ? 'quest' : msg.mode;
-      const who = msg.avatar === undefined ? 'ali' : msg.avatar;
+      const who = msg.avatar === undefined ? DEFAULT_PERSONA : msg.avatar;
       if (!isMode(want) || !isPersona(who)) throw bad('mode or avatar');
       // the persona must be the face the video session was made with (the proxy checked that one against the service)
       const made = deps.avatarOf?.(msg.avatarSessionId);
