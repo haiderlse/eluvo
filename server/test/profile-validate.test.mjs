@@ -237,7 +237,40 @@ test('an identifier hidden inside a link is still refused, even where links are 
   }
   assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0412345678').reason, 'denied:phone');
   assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-0412-345-678').reason, 'denied:phone');
-  assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-123456789').ok); // LinkedIn's own slug number
+  assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-78912345').ok); // LinkedIn's own slug number
+  assert.ok(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-1a2b3c4d').ok);
+  assert.equal(validateField('linkedin_url', 'https://www.linkedin.com/in/sam-smith-123456789').reason, 'denied:gov_id'); // the length of a Centrelink number
+});
+
+test('a number split across a link\'s path is refused; only one trailing ad id is let through', () => {
+  const link = { field: 'roles_shared.link' };
+  const refused = {
+    'https://x.example.com/0412/345/678': 'phone',
+    'https://x.example.com/a/04/12/34/56/78/b': 'phone',
+    'https://x.example.com/61/412/345/678': 'phone',
+    'https://x.example.com/0412/345678': 'phone',
+    'https://x.example.com/1234/56789': 'phone',
+    'https://x.example.com/123/456/789/apply': 'phone',
+    'https://x.example.com/id/12345678/apply': 'gov_id', // a number in the middle is not an ad id
+    'https://x.example.com/2026/11/78912345': 'phone', // digits right before the id: one number, not an id
+    'https://x.example.com/ref/123456789': 'gov_id', // 9 digits: a Centrelink number's length
+    'https://x.example.com/ref/1234567890': 'gov_id', // 10 digits: a job seeker id's or Medicare number's length
+    'https://x.example.com/ref/12345677': 'gov_id', // 8 digits that pass the tax file number check
+    'https://x.example.com/ref/51824753556': 'gov_id', // 11 digits that pass the ABN check
+    'https://x.example.com/ref/0412345678': 'phone',
+    'https://x.example.com/barista-0412345678': 'phone',
+  };
+  for (const [text, kind] of Object.entries(refused)) {
+    assert.equal(denyCheck(text, link), kind, text);
+    assert.equal(validateRecord('roles_shared', { link: text }).reason, `denied:${kind}`, text);
+  }
+  const fine = [
+    'https://www.seek.com.au/job/78912345', 'https://www.seek.com.au/job/78912345/', 'https://jobs.example.com/barista-78912345',
+    'https://jobs.example.com/cafe_all_rounder_78912345?type=casual#apply', 'https://jobs.example.com/ref/51824753557', 'https://jobs.example.com/ad/123456789012',
+    'https://jobs.example.com/2026/11/28/barista', 'https://jobs.example.com/jobs/2026/barista-78912345', 'https://jobs.example.com/ad/1234567',
+  ];
+  for (const text of fine) assert.equal(denyCheck(text, link), null, text);
+  assert.equal(denyCheck('see https://www.seek.com.au/job/78912345 and https://x.example.com/0412/345/678', link), 'phone'); // every link is checked
 });
 
 test('digits split by dots, underscores or slashes, or written in other scripts, are still caught', () => {

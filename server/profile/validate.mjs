@@ -93,18 +93,14 @@ function plain(text) {
     });
 }
 
-// 'phone', 'gov_id' or null for the digit runs in the text. With `pathIds`, a plain ungrouped number
-// that is not shaped like a phone number is let through: in a link's path it is the page's own id.
-function digitKind(text, { skipPhone = false, pathIds = false } = {}) {
+// 'phone', 'gov_id' or null for the digit runs in the text.
+function digitKind(text, { skipPhone = false } = {}) {
   for (const m of text.matchAll(DIGIT_RUN)) {
     const raw = DATE_SHAPES.reduce((left, re) => left.replace(re, ' '), m[0]).trim();
     const digits = raw.replace(/\D/g, '');
     if (digits.length < 8) continue;
     const phoneLike = m[0].startsWith('+') || AU_NUMBER.test(digits) || GROUPED.test(raw);
-    if (!phoneLike) {
-      if (pathIds) continue;
-      return 'gov_id';
-    }
+    if (!phoneLike) return 'gov_id';
     if (!skipPhone) return 'phone';
   }
   return null;
@@ -146,8 +142,37 @@ function decoded(part) {
   return plain(out);
 }
 
+const weighted = (digits, weights) => weights.reduce((sum, w, i) => sum + w * Number(digits[i]), 0);
+
+// True when a plain number has the length or check digit of a government number: a tax file number
+// (8 or 9 digits), a Centrelink number (9), a job seeker id or Medicare number (10, or 11 with the
+// card's line number), or an ABN (11). Where a length has no public check digit, the length decides.
+function looksLikeGovId(digits) {
+  if (digits.length === 8) return weighted(digits, [10, 7, 8, 4, 6, 3, 5, 1]) % 11 === 0;
+  if (digits.length === 9 || digits.length === 10) return true;
+  if (digits.length === 11) {
+    const abn = weighted(String(Number(digits[0]) - 1) + digits.slice(1), [10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19]);
+    const medicare = /^[2-6]/.test(digits) && weighted(digits, [1, 3, 7, 9, 1, 3, 7, 9]) % 10 === Number(digits[8]);
+    return (digits[0] !== '0' && abn % 89 === 0) || medicare;
+  }
+  return false;
+}
+
+// A job ad's own id: one plain number that ends the path, as the whole last segment or as the end
+// of its slug ("/job/78912345", "/barista-78912345"), with no digits just before it.
+const LINK_ID = /(?<=(?:^|\D)[/_-])\d{8,}(?=\/?$)/;
+
+// The path with a trailing ad id taken off, when there is one and it does not look like a phone
+// or government number. Everything left is checked in full.
+function pathWithoutLinkId(path) {
+  const id = LINK_ID.exec(path);
+  if (!id || AU_NUMBER.test(id[0]) || looksLikeGovId(id[0])) return path;
+  return path.slice(0, id.index);
+}
+
 // A link is allowed in a few fields, but it may not carry an identifier: its host, path, query and
-// fragment are checked like any other text. The one allowance is a plain number in the path.
+// fragment are checked like any other text, the path as one piece so a number split across its
+// segments is still one number. The one allowance is a trailing ad id (see LINK_ID).
 function identifierInUrl(raw) {
   const href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   if (!URL.canParse(href)) return identifierIn(raw);
@@ -157,7 +182,7 @@ function identifierInUrl(raw) {
   const words = (s) => s.replace(/[-_]/g, ' ');
   if (EMAIL_IN_TEXT.test(`${path} ${tail}`) || url.username) return 'email';
   if ([path, tail, words(path), words(tail)].some(hasBirthDate)) return 'birth_date';
-  const digits = digitKind(url.hostname) ?? digitKind(tail) ?? path.split('/').map((seg) => digitKind(seg, { pathIds: true })).find(Boolean);
+  const digits = digitKind(url.hostname) ?? digitKind(tail) ?? digitKind(pathWithoutLinkId(path));
   if (digits) return digits;
   return hasAddress(words(path)) || hasAddress(words(tail)) ? 'address' : null;
 }
