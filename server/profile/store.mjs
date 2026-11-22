@@ -267,6 +267,14 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
       return index;
     });
   }
+  // The words of one turn, replaced (a live call's merged turn takes the place of the line it joins).
+  function replaceTurn(sessionId, index, role, text) {
+    mustChange(sql('UPDATE turns SET text = ? WHERE session_id = ? AND idx = ? AND role = ?').run(text, sessionId, index, role));
+  }
+  // When a session last had a turn (an ISO time), or null when it has none.
+  function lastTurnAt(sessionId) {
+    return sql('SELECT MAX(created_at) AS at FROM turns WHERE session_id = ?').get(sessionId).at ?? null;
+  }
   function turnsOf(sessionId) {
     return sql('SELECT * FROM turns WHERE session_id = ? ORDER BY idx').all(sessionId).map(toTurn);
   }
@@ -391,7 +399,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     getFields, setField, clearField,
     addRecord, updateRecord, deleteRecord, recordsOf,
     currentStory, saveStoryState, closeStory,
-    openSession, endSession, setSessionState, addTurn, turnsOf, storyTurns, sessionById, sessionsOf, openSessions, summaryQueue, markSummary,
+    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, openSessions, summaryQueue, markSummary,
     addToken, tokenByHash, extendToken, deleteToken, deleteTokensOf,
     addFile, filesOf, fileById, deleteFile,
     logAccess, accessLog, logDeletion,

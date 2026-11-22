@@ -1,0 +1,553 @@
+// Live calls are saved as they happen: the recorder, the story state, and the hooks in the live socket.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
+import { openDb } from '../profile/db.mjs';
+import { createStore } from '../profile/store.mjs';
+import { createRecorder } from '../profile/recorder.mjs';
+import { spokenText, parseState, mergeStoryState } from '../profile/story.mjs';
+import { attachLive } from '../live/ws.mjs';
+import { parseEmoMap } from '../live/avatar.mjs';
+import { startFakeAvatar } from './fakes/fake-avatar.mjs';
+import { startServer, api, goodSignup, cookieOf } from './helpers/spawn-server.mjs';
+
+const FAKE_CLAUDE = fileURLToPath(new URL('./fakes/fake-claude.mjs', import.meta.url));
+const PAGE = fs.readFileSync(new URL('../../artifact/c-quest.html', import.meta.url), 'utf8');
+const SETUP = 'setup-token-0123456789abcdef';
+
+const cleanups = [];
+after(async () => { for (const fn of cleanups.reverse()) await fn(); });
+
+function fresh() {
+  const db = openDb(':memory:');
+  cleanups.push(() => db.close());
+  const store = createStore(db);
+  const user = store.createUser({ email: 'sam@example.com', passwordHash: 'scrypt$fake', role: 'user' });
+  return { db, store, user };
+}
+const LISTENING = { type: 'state', state: 'listening' };
+const DONE = { type: 'state', state: 'listening', canRepeat: true }; // a turn's own finish
+const said = (text, extra = {}) => ({ type: 'reply_delta', text, piece: 1, ...extra });
+const heard = (text) => ({ type: 'transcript', text });
+const lines = (store, sessionId) => store.turnsOf(sessionId).map((t) => `${t.role}: ${t.text}`);
+function recorderFor(f, opts = {}) {
+  const ended = [];
+  const rec = createRecorder({ store: f.store, user: f.user, mode: 'quest', persona: 'ali', onEnded: (id) => ended.push(id), log() {}, ...opts });
+  return { rec, ended, feed: (...msgs) => { for (const m of msgs) rec.observe(m); } };
+}
+const only = (store, user) => store.sessionsOf(user.id);
+
+// ---------- the recorder ----------
+test('recorder: a spoken turn and its reply are two turns; captions of a replay are not saved', () => {
+  const f = fresh();
+  const { rec, feed, ended } = recorderFor(f);
+  const [session] = only(f.store, f.user);
+  assert.deepEqual([session.mode, session.channel, session.persona, session.endedAt], ['quest', 'live', 'ali', null]);
+  assert.equal(session.storyId, f.store.currentStory(f.user.id, 'quest').id);
+
+  feed(heard('I feel stuck at work.'), { type: 'state', state: 'thinking' }, { type: 'state', state: 'speaking' });
+  assert.deepEqual(lines(f.store, session.id), ['user: I feel stuck at work.'], 'the person\'s line is saved at once');
+  feed(said('That sounds heavy.'), said('What happened?', { piece: 2 }), DONE);
+  assert.deepEqual(lines(f.store, session.id), ['user: I feel stuck at work.', 'assistant: That sounds heavy. What happened?']);
+  // "say that again": nothing new was said
+  feed({ type: 'state', state: 'speaking' }, said('That sounds heavy.', { replay: true }), said('What happened?', { replay: true }), DONE);
+  assert.equal(f.store.turnsOf(session.id).length, 2);
+  // messages that are not words are ignored
+  feed({ type: 'error', code: 'stt_failed', message: 'x' }, { type: 'ready' }, null, undefined, 'text', { type: 'transcript', text: '' }, { type: 'reply_delta', text: 7 });
+  assert.equal(f.store.turnsOf(session.id).length, 2);
+
+  rec.end('ended');
+  rec.end('dropped'); // a second end changes nothing
+  feed(heard('after the end'));
+  const done = f.store.sessionById(session.id);
+  assert.equal(done.endReason, 'ended');
+  assert.ok(done.endedAt);
+  assert.deepEqual(ended, [session.id]);
+  assert.equal(f.store.turnsOf(session.id).length, 2);
+});
+
+test('recorder: a cut reply keeps what was said; the next transcript flushes it first', () => {
+  const f = fresh();
+  const { rec, feed } = recorderFor(f);
+  const [session] = only(f.store, f.user);
+  feed(said('Hello Sam.'), said('Good to see you.')); // the greeting: no line of the person's before it
+  feed(heard('wait')); // the person spoke over it: no listening came first
+  assert.deepEqual(lines(f.store, session.id), ['assistant: Hello Sam. Good to see you.', 'user: wait']);
+  feed(said('Sure.'), LISTENING); // a stop: listening with no canRepeat
+  assert.deepEqual(lines(f.store, session.id).slice(2), ['assistant: Sure.']);
+  feed(said('One more thing'));
+  rec.end('dropped'); // what was said before the socket dropped is kept
+  assert.deepEqual(lines(f.store, session.id).slice(3), ['assistant: One more thing']);
+  assert.equal(f.store.sessionById(session.id).endReason, 'dropped');
+});
+
+test('recorder: a mode switch ends the quest session (mode_switch) and opens a free one; each has only its own turns', () => {
+  const f = fresh();
+  const { rec, feed, ended } = recorderFor(f);
+  feed(heard('hello'), said('Hi.'), DONE, said('unfinished'));
+  feed({ type: 'mode', value: 'quest', ok: false }); // a refused switch changes nothing
+  assert.equal(only(f.store, f.user).length, 1);
+  feed({ type: 'mode', value: 'free', ok: true }, said('What is on your mind?'), DONE, heard('the footy'));
+  const [quest, free] = only(f.store, f.user);
+  assert.deepEqual([quest.mode, quest.endReason, free.mode, free.endedAt, free.persona, free.channel], ['quest', 'mode_switch', 'free', null, 'ali', 'live']);
+  assert.deepEqual(ended, [quest.id]);
+  assert.deepEqual(lines(f.store, quest.id), ['user: hello', 'assistant: Hi.', 'assistant: unfinished']);
+  assert.deepEqual(lines(f.store, free.id), ['assistant: What is on your mind?', 'user: the footy']);
+  assert.equal(free.storyId, f.store.currentStory(f.user.id, 'free').id);
+  assert.notEqual(free.storyId, quest.storyId);
+  rec.end('cap');
+  assert.deepEqual(ended, [quest.id, free.id]);
+  assert.equal(f.store.sessionById(free.id).endReason, 'cap');
+});
+
+test('recorder: story messages merge into the story and the session state, carrying earlier values forward', () => {
+  const f = fresh();
+  const { feed } = recorderFor(f);
+  const [session] = only(f.store, f.user);
+  feed({ type: 'story', state: { step: 3, setting: 'a job interview', voice: 'Doubter', emo: 'warm', chips: ['Yes'] } });
+  feed({ type: 'story', state: { step: 4, voice: 'Nobody', fits: true, support: true } });
+  const want = { step: 4, setting: 'a job interview', voice: 'Doubter', fits: true, reply: null, skill: null, action: null, prediction: null, sealed: false, support: true, emo: 'warm' };
+  assert.deepEqual(f.store.currentStory(f.user.id, 'quest').state, want);
+  assert.deepEqual(f.store.sessionById(session.id).state, want);
+  feed({ type: 'story', state: 'nonsense' }, { type: 'story' });
+  assert.deepEqual(f.store.currentStory(f.user.id, 'quest').state, want);
+
+  // the next call of the same person carries on from the stored story, never from the page
+  const again = recorderFor(f);
+  again.feed({ type: 'story', state: { step: 5, support: false } });
+  assert.deepEqual(f.store.currentStory(f.user.id, 'quest').state, { ...want, step: 5, support: false });
+});
+
+test('recorder: a merged turn replaces the line it joins, with no second turn', () => {
+  const f = fresh();
+  const { rec, feed } = recorderFor(f);
+  const [session] = only(f.store, f.user);
+  feed(said('Hello.'), DONE);
+  // the person's sentence went on while the guide was only thinking: the page stops the old turn and sends both clips as one
+  feed(heard('I want to'), { type: 'state', state: 'thinking' });
+  rec.merge();
+  feed(LISTENING); // the old turn's stop
+  rec.merge(); // the merged turn arrives, marked merged
+  feed(heard('I want to change jobs'), { type: 'state', state: 'thinking' }, said('Tell me more.'), DONE);
+  assert.deepEqual(lines(f.store, session.id), ['assistant: Hello.', 'user: I want to change jobs', 'assistant: Tell me more.']);
+
+  // captions of the reply that the merge stopped are not kept: the person never heard them
+  feed(heard('And then'), said('Mm, go'));
+  rec.merge();
+  feed(LISTENING, heard('And then I froze'), said('That happens.'), DONE);
+  assert.deepEqual(lines(f.store, session.id).slice(3), ['user: And then I froze', 'assistant: That happens.']);
+
+  // a merge whose words did not come through leaves the first line, and does not swallow the next turn
+  feed(heard('So'));
+  rec.merge();
+  feed(LISTENING, DONE, heard('Anyway'), said('Yes?'), DONE);
+  assert.deepEqual(lines(f.store, session.id).slice(5), ['user: So', 'user: Anyway', 'assistant: Yes?']);
+
+  // a "merge" after the guide has answered joins nothing: it is a turn of its own
+  rec.merge();
+  feed(heard('a new thought'));
+  assert.deepEqual(lines(f.store, session.id).slice(8), ['user: a new thought']);
+});
+
+test('recorder: (quiet) and (inaudible) are saved as the history shows them, and a merge never replaces one', () => {
+  const f = fresh();
+  const { rec, feed } = recorderFor(f);
+  const [session] = only(f.store, f.user);
+  feed(heard('(quiet)'), { type: 'state', state: 'thinking' }, said('Still with me?'), DONE);
+  feed(heard('(inaudible)'), { type: 'state', state: 'thinking' }, said('Sorry, I missed that. Say it again?'), DONE);
+  feed(heard('(inaudible)'), { type: 'state', state: 'listening', canRepeat: false }); // stopped by a noise: no line of the guide's
+  rec.merge();
+  feed(heard('I said yes'));
+  assert.deepEqual(lines(f.store, session.id), ['user: (quiet)', 'assistant: Still with me?', 'user: (inaudible)', 'assistant: Sorry, I missed that. Say it again?', 'user: (inaudible)', 'user: I said yes']);
+});
+
+test('recorder: an account deleted during the call stops the saving quietly, with one line that has only a code', () => {
+  const f = fresh();
+  const logged = [];
+  const { rec, feed, ended } = recorderFor(f, { log: (...a) => logged.push(a.join(' ')) });
+  feed(heard('my secret words'));
+  f.store.deleteUser(f.user.id);
+  feed(heard('more secret words'), said('A secret reply.'), DONE, { type: 'story', state: { step: 2 } }, { type: 'mode', value: 'free', ok: true });
+  rec.end('ended');
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /no_user/);
+  assert.ok(!/secret/.test(logged[0]));
+  assert.deepEqual(ended, []);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM turns').get().n, 0);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);
+  // and a recorder for someone who is already gone records nothing and throws nothing
+  const gone = createRecorder({ store: f.store, user: f.user, mode: 'quest', persona: 'ali', log() {} });
+  gone.observe(heard('x'));
+  gone.end('ended');
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);
+});
+
+// ---------- the story state ----------
+test('spokenText and parseState give what the page\'s shown() and parseState() give', () => {
+  const shown = new Function(`${PAGE.match(/function shown\(t\)\{[^\n]*\}/)[0]}; return shown;`)();
+  const pageParse = new Function(`${PAGE.match(/function parseState\(t\)\{[^\n]*\}/)[0]}; return parseState;`)();
+  const raws = ['@@EMO warm\nThat sounds like a lot. What happened?\n@@STATE {"step":1}', 'Hi there.', '@@EMO happy\nYes!  \n\n@@STATE {"step":2,"reply":"I can {try}"}', 'Half a marker @',
+    'Trailing @@', '@@STATE {broken', '  @@EMO warm', 'Text @@STATE {"a":1} and @@STATE {"b":{"c":2}}', '', '@@EMO sad\n@@STATE []'];
+  for (const raw of raws) {
+    assert.equal(spokenText(raw), shown(raw), raw);
+    assert.deepEqual(parseState(raw), pageParse(raw), raw);
+  }
+  assert.equal(spokenText(undefined), '');
+  assert.equal(parseState(undefined), null);
+});
+
+test('mergeStoryState matches the page\'s applyState on the same inputs', () => {
+  const pick = (name) => PAGE.match(new RegExp(`\\n  (function ${name}\\([^\\n]*)\\n`))?.[1];
+  const applyBody = PAGE.slice(PAGE.indexOf('function applyState(o){'), PAGE.indexOf('function node(tag,cls,text)'));
+  const lists = PAGE.match(/var VOICES=\[[^\n]*\];/)[0] + PAGE.match(/var SKILLS=\[[^\n]*\];/)[0] + PAGE.match(/var EMOS=\[[^\n]*\];/)[0];
+  const pageApply = new Function(`${lists}${pick('blank')};${pick('str')};var S={state:blank(),chips:[]};${applyBody};return function(o){applyState(o);return JSON.parse(JSON.stringify(S.state))};`);
+  const sequences = [
+    [{ step: 1, setting: 'a cafe', emo: 'warm' }, { step: 2, voice: 'Doubter', fits: true }, { step: 3, reply: 'I can try', skill: 'Courage' }, { step: 4, action: 'Ask one question', prediction: 'They will laugh', sealed: true }, { sealed: false, support: true }],
+    [{ step: 0 }, { step: 12 }, { step: '3' }, { step: 2.6 }, { step: null, setting: '   ' }],
+    [{ voice: 'Nobody', skill: 'Luck', emo: 'furious' }, { voice: ' Pleaser ', skill: 'Calm', emo: 'happy' }, { voice: 5, skill: null, emo: '' }, { fits: 'yes' }, { fits: false }],
+    [{ setting: 's'.repeat(120), reply: 'r'.repeat(300), action: 'a'.repeat(300), prediction: 'p'.repeat(300) }, { support: true }, { support: 'true' }, {}, { chips: ['a', 'b'], extra: 'x' }],
+    [null, 'text', 7, [], { sealed: true, step: 11 }],
+  ];
+  for (const sequence of sequences) {
+    const apply = pageApply();
+    let ours = {};
+    for (const next of sequence) {
+      const page = apply(next);
+      ours = mergeStoryState(ours, next, 'quest');
+      assert.deepEqual(ours, page, JSON.stringify(next));
+    }
+  }
+  // inputs are never changed
+  const prev = Object.freeze({ step: 2, sealed: true });
+  const next = Object.freeze({ step: 3 });
+  assert.equal(mergeStoryState(prev, next, 'quest').step, 3);
+  // free chat keeps only a mood and the support flag
+  assert.deepEqual(mergeStoryState({}, { step: 4, emo: 'happy', support: true, voice: 'Doubter' }, 'free'), { emo: 'happy', support: true });
+  assert.deepEqual(mergeStoryState({ emo: 'happy', support: true }, { emo: 'cross' }, 'free'), { emo: 'happy', support: false });
+  assert.deepEqual(mergeStoryState(null, null, 'free'), { emo: 'neutral', support: false });
+});
+
+// ---------- the live socket's hooks, in this process ----------
+function connect(url, opts) {
+  const ws = new WebSocket(url, opts);
+  const q = { msgs: [], waiters: [] };
+  const pump = () => {
+    for (const w of [...q.waiters]) {
+      const i = q.msgs.findIndex(w.pred);
+      if (i >= 0) {
+        q.waiters.splice(q.waiters.indexOf(w), 1);
+        w.resolve(q.msgs.splice(i, 1)[0]);
+      }
+    }
+  };
+  ws.on('message', (d) => { q.msgs.push(JSON.parse(d.toString())); pump(); });
+  const closed = new Promise((resolve) => ws.on('close', (code) => resolve(code)));
+  ws.on('error', () => {});
+  cleanups.push(() => ws.terminate());
+  const opened = new Promise((resolve, reject) => {
+    ws.once('open', () => resolve('open'));
+    ws.once('unexpected-response', (req, res) => resolve(res.statusCode));
+    ws.once('error', reject);
+  });
+  opened.catch(() => {});
+  return {
+    ws, opened, closed,
+    send: (o) => ws.send(JSON.stringify(o)),
+    next: (pred = () => true, ms = 5000) => new Promise((resolve, reject) => {
+      q.waiters.push({ pred, resolve });
+      pump();
+      setTimeout(() => reject(new Error('timed out waiting for a message')), ms).unref();
+    }),
+  };
+}
+const ofType = (t) => (m) => m.type === t;
+const finished = (m) => m.type === 'state' && m.state === 'listening' && typeof m.canRepeat === 'boolean';
+const standInBrain = () => ({ async *reply() { yield '@@EMO neutral\nHi.\n@@STATE {"step":2}'; }, close() {} });
+function makeWav(seconds, rate = 16000) {
+  const data = Math.round(seconds * rate * 2);
+  const b = Buffer.alloc(44 + data);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + data, 4); b.write('WAVE', 8);
+  b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(data, 40);
+  return b;
+}
+const AUDIO = makeWav(1).toString('base64');
+
+async function inProcess(deps = {}) {
+  const srv = http.createServer();
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const quiet = async () => {};
+  const slots = { claimed: 0, released: 0 };
+  const live = attachLive(srv, {
+    log() {}, origins: ['*'], limitWindow() {}, countTurn() {}, checkCode: () => 'ok',
+    cleanState: (v) => v ?? {}, cleanHistory: (v) => v ?? [], transcribe: async () => 'hi', createBrain: standInBrain,
+    avatar: { say: async () => ({}), stop: quiet, state: quiet, close: quiet }, emoMap: parseEmoMap(''),
+    claimSession: () => { slots.claimed += 1; return true; }, releaseSession() { slots.released += 1; }, avatarOf: () => undefined, isLive: () => true, switchMs: 1, nudgeMs: 0,
+    ...deps,
+  });
+  cleanups.push(() => { live.close(); srv.closeAllConnections?.(); return new Promise((r) => srv.close(r)); });
+  return { ws: `ws://127.0.0.1:${srv.address().port}/api/live`, slots };
+}
+async function begin(stack, opts, start = {}) {
+  const c = connect(stack.ws, opts);
+  assert.equal(await c.opened, 'open');
+  c.send({ type: 'auth', code: 'x' });
+  await c.next(ofType('ready'));
+  c.send({ type: 'start', avatarSessionId: 'v1', ...start });
+  return c;
+}
+async function until(check, ms = 3000) {
+  const end = Date.now() + ms;
+  while (!check() && Date.now() < end) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(check(), 'timed out waiting');
+}
+
+test('ws: with userOf, an upgrade with no user is refused 401; without userOf nothing changes', async () => {
+  const plain = await inProcess();
+  assert.equal(await connect(plain.ws).opened, 'open'); // no Origin, no user: as before
+
+  const seen = [];
+  const user = { id: 'u1' };
+  const stack = await inProcess({ userOf: (req) => { seen.push(req.headers.cookie ?? ''); return req.headers.cookie === 'sid=good' ? user : null; } });
+  assert.equal(await connect(stack.ws).opened, 401);
+  assert.equal(await connect(stack.ws, { headers: { cookie: 'sid=bad' } }).opened, 401);
+  assert.equal(await connect(stack.ws, { headers: { cookie: 'sid=good' } }).opened, 'open');
+  assert.deepEqual(seen, ['', 'sid=bad', 'sid=good']);
+
+  // originOk, when given, replaces the socket's own origin rule, and is asked before anyone is looked up
+  let asked = 0;
+  const strict = await inProcess({ originOk: (req) => Boolean(req.headers.origin) && req.headers.origin !== 'https://evil.example', userOf: () => { asked += 1; return user; } });
+  assert.equal(await connect(strict.ws).opened, 403, 'a missing Origin is refused');
+  assert.equal(await connect(strict.ws, { origin: 'https://evil.example' }).opened, 403);
+  assert.equal(asked, 0);
+  assert.equal(await connect(strict.ws, { origin: 'http://localhost:8787' }).opened, 'open');
+  assert.equal(asked, 1);
+});
+
+test('ws: canTalk refusal sends its code and holds no slot', async () => {
+  const user = { id: 'u1' };
+  let allow = false;
+  const made = [];
+  const stack = await inProcess({
+    userOf: () => user,
+    canTalk: (u) => { assert.equal(u, user); return allow ? null : { code: 'no_ai_consent', message: 'You turned off AI replies.' }; },
+    createBrain: (opts) => { made.push(opts); return standInBrain(); },
+  });
+  const c = await begin(stack);
+  assert.deepEqual(await c.next(ofType('error')), { type: 'error', code: 'no_ai_consent', message: 'You turned off AI replies.' });
+  assert.equal(await c.closed, 1000);
+  assert.deepEqual([stack.slots.claimed, made.length], [0, 0], 'no video session was claimed and no brain was made');
+  allow = true;
+  const ok = await begin(stack); // the one live slot is free
+  ok.send({ type: 'hello', state: {}, history: [] });
+  await ok.next(finished);
+  assert.equal(stack.slots.claimed, 1);
+});
+
+test('ws: createBrain receives the user, at the start and at a mode switch', async () => {
+  const user = { id: 'u1' };
+  const made = [];
+  const stack = await inProcess({ userOf: () => user, createBrain: (opts) => { made.push(opts); return standInBrain(); } });
+  const c = await begin(stack, undefined, { avatar: 'kim' });
+  c.send({ type: 'hello', state: {}, history: [] });
+  await c.next(finished);
+  c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  await c.next((m) => m.type === 'mode' && m.ok === true);
+  assert.deepEqual(made, [{ persona: 'kim', mode: 'quest', user }, { persona: 'kim', mode: 'free', user }]);
+  // with no accounts the brain is asked for exactly as before
+  const before = [];
+  const plain = await inProcess({ createBrain: (opts) => { before.push(opts); return standInBrain(); } });
+  await (await begin(plain)).next(() => true, 200).catch(() => {});
+  assert.deepEqual(before, [{ persona: 'ali', mode: 'quest' }]);
+});
+
+// A stack whose calls are recorded in a real store.
+async function recorded(deps = {}) {
+  const f = fresh();
+  const ended = [];
+  const stack = await inProcess({
+    userOf: () => f.user,
+    record: ({ user, mode, persona }) => createRecorder({ store: f.store, user, mode, persona, onEnded: (id) => ended.push(id), log() {} }),
+    ...deps,
+  });
+  return { ...f, ...stack, ended };
+}
+
+test('ws: a call is recorded turn by turn, a tapped reply too, and closing the page ends the session as ended', async () => {
+  const stack = await recorded();
+  const c = await begin(stack);
+  c.send({ type: 'hello', state: { step: 9 }, history: [{ role: 'user', content: 'a line the page made up' }] });
+  await c.next(finished);
+  c.send({ type: 'turn_text', text: 'I feel stuck', state: {}, history: [] });
+  await c.next(finished);
+  const [session] = stack.store.sessionsOf(stack.user.id);
+  assert.deepEqual(lines(stack.store, session.id), ['assistant: Hi.', 'user: I feel stuck', 'assistant: Hi.']);
+  assert.equal(stack.store.currentStory(stack.user.id, 'quest').state.step, 2, 'the story state is the brain\'s, merged on the server');
+  assert.equal(session.endedAt, null);
+  c.ws.close(1000);
+  await until(() => stack.ended.length === 1);
+  assert.equal(stack.store.sessionById(session.id).endReason, 'ended');
+  assert.deepEqual(stack.ended, [session.id]);
+});
+
+test('ws: a merged turn is saved once, as the joined line', async () => {
+  let calls = 0;
+  let release;
+  const waiting = new Promise((r) => { release = r; });
+  const texts = ['I want to', 'I want to change jobs'];
+  const brain = {
+    async *reply({ signal }) {
+      calls += 1;
+      if (calls === 1) { // the first turn's reply never comes: the person is still talking
+        release();
+        await new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { code: 'aborted' }))));
+      }
+      yield '@@EMO neutral\nTell me more.\n@@STATE {}';
+    },
+    close() {},
+  };
+  const stack = await recorded({ createBrain: () => brain, transcribe: async () => texts.shift() });
+  const c = await begin(stack);
+  c.send({ type: 'turn', audio: AUDIO, state: {}, history: [] });
+  assert.equal((await c.next(ofType('transcript'))).text, 'I want to');
+  await waiting;
+  c.send({ type: 'interrupt', why: 'merge' });
+  c.send({ type: 'turn', audio: AUDIO, state: {}, history: [], merged: true });
+  assert.equal((await c.next(ofType('transcript'))).text, 'I want to change jobs');
+  await c.next(finished);
+  const [session] = stack.store.sessionsOf(stack.user.id);
+  assert.deepEqual(lines(stack.store, session.id), ['user: I want to change jobs', 'assistant: Tell me more.']);
+});
+
+test('ws: a nudge is saved as (quiet) and the check-in that answers it', async () => {
+  const stack = await recorded();
+  const c = await begin(stack);
+  c.send({ type: 'nudge', state: {}, history: [] });
+  await c.next(finished);
+  const [session] = stack.store.sessionsOf(stack.user.id);
+  assert.deepEqual(lines(stack.store, session.id), ['user: (quiet)', 'assistant: Hi.']);
+});
+
+test('ws: a heartbeat drop ends the session with reason heartbeat and calls onEnded once', async () => {
+  const stack = await recorded({ pingMs: 40 });
+  const c = await begin(stack, { autoPong: false });
+  c.send({ type: 'hello', state: {}, history: [] });
+  await c.next(finished);
+  await until(() => stack.ended.length > 0);
+  await new Promise((r) => setTimeout(r, 120));
+  const [session] = stack.store.sessionsOf(stack.user.id);
+  assert.deepEqual(stack.ended, [session.id]);
+  assert.equal(session.endReason, 'heartbeat');
+});
+
+test('ws: the call cap ends the session as cap, and a socket that just goes away as dropped', async () => {
+  const capped = await recorded({ maxCallMs: 60 });
+  const c = await begin(capped);
+  assert.equal(await c.closed, 1000);
+  await until(() => capped.ended.length === 1);
+  assert.equal(capped.store.sessionsOf(capped.user.id)[0].endReason, 'cap');
+
+  const gone = await recorded();
+  const d = await begin(gone);
+  d.send({ type: 'hello', state: {}, history: [] });
+  await d.next(finished);
+  d.ws.terminate();
+  await until(() => gone.ended.length === 1);
+  assert.equal(gone.store.sessionsOf(gone.user.id)[0].endReason, 'dropped');
+});
+
+// ---------- the real server, with accounts and Live on ----------
+async function liveAccounts(env = {}) {
+  const avatar = await startFakeAvatar();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-live-'));
+  const s = await startServer({
+    OWNER_EMAIL: 'owner@example.com', OWNER_SETUP_TOKEN: SETUP, LIVE: '1', TMPDIR: tmp,
+    AVATAR_BASE_URL: avatar.url, AVATAR_API_TOKEN: 'tok', AVATAR_PORTRAITS_DIR: path.join(tmp, 'no-portraits'), AVATAR_THUMBS_DIR: path.join(tmp, 'thumbs'),
+    CLAUDE_BIN: process.execPath, CLAUDE_ARGS_PREFIX: FAKE_CLAUDE, LIVE_NUDGE_MS: '0', ...env,
+  });
+  cleanups.push(async () => { await s.stop(); await avatar.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+  const db = openDb(path.join(s.dataDir, 'cquest.db'));
+  cleanups.push(() => db.close());
+  const join = async (overrides) => cookieOf(await api(s.base, '/api/auth/signup', { method: 'POST', body: goodSignup(overrides) }));
+  return { ...s, ws: `ws://127.0.0.1:${s.port}/api/live`, store: createStore(db), join };
+}
+
+test('with accounts on, the video routes and the live socket need a signed-in person and this site\'s own Origin', async () => {
+  const s = await liveAccounts();
+  const owner = await s.join({ email: 'owner@example.com', setup_token: SETUP });
+  assert.ok(owner);
+  // the video session routes
+  for (const method of ['POST', 'DELETE']) {
+    const p = method === 'POST' ? '/avatar/sessions' : '/avatar/sessions/none';
+    const body = method === 'POST' ? {} : undefined;
+    assert.equal((await api(s.base, p, { method, body })).status, 401, `${method} with no cookie`);
+    assert.equal((await api(s.base, p, { method, body, cookie: owner, origin: 'https://evil.example' })).status, 403, `${method} from another site`);
+    assert.equal((await api(s.base, p, { method, body, cookie: owner, origin: null })).status, 403, `${method} with no Origin`);
+  }
+  const made = await api(s.base, '/avatar/sessions', { method: 'POST', body: {}, cookie: owner });
+  assert.equal(made.status, 200);
+  const sid = (await made.json()).session_id;
+
+  // the socket
+  assert.equal(await connect(s.ws, { origin: s.base }).opened, 401, 'no cookie');
+  assert.equal(await connect(s.ws, { headers: { cookie: owner } }).opened, 403, 'no Origin');
+  assert.equal(await connect(s.ws, { headers: { cookie: owner }, origin: 'https://haiderlse.github.io' }).opened, 403, 'a listed site is not this site');
+  assert.equal(await connect(s.ws, { headers: { cookie: 'eluvo_sid=made-up' }, origin: s.base }).opened, 401);
+
+  // the owner's call runs on Claude Code (no API key is set), and is saved against the owner
+  const c = connect(s.ws, { headers: { cookie: owner }, origin: s.base });
+  assert.equal(await c.opened, 'open');
+  c.send({ type: 'auth', code: '' });
+  await c.next(ofType('ready'));
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'hello', state: {}, history: [] });
+  await c.next(finished);
+  c.send({ type: 'turn_text', text: 'I feel stuck', state: {}, history: [] });
+  await c.next(finished);
+  c.ws.close(1000);
+  await c.closed;
+  const ownerId = s.store.userByEmail('owner@example.com').id;
+  await until(() => s.store.sessionsOf(ownerId)[0]?.endedAt);
+  const [session] = s.store.sessionsOf(ownerId);
+  assert.deepEqual([session.channel, session.mode, session.persona, session.endReason], ['live', 'quest', 'ali', 'ended']);
+  assert.deepEqual(lines(s.store, session.id), ['assistant: Hello there. Nice to see you.', 'user: I feel stuck', 'assistant: Hello there. Nice to see you.']);
+  assert.equal(s.store.currentStory(ownerId, 'quest').state.step, 1);
+  assert.ok(!s.output().includes('I feel stuck') && !s.errors().includes('I feel stuck'), 'turn text is never logged');
+  assert.ok(!s.output().includes('Nice to see you') && !s.errors().includes('Nice to see you'));
+
+  // someone who is not the owner never reaches the subscription: with no API key they are told so, and nothing is claimed
+  const sam = await s.join();
+  const theirs = await api(s.base, '/avatar/sessions', { method: 'POST', body: {}, cookie: sam });
+  const samSid = (await theirs.json()).session_id;
+  const d = connect(s.ws, { headers: { cookie: sam }, origin: s.base });
+  assert.equal(await d.opened, 'open');
+  d.send({ type: 'auth', code: '' });
+  await d.next(ofType('ready'));
+  d.send({ type: 'start', avatarSessionId: samSid });
+  assert.equal((await d.next(ofType('error'))).code, 'not_configured');
+  assert.equal(await d.closed, 1000);
+  assert.deepEqual(s.store.sessionsOf(s.store.userByEmail('sam@example.com').id), []);
+});
+
+test('with no OWNER_EMAIL the live socket and the video routes are as before', async () => {
+  const avatar = await startFakeAvatar();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-live-'));
+  const s = await startServer({ LIVE: '1', TMPDIR: tmp, AVATAR_BASE_URL: avatar.url, AVATAR_API_TOKEN: 'tok', AVATAR_PORTRAITS_DIR: path.join(tmp, 'no-portraits'), AVATAR_THUMBS_DIR: path.join(tmp, 'thumbs'), CLAUDE_BIN: process.execPath, CLAUDE_ARGS_PREFIX: FAKE_CLAUDE });
+  cleanups.push(async () => { await s.stop(); await avatar.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+  const made = await api(s.base, '/avatar/sessions', { method: 'POST', body: {}, origin: null });
+  assert.equal(made.status, 200);
+  const c = connect(`ws://127.0.0.1:${s.port}/api/live`); // no Origin, no cookie
+  assert.equal(await c.opened, 'open');
+  c.send({ type: 'auth', code: '' });
+  await c.next(ofType('ready'));
+  c.send({ type: 'start', avatarSessionId: (await made.json()).session_id });
+  c.send({ type: 'hello', state: {}, history: [] });
+  await c.next(finished);
+  assert.ok(!fs.existsSync(path.join(s.dataDir, 'cquest.db')), 'no database is made');
+});

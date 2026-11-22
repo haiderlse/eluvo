@@ -74,6 +74,14 @@ function b64(value, { required }) {
 //         claimSession(id), releaseSession(id), avatarOf(id) (the persona a video session was made for), isLive(),
 //         speedMapFor?(persona) (that guide's speed per mood; none: the session's own default), authMs?, pingMs?,
 //         maxCallMs?, switchMs? }
+// Optional, for accounts (absent: exactly as above):
+//   originOk?(req) -> boolean   replaces the origin rule below at the upgrade (a missing Origin can be refused);
+//   userOf?(req) -> user | null the signed-in person, asked after the origin check; null is refused with 401;
+//   canTalk?(user) -> null | { code, message }   asked in start before anything is claimed; a refusal ends the call;
+//   createBrain({ persona, mode, user })   also gets the person;
+//   record?({ user, mode, persona }) -> { observe(msg), merge?(), end(reason) }   made in start after the brain: it sees
+//     every message the session sends before the page does, is told when a turn replaces the one before it, and is
+//     ended with the reason the call closed (cap, heartbeat, ended: the page closed it, or dropped).
 // start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'ali' (default) | 'kim' }. A call keeps its persona;
 // its mode can change with { type: 'mode', value, state, history, frame }.
 // One line of counts when a call ends: numbers and reason names only.
@@ -112,17 +120,27 @@ export function attachLive(server, deps) {
       return reject(socket, 400, 'Bad Request');
     }
     if (!deps.isLive() || pathname !== '/api/live') return reject(socket, 404, 'Not Found');
-    if (!originAllowed(req)) return reject(socket, 403, 'Forbidden');
+    if (!(deps.originOk ? deps.originOk(req) : originAllowed(req))) return reject(socket, 403, 'Forbidden');
     if (deps.allowed && !deps.allowed(req)) return reject(socket, 401, 'Unauthorized'); // no access code and not this computer itself
+    let user;
+    if (deps.userOf) {
+      try {
+        user = deps.userOf(req);
+      } catch (err) {
+        logError(err);
+        return reject(socket, 500, 'Internal Server Error');
+      }
+      if (!user) return reject(socket, 401, 'Unauthorized'); // accounts are on and nobody is signed in
+    }
     try {
       deps.limitWindow(req, 'live'); // before auth only the per-IP window applies, so strangers cannot drain the daily budget
     } catch {
       return reject(socket, 429, 'Too Many Requests');
     }
-    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, req));
+    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, req, user));
   });
 
-  function onConnection(ws, req) {
+  function onConnection(ws, req, user) {
     const send = (msg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
     const fail = (code, message) => send({ type: 'error', code, message });
     let authed = false;
@@ -135,6 +153,10 @@ export function attachLive(server, deps) {
     let mode = 'quest'; // C-Quest or free chat: which rules the brain has, and which greeting
     let persona = 'ali';
     let lastSwitch = -Infinity;
+    let recorder = null; // saves the call for the signed-in person (deps.record)
+    let endReason = null; // why the server itself closed the call: cap or heartbeat
+    const brainFor = (who, want) => deps.createBrain(user ? { persona: who, mode: want, user } : { persona: who, mode: want });
+    const toRecorder = (fn) => { try { fn(); } catch (err) { logError(err); } }; // saving never breaks the call
     // one timing line per turn: when Ali starts speaking, or when the turn ends without that
     const logTurn = () => {
       if (!unlogged) return;
@@ -151,7 +173,7 @@ export function attachLive(server, deps) {
     ws.on('pong', () => { alive = true; });
     const pingMs = deps.pingMs ?? PING_MS;
     const heartbeat = setInterval(() => {
-      if (!alive) return ws.terminate();
+      if (!alive) { endReason = 'heartbeat'; return ws.terminate(); }
       alive = false;
       try { ws.ping(); } catch { /* closing */ }
     }, pingMs);
@@ -159,6 +181,7 @@ export function attachLive(server, deps) {
 
     // hard cap on call length
     const cap = setTimeout(() => {
+      endReason = 'cap';
       fail('call_ended', 'That is the end of this call. Start a new one when you are ready.');
       ws.close(1000, 'call_ended');
     }, deps.maxCallMs ?? MAX_CALL_MS);
@@ -198,6 +221,12 @@ export function attachLive(server, deps) {
       // the persona must be the face the video session was made with (the proxy checked that one against the service)
       const made = deps.avatarOf?.(msg.avatarSessionId);
       if (made !== undefined && made !== who) throw bad('avatar');
+      const refusal = user && deps.canTalk ? deps.canTalk(user) : null;
+      if (refusal) { // this person may not talk (no consent to AI replies, or no brain for them): nothing is claimed
+        fail(refusal.code, refusal.message);
+        ws.close(1000, 'refused');
+        return;
+      }
       if (active) {
         fail('busy', BUSY_MESSAGE);
         ws.close(1000, 'busy');
@@ -210,7 +239,7 @@ export function attachLive(server, deps) {
       sessionId = msg.avatarSessionId;
       let brain;
       try {
-        brain = deps.createBrain({ persona: who, mode: want });
+        brain = brainFor(who, want);
       } catch (err) {
         logError(err);
         deps.avatar.close(sessionId).catch(() => {}); // do not leak the video session
@@ -223,10 +252,12 @@ export function attachLive(server, deps) {
       active = holding = true;
       mode = want;
       persona = who;
+      if (user && deps.record) toRecorder(() => { recorder = deps.record({ user, mode: want, persona: who }); });
       const speedMap = deps.speedMapFor?.(who);
       session = createLiveSession({
         brain, mode, avatar: deps.avatar, avatarSessionId: sessionId, emoMap: deps.emoMap, ...(speedMap ? { speedMap } : {}),
-        transcribe: (wav) => deps.transcribe(wav, 'audio/wav'), send,
+        transcribe: (wav) => deps.transcribe(wav, 'audio/wav'),
+        send: recorder ? (msg) => { toRecorder(() => recorder.observe(msg)); send(msg); } : send,
       });
     }
 
@@ -282,6 +313,7 @@ export function attachLive(server, deps) {
       if (!turnId) return;
       if (typeof msg.vadMs === 'number') stats.mark(turnId, 'vad_end', arrival - Math.min(MAX_VAD_MS, Math.max(0, msg.vadMs)));
       const speechMs = typeof msg.speechMs === 'number' ? Math.min(60000, Math.max(0, msg.speechMs)) : undefined;
+      if (msg.merged === true) toRecorder(() => recorder?.merge?.()); // it takes the place of the turn before it
       run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId, speechMs, merged: msg.merged === true, barge: msg.barge === true, rescued: msg.rescued === true }));
     }
 
@@ -351,7 +383,7 @@ export function attachLive(server, deps) {
       if (at - lastSwitch < (deps.switchMs ?? SWITCH_GAP_MS)) return no('rate_limited', 'Wait a moment before switching again.');
       let next;
       try {
-        next = deps.createBrain({ persona, mode: msg.value });
+        next = brainFor(persona, msg.value);
       } catch (err) {
         logError(err);
         return no('brain_failed', 'The switch did not work just then. Try again.');
@@ -410,6 +442,7 @@ export function attachLive(server, deps) {
         case 'turn_text': return turnText(msg);
         case 'interrupt':
           if (msg.why !== undefined && !STOP_WHYS.has(msg.why)) throw bad('why');
+          if (msg.why === 'merge') toRecorder(() => recorder?.merge?.());
           return run(session.interrupt({ why: msg.why }));
         case 'nudge': return nudge(msg);
         case 'dropped': return dropped(msg);
@@ -443,7 +476,9 @@ export function attachLive(server, deps) {
       }
     });
     ws.on('error', () => {});
-    ws.on('close', async () => {
+    ws.on('close', async (code) => {
+      // what was said is saved first, with why the call ended: the server's own reason, or the page closing it, or a drop
+      toRecorder(() => recorder?.end(endReason ?? (code === 1000 || code === 1001 ? 'ended' : 'dropped')));
       clearTimeout(deadline);
       clearTimeout(cap);
       clearInterval(heartbeat);

@@ -20,6 +20,8 @@ import { createStore } from "./profile/store.mjs";
 import { createAuthRoutes } from "./auth/routes.mjs";
 import { createSessions } from "./auth/tokens.mjs";
 import { createAddressGuard, parsePublicHosts } from "./auth/http.mjs";
+import { backendFor, canTalk } from "./profile/backend.mjs";
+import { createRecorder } from "./profile/recorder.mjs";
 import { normalizeEmail, emailOk } from "./auth/password.mjs";
 import { readLimit } from "./auth/limits.mjs";
 
@@ -233,6 +235,13 @@ const accounts = ACCOUNTS
       visitor, // the address failed logins are counted under: the socket's peer, or what TRUST_PROXY allows
     })
   : null;
+// Which Claude answers a person: the owner's subscription (Claude Code) is for the owner only; everyone else
+// is answered through the API key, or not at all (profile/backend.mjs).
+const WHO = { ownerEmail: OWNER_EMAIL };
+const brainEnvFor = (user) => backendFor(user, env, WHO).env;
+const mayTalk = (user) => canTalk(user, store, env, WHO);
+// Told when a saved session starts and ends. The summary step fills these in later.
+const profileHooks = { sessionStarting() {}, sessionEnded() {} };
 // What to say at start-up while there is no owner account yet. The token itself is never printed.
 function ownerAccountLine() {
   if (!store || store.ownerExists()) return "";
@@ -458,6 +467,11 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method !== "POST" && req.method !== "DELETE") return send(res, 405, { error: "method_not_allowed" });
       if (!liveAllowed(req)) throw new HttpError(401, "need_code", "Live needs an access code when other computers can reach this server.");
+      if (accounts) {
+        // A video session is only made or ended for a signed-in person, by this site's own page.
+        accounts.requireUser(req);
+        accounts.requireOrigin(req);
+      }
       return send(res, 200, await proxy.route(req, pathname));
     }
     if (pathname === "/api/live" || pathname === "/api/live/stats") {
@@ -528,7 +542,19 @@ if (LIVE) {
     cleanState,
     cleanHistory,
     transcribe,
-    createBrain: ({ persona, mode } = {}) => createBrain(env, { persona, mode }),
+    createBrain: ({ persona, mode, user } = {}) => createBrain(user ? brainEnvFor(user) : env, { persona, mode }),
+    ...(accounts
+      ? {
+          // With accounts on, a call is for a signed-in person on this site's own page, and it is saved as it happens.
+          originOk: (req) => { try { accounts.requireOrigin(req); return true; } catch { return false; } },
+          userOf: accounts.userOf,
+          canTalk: mayTalk,
+          record: ({ user, mode, persona }) => {
+            profileHooks.sessionStarting(user.id);
+            return createRecorder({ store, user, mode, persona, onEnded: (id) => profileHooks.sessionEnded(id) });
+          },
+        }
+      : {}),
     avatar,
     emoMap: EMO_MAP,
     claimSession: proxy.claimSession,
