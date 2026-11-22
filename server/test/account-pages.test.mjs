@@ -137,6 +137,16 @@ test('the sign-up page has a label for every input and a legend for every group'
   for (const value of ['Office and admin (more to come)', 'I want to get a job ASAP', 'What should I call you?']) assert.ok(!page.includes(value), `"${value}" is not typed into the page`);
   assert.equal(Account.escapeHtml(`<b a="1">&'`), '&lt;b a=&quot;1&quot;&gt;&amp;&#39;');
   assert.ok(Account.signupFormHtml([{ name: 'first_name', label: '<img src=x onerror=alert(1)>', type: 'text', requirement: 'Essential', stage: 1 }]).includes('&lt;img'));
+  // a field's name is escaped too, wherever it lands: an id, a name attribute, a for
+  for (const name of ['first_name', 'age_band', 'consent_terms', 'consent_parts_work', 'world', 'email']) {
+    const evil = fields.map((f) => (f.name === name ? { ...f, name: `${name}"><script>alert(1)</script>` } : f));
+    const out = Account.signupFormHtml(Object.assign(evil, {}));
+    const direct = Account.signupFormHtml([{ ...fields.find((f) => f.name === name), name: `x"><script>alert(1)</script>` }]);
+    assert.ok(!out.includes('<script>') && !direct.includes('<script>'), name);
+  }
+  // a group of radio buttons is a radiogroup named by its legend
+  assert.match(built, /<fieldset id="g-age_band" role="radiogroup" aria-labelledby="g-age_band-legend"><legend id="g-age_band-legend">/);
+  assert.match(built, /<fieldset id="g-accessibility_prefs" role="group" aria-labelledby="g-accessibility_prefs-legend">/);
 
   // the order of spec 6.3: account, name, age, agreements, guardian, the stage-1 choices
   const order = ['id="f-email"', 'id="f-password"', 'id="f-first_name"', 'name="age_band"', 'id="f-consent_terms"', 'id="f-consent_privacy"', 'id="f-consent_ai"', 'name="consent_parts_work"',
@@ -203,8 +213,9 @@ test('the page asks for sign-in only on the site, never in the artifact', () => 
     assert.match(boot, /h\.accounts/);
     assert.match(boot, /\/api\/me/);
     assert.ok(boot.includes('Sign in to talk to Ali.'), file);
-    assert.ok(boot.includes('account/index.html?next=/quest.html') && boot.includes('account/signup.html'), file);
-    assert.ok(boot.includes('account/profile.html') && boot.includes('Your profile') && boot.includes('Sign out'), file);
+    assert.ok(boot.includes('account/index.html?next=/quest.html') && boot.includes('account/signup.html?next=/quest.html'), file); // both links keep the way back
+    assert.ok(boot.includes('Sign out'), file);
+    assert.ok(!html.includes('account/profile.html') && !html.includes('Your profile'), `${file}: no link to a profile page that does not exist yet`);
     assert.match(boot, /\/api\/auth\/logout/);
     // nothing about accounts anywhere else: the artifact path (window.claude) never reaches bootSite
     const rest = html.replace(boot, '');
@@ -268,4 +279,201 @@ test('GET /api/schema/stage1 returns the sheet\'s labels', async () => {
   }
   const cookie = await signUp(s.base);
   assert.equal((await api(s.base, '/api/me', { cookie })).status, 200);
+});
+
+// bootSite() as the page has it, run against stand-ins for the page around it. `answers` maps a path to
+// { status, body }; the result says what the page did, in order.
+function bootWith(file, { health, me = 401, code = '' }) {
+  const html = read(file);
+  const at = html.indexOf('function bootSite(');
+  let depth = 0;
+  let end = -1;
+  for (let i = html.indexOf('{', at); i < html.length; i += 1) {
+    if (html[i] === '{') depth += 1;
+    else if (html[i] === '}' && (depth -= 1) === 0) { end = i + 1; break; }
+  }
+  const did = [];
+  const el = () => ({ hidden: false, textContent: '', style: {}, children: [], appendChild(c) { this.children.push(c); }, addEventListener() {}, parentNode: { insertBefore(c) { did.push(`link:${c.textContent}`); } } });
+  const offline = el();
+  const site = { base: null, code: '' };
+  const siteFetch = (pathname) => {
+    did.push(`fetch:${pathname}`);
+    if (pathname === '/api/health') return Promise.resolve({ ok: true, status: 200, json: async () => health });
+    return Promise.resolve({ ok: me === 200, status: me, json: async () => ({}) });
+  };
+  const env = {
+    window: { ELUVO_API: '' }, sessionStorage: { getItem: () => code }, site, siteFetch, composer: el(), document: { createTextNode: (t) => ({ textContent: t }) }, location: { reload() {} },
+    $: (id) => (id === 'offline' ? offline : el()), node: (tag, cls, text) => Object.assign(el(), { tag, textContent: text ?? '' }),
+    askCode: () => did.push('askCode'), siteReady: () => did.push('siteReady'), unavailable: (why) => did.push(`unavailable:${why ?? ''}`),
+  };
+  const bootSite = new Function(...Object.keys(env), `${html.slice(at, end)}; return bootSite;`)(...Object.values(env));
+  bootSite();
+  return { did, site, offline, settle: () => new Promise((resolve) => setTimeout(resolve, 5)) };
+}
+
+test('with an access code and accounts both on, a new visitor is asked for the code first, then to sign in', async () => {
+  for (const file of ['artifact/c-quest.html', 'quest.html']) {
+    // nobody signed in, no code yet: the code box, and nothing about signing in (sign-up and sign-in need the code too)
+    const fresh = bootWith(file, { health: { chat: true, locked: true, unlocked: false, accounts: true } });
+    await fresh.settle();
+    assert.deepEqual(fresh.did, ['fetch:/api/health', 'askCode'], file);
+    assert.ok(!fresh.offline.textContent.includes('Sign in'), file);
+    // once the code is right, the page carries on to the sign-in check
+    assert.equal(typeof fresh.site.afterCode, 'function', file);
+    fresh.site.afterCode(fresh.site.health);
+    await fresh.settle();
+    assert.deepEqual(fresh.did.slice(2), ['fetch:/api/me'], file);
+    assert.equal(fresh.offline.textContent, 'Sign in to talk to Ali. ', file);
+    assert.deepEqual(fresh.offline.children.filter((c) => c.href).map((c) => c.href), ['account/index.html?next=/quest.html', 'account/signup.html?next=/quest.html'], file);
+
+    // the code is already known to this tab: straight to the sign-in check
+    const known = bootWith(file, { health: { chat: true, locked: true, unlocked: true, accounts: true }, me: 200, code: 'let-me-in' });
+    await known.settle();
+    assert.deepEqual(known.did, ['fetch:/api/health', 'fetch:/api/me', 'link:Sign out', 'siteReady'], file);
+    // signed in, then the code is asked for again later (a live call's need_code): one Sign out button, not two
+    known.site.afterCode(known.site.health);
+    await known.settle();
+    assert.deepEqual(known.did.slice(4), ['fetch:/api/me', 'siteReady'], file);
+
+    // a code and no accounts: as before
+    const plain = bootWith(file, { health: { chat: true, locked: true, unlocked: false, accounts: false } });
+    await plain.settle();
+    assert.deepEqual(plain.did, ['fetch:/api/health', 'askCode'], file);
+    plain.site.afterCode(plain.site.health);
+    await plain.settle();
+    assert.deepEqual(plain.did.slice(2), ['siteReady'], file);
+    // no code, accounts on
+    const open = bootWith(file, { health: { chat: true, locked: false, unlocked: true, accounts: true } });
+    await open.settle();
+    assert.deepEqual(open.did, ['fetch:/api/health', 'fetch:/api/me'], file);
+  }
+  // the code box hands on to whatever comes after the code
+  for (const file of ['artifact/c-quest.html', 'quest.html']) assert.match(read(file), /\(site\.afterCode\|\|siteReady\)\(site\.health\)/, file);
+});
+
+test('the sign-in and sign-up pages ask for the access code when the server wants one, and send it to /api/unlock', async () => {
+  for (const file of ['account/index.html', 'account/signup.html']) {
+    const page = read(file);
+    assert.match(page, /<fieldset id="codeBox" hidden>\s*<legend>/, file);
+    assert.match(page, /<label for="accessCode">Access code<\/label>/, file);
+    assert.match(page, /<input type="password" id="accessCode"[^>]*autocomplete="off"/, file);
+    assert.match(page, /Account\.sendWithCode\(document, function \(\) \{\s*return Account\.api\('\/api\/auth\/(login|signup)'/, file);
+    assert.match(page, /Account\.codeProblem\(b\)/, file);
+    assert.ok(!page.includes('Open the quest page, enter your access code'), `${file}: no detour through another page`);
+  }
+  // Account.unlock posts the code, and keeps it for this tab only when the server says it is right
+  const s = await startServer({ OWNER_EMAIL: 'owner@example.com', ACCESS_CODE: 'let-me-in' });
+  cleanups.push(s.stop);
+  const kept = new Map();
+  const real = { fetch: globalThis.fetch, sessionStorage: globalThis.sessionStorage };
+  globalThis.sessionStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  globalThis.fetch = (path, opts = {}) => real.fetch(s.base + path, { ...opts, headers: { ...opts.headers, origin: s.base } });
+  try {
+    const refused = await Account.api('/api/auth/login', { body: { email: 'sam@example.com', password: 'correct horse battery' } });
+    assert.deepEqual([refused.status, refused.body.error], [401, 'need_code']);
+    assert.equal((await Account.unlock('not-the-code')).ok, false);
+    assert.equal(kept.size, 0);
+    assert.equal((await Account.unlock(' let-me-in ')).ok, true);
+    assert.equal(kept.get('eluvo-code'), 'let-me-in');
+    const form = { ...good(), versions: { terms: 'v1', privacy: 'v1' } };
+    assert.equal((await Account.api('/api/auth/signup', { body: form })).status, 201); // the code now rides along
+    assert.equal((await Account.api('/api/auth/login', { body: { email: form.email, password: form.password } })).status, 200);
+    // the page's flow: a refusal for want of a code opens the box; with a code typed, it is checked first
+    kept.clear();
+    const box = { hidden: true };
+    const input = { value: '' };
+    const doc = { getElementById: (id) => (id === 'codeBox' ? box : id === 'accessCode' ? input : null) };
+    const login = () => Account.api('/api/auth/login', { body: { email: form.email, password: form.password } });
+    const first = await Account.sendWithCode(doc, login);
+    assert.equal(first.body.error, 'need_code');
+    assert.equal(box.hidden, false);
+    assert.deepEqual(Account.codeProblem(first.body), { field: 'accessCode', message: 'This preview is by invitation. Enter your access code.' });
+    input.value = 'wrong';
+    const wrong = await Account.sendWithCode(doc, login);
+    assert.deepEqual(Account.codeProblem(wrong.body), { field: 'accessCode', message: 'That code is not right. Try again.' });
+    input.value = 'let-me-in';
+    assert.equal((await Account.sendWithCode(doc, login)).status, 200);
+    assert.equal(Account.codeProblem({ error: 'bad_login' }), null);
+  } finally {
+    globalThis.fetch = real.fetch;
+    if (real.sessionStorage === undefined) delete globalThis.sessionStorage; else globalThis.sessionStorage = real.sessionStorage;
+  }
+});
+
+// Just enough of a page for Account.showProblems: elements with attributes, and a list of them all.
+function fakePage() {
+  const all = [];
+  const make = (tag, id = '') => {
+    const attrs = new Map();
+    const el = {
+      tag, id, textContent: '', className: '', children: [], focused: 0, listeners: {},
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null), setAttribute: (k, v) => attrs.set(k, String(v)), removeAttribute: (k) => attrs.delete(k),
+      appendChild(c) { el.children.push(c); }, addEventListener(type, fn) { el.listeners[type] = fn; }, focus() { el.focused += 1; }, scrollIntoView() { el.scrolled = true; },
+    };
+    Object.defineProperty(el, 'textContent', { get: () => el.text ?? '', set: (v) => { el.text = v; el.children.length = 0; } });
+    all.push(el);
+    return el;
+  };
+  const doc = { createElement: (tag) => make(tag), querySelectorAll: (sel) => (sel === '[aria-invalid]' ? all.filter((el) => el.getAttribute('aria-invalid') !== null) : []) };
+  return { doc, make };
+}
+
+test('a problem marks its input, or the whole group for radio buttons, and ties the message to it', () => {
+  const { doc, make } = fakePage();
+  const box = make('div', 'errors');
+  const email = make('input', 'f-email');
+  const password = make('input', 'f-password');
+  password.setAttribute('aria-describedby', 'f-password-hint');
+  const group = make('fieldset', 'g-world');
+  const firstRadio = make('input', 'f-world-0');
+  const targetOf = (field) => ({ email: { input: email }, password: { input: password }, world: { input: firstRadio, group } })[field] ?? null;
+
+  Account.showProblems(doc, box, [{ field: 'password', message: 'Too short.' }, { field: 'world', message: 'Pick one.' }, { field: '', message: 'Something else.' }, { field: 'nowhere', message: 'Lost.' }], targetOf);
+  assert.equal(box.className, 'on');
+  const [lead, list] = box.children;
+  assert.equal(lead.textContent, '4 things to fix:');
+  assert.deepEqual(list.children.map((li) => li.id), ['err-0', 'err-1', 'err-2', 'err-3']);
+  assert.equal(list.children[0].children[0].href, '#f-password');
+  assert.equal(list.children[0].children[0].textContent, 'Too short.');
+  assert.equal(list.children[2].textContent, 'Something else.');
+  assert.equal(list.children[3].textContent, 'Lost.');
+  // the input is invalid and described by its hint and its message
+  assert.equal(password.getAttribute('aria-invalid'), 'true');
+  assert.equal(password.getAttribute('aria-describedby'), 'f-password-hint err-0');
+  // for radio buttons the group carries both, and the first answer takes the focus
+  assert.equal(group.getAttribute('aria-invalid'), 'true');
+  assert.equal(group.getAttribute('aria-describedby'), 'err-1');
+  assert.equal(firstRadio.getAttribute('aria-invalid'), null);
+  assert.equal(password.focused, 1); // the first problem
+  assert.equal(firstRadio.focused, 0);
+  list.children[1].children[0].listeners.click({ preventDefault() {} });
+  assert.equal(firstRadio.focused, 1);
+
+  // the next round starts clean: marks gone, the hint back as it was
+  Account.showProblems(doc, box, [{ field: 'email', message: 'Not an email.' }], targetOf);
+  assert.equal(password.getAttribute('aria-invalid'), null);
+  assert.equal(password.getAttribute('aria-describedby'), 'f-password-hint');
+  assert.equal(group.getAttribute('aria-invalid'), null);
+  assert.equal(group.getAttribute('aria-describedby'), null);
+  assert.equal(email.getAttribute('aria-describedby'), 'err-0');
+  assert.equal(box.children[0].textContent, 'One thing to fix:');
+  Account.showProblems(doc, box, [], targetOf);
+  assert.equal(box.className, '');
+  assert.equal(box.children.length, 0);
+  assert.equal(email.getAttribute('aria-invalid'), null);
+  // a problem with nowhere to point: the box itself is brought into view
+  Account.showProblems(doc, box, [{ field: '', message: 'Try again.' }], targetOf);
+  assert.equal(box.scrolled, true);
+
+  // both pages use the one helper, and the sign-up page points a group's problem at its fieldset
+  for (const file of ['account/index.html', 'account/signup.html']) assert.match(read(file), /Account\.showProblems\(document, \$\('errors'\), problems, targetOf\)/, file);
+  assert.match(read('account/signup.html'), /group: \$\('g-' \+ field\)/);
+});
+
+test('the pages show the server\'s own words for a 429, which say how long to wait', () => {
+  for (const file of ['account/index.html', 'account/signup.html']) {
+    const page = read(file);
+    assert.ok(!/rate_limited/.test(page), `${file}: no wait of its own`);
+    assert.match(page, /message: b\.message \|\|/, file);
+  }
 });

@@ -60,6 +60,11 @@
       <div class="row"><label for="email">Email</label><input type="email" id="email" name="email" autocomplete="email" required></div>
       <div class="row"><label for="password">Password</label><input type="password" id="password" name="password" autocomplete="current-password" required></div>
     </fieldset>
+    <fieldset id="codeBox" hidden>
+      <legend>Access code</legend>
+      <p class="hint" id="accessCode-hint">This preview is by invitation. Enter the code you were given.</p>
+      <div class="row"><label for="accessCode">Access code</label><input type="password" id="accessCode" name="access_code" autocomplete="off" aria-describedby="accessCode-hint"></div>
+    </fieldset>
     <div id="errors" role="alert" aria-live="assertive" tabindex="-1"></div>
     <button class="btn" type="submit" id="go">Sign in</button>
   </form>
@@ -71,43 +76,11 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  // Problems go in the live region as a list; each one links to its input. Text is set as text.
-  function showProblems(problems, targetOf) {
-    var box = $('errors');
-    box.textContent = '';
-    box.className = problems.length ? 'on' : '';
-    Array.prototype.forEach.call(document.querySelectorAll('[aria-invalid]'), function (el) { el.removeAttribute('aria-invalid'); });
-    if (!problems.length) return;
-    var lead = document.createElement('strong');
-    lead.textContent = problems.length === 1 ? 'One thing to fix:' : problems.length + ' things to fix:';
-    var list = document.createElement('ul');
-    var first = null;
-    problems.forEach(function (p) {
-      var target = targetOf(p.field);
-      var item = document.createElement('li');
-      if (target) {
-        var link = document.createElement('a');
-        link.href = '#' + target.id;
-        link.textContent = p.message;
-        link.addEventListener('click', function (e) { e.preventDefault(); target.focus(); });
-        item.appendChild(link);
-        target.setAttribute('aria-invalid', 'true');
-        first = first || target;
-      } else item.textContent = p.message;
-      list.appendChild(item);
-    });
-    box.appendChild(lead);
-    box.appendChild(list);
-    if (first) first.focus(); else box.scrollIntoView();
-  }
-  // A pilot may sit behind an access code. It is entered on the quest page and kept for this tab.
-  function needCode() {
-    return [{ field: '', message: 'This preview is by invitation. Open the quest page, enter your access code, then come back here.' }];
-  }
   var BAD_LOGIN = "That email or password didn't work. If you've tried several times, wait 15 minutes and try again.";
   var search = location.search;
   if (new URLSearchParams(search).get('next')) $('toSignup').href = 'signup.html?next=' + encodeURIComponent(Account.nextUrl(search));
-  var targetOf = function (field) { return field ? $(field) : null; };
+  var targetOf = function (field) { return $(field) ? { input: $(field) } : null; };
+  var show = function (problems) { Account.showProblems(document, $('errors'), problems, targetOf); };
 
   // Already signed in: go straight on.
   Account.api('/api/me').then(function (r) { if (r.ok) location.replace(Account.nextUrl(search)); });
@@ -119,21 +92,23 @@
     var problems = [];
     if (!email) problems.push({ field: 'email', message: 'Enter your email address.' });
     if (!password) problems.push({ field: 'password', message: 'Enter your password.' });
-    showProblems(problems, targetOf);
+    show(problems);
     if (problems.length) return;
     $('go').disabled = true;
-    Account.api('/api/auth/login', { body: { email: email, password: password } }).then(function (r) {
+    Account.sendWithCode(document, function () {
+      return Account.api('/api/auth/login', { body: { email: email, password: password } });
+    }).then(function (r) {
       if (r.ok) {
         location.assign(Account.nextUrl(search));
         return;
       }
       $('go').disabled = false;
       var b = r.body || {};
-      if (b.error === 'need_code') showProblems(needCode(), targetOf);
-      else if (b.error === 'bad_login') showProblems([{ field: 'password', message: b.message || BAD_LOGIN }], targetOf);
-      else if (b.error === 'rate_limited') showProblems([{ field: '', message: 'Too many tries. Wait 15 minutes, then try again.' }], targetOf);
-      else if (r.status === 404 || r.status === 405) showProblems([{ field: '', message: 'Sign-in is not switched on for this site yet.' }], targetOf);
-      else showProblems([{ field: '', message: b.message || 'That did not work. Try again.' }], targetOf);
+      var code = Account.codeProblem(b); // need_code: the code box is showing now
+      if (code) show([code]);
+      else if (b.error === 'bad_login') show([{ field: 'password', message: b.message || BAD_LOGIN }]);
+      else if (r.status === 404 || r.status === 405) show([{ field: '', message: 'Sign-in is not switched on for this site yet.' }]);
+      else show([{ field: '', message: b.message || 'That did not work. Try again.' }]); // a 429 says how long to wait
     });
   });
 })();

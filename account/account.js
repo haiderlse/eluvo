@@ -109,29 +109,35 @@
 
   // ---------- the sign-up form, built from the sheet's fields so no label or value is retyped ----------
 
+  // A field's name is used in ids and name attributes. It comes from the server's field list, and is
+  // escaped like every label and value.
   function textInput(def, type, autocomplete, hint) {
-    var id = 'f-' + def.name;
+    var name = escapeHtml(def.name);
+    var id = 'f-' + name;
     return '<div class="row"><label for="' + id + '">' + escapeHtml(def.label) + '</label>' +
       (hint ? '<p class="hint" id="' + id + '-hint">' + escapeHtml(hint) + '</p>' : '') +
-      '<input type="' + type + '" id="' + id + '" name="' + def.name + '" autocomplete="' + autocomplete + '"' +
-      (def.maxLength ? ' maxlength="' + def.maxLength + '"' : '') + (hint ? ' aria-describedby="' + id + '-hint"' : '') + ' required></div>';
+      '<input type="' + type + '" id="' + id + '" name="' + name + '" autocomplete="' + autocomplete + '"' +
+      (def.maxLength ? ' maxlength="' + Number(def.maxLength) + '"' : '') + (hint ? ' aria-describedby="' + id + '-hint"' : '') + ' required></div>';
   }
   // One question with fixed answers: a group of radio buttons, or of tick boxes when several may be picked.
   function choiceGroup(def, extra) {
     var many = def.type === 'multi';
     var optional = def.requirement !== 'Essential';
-    var html = '<fieldset id="g-' + def.name + '"><legend>' + escapeHtml(def.label) + (optional ? ' <span class="opt">(optional)</span>' : '') + '</legend>' + (extra || '');
+    var name = escapeHtml(def.name);
+    var html = '<fieldset id="g-' + name + '" role="' + (many ? 'group' : 'radiogroup') + '" aria-labelledby="g-' + name + '-legend"><legend id="g-' + name + '-legend">' +
+      escapeHtml(def.label) + (optional ? ' <span class="opt">(optional)</span>' : '') + '</legend>' + (extra || '');
     (def.values || []).forEach(function (value, i) {
-      var id = 'f-' + def.name + '-' + i;
-      html += '<div class="pick"><input type="' + (many ? 'checkbox' : 'radio') + '" id="' + id + '" name="' + def.name + '" value="' + escapeHtml(value) + '">' +
+      var id = 'f-' + name + '-' + i;
+      html += '<div class="pick"><input type="' + (many ? 'checkbox' : 'radio') + '" id="' + id + '" name="' + name + '" value="' + escapeHtml(value) + '">' +
         '<label for="' + id + '">' + escapeHtml(value) + '</label></div>';
     });
     return html + '</fieldset>';
   }
   function consentBox(def) {
-    var id = 'f-' + def.name;
+    var name = escapeHtml(def.name);
+    var id = 'f-' + name;
     var link = LEGAL[def.name];
-    return '<div class="pick"><input type="checkbox" id="' + id + '" name="' + def.name + '" value="Yes" required>' +
+    return '<div class="pick"><input type="checkbox" id="' + id + '" name="' + name + '" value="Yes" required>' +
       '<label for="' + id + '">' + escapeHtml(def.label) + '</label>' +
       (link ? ' <a href="legal.html#' + link[0] + '" target="_blank" rel="noopener">' + link[1] + '</a>' : '') + '</div>';
   }
@@ -191,5 +197,83 @@
       });
   }
 
-  return { nextUrl: nextUrl, signupProblems: signupProblems, signupFormHtml: signupFormHtml, escapeHtml: escapeHtml, api: api, PARTS_LINE: PARTS_LINE };
+  // A pilot may sit behind an access code. The server says whether it is right; a right one is kept
+  // for this tab, and api() then sends it with every request.
+  function unlock(code) {
+    var value = typeof code === 'string' ? code.trim() : '';
+    return api('/api/unlock', { body: { code: value } }).then(function (r) {
+      if (r.ok) {
+        try { sessionStorage.setItem('eluvo-code', value); } catch (e) { /* this tab cannot keep it */ }
+      }
+      return r;
+    });
+  }
+
+  // Runs send() (a request that may answer need_code). The code box (#codeBox, #accessCode) is shown
+  // when the server asks for a code; once it is showing, the code is checked before send() runs.
+  function sendWithCode(doc, send) {
+    var box = doc.getElementById('codeBox');
+    var input = doc.getElementById('accessCode');
+    var typed = box && !box.hidden && input ? String(input.value || '').trim() : '';
+    var first = typed ? unlock(typed) : Promise.resolve({ ok: true });
+    return first.then(function (u) {
+      if (u.ok) return send();
+      var limited = u.body && u.body.error === 'rate_limited';
+      return { ok: false, status: u.status, body: { error: limited ? 'rate_limited' : 'bad_code', message: limited ? u.body.message : 'That code is not right. Try again.' } };
+    }).then(function (r) {
+      if (box && r.body && r.body.error === 'need_code') box.hidden = false;
+      return r;
+    });
+  }
+  // The problem to show for an access-code answer, or null when the answer is about something else.
+  function codeProblem(body) {
+    var error = body && body.error;
+    if (error === 'need_code') return { field: 'accessCode', message: 'This preview is by invitation. Enter your access code.' };
+    if (error === 'bad_code') return { field: 'accessCode', message: body.message };
+    return null;
+  }
+
+  // Shows the problems in the live region `box` as a list; each one links to its input. targetOf(field)
+  // gives { input, group }: the input to send the person to, and for a group of radio buttons or tick
+  // boxes its fieldset. The input (or the fieldset) is marked aria-invalid and described by its own
+  // message, so a screen reader says what is wrong when the person lands on it. Text is set as text.
+  function showProblems(doc, box, problems, targetOf) {
+    box.textContent = '';
+    box.className = problems.length ? 'on' : '';
+    Array.prototype.forEach.call(doc.querySelectorAll('[aria-invalid]'), function (el) {
+      el.removeAttribute('aria-invalid');
+      var before = el.getAttribute('data-describedby');
+      if (before) el.setAttribute('aria-describedby', before); else el.removeAttribute('aria-describedby');
+      el.removeAttribute('data-describedby');
+    });
+    if (!problems.length) return;
+    var lead = doc.createElement('strong');
+    lead.textContent = problems.length === 1 ? 'One thing to fix:' : problems.length + ' things to fix:';
+    var list = doc.createElement('ul');
+    var first = null;
+    problems.forEach(function (p, i) {
+      var target = p.field ? targetOf(p.field) : null;
+      var item = doc.createElement('li');
+      item.id = 'err-' + i;
+      if (target && target.input) {
+        var link = doc.createElement('a');
+        link.href = '#' + target.input.id;
+        link.textContent = p.message;
+        link.addEventListener('click', function (e) { e.preventDefault(); target.input.focus(); });
+        item.appendChild(link);
+        var marked = target.group || target.input;
+        var before = marked.getAttribute('aria-describedby') || '';
+        marked.setAttribute('aria-invalid', 'true');
+        marked.setAttribute('data-describedby', before);
+        marked.setAttribute('aria-describedby', (before + ' ' + item.id).trim());
+        first = first || target.input;
+      } else item.textContent = p.message;
+      list.appendChild(item);
+    });
+    box.appendChild(lead);
+    box.appendChild(list);
+    if (first) first.focus(); else box.scrollIntoView();
+  }
+
+  return { unlock: unlock, sendWithCode: sendWithCode, codeProblem: codeProblem, showProblems: showProblems, nextUrl: nextUrl, signupProblems: signupProblems, signupFormHtml: signupFormHtml, escapeHtml: escapeHtml, api: api, PARTS_LINE: PARTS_LINE };
 });
