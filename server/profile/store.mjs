@@ -328,6 +328,13 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   function saveStoryState(storyId, state) {
     mustChange(sql('UPDATE stories SET state = ? WHERE id = ?').run(json(state ?? {}), storyId));
   }
+  // When a story saved in a browser was brought into the account, or null. Set once (story-routes.mjs).
+  function importedAt(userId) {
+    return sql('SELECT imported_at FROM users WHERE id = ?').get(userId)?.imported_at ?? null;
+  }
+  function markImported(userId) {
+    mustChange(sql('UPDATE users SET imported_at = ? WHERE id = ? AND imported_at IS NULL').run(iso(), userId));
+  }
   function closeStory(userId, kind) {
     sql('UPDATE stories SET closed_at = ? WHERE user_id = ? AND kind = ? AND closed_at IS NULL').run(iso(), userId, kind);
   }
@@ -390,6 +397,10 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
   // One page of a person's sessions, newest first; and of a session's turns, in order.
   function sessionsPage(userId, { limit, offset = 0 }) {
     return sql('SELECT * FROM sessions WHERE user_id = ? ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?').all(userId, limit, offset).map(toSession);
+  }
+  // Whether the person has any session in this mode, open or ended, with or without turns.
+  function hasSession(userId, mode) {
+    return sql('SELECT 1 AS n FROM sessions WHERE user_id = ? AND mode = ? LIMIT 1').get(userId, mode) !== undefined;
   }
   function countSessions(userId) {
     return sql('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?').get(userId).n;
@@ -556,8 +567,8 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     setConsent, consentsOf, consentHistory,
     getFields, setField, clearField, valuesFromFile, removeValuesFromFile, suppress, unsuppress, suppressedOf, suppressedVersions,
     addRecord, updateRecord, deleteRecord, recordsOf, recordById, recordsPage, countRecords, openFlagsOf,
-    currentStory, saveStoryState, closeStory,
-    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, sessionsPage, countSessions, turnsPage, countTurns, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, summaryStranded, beginSummary, markSummary,
+    currentStory, saveStoryState, closeStory, importedAt, markImported,
+    openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, sessionsPage, countSessions, hasSession, turnsPage, countTurns, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, summaryStranded, beginSummary, markSummary,
     addToken, tokenByHash, extendToken, deleteToken, deleteTokensOf,
     addFile, filesOf, fileById, deleteFile, claimExtraction, releaseExtraction,
     logAccess, accessLog, accessLogPage, countAccessLog, logDeletion,

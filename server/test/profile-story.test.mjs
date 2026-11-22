@@ -125,6 +125,48 @@ test('import brings a story saved in the browser into an empty account story, on
   assert.equal(store.turnsOf(store.sessionsOf(jo.id)[0].id)[0].text, 'line 10');
 });
 
+test('one import per account, checked on the server: Start over does not open it again, and any C-Quest session closes it', async () => {
+  const { join, call, store, talk } = await server({ PROFILE_CLAUDE_BIN: process.execPath, PROFILE_CLAUDE_ARGS_PREFIX: FAKE_CLI, ANTHROPIC_API_KEY: '' });
+  const body = { turns: [{ role: 'user', content: 'I feel stuck' }, { role: 'assistant', content: 'Tell me more.' }], state: { step: 2 } };
+  const sam = await join('sam@example.com');
+  assert.equal(store.importedAt(sam.id), null);
+  assert.equal((await call('/api/story/import', { cookie: sam.cookie, method: 'POST', body })).status, 201);
+  assert.match(store.importedAt(sam.id), /^\d{4}-\d\d-\d\dT/, 'the account is marked');
+  assert.deepEqual((await call('/api/story/reset', { cookie: sam.cookie, method: 'POST', body: {} })).json, { ok: true });
+  assert.deepEqual((await call('/api/story', { cookie: sam.cookie })).json.quest, BLANK.quest, 'the story on the page is empty again');
+  const again = await call('/api/story/import', { cookie: sam.cookie, method: 'POST', body });
+  assert.deepEqual([again.status, again.json.error], [409, 'story_exists'], 'reset then import again is refused');
+  assert.equal(store.sessionsOf(sam.id).length, 1, 'nothing was added');
+  // a person who has talked to Kim in C-Quest, then started over: their empty story takes no import either
+  const pat = await join('pat@example.com');
+  talk(pat.id, 'quest', [['user', 'mine']]);
+  await call('/api/story/reset', { cookie: pat.cookie, method: 'POST', body: {} });
+  assert.equal((await call('/api/story/import', { cookie: pat.cookie, method: 'POST', body })).status, 409);
+  assert.equal(store.importedAt(pat.id), null);
+  // a C-Quest call with nothing said yet counts too: it is a session
+  const ash = await join('ash@example.com');
+  talk(ash.id, 'quest', []);
+  assert.equal((await call('/api/story/import', { cookie: ash.cookie, method: 'POST', body })).status, 409);
+  // a free chat is not the story: it does not close the import
+  const lee = await join('lee@example.com');
+  talk(lee.id, 'free', [['user', 'the footy']]);
+  assert.equal((await call('/api/story/import', { cookie: lee.cookie, method: 'POST', body })).status, 201);
+});
+
+test('an import is one of the person\'s model reads for the day: with none left it is refused, and nothing is kept or marked', async () => {
+  const { join, call, store } = await server({ PROFILE_CLAUDE_BIN: process.execPath, PROFILE_CLAUDE_ARGS_PREFIX: FAKE_CLI, ANTHROPIC_API_KEY: '', EXTRACTIONS_PER_DAY: '1' });
+  const body = { turns: [{ role: 'user', content: 'I feel stuck' }], state: {} };
+  const since = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
+  const jo = await join('jo@example.com');
+  assert.notEqual(store.claimExtraction(jo.id, { since, max: 1 }), null); // today's one read is used (as an uploaded CV would)
+  const over = await call('/api/story/import', { cookie: jo.cookie, method: 'POST', body });
+  assert.deepEqual([over.status, over.json.error], [429, 'daily_limit']);
+  assert.deepEqual([store.sessionsOf(jo.id).length, store.importedAt(jo.id)], [0, null], 'it can be brought in another day');
+  const ann = await join('ann@example.com');
+  assert.equal((await call('/api/story/import', { cookie: ann.cookie, method: 'POST', body })).status, 201);
+  assert.equal(store.claimExtraction(ann.id, { since, max: 1 }), null, 'the import took today\'s read');
+});
+
 test('with accounts off there are no story routes: the page keeps its story in the browser, as before', async () => {
   const s = await startServer({});
   cleanups.push(s.stop);

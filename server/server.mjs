@@ -362,7 +362,7 @@ const profileRoutes = accounts
 // The page's story and free chat, kept for the signed-in person (profile/story-routes.mjs). A story brought in from
 // a browser is a session like any other: it goes to be summarised.
 const storyRoutes = accounts
-  ? createStoryRoutes({ store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, onEnded: (id) => profileHooks.sessionEnded(id) })
+  ? createStoryRoutes({ store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, onEnded: (id) => profileHooks.sessionEnded(id), extractionsPerDay: ACCOUNT_LIMITS.extractionsPerDay })
   : null;
 // A file's text is read into the profile on the summary worker's own line, with the uploader's own model.
 const fileRoutes = accounts

@@ -22,7 +22,7 @@ function fresh() {
 const count = (db, table, where = '', ...args) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} ${where}`).get(...args).n;
 const person = (store, email = 'sam@example.com') => store.createUser({ email, passwordHash: 'scrypt$fake', role: 'user' });
 
-const MIGRATIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]; // every migration, in order
+const MIGRATIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; // every migration, in order
 
 test('openDb makes the file 0600 and the folder 0700, and migrates once', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cquest-db-'));
