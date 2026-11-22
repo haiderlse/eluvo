@@ -209,6 +209,7 @@
         var m; try { m = JSON.parse(e.data); } catch (x) { return; }
         if (m.type === 'ready') { c.st.setNudgeMs(m.nudgeMs); c.onReady(); return; }
         if (m.type !== 'error') c.accepted = true;   // the server took the start: the video session is the call's now
+        if (m.type === 'transcript' && m.text && c.levels) c.levels.heard();   // the person's last sent turn had words
         c.st.onServer(m);
         sync(c);
       };
@@ -232,15 +233,23 @@
   }
   // why a segment was not sent, as numbers only (never audio or text): which rule dropped it, its length, its frames
   // the detector scored 0.5 or more and 0.35 or more, its peak, and whether the guide's voice played or was owed
-  function diag(path, stats, guide) {
+  // the segment's level and the room's background level (dBFS), when known
+  function diag(path, stats, guide, level) {
     var d = { path: path, guide: guide };
     if (stats) { d.lenMs = stats.lenMs; d.n50 = stats.n50; d.n35 = stats.n35; d.peak = stats.peak; }
+    if (level) { if (typeof level.db === 'number') d.db = level.db; if (typeof level.bg === 'number') d.bg = level.bg; }
     return d;
   }
   function sync(c) { if (c.held && !c.st.canMerge()) forget(c); }   // after anything that can close the merge
   function startListening(c) {
+    // the room's level and the person's (numbers only, in memory): only a voice clearly louder than the room acts as the
+    // person (H.isPerson). Everywhere a sound would act as the person: a turn, a barge-in or an interrupt while the guide
+    // thinks (person() below), a merge into the last turn and a rescue (segmentEnded, onMisfire).
+    var levels = c.levels = H.createLevels({ frameMs: 32, audible: function () { return c.st.s.audible; } });
     return M.startVad({
       stream: c.stream,
+      levels: levels,
+      person: function () { return H.isPerson(levels.level()); },
       ended: function () { return c.ended; },
       onSpeechStart: function () { c.st.onSpeechStart(); },
       onSpeechRealStart: function () { c.st.onSpeechRealStart(); },
@@ -248,11 +257,13 @@
       // One that looks like speech while the guide is quiet (rescuable, R3-2) is sent as a turn instead, marked
       // rescued, with its audio from our own ring: the detector heard a real answer only faintly.
       onMisfire: function (stats, clip, info) {
-        var guide = c.st.guide();
-        var samples = !c.muted && !c.ended && H.rescuable(stats, guide) && clip ? clip() : null;
-        if (samples && samples.length) { segmentEnded(samples, { speechMs: info && info.speechMs, stats: stats }, true); return; }
+        var guide = c.st.guide(), level = info && info.level, can = H.rescuable(stats, guide);
+        var samples = !c.muted && !c.ended && can && H.isPerson(level) && clip ? clip() : null;
+        if (samples && samples.length) { segmentEnded(samples, { speechMs: info && info.speechMs, stats: stats, level: level }, true); return; }
+        levels.settle(false);
         c.st.onMisfire();
-        if (!c.muted) send(c, { type: 'dropped', reason: 'too_short', diag: diag('misfire', stats, guide) });
+        var bg = can && !H.isPerson(level);   // it looked like speech, but a voice further away
+        if (!c.muted) send(c, { type: 'dropped', reason: bg ? 'background' : 'too_short', diag: diag(bg ? 'level' : 'misfire', stats, guide, level) });
       },
       onPause: function () { if (!c.muted) send(c, { type: 'pause' }); },
       onSpeechEnd: function (samples, info) { segmentEnded(samples, info, false); }
@@ -266,10 +277,13 @@
       var t0 = performance.now();
       var wanted = c.st.shouldSendClip(), barged = c.st.barged(), guide = c.st.guide();   // before speechEnded clears the flags
       c.st.speechEnded();
+      var level = info && info.level, why = H.dropReason({ wanted: wanted, samples: samples.length, level: level });
+      levels.settle(!why && !c.muted && !c.ended);   // only a turn that is sent is the person's: the rest is the room
       if (c.muted || c.ended) return;
-      // a backchannel or a noise over Ali, or under 0.2 s, is not a turn: the server only counts why
-      if (!wanted || samples.length < 3200) {
-        send(c, { type: 'dropped', reason: wanted ? 'too_short' : 'ignored_noise', diag: diag(wanted ? 'short_clip' : 'not_wanted', info && info.stats, guide) });
+      // a voice further away, a backchannel or a noise over Ali, or under 0.2 s, is not a turn: the server only counts why
+      if (why) {
+        var path = why === 'background' ? 'level' : why === 'too_short' ? 'short_clip' : 'not_wanted';
+        send(c, { type: 'dropped', reason: why, diag: diag(path, info && info.stats, guide, level) });
         return;
       }
       var speechMs = info && typeof info.speechMs === 'number' ? info.speechMs : undefined;

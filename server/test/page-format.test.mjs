@@ -72,7 +72,7 @@ test('rules.txt keeps the safety, format and vision rules, and asks for wording 
   assert.match(r, /never comment on their body, age, ethnicity, health or attractiveness/i);
   assert.match(r, /Under 45 words, except the scene \(40 to 70 words\) and a support reply\. Talk like a relaxed, friendly mate/);
   for (const gone of ['Shorter is better', 'Warm and easygoing, never gushing.', 'Never give more than three examples.']) assert.ok(!r.includes(gone), gone); // said elsewhere already
-  assert.match(r, /One question at a time/i);
+  assert.match(r, /One question at most/);
   assert.match(r, /Never tell them what they should feel/);
   assert.match(r, /Australian spelling/);
   assert.match(r, /headings, lists, markdown or emojis/);
@@ -86,9 +86,37 @@ test('rules.txt keeps support replies plain and asks the questions the arc needs
   const r = fs.readFileSync('server/rules.txt', 'utf8');
   assert.ok(r.includes('For a support reply (the self-harm or danger reply, and when they ask for a human; see LINES YOU DO NOT CROSS), skip the openers and keep it plain and complete.'));
   assert.ok(r.includes('Always ask when the step calls for a question'));
-  assert.ok(r.includes('One question at a time, usually at the end.'));
   assert.ok(!r.includes('or a dash')); // the voice does not reliably pause on a dash
   assert.ok(!r.includes('fair enough, that')); // the example no longer models a stock phrase
+});
+
+// Round 4 (Task 4.1, asked for by the owner: "she still sounds robotic"): HOW YOU TALK is rewritten so the guide talks
+// like a person. These are the things the new wording must ask for, in every guide's rules for both modes.
+test('how the guide talks: a reaction first, the mood matched, a new shape each time, no assistant phrases, one question at most', () => {
+  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) {
+    const r = fs.readFileSync(`server/rules-${p}-${m}.txt`, 'utf8'), at = `${p}-${m}`;
+    const lines = r.split('\n');
+    const talk = lines.slice(lines.indexOf('HOW YOU TALK') + 1, lines.findIndex((l) => l.startsWith('Sometimes a camera picture'))).join('\n');
+    assert.match(talk, /^Under 45 words, except the scene \(40 to 70 words\) and a support reply\./, at + ': the word cap leads');
+    assert.match(talk, /React first/, at);
+    assert.match(talk, /Match their mood and energy/, at);
+    assert.match(talk, /[Cc]ontractions/, at);
+    assert.match(talk, /Half-sentences are fine/, at);
+    for (const phrase of ['"I understand"', '"That\'s great!"', '"It sounds like"']) assert.ok(talk.includes(phrase), at + ': names ' + phrase + ' as a phrase to avoid');
+    assert.match(talk, /Do not sum up or repeat back what they just said/, at);
+    assert.match(talk, /One question at most, and not in every reply/, at);
+    assert.match(talk, /never open two replies in a row the same way/i, at);
+    assert.match(talk, /Australian spelling/, at);
+    assert.match(talk, /Numbers and symbols as words \("ten minutes"\), except the helpline numbers below\./, at);
+    assert.match(talk, /never as a sentence of its own/, at + ': a one- or two-word sentence clips in the voice');
+    assert.ok(!/[–—]/.test(talk) && !/\p{Extended_Pictographic}/u.test(talk), at + ': the rules model what they ask for');
+    assert.ok(talk.split(/\s+/).length < 680, at + ': the speaking guide stays short enough to be followed');
+  }
+  for (const p of ['ali', 'kim']) {
+    const f = fs.readFileSync(`server/rules-${p}-free.txt`, 'utf8');
+    assert.match(f, /Talk the way a friend does/, p + ': free chat');
+    assert.ok(f.includes('Keep it friendly and right for a young audience: no flirting, romance or sexual talk, and no role-play as anyone else. On contested political or religious questions, give balanced views rather than taking a side.'), p + ': the content line, word for word');
+  }
 });
 
 // The live stage, as written in the page (it only ever shows on the website, once live.js turns it on).
@@ -128,26 +156,45 @@ test('the live stage has Say that again, Slower and Pause beside Mute and End, a
 });
 
 // ---------- the guide's rules: shared parts, a C-Quest set and a free-chat set, per persona ----------
-const RULES_SHA = 'f57a8539c385f2be97b2e25aaa9d2750b29d736a44e5554d46744e0369cbf380';   // server/rules.txt before the split
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const rulesFile = (p, m) => fs.readFileSync(`server/rules-${p}-${m}.txt`, 'utf8');
 const CRISIS = fs.readFileSync('server/rules.txt', 'utf8').split('\n').find((l) => l.startsWith('- If they mention self-harm'));
 
 // Round 3 (Task 3.1, asked for by the owner): one shared line on the check-in after a silence, and (fix round 1) one on
-// what (inaudible) means. Ali's C-Quest rules are the rules before the split plus exactly those two lines, after the vision
-// rule in HOW YOU TALK; the new pin is deliberate (fix round 1 reworded the check-in and added the (inaudible) line).
+// what (inaudible) means, after the vision rule in HOW YOU TALK.
 const NUDGE_LINE = 'Sometimes the message is only "[The person has been quiet for a few seconds.]": they have said nothing since your last message. Answer with one short, warm check-in, never pressure: if you asked something, offer to repeat or rephrase it; stay on the same step. In the conversation so far, such a moment shows as (quiet).';
 const INAUDIBLE_LINE = 'In the conversation so far, (inaudible) means their words didn\'t come through; don\'t guess what they said.';
-const RULES_SHA_NUDGE = 'c372305fb1fb71b37842b9b3dfa4caabc016f73b3cba51fd386bf96ec2bc07ed';   // with both lines
 
-test("Ali's C-Quest rules are the rules before the split plus the check-in and (inaudible) lines, in rules.txt and rules-ali-quest.txt", () => {
+// Round 4 (Task 4.1, asked for by the owner): only how the guide talks was rewritten. Two pins guard that.
+// 1. The frame: every line except the speaking-style lines (those between the HOW YOU TALK heading and the vision rule,
+//    and the first line of THIS CHAT in free chat). These hashes were taken from the rules BEFORE the rewrite, so the
+//    safety lines, the vision rule, the content line, the story, the format and the persona notes are byte for byte as before.
+// 2. Ali's C-Quest rules as a whole (rules.txt and rules-ali-quest.txt). Change this pin only on purpose.
+const frame = (r) => {
+  const l = r.split('\n'), a = l.indexOf('HOW YOU TALK'), b = l.findIndex((x) => x.startsWith('Sometimes a camera picture comes with their message.'));
+  assert.ok(a > 0 && b > a + 1);
+  return l.filter((x, i) => !(i > a && i < b) && !x.startsWith('This is a free chat, not the C-Quest story.')).join('\n');
+};
+const FRAME_SHA = {
+  'ali-quest': 'eb71b7aa7ea19eab8a1fdeab15c4b4a88e851a4cfbe1b321de5f5b6b54e67b02',
+  'ali-free': '43fb67568374394df03552981d88263473af67f5775dc6e4843252ca6913b576',
+  'kim-quest': '948f4bbdc749179092653736d6d0dfd79977e94c54b48991c2c94b4995ecbf3b',
+  'kim-free': '31f3242af9685ca3a3a4950bb30d67751a0d7cb2052e08262a820f2cfff382ed',
+};
+const RULES_SHA_WORDS = '6d01b05a4922beae84a26f94bde35e005a466a36bb1d6118f901be4b16593757';   // Ali's C-Quest rules after the Task 4.1 rewrite
+
+test('outside the speaking-style lines, every rules file is byte for byte what it was before the Task 4.1 rewrite', () => {
+  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) assert.equal(sha(frame(rulesFile(p, m))), FRAME_SHA[`${p}-${m}`], `${p}-${m}`);
+  assert.equal(sha(frame(fs.readFileSync('server/rules.txt', 'utf8'))), FRAME_SHA['ali-quest'], 'rules.txt');
+});
+
+test("Ali's C-Quest rules are pinned, in rules.txt and rules-ali-quest.txt, with the check-in and (inaudible) lines after the vision rule", () => {
   for (const f of ['server/rules.txt', 'server/rules-ali-quest.txt']) {
     const r = fs.readFileSync(f, 'utf8');
     for (const line of [NUDGE_LINE, INAUDIBLE_LINE]) assert.equal(r.split('\n').filter((l) => l === line).length, 1, f);
     assert.ok(r.includes('Treat it as background awareness only.') && r.indexOf(NUDGE_LINE) > r.indexOf('If the picture is dark or unclear, say nothing about it.'), f + ': after the vision rule');
     assert.ok(r.indexOf(INAUDIBLE_LINE) === r.indexOf(NUDGE_LINE) + NUDGE_LINE.length + 1, f + ': right after the check-in line');
-    assert.equal(sha(r.replace(NUDGE_LINE + '\n', '').replace(INAUDIBLE_LINE + '\n', '')), RULES_SHA, f + ': nothing else changed');
-    assert.equal(sha(r), RULES_SHA_NUDGE, f);
+    assert.equal(sha(r), RULES_SHA_WORDS, f);
   }
 });
 
@@ -248,7 +295,7 @@ test('the free-chat rules keep to friendly topics for a young audience; the C-Qu
     assert.ok(rulesFile(p, 'free').includes('\n' + LINE + '\n'), p + ' free');
     assert.ok(!rulesFile(p, 'quest').includes('young audience'), p + ' quest');
   }
-  assert.equal(sha(fs.readFileSync('server/rules.txt')), RULES_SHA_NUDGE);   // only the round-3 check-in and (inaudible) lines were added (pinned above)
+  assert.equal(sha(fs.readFileSync('server/rules.txt')), RULES_SHA_WORDS);   // the C-Quest rules are pinned above
 });
 
 // Free chat can be cleared: in the call (free mode) and after it. The page has one way to clear it, which the reset
