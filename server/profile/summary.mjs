@@ -391,9 +391,8 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
 
   // An uploaded document (a CV): its paragraphs are read as the person's own lines. only: the fields
   // it may fill. fixed: values set directly (still checked). Saved with the source `upload`.
-  // claim(): asked once, just before the model is (so only a real model call is counted); false means
-  // this person has used up today's readings, and the error has the code daily_limit.
-  async function summarizeDocument({ userId, paragraphs, only, fixed = {}, claim = () => true }) {
+  // onModel(): told once, just before the model is asked (the caller counts readings: see file-routes.mjs).
+  async function summarizeDocument({ userId, paragraphs, only, fixed = {}, onModel = () => {} }) {
     const user = store.userById(userId);
     if (!user) return done();
     const before = allowedForSummary(store.consentsOf(userId), { only });
@@ -405,8 +404,8 @@ export function createSummarizer({ store, modelFor, now = Date.now }) {
     if (turns.length) {
       const fields = store.getFields(userId);
       const offered = offeredOf(before, fields);
-      const model = modelFor(user); // throws not_configured before anything is counted
-      if (claim() !== true) throw fail('daily_limit');
+      const model = modelFor(user); // throws not_configured before the model is asked
+      onModel();
       output = checkOutput(await model.json({ system: systemPrompt(), user: userMessage({ lines, offered, current: currentOf(offered, fields), what: 'DOCUMENT' }), schema: OUTPUT_SCHEMA }));
     }
     try {

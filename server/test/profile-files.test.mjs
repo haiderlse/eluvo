@@ -440,3 +440,52 @@ test('H-2: a person\'s files are read by the model at most EXTRACTIONS_PER_DAY t
   assert.deepEqual([over.status, over.json.error], [429, 'rate_limited']);
   assert.equal(tight.store.filesOf(pat.id).length, 2);
 });
+
+test('one person cannot fill the line that reads files: a second upload while their first is being read is refused, an over-quota upload never waits in it, and a try is given back only when no model was asked', async () => {
+  const anthropic = await startFakeAnthropic({ reply: () => JSON.stringify({ fields: [], records: [], safety: { out_of_scope: false, support_reason: null } }), delayMs: 700 });
+  cleanups.push(() => anthropic.close());
+  const s = await server({ ANTHROPIC_API_KEY: 'sk-ant-fake', ANTHROPIC_BASE_URL: anthropic.url, EXTRACTIONS_PER_DAY: '2' });
+  const sam = await s.join();
+  const li = await s.join({ email: 'li@example.com', first_name: 'Li' });
+  const docx = makeDocx(CV);
+  const tries = (who) => s.db.prepare('SELECT COUNT(*) AS n FROM extractions WHERE user_id = ?').get(who.id).n;
+  const asked = async (n) => { for (const end = Date.now() + 5000; anthropic.calls.length < n && Date.now() < end;) await new Promise((r) => setTimeout(r, 10)); assert.equal(anthropic.calls.length, n); };
+  // Sam's first file is with the model
+  const first = s.upload(sam, docx);
+  await asked(1);
+  assert.equal(tries(sam), 1, 'the try was taken before the job joined the line');
+  // Sam again, meanwhile: refused, nothing kept, no try taken, no place in the line
+  const again = await s.upload(sam, docx);
+  assert.deepEqual([again.status, again.json.error], [409, 'already_processing']);
+  assert.deepEqual([s.store.filesOf(sam.id).length, tries(sam)], [1, 1]);
+  // Li is not kept out by Sam: Li's file joins the line and is read when Sam's is done
+  const theirs = s.upload(li, docx);
+  assert.equal((await first).status, 201);
+  assert.equal((await theirs).status, 201);
+  assert.equal(anthropic.calls.length, 2);
+  // Sam's second try, then Sam is over today's count: answered at once while Li's next file is still with the model
+  assert.equal((await s.upload(sam, docx)).status, 201);
+  const slow = s.upload(li, docx);
+  await asked(4);
+  const began = Date.now();
+  const over = await s.upload(sam, docx);
+  assert.deepEqual([over.status, over.json.reason, tries(sam)], [201, 'daily_limit', 2]);
+  assert.ok(Date.now() - began < 500, 'it did not wait behind Li\'s file: it never joined the line');
+  assert.equal((await slow).status, 201);
+  assert.equal(anthropic.calls.length, 4);
+
+  // a try is given back when the job fails before any model is asked (here: no model is set up for this person)
+  const keyless = await server({});
+  const pat = await keyless.join();
+  const none = await keyless.upload(pat, docx);
+  assert.deepEqual([none.status, none.json.reason], [201, 'not_configured']);
+  assert.equal(keyless.db.prepare('SELECT COUNT(*) AS n FROM extractions').get().n, 0);
+  // and kept when the model was asked and then failed: that cost something
+  const failing = await startFakeAnthropic({ status: 500 });
+  cleanups.push(() => failing.close());
+  const broken = await server({ ANTHROPIC_API_KEY: 'sk-ant-fake', ANTHROPIC_BASE_URL: failing.url, PROFILE_TIMEOUT_MS: '3000' });
+  const kim = await broken.join();
+  const bad = await broken.upload(kim, docx);
+  assert.deepEqual([bad.status, bad.json.reason], [201, 'model_failed']);
+  assert.equal(broken.db.prepare('SELECT COUNT(*) AS n FROM extractions').get().n, 1);
+});

@@ -108,6 +108,42 @@ test('summaries run one at a time, in order; documents wait on a line of their o
   await f.worker.idle(); // nothing waiting: answers at once
 });
 
+test('the documents\' line is fair: one person holds at most one place in it, waiting or running, and that never keeps anyone else out', async () => {
+  const f = fresh({ worker: { maxDocuments: 3 } });
+  const gates = {};
+  const ran = [];
+  const job = (name) => () => new Promise((resolve) => { ran.push(name); gates[name] = () => resolve(name); });
+  const a1 = f.worker.run(job('a1'), { key: 'user-a' });
+  assert.equal(f.worker.documentFor('user-a'), true);
+  // A again, while A's first is running: refused at once, and it takes no place
+  await assert.rejects(f.worker.run(job('a2'), { key: 'user-a' }), (e) => e.code === 'already_processing');
+  // B and C still get in, and wait their turn
+  const b1 = f.worker.run(job('b1'), { key: 'user-b' });
+  const c1 = f.worker.run(job('c1'), { key: 'user-c' });
+  await assert.rejects(f.worker.run(job('b2'), { key: 'user-b' }), (e) => e.code === 'already_processing', 'also while it is only waiting');
+  // A's refused tries did not fill the line: there is still the third place
+  const d1 = f.worker.run(job('d1'), { key: 'user-d' });
+  await assert.rejects(f.worker.run(job('e1'), { key: 'user-e' }), (e) => e.code === 'busy', 'the line as a whole is still bounded');
+  assert.equal(f.worker.documentFor('user-e'), false, 'a refused job leaves nothing behind');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(ran, ['a1']);
+  gates.a1();
+  assert.equal(await a1, 'a1');
+  // once A's is done, A may come again; a job that fails frees its place too
+  assert.equal(f.worker.documentFor('user-a'), false);
+  const broken = f.worker.run(async () => { throw new Error('nope'); }, { key: 'user-a' });
+  await new Promise((r) => setTimeout(r, 5));
+  gates.b1(); await b1;
+  await new Promise((r) => setTimeout(r, 5));
+  gates.c1(); await c1;
+  await new Promise((r) => setTimeout(r, 5));
+  gates.d1(); await d1;
+  await assert.rejects(broken, /nope/);
+  assert.equal(f.worker.documentFor('user-a'), false);
+  await f.worker.idle();
+  assert.deepEqual(ran, ['a1', 'b1', 'c1', 'd1']);
+});
+
 test('a failure is retried with backoff and left failed after 3 attempts', async () => {
   const f = fresh();
   const id = f.session();

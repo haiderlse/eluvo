@@ -15,11 +15,13 @@ const KINDS = new Set(['cv', 'linkedin']);
 const FILE_ID = /^[0-9a-f-]{36}$/;
 const CV_FIELDS = ['work_history', 'highest_qualification', 'field_of_study', 'tickets_licences'];
 const UNREADABLE = "We couldn't read this file. You can still add your work history by hand.";
-const QUIET_REASONS = new Set(['not_configured', 'daily_limit', 'busy']); // not faults: nothing to log
+const QUIET_REASONS = new Set(['not_configured', 'daily_limit', 'busy', 'already_processing']); // not faults: nothing to log
 const REASON_MESSAGES = {
   daily_limit: 'Your file is saved. We have read as many files as we can for you today. Upload it again tomorrow and we will fill in your profile from it.',
   busy: 'Your file is saved, but we are too busy to read it right now. Upload it again in a little while.',
+  already_processing: 'Your file is saved, but we are still reading the one before it. Upload it again when that is done.',
 };
+const STILL_READING = 'We are still reading the file you sent a moment ago. Wait for that to finish, then send this one.';
 const WAIT_MS = 120_000; // how long an upload waits for its text to be read before it answers
 
 export function createFileRoutes({
@@ -30,15 +32,30 @@ export function createFileRoutes({
   const shown = ({ id, kind, name, mime, size, createdAt }) => ({ id, kind, name, mime, size, createdAt });
 
   // One try at reading a file with a model, counted in the database for this person and this day
-  // (UTC). Removing a file does not give it back.
+  // (UTC). Removing a file does not give it back. The try is taken BEFORE the job joins the worker's
+  // line, so someone over their count never takes a place in it; it is given back only when the job
+  // failed before any model was asked. The id of the try, or null when today's are used up.
   const claim = (userId) => store.claimExtraction(userId, { since: `${new Date(now()).toISOString().slice(0, 10)}T00:00:00.000Z`, max: extractionsPerDay });
+  const failedAs = (code) => ({ saved: 0, extracted: false, reason: code, ...(REASON_MESSAGES[code] ? { message: REASON_MESSAGES[code] } : {}) });
 
   // The CV fields are read out of the text, on the worker's line for documents (behind every
   // summary), with the uploader's own model. { saved } | { saved: 0, extracted: false, reason } | { saved: null, pending: true }.
   async function readInto(user, kind, fileId, paragraphs) {
     const fixed = kind === 'cv' ? { has_resume: fieldOf('has_resume').values[0] } : {};
-    const job = worker.run(() => summarizer.summarizeDocument({ userId: user.id, fileId, paragraphs, only: CV_FIELDS, fixed, claim: () => claim(user.id) }));
-    job.catch(() => {}); // answered below, or late: never an unhandled rejection
+    let reserved;
+    try {
+      reserved = claim(user.id);
+    } catch (error) {
+      if (error?.message === 'no_user') return failedAs('error'); // the account went meanwhile
+      throw error;
+    }
+    if (reserved === null) return failedAs('daily_limit');
+    let asked = false; // whether a model was asked: from then on the try is spent, whatever happens
+    // One document per person in the line (worker.run refuses a second), behind every summary.
+    const job = worker.run(() => summarizer.summarizeDocument({ userId: user.id, fileId, paragraphs, only: CV_FIELDS, fixed, onModel: () => { asked = true; } }), { key: user.id });
+    job.catch(() => { // also when the answer below was not waited for
+      if (!asked) { try { store.releaseExtraction(user.id, reserved); } catch { /* the try stays counted */ } }
+    });
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(() => resolve('late'), waitMs); timer.unref?.(); });
     try {
@@ -48,7 +65,7 @@ export function createFileRoutes({
     } catch (error) {
       const code = typeof error?.code === 'string' && /^[a-z_]{1,40}$/.test(error.code) ? error.code : 'error';
       if (!QUIET_REASONS.has(code)) log(`[profile] a file could not be read into the profile: ${code}`);
-      return { saved: 0, extracted: false, reason: code, ...(REASON_MESSAGES[code] ? { message: REASON_MESSAGES[code] } : {}) };
+      return failedAs(code);
     } finally {
       clearTimeout(timer);
     }
@@ -57,6 +74,8 @@ export function createFileRoutes({
   async function upload(req, res, user, query) {
     limit(req, 'upload', { daily: true }); // an upload can cost a model call: it counts toward the day's total, like a message
     if (!files) throw new HttpError(503, 'not_configured', 'File upload is not set up on this server yet.');
+    // One file of a person's is read at a time: while one is waiting or being read, the next is not taken.
+    if (worker.documentFor(user.id)) throw new HttpError(409, 'already_processing', STILL_READING);
     const kind = query.get('kind');
     if (!KINDS.has(kind)) throw new HttpError(400, 'bad_request', 'Say what the file is: a CV, or a LinkedIn PDF.');
     if (Number(req.headers['content-length']) > MAX_FILE_BYTES) throw new HttpError(413, 'too_large', 'That file is too big. The limit is 5 MB.');

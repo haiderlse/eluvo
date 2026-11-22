@@ -441,15 +441,18 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
 
   // ---------- Reading a file with a model: counted per person per day ----------
 
-  // Counts one try and gives true, unless this person already has `max` tries at or after `since`
-  // (an ISO time): then nothing is counted and it gives false. One step, so two uploads cannot both
+  // Counts one try and gives its id, unless this person already has `max` tries at or after `since`
+  // (an ISO time): then nothing is counted and it gives null. One step, so two uploads cannot both
   // take the last try.
   function claimExtraction(userId, { since, max }) {
     return transaction(() => {
-      if (sql('SELECT COUNT(*) AS n FROM extractions WHERE user_id = ? AND at >= ?').get(userId, since).n >= max) return false;
-      write(() => sql('INSERT INTO extractions (user_id, at) VALUES (?, ?)').run(userId, iso()));
-      return true;
+      if (sql('SELECT COUNT(*) AS n FROM extractions WHERE user_id = ? AND at >= ?').get(userId, since).n >= max) return null;
+      return Number(write(() => sql('INSERT INTO extractions (user_id, at) VALUES (?, ?)').run(userId, iso())).lastInsertRowid);
     });
+  }
+  // Gives a try back: only for one that ended before any model was asked.
+  function releaseExtraction(userId, id) {
+    sql('DELETE FROM extractions WHERE id = ? AND user_id = ?').run(id, userId);
   }
 
   // ---------- Logs: who and when, never what ----------
@@ -508,7 +511,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     currentStory, saveStoryState, closeStory,
     openSession, endSession, setSessionState, addTurn, replaceTurn, lastTurnAt, turnsOf, storyTurns, sessionById, sessionsOf, sessionsPage, countSessions, turnsPage, countTurns, openSessions, openSessionsOf, summaryQueue, summaryQueueOf, summaryStranded, beginSummary, markSummary,
     addToken, tokenByHash, extendToken, deleteToken, deleteTokensOf,
-    addFile, filesOf, fileById, deleteFile, claimExtraction,
+    addFile, filesOf, fileById, deleteFile, claimExtraction, releaseExtraction,
     logAccess, accessLog, accessLogPage, countAccessLog, logDeletion,
     exportUser, deleteUser,
   };

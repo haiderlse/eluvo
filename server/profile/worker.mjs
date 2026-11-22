@@ -10,7 +10,8 @@ const codeOf = (error) => (typeof error?.code === 'string' && /^[a-z_]{1,40}$/.t
 
 export function createSummaryWorker({ store, summarizer, now = Date.now, setTimer = setTimeout, backoffMs = BACKOFF_MS, maxAttempts = 3, idleMs = 30 * 60_000, maxDocuments = 20, log = console.error }) {
   const line = []; // summaries waiting: { id }
-  const documents = []; // other model work waiting (an uploaded file): { fn, resolve, reject }; lower priority
+  const documents = []; // other model work waiting (an uploaded file): { fn, resolve, reject, key }; lower priority
+  const holders = new Set(); // who has a document waiting or running: one each, so nobody can fill the line
   const known = new Set(); // session ids waiting in the line, running, or waiting for their next try
   let running = false;
   let waiters = [];
@@ -69,8 +70,11 @@ export function createSummaryWorker({ store, summarizer, now = Date.now, setTime
       const job = line.length ? line.shift() : documents.shift(); // every summary first
       if (job.fn) {
         try {
-          job.resolve(await job.fn());
+          const result = await job.fn();
+          holders.delete(job.key); // the place is given up before the caller hears
+          job.resolve(result);
         } catch (error) {
+          holders.delete(job.key);
           job.reject(error);
         }
       } else await summarise(job.id);
@@ -149,12 +153,18 @@ export function createSummaryWorker({ store, summarizer, now = Date.now, setTime
     sweepAtStartup,
     sweepLive,
     // Other model work (reading an uploaded file), behind every summary, one job at a time. Resolves
-    // with what fn gives. When maxDocuments are already waiting it is refused at once (code busy).
-    run: (fn) => new Promise((resolve, reject) => {
+    // with what fn gives. key: whose work it is (a user id). One person has at most one document
+    // waiting or running: another is refused at once (code already_processing) and takes no place.
+    // When maxDocuments are already waiting, anyone's is refused at once (code busy).
+    run: (fn, { key } = {}) => new Promise((resolve, reject) => {
+      if (key !== undefined && holders.has(key)) return reject(Object.assign(new Error('already_processing'), { code: 'already_processing' }));
       if (documents.length >= maxDocuments) return reject(Object.assign(new Error('busy'), { code: 'busy' }));
-      documents.push({ fn, resolve, reject });
+      if (key !== undefined) holders.add(key);
+      documents.push({ fn, resolve, reject, key });
       return pump();
     }),
+    // Whether this person has a document waiting or running.
+    documentFor: (key) => holders.has(key),
     // Resolves when nothing is waiting or running (a try booked for later does not count).
     idle: () => new Promise((resolve) => { waiters.push(resolve); settle(); }),
   };

@@ -3,7 +3,8 @@
 // with, or a function of the request body.
 import http from 'node:http';
 
-export async function startFakeAnthropic({ reply = '@@EMO warm\nThis came from the API.\n@@STATE {"step":1}', status = 200 } = {}) {
+// delayMs: how long a whole (not streamed) answer waits before it is sent.
+export async function startFakeAnthropic({ reply = '@@EMO warm\nThis came from the API.\n@@STATE {"step":1}', status = 200, delayMs = 0 } = {}) {
   const calls = [];
   const server = http.createServer((req, res) => {
     const chunks = [];
@@ -19,8 +20,10 @@ export async function startFakeAnthropic({ reply = '@@EMO warm\nThis came from t
       const text = typeof reply === 'function' ? reply(body) : reply;
       const message = { id: 'msg_fake', type: 'message', role: 'assistant', model: body.model || 'fake', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
       if (!body.stream) {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify({ ...message, stop_reason: 'end_turn', content: [{ type: 'text', text }] }));
+        return setTimeout(() => {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ ...message, stop_reason: 'end_turn', content: [{ type: 'text', text }] }));
+        }, delayMs);
       }
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       const event = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
