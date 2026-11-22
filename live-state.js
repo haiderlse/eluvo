@@ -99,7 +99,7 @@
       replay: null, paused: false, slow: false, busyAtStart: null, ready: false, canRepeat: false, aside: null,
       repeatAsked: false, stopSeen: false, ctl: '', thinkingCap: false, userLine: null, mergeable: false, merging: false,
       pending: false, olderEnd: false, stopSent: false, mode: MODES[o.mode] ? o.mode : 'quest', switching: null, uiMode: '', uiType: null,
-      barged: false, nudgeMs: 0, nudgeTimer: null, nudged: false, muted: false, support: false };
+      barged: false, nudgeMs: 0, nudgeTimer: null, nudged: false, muted: false, support: false, awaitTranscript: false, heldTyped: null };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
@@ -139,6 +139,10 @@
     // nudgeMs: how long a silence after he has finished waits for a check-in (the server's LIVE_NUDGE_MS; 0: never).
     // nudgeTimer: that wait. nudged: a check-in was asked for since the person's last turn (one per silence).
     // muted: the microphone is off. support: his last story asked for support (no check-in after it).
+    // awaitTranscript: a spoken turn has been sent and its words are not back yet. It ends on that turn's transcript, on
+    // an error, or on the turn's own listening (no words, or it was stopped). heldTyped: a typed message sent meanwhile
+    // ({text, grab}). Sent at once it would stop the spoken turn before its transcript, and the spoken words would be
+    // lost; so it waits, and goes as soon as the wait ends, after the spoken line is recorded.
 
     function caption(text) { s.thinkingCap = false; q.setSubtitle(text, ''); }
     function thinking() { s.thinkingCap = true; q.setSubtitle('…', 'thinking'); }
@@ -261,7 +265,7 @@
 
     function onError(m) {
       var c = m.code;
-      if (NOTE[c]) { ui.note(m.message || NOTE[c]); unthink(); closeMerge(); }   // the turn is over: nothing joins it
+      if (NOTE[c]) { ui.note(m.message || NOTE[c]); unthink(); closeMerge(); settled(); }   // the turn is over: nothing joins it
       else if (c === 'busy') ui.end(COPY.busy, false);
       else if (c === 'need_code') ui.end('', true);
       else if (c === 'call_ended' || c === 'bad_session') ui.end(m.message || COPY.problem, false);
@@ -282,7 +286,7 @@
       if (s.switching) {   // only the server's answer to the switch (above) ends it
         var from = s.switching.from;   // what the mode that was left still sends is kept there, never dropped
         if (t === 'error') { if (NOTE[m.code]) ui.note(m.message || NOTE[m.code]); else onError(m); }   // a turn's error is only its note
-        else if (t === 'transcript' && typeof m.text === 'string' && m.text) q.addUser(m.text, from);   // a turn that crossed the switch
+        else if (t === 'transcript' && typeof m.text === 'string' && m.text) { s.awaitTranscript = false; q.addUser(m.text, from); }   // a turn that crossed the switch
         else if (t === 'story' && m.state && typeof m.state === 'object') {
           if (q.keepState) q.keepState(m.state, from);   // its state, with no line: what Ali said of it was saved at the switch
           if (m.state.support === true && q.showSupport) q.showSupport();   // safety still shows
@@ -311,6 +315,7 @@
           if (!s.mergeable) flushUser();   // nothing can join this turn (a tapped reply): recorded now, as before
         }
         if (s.newReply && !s.thinkingCap) thinking();   // a server stop before this turn may have cleared it
+        settled();   // the spoken words are here: a typed message that waited for them goes now, after this line
       } else if (t === 'state') {
         if (typeof m.canRepeat === 'boolean') s.canRepeat = m.canRepeat;   // the server's own word, ignore window or not
         if (s.ignoring && m.state === 'speaking' && s.repeatAsked && s.stopSeen) { s.ignoring = false; s.repeatAsked = false; }   // the replay
@@ -333,6 +338,7 @@
           if (s.newReply && !s.ignoring) offerChips(s.reply);   // nothing was spoken for the reply asked for
           if (!s.ignoring) restoreAside(m);
           if (s.newReply) unthink();   // no reply came for the turn asked for
+          if (own) settled();   // a spoken turn that ended with no transcript: nothing more to wait for
         }
       } else if (t === 'reply_delta') {
         if (s.ignoring && m.replay === true && s.repeatAsked && s.stopSeen) { s.ignoring = false; s.repeatAsked = false; }
@@ -441,6 +447,9 @@
       if (s.ended || s.paused || s.switching || typeof text !== 'string') return null;
       text = text.trim();
       if (!text || text.length > (typed ? MAX_TYPED : MAX_TEXT)) return null;
+      // a short sound that began before Send (a key, a cough) and ends just after it would go as a turn, and stop this
+      // one: it now counts as begun while she was busy, so it is dropped unless she has finished. Real speech is still sent.
+      if (typed && s.talking && !s.realTalking) s.busyAtStart = true;
       closeMerge();   // a tap is a turn of its own: the last line is recorded before its history is read
       unNudge(); s.nudged = false;
       var had = s.chips;
@@ -466,7 +475,30 @@
       var t = text.trim();
       if (!t || t.length > MAX_TYPED) return null;
       if (s.paused) resume();
+      if (s.awaitTranscript) return holdTyped(t, grab);
       return chipTapped(t, grab, true);
+    }
+    // A spoken turn's words are not back yet: the typed message waits for them (settled). A second one joins the first;
+    // null if together they would pass the limit (the words stay in the box). The promise resolves when it has gone.
+    function holdTyped(t, grab) {
+      var h = s.heldTyped;
+      if (h) {
+        if (h.text.length + 1 + t.length > MAX_TYPED) return null;
+        h.text += ' ' + t; h.grab = grab;
+        return h.gone;
+      }
+      h = s.heldTyped = { text: t, grab: grab, done: null, gone: null };
+      h.gone = new Promise(function (resolve) { h.done = resolve; });
+      return h.gone;
+    }
+    function dropHeld() { var h = s.heldTyped; s.heldTyped = null; if (h) h.done(); }
+    // The wait for a spoken turn's transcript is over (it came, or it never will): what was typed meanwhile goes now.
+    function settled() {
+      s.awaitTranscript = false;
+      var h = s.heldTyped;
+      if (!h) return;
+      s.heldTyped = null;
+      Promise.resolve(chipTapped(h.text, h.grab, true)).then(h.done, h.done);
     }
 
     // A switch to the other mode. What belongs to the mode being left is saved there first: the person's held line, and
@@ -474,6 +506,7 @@
     // goes with the new mode's state and history. false: no switch (not up, paused, ended, one on its way, same mode).
     function switchMode(value, grab) {
       if (s.ended || !s.ready || s.paused || s.switching || !MODES[value] || value === s.mode) return false;
+      if (s.heldTyped) return false;   // a typed message is waiting to go, in this mode
       closeMerge();
       var had = s.chips, cutNow = moreToSay();
       unNudge();
@@ -495,7 +528,7 @@
       if (q.setMode) q.setMode(value);
     }
     function switched() {   // the server has switched: the greeting in the new mode follows, as after hello
-      s.switching = null; s.nudged = false;
+      s.switching = null; s.nudged = false; s.awaitTranscript = false;
       s.ignoring = false; s.recs = []; s.replay = null; s.repeatAsked = false; s.stopSeen = false;
       s.turn = null; s.tail = false; s.olderEnd = false; s.mergeable = false;
       sent(true);
@@ -597,6 +630,7 @@
         unNudge(); s.nudged = false;   // the person has had a turn: the next silence may get its check-in
         s.olderEnd = s.pending;   // the reply before has not ended yet: its listening comes first
         sent(false, s.chips.length ? s.chips : s.aside); s.srv = 'thinking'; s.mergeable = true; show();
+        s.awaitTranscript = true;   // until its words are back, a typed message waits (see typed)
         return true;
       },
       canMerge: function () { return !s.ended && !s.paused && s.mergeable; },
@@ -612,7 +646,8 @@
         var t = s.turn;
         unNudge();
         closeMerge();   // the person's last line is recorded, even if his reply never started
-        s.ended = true; s.turn = null;
+        s.ended = true; s.turn = null; s.awaitTranscript = false;
+        dropHeld();
         if (t && t.spoken.length) guide(t.spoken.join(' '), null);
         s.chips = []; drawChips();
         controls();

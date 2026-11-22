@@ -151,6 +151,115 @@ test('a typed message while she is speaking stops her as a tapped reply does: on
   assert.deepEqual(typed.user, tapped.user);
 });
 
+// ---------- typing while a spoken turn is still being transcribed ----------
+// The spoken turn has gone to the server and its words are not back yet. A typed message sent now would stop that turn
+// before its transcript, and the spoken words would be lost. So it is held, and goes once the spoken line is recorded.
+const tick = () => new Promise((r) => setImmediate(r));
+const short = (m) => (m.type === 'interrupt' ? `interrupt:${m.why}` : m.type === 'turn_text' ? `turn_text:${m.text}` : m.type);
+function spoken() {   // up, with a spoken turn sent and no transcript yet; the history is what has been recorded
+  const r = up();
+  assert.equal(r.st.turnSent(), true);
+  assert.equal(r.st.s.awaitTranscript, true);
+  return { ...r, from: r.log.sent.length, since() { return r.log.sent.slice(this.from).map(short); } };
+}
+
+test('typing while a spoken turn is being transcribed keeps both lines, in order: the typed one waits for the transcript', async () => {
+  const r = spoken(), { st, log } = r;
+  const going = st.typed('and one more thing', grab);
+  assert.ok(going, 'accepted, so the box clears');
+  await tick();
+  assert.deepEqual(r.since(), [], 'nothing yet: no interrupt, so the spoken turn is not stopped before its words are back');
+  assert.deepEqual(log.user, []);
+  st.onServer({ type: 'transcript', text: 'I said this out loud' });
+  assert.deepEqual(log.user, ['I said this out loud'], 'the spoken line is recorded before the typed turn reads the history');
+  await going;
+  assert.deepEqual(r.since(), ['interrupt:tap', 'turn_text:and one more thing']);
+  assert.equal(log.sent.at(-1).typed, true);
+  assert.equal(st.s.awaitTranscript, false);
+  // the server stops the spoken turn, then takes the typed one
+  st.onServer({ type: 'state', state: 'thinking' });   // the spoken turn's, crossing: dropped
+  st.onServer({ type: 'state', state: 'listening' });
+  st.onServer({ type: 'transcript', text: 'and one more thing' });
+  assert.deepEqual(log.user, ['I said this out loud', 'and one more thing']);
+  st.onServer({ type: 'state', state: 'thinking' });
+  st.onServer({ type: 'state', state: 'speaking' });
+  piece(st, 5, 'Got both.');
+  start(st, 'Got both.');
+  assert.equal(log.subs.at(-1), 'Got both.', 'and her reply to it is heard');
+});
+
+test('a typed message held for a transcript is not lost when none comes: an error, or the turn\'s own listening, sends it', async () => {
+  const a = spoken();
+  const g1 = a.st.typed('typed instead', grab);
+  a.st.onServer({ type: 'error', code: 'stt_failed' });
+  await g1;
+  assert.equal(a.st.s.awaitTranscript, false);
+  assert.equal(a.since().at(-1), 'turn_text:typed instead');
+  assert.deepEqual(a.log.user, [], 'no spoken line: there were no words');
+
+  const b = spoken();
+  const g2 = b.st.typed('typed instead', grab);
+  b.st.onServer({ type: 'state', state: 'listening', canRepeat: true });   // an empty transcript: the turn ends with no line
+  await g2;
+  assert.deepEqual(b.since(), ['turn_text:typed instead'], 'she is not talking: no interrupt is needed');
+});
+
+test('the wait ends only on that turn\'s own listening: the end of the reply before it, crossing, is not it', async () => {
+  const r = up(), { st, log } = r;
+  await st.typed('first', grab);   // a reply is on its way (pending)
+  st.onServer({ type: 'transcript', text: 'first' });
+  assert.equal(st.s.awaitTranscript, false, 'a typed turn waits for nothing');
+  assert.equal(st.turnSent(), true);   // a spoken turn, sent before that reply has ended
+  const from = log.sent.length;
+  const going = st.typed('second', grab);
+  st.onServer({ type: 'state', state: 'listening' });   // the stop of the reply before
+  await tick();
+  assert.equal(st.s.awaitTranscript, true);
+  assert.ok(!log.sent.slice(from).some((m) => m.type === 'turn_text'), 'still held');
+  st.onServer({ type: 'transcript', text: 'spoken words' });
+  await going;
+  assert.deepEqual(log.user, ['first', 'spoken words']);
+  assert.equal(log.sent.at(-1).text, 'second');
+});
+
+test('two messages typed during the wait go as one; one that would pass the limit stays in the box; a switch waits', async () => {
+  const r = spoken(), { st, log } = r;
+  const g = st.typed('one', grab);
+  assert.equal(st.typed('x'.repeat(MAX_TYPED - 3), grab), null, 'too long together: refused, so the words stay in the box');
+  assert.ok(st.typed('two', grab));
+  assert.equal(st.switchMode('free', grab), false, 'no switch while a typed message is waiting to go');
+  st.onServer({ type: 'transcript', text: 'spoken' });
+  await g;
+  assert.equal(log.sent.at(-1).text, 'one two');
+  // ended while a message was held: nothing is sent, and the wait is over
+  const e = spoken();
+  const held = e.st.typed('never sent', grab);
+  e.st.end();
+  await held;
+  assert.deepEqual(e.since(), []);
+});
+
+// ---------- a short sound around Send ----------
+test('a short sound that began before Send and ends just after it does not cancel the typed turn; real speech is still sent', async () => {
+  const a = up();
+  a.st.onSpeechStart();   // a flicker of sound while all is quiet (a key press, a cough)
+  await a.st.typed('Here is my answer', grab);
+  assert.equal(a.st.s.srv, 'thinking');
+  assert.equal(a.st.shouldSendClip(), false, 'dropped: sent, it would stop the typed turn (turnSent cuts a thinking turn)');
+  a.st.speechEnded();
+  assert.equal(a.log.sent.at(-1).type, 'turn_text', 'no interrupt followed');
+
+  const b = up();
+  b.st.onSpeechStart();
+  await b.st.typed('Here is my answer', grab);
+  b.st.onSpeechRealStart();   // it went on: the person is really speaking
+  assert.equal(b.st.shouldSendClip(), true);
+
+  const c = up();   // with no typed message, a short answer to her question is a turn, as before
+  c.st.onSpeechStart();
+  assert.equal(c.st.shouldSendClip(), true);
+});
+
 test('typedLeft: the count shows only near the limit', () => {
   assert.equal(typedLeft(''), null);
   assert.equal(typedLeft('x'.repeat(899)), null);
