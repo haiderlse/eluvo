@@ -68,6 +68,12 @@ async function askHidden(rl, label, alreadySaved) {
   return value;
 }
 
+// Asks a question whose answer is not a secret, so it is shown as it is typed.
+async function askPlain(rl, key, label, alreadySaved) {
+  const value = (await new Promise((resolve) => rl.question("  " + label + (alreadySaved ? " (Enter keeps " + alreadySaved + ")" : "") + ": ", resolve))).trim();
+  return value;
+}
+
 const firstRun = !fs.existsSync(envFile);
 let envText = firstRun ? fs.readFileSync(path.join(serverDir, ".env.example"), "utf8").replace(/^# Copy this file to.*\n/, "# Your keys for Eluvo. This file stays on this computer.\n") : fs.readFileSync(envFile, "utf8");
 const saved = readEnv(envText);
@@ -92,6 +98,15 @@ if (process.stdin.isTTY && (askAll || !has("ANTHROPIC_API_KEY"))) {
     if (saved.ELEVENLABS_API_KEY) await ask("ELEVENLABS_VOICE_ID", "ElevenLabs Voice ID, the voice he speaks with");
     await ask("OPENAI_API_KEY", "OpenAI API key, only if Whisper should do the hearing");
     if (saved.OPENAI_API_KEY && !saved.ELEVENLABS_API_KEY) envText = setEnv(envText, "STT_PROVIDER", "openai");
+  }
+  if (askAll) {
+    console.log("\nAccounts: with your email set, people sign up and sign in before they talk to Ali, and you are the owner.\nPress Enter alone to run without accounts.\n");
+    const owner = await askPlain(rl, "OWNER_EMAIL", "Your email, for the owner account", saved.OWNER_EMAIL);
+    if (owner && !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(owner)) console.log("    That does not look like an email address, so it was not saved.");
+    else if (owner) {
+      saved.OWNER_EMAIL = owner;
+      envText = setEnv(envText, "OWNER_EMAIL", owner);
+    }
   }
   rl.close();
   console.log("");

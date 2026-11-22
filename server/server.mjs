@@ -15,6 +15,12 @@ import { createAvatar, parseEmoMap, parseSpeedMap, scaleSpeedMap, readAvatarsFil
 import { createProxy } from "./live/proxy.mjs";
 import { makeThumbs } from "./live/portraits.mjs";
 import { stats } from "./live/stats.mjs";
+import { openDb } from "./profile/db.mjs";
+import { createStore } from "./profile/store.mjs";
+import { createAuthRoutes } from "./auth/routes.mjs";
+import { createSessions } from "./auth/tokens.mjs";
+import { createLoginGuard } from "./auth/http.mjs";
+import { normalizeEmail, emailOk } from "./auth/password.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.resolve(here, "..");
@@ -39,6 +45,10 @@ const ACCESS_CODE = env.ACCESS_CODE || "";
 const TRUST_PROXY = env.TRUST_PROXY === "cloudflare" ? "cloudflare" : "xff"; // which proxy header names the visitor
 const ORIGINS = (env.ALLOWED_ORIGINS || "https://haiderlse.github.io").split(",").map((s) => s.trim()).filter(Boolean);
 const DAILY_LIMIT = Number(env.DAILY_LIMIT || 600); // all requests, all visitors, per day
+// Accounts are on exactly when OWNER_EMAIL is set. Then Ali needs a signed-in person (see auth/routes.mjs).
+const OWNER_EMAIL = normalizeEmail(env.OWNER_EMAIL);
+const ACCOUNTS = Boolean(OWNER_EMAIL);
+const DATA_DIR = env.DATA_DIR ? path.resolve(env.DATA_DIR) : path.join(here, "data");
 const RULES = fs.readFileSync(path.join(here, "rules.txt"), "utf8").trim();
 
 const hasChat = Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN);
@@ -116,7 +126,7 @@ async function readJson(req, limit = 200_000) {
 
 // ---------- limits: per visitor and for the whole day ----------
 const WINDOW_MS = 5 * 60 * 1000;
-const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20 };
+const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, login: 10, signup: 10 };
 const hits = new Map();
 let day = "";
 let dayCount = 0;
@@ -167,6 +177,31 @@ function requireAccess(req) {
   if (result === "limited") throw new HttpError(429, "rate_limited", "Too many tries. Wait a few minutes.");
   if (result !== "ok") throw new HttpError(401, "need_code", "An access code is needed.");
 }
+
+// ---------- accounts (only when OWNER_EMAIL is set) ----------
+function openAccounts() {
+  if (!emailOk(OWNER_EMAIL)) {
+    console.error("\nOWNER_EMAIL in server/.env is not an email address. Fix it, or remove the line to run without accounts.\n");
+    process.exit(1);
+  }
+  const store = createStore(openDb(path.join(DATA_DIR, "cquest.db")));
+  return createAuthRoutes({
+    store,
+    sessions: createSessions(store),
+    loginGuard: createLoginGuard(),
+    ownerEmail: OWNER_EMAIL,
+    HttpError,
+    readJson,
+    limit,
+    requireAccess,
+    origins: ORIGINS,
+    send,
+    visitor, // the address failed logins are counted under: the socket's peer, or what TRUST_PROXY allows
+  });
+}
+const accounts = ACCOUNTS ? openAccounts() : null;
+// "o***@example.com": enough to recognise in the start-up line, without printing the address.
+const maskEmail = (email) => email.replace(/^(.)[^@]*/, "$1***");
 
 // ---------- Ali's replies ----------
 const STATE_KEYS = ["step", "setting", "voice", "fits", "reply", "skill", "action", "prediction", "sealed", "support", "emo"];
@@ -402,8 +437,10 @@ const server = http.createServer(async (req, res) => {
       const live = LIVE && liveAllowed(req) && (await proxy.healthy());
       // the guides a live call can have: on the avatar service, and with rules here
       const avatars = live ? (await proxy.avatars()).filter((a) => isPersona(a.id)).map((a) => ({ id: a.id, name: PERSONAS[a.id].name, image: THUMBS[a.id] ? `live/thumbs/${a.id}.jpg` : "" })) : undefined;
-      return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, avatars });
+      return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, avatars, accounts: ACCOUNTS });
     }
+    // Sign-up, sign-in, /api/me and the legal texts answer for themselves.
+    if (accounts && (await accounts.route(req, res, pathname))) return;
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
     if (pathname === "/api/unlock") {
       const body = await readJson(req, 2000);
@@ -413,6 +450,11 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
     requireAccess(req);
+    if (accounts) {
+      // Everything below needs a signed-in person, and a request sent by this site's own pages.
+      accounts.requireUser(req);
+      accounts.requireOrigin(req);
+    }
     if (pathname === "/api/chat") {
       limit(req, "chat");
       return send(res, 200, await chat(await readJson(req)));
@@ -475,6 +517,7 @@ export const started = new Promise((resolve) => {
     console.log(`  Ali's ears   (${STT_PROVIDER || "none"}):${" ".repeat(Math.max(1, 16 - (STT_PROVIDER || "none").length))}${hasStt ? "ready" : "off: set ELEVENLABS_API_KEY or OPENAI_API_KEY"}`);
     console.log(`  Access code: ${ACCESS_CODE ? "on" : "off"}   Allowed sites: ${ORIGINS.join(", ")}   Reachable from: ${HOST === "127.0.0.1" || HOST === "localhost" ? "this computer only" : "any computer that can reach this one"}`);
     console.log(`  Ali's face   (Live):           ${LIVE ? `on (liveBrain: ${LIVE_BRAIN})` : LIVE_REFUSED ? "off: needs an access code" : "off"}`);
+    console.log(`  Accounts:    ${ACCOUNTS ? `on (owner ${maskEmail(OWNER_EMAIL)})` : "off"}`);
     if (LIVE_REFUSED) console.log("Live needs an access code when other computers can reach this server. Set ACCESS_CODE in server/.env.");
     resolve(port);
   });

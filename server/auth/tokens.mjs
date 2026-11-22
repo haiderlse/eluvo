@@ -7,6 +7,8 @@ const HOUR_MS = 60 * 60 * 1000;
 const MAX_TOKEN_CHARS = 128;
 
 const hashOf = (token) => crypto.createHash('sha256').update(token).digest('hex');
+// The form a token is stored and looked up in.
+export const hashToken = hashOf;
 
 export function newToken() {
   const token = crypto.randomBytes(32).toString('base64url');

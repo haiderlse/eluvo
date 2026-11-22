@@ -1,0 +1,206 @@
+// Sign-up, sign-in, sign-out, password reset, "who am I" and the legal texts.
+// Nothing here logs an email, a password, a token or a profile value.
+import { validateField } from '../profile/validate.mjs';
+import { CONSENT_VERSIONS, legalText } from '../profile/legal.mjs';
+import { isOwner } from '../profile/backend.mjs';
+import { normalizeEmail, emailOk, passwordProblem, hashPassword, verifyPassword } from './password.mjs';
+import { hashToken } from './tokens.mjs';
+import { parseCookies, sessionCookie, clearCookie, isHttps, originOk } from './http.mjs';
+
+const COOKIE = 'eluvo_sid';
+const BODY_LIMIT = 20_000;
+const REQUIRED_ANSWERS = ['first_name', 'age_band', 'start_option', 'situation', 'experience_level', 'world'];
+const OPTIONAL_ANSWERS = ['pace_preference', 'accessibility_prefs', 'referral_source'];
+const REQUIRED_CONSENTS = ['terms', 'privacy', 'ai'];
+const UNDER_18 = '17 and under';
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isBlank = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+
+// Thrown inside a route to answer with a status and a small JSON body.
+class Refusal extends Error {
+  constructor(status, body) {
+    super(body.error);
+    this.status = status;
+    this.body = body;
+  }
+}
+const badAnswer = (field, reason, message = 'Check this answer and try again.') => new Refusal(400, { error: 'bad_request', message, field, reason });
+
+export function createAuthRoutes({ store, sessions, loginGuard, ownerEmail, HttpError, readJson, limit, requireAccess, origins, send, visitor = () => '' }) {
+  const owner = normalizeEmail(ownerEmail);
+
+  const tokenOf = (req) => parseCookies(req.headers.cookie)[COOKIE];
+  function userOf(req) {
+    return sessions.userFor(tokenOf(req));
+  }
+  function requireUser(req) {
+    const user = userOf(req);
+    if (!user) throw new HttpError(401, 'need_signin', 'Sign in to talk to Ali.');
+    return user;
+  }
+  // State-changing requests must come from this site (or a listed one).
+  function requireOrigin(req) {
+    if (!originOk(req, origins)) throw new HttpError(403, 'bad_origin', 'That request did not come from this site.');
+  }
+
+  // What the page may know about the signed-in person.
+  function publicUser(user) {
+    const fields = store.getFields(user.id);
+    return { id: user.id, firstName: fields.first_name?.value ?? '', ageBand: fields.age_band?.value ?? '', owner: isOwner(user, owner) };
+  }
+  function signIn(req, res, user, status) {
+    const token = sessions.start(user.id);
+    store.touchUser(user.id);
+    send(res, status, { user: publicUser(user) }, { 'set-cookie': sessionCookie(token, { secure: isHttps(req) }) });
+  }
+  async function body(req) {
+    const data = await readJson(req, BODY_LIMIT);
+    if (!isObject(data)) throw new HttpError(400, 'bad_request', 'Send the answers as one JSON object.');
+    return data;
+  }
+
+  // Every answer checked, in the order the form asks them. Throws on the first one that is wrong.
+  function checkSignup(data) {
+    const email = normalizeEmail(data.email);
+    if (!emailOk(email)) throw badAnswer('email', 'not_allowed_value', 'That email address does not look right.');
+    const weak = passwordProblem(data.password, email);
+    if (weak) throw badAnswer('password', weak, 'Choose a different password.');
+
+    const answers = {};
+    for (const name of [...REQUIRED_ANSWERS, ...OPTIONAL_ANSWERS]) {
+      if (isBlank(data[name])) {
+        if (REQUIRED_ANSWERS.includes(name)) throw badAnswer(name, 'required');
+        continue;
+      }
+      const result = validateField(name, data[name]);
+      if (!result.ok) throw badAnswer(name, result.reason);
+      answers[name] = result.value;
+    }
+
+    const consents = isObject(data.consents) ? data.consents : {};
+    for (const kind of REQUIRED_CONSENTS) {
+      if (consents[kind] !== true) throw badAnswer(`consent_${kind}`, 'required', 'You need to agree to this to use C-Quest.');
+    }
+    const partsWork = validateField('consent_parts_work', consents.parts_work);
+    if (!partsWork.ok) throw badAnswer('consent_parts_work', isBlank(consents.parts_work) ? 'required' : partsWork.reason);
+    const versions = isObject(data.versions) ? data.versions : {};
+    if (versions.terms !== CONSENT_VERSIONS.terms || versions.privacy !== CONSENT_VERSIONS.privacy) {
+      throw new Refusal(409, { error: 'consent_outdated', message: 'The terms have changed. Load the page again and read the new ones.' });
+    }
+
+    let guardian = null;
+    if (answers.age_band === UNDER_18) {
+      const given = isObject(data.guardian) ? data.guardian : {};
+      const checked = given.agreed === true && typeof given.name === 'string' ? validateField('guardian_consent', { value: 'Yes', name: given.name }) : { ok: false };
+      if (!checked.ok) throw new Refusal(400, { error: 'need_guardian', message: 'A parent or guardian needs to give their name and agree.', field: 'guardian_consent' });
+      guardian = { name: checked.value.name };
+    }
+    return { email, password: data.password, answers, partsWork: partsWork.value, guardian };
+  }
+
+  async function signup(req, res) {
+    const { email, password, answers, partsWork, guardian } = checkSignup(await body(req));
+    limit(req, 'signup', { daily: false }); // counted once the answers are good: from here on it costs a hash and a row
+    const taken = () => new Refusal(409, { error: 'email_taken', message: 'There is already an account for that email. Sign in instead.' });
+    if (store.userByEmail(email)) throw taken();
+    const passwordHash = await hashPassword(password);
+    let user;
+    try {
+      user = store.transaction(() => {
+        const made = store.createUser({ email, passwordHash, role: email === owner ? 'owner' : 'user' });
+        for (const [name, value] of Object.entries(answers)) store.setField(made.id, name, value, { source: 'form' });
+        store.setConsent(made.id, { kind: 'terms', value: 'Yes', version: CONSENT_VERSIONS.terms });
+        store.setConsent(made.id, { kind: 'privacy', value: 'Yes', version: CONSENT_VERSIONS.privacy });
+        store.setConsent(made.id, { kind: 'ai', value: 'Yes', version: CONSENT_VERSIONS.privacy });
+        store.setConsent(made.id, { kind: 'parts_work', value: partsWork });
+        if (guardian) store.setConsent(made.id, { kind: 'guardian', value: 'Yes', detail: guardian });
+        return made;
+      });
+    } catch (error) {
+      if (error?.message === 'email_taken') throw taken();
+      throw error;
+    }
+    signIn(req, res, user, 201);
+  }
+
+  async function login(req, res) {
+    limit(req, 'login', { daily: false });
+    const data = await body(req);
+    const email = normalizeEmail(data.email);
+    const ip = visitor(req);
+    if (loginGuard.check(email, { ip }) === 'locked') throw new HttpError(429, 'rate_limited', 'Too many tries. Wait 15 minutes, then try again.');
+    const user = email ? store.userByEmail(email) : null;
+    // One check of the same cost and one answer, whether the email is unknown or the password is wrong.
+    const right = await verifyPassword(data.password, user ? store.passwordHashOf(user.id) : null);
+    if (!user || !right) {
+      loginGuard.fail(email, { ip });
+      throw new HttpError(401, 'bad_login', 'That email or password is not right.');
+    }
+    loginGuard.succeed(email);
+    signIn(req, res, user, 200);
+  }
+
+  function logout(req, res) {
+    sessions.end(tokenOf(req));
+    send(res, 200, { ok: true }, { 'set-cookie': clearCookie({ secure: isHttps(req) }) });
+  }
+
+  // The one-time link the owner hands over (made in the admin page) sets a new password.
+  async function reset(req, res) {
+    limit(req, 'login', { daily: false });
+    const data = await body(req);
+    const badToken = () => new Refusal(400, { error: 'bad_token', message: 'That reset link is not valid any more. Ask for a new one.' });
+    if (typeof data.token !== 'string' || data.token.length === 0 || data.token.length > 128) throw badToken();
+    const hash = hashToken(data.token);
+    const row = store.tokenByHash(hash);
+    if (!row || row.kind !== 'reset' || !(Date.parse(row.expiresAt) > Date.now())) throw badToken();
+    const user = store.userById(row.userId);
+    if (!user) throw badToken();
+    const weak = passwordProblem(data.password, user.email);
+    if (weak) throw badAnswer('password', weak, 'Choose a different password.');
+    const passwordHash = await hashPassword(data.password);
+    store.transaction(() => {
+      store.setPassword(user.id, passwordHash);
+      store.deleteTokensOf(user.id); // the link itself, and every sign-in made with the old password
+    });
+    loginGuard.succeed(user.email);
+    signIn(req, res, user, 200);
+  }
+
+  function me(req, res) {
+    const user = requireUser(req);
+    const consents = Object.fromEntries(Object.entries(store.consentsOf(user.id)).map(([kind, c]) => [kind, { value: c.value, version: c.version, at: c.at }]));
+    send(res, 200, { user: publicUser(user), consents });
+  }
+
+  const POSTS = { '/api/auth/signup': signup, '/api/auth/login': login, '/api/auth/logout': logout, '/api/auth/reset': reset };
+
+  async function handle(req, res, pathname) {
+    if (Object.hasOwn(POSTS, pathname)) {
+      if (req.method !== 'POST') return send(res, 405, { error: 'method_not_allowed' });
+      requireOrigin(req);
+      if (pathname === '/api/auth/signup' || pathname === '/api/auth/login') requireAccess(req);
+      return POSTS[pathname](req, res);
+    }
+    if (pathname.startsWith('/api/auth/')) return send(res, 404, { error: 'not_found' });
+    if (req.method !== 'GET') return send(res, 405, { error: 'method_not_allowed' });
+    if (pathname === '/api/me') return me(req, res);
+    const text = legalText(pathname.slice('/api/legal/'.length));
+    return text ? send(res, 200, text) : send(res, 404, { error: 'not_found' });
+  }
+
+  // True when the path is one of ours (and it has been answered); false for every other path.
+  async function route(req, res, pathname) {
+    if (pathname !== '/api/me' && !pathname.startsWith('/api/auth/') && !pathname.startsWith('/api/legal/')) return false;
+    try {
+      await handle(req, res, pathname);
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      send(res, error.status, error.body);
+    }
+    return true;
+  }
+
+  return { route, userOf, requireUser, requireOrigin };
+}
