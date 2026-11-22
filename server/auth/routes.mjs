@@ -100,12 +100,15 @@ export function createAuthRoutes({
     return { id: user.id, firstName: fields.first_name?.value ?? '', ageBand: fields.age_band?.value ?? '', owner: isOwner(user, owner) };
   }
   // A new sign-in replaces the one this browser had: its old token stops working at once.
-  function signIn(req, res, user, status) {
+  function signIn(req, res, user, status, cookies = []) {
     sessions.end(tokenOf(req));
     const token = sessions.start(user.id);
     store.touchUser(user.id);
-    send(res, status, { user: publicUser(user) }, { 'set-cookie': sessionCookie(token, { secure: isHttps(req) }) });
+    const sid = sessionCookie(token, { secure: isHttps(req) });
+    send(res, status, { user: publicUser(user) }, { 'set-cookie': cookies.length ? [...cookies, sid] : sid });
   }
+  // The ways this account can sign in: what Your profile shows beside "connect LinkedIn".
+  const signInWays = (user) => ({ password: store.passwordHashOf(user.id) !== null, linkedin: store.linkedinConnected(user.id) });
   // The same, for a sign-in that ends in a redirect (LinkedIn): the old token ends, a new one starts.
   function signInRedirect(req, res, user, location, cookies = []) {
     sessions.end(tokenOf(req));
@@ -114,7 +117,7 @@ export function createAuthRoutes({
     res.writeHead(302, { location, 'cache-control': 'no-store', 'set-cookie': [...cookies, sessionCookie(token, { secure: isHttps(req) })] });
     res.end();
   }
-  const linkedin = linkedinSettings ? createLinkedIn({ settings: linkedinSettings, store, ownerEmail: owner, signIn: signInRedirect, limit, now }) : null;
+  const linkedin = linkedinSettings ? createLinkedIn({ settings: linkedinSettings, store, ownerEmail: owner, signIn: signInRedirect, limit, requireAccess, loginGuard, visitor, HttpError, now }) : null;
   async function body(req) {
     const data = await readJson(req, BODY_LIMIT);
     if (!isObject(data)) throw new HttpError(400, 'bad_request', 'Send the answers as one JSON object.');
@@ -185,7 +188,7 @@ export function createAuthRoutes({
     try {
       user = store.transaction(() => {
         if (asOwner && store.ownerExists()) throw new Error('email_taken');
-        const made = store.createUser({ email, passwordHash, role: asOwner ? 'owner' : 'user' });
+        const made = store.createUser({ email, passwordHash, role: asOwner ? 'owner' : 'user', linkedinSubHash: viaLinkedIn?.subHash ?? null });
         for (const [name, value] of Object.entries(answers)) store.setField(made.id, name, value, { source: 'form' });
         store.setConsent(made.id, { kind: 'terms', value: 'Yes', version: CONSENT_VERSIONS.terms, textSha256: noticeHash('terms') });
         store.setConsent(made.id, { kind: 'privacy', value: 'Yes', version: CONSENT_VERSIONS.privacy, textSha256: noticeHash('privacy') });
@@ -199,7 +202,7 @@ export function createAuthRoutes({
       throw error;
     }
     if (viaLinkedIn) linkedin.usePending(data.linkedinPending); // once only
-    signIn(req, res, user, 201);
+    signIn(req, res, user, 201, viaLinkedIn ? [linkedin.clearPending(req)] : []);
   }
 
   async function login(req, res) {
@@ -257,7 +260,16 @@ export function createAuthRoutes({
   function me(req, res) {
     const user = requireUser(req);
     const consents = Object.fromEntries(Object.entries(store.consentsOf(user.id)).map(([kind, c]) => [kind, { value: c.value, version: c.version, at: c.at }]));
-    send(res, 200, { user: publicUser(user), consents });
+    send(res, 200, { user: publicUser(user), consents, signIn: signInWays(user) });
+  }
+
+  // LinkedIn stops signing in to this account. Refused when the account has no password: that would
+  // leave no way in. Works whether or not sign-in with LinkedIn is switched on.
+  function linkedinDisconnect(req, res) {
+    const user = requireUser(req);
+    if (store.passwordHashOf(user.id) === null) throw new Refusal(409, { error: 'need_password', message: 'Set a password first, so you can still sign in. Ask for a reset link.' });
+    store.clearLinkedinSub(user.id);
+    send(res, 200, { ok: true, signIn: signInWays(user) });
   }
 
   const POSTS = { '/api/auth/signup': signup, '/api/auth/login': login, '/api/auth/logout': logout, '/api/auth/reset': reset };
@@ -269,14 +281,22 @@ export function createAuthRoutes({
       if (pathname === '/api/auth/signup' || pathname === '/api/auth/login') requireAccess(req);
       return POSTS[pathname](req, res);
     }
+    if (pathname === '/api/auth/linkedin/disconnect') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'method_not_allowed' });
+      requireOrigin(req);
+      limit(req, 'login', { daily: false });
+      return linkedinDisconnect(req, res);
+    }
     if (linkedin && pathname.startsWith('/api/auth/linkedin/')) {
       if (req.method !== 'GET') return send(res, 405, { error: 'method_not_allowed' });
       const query = new URL(req.url, 'http://localhost').searchParams;
       if (pathname === '/api/auth/linkedin/start') return linkedin.start(req, res, query);
+      // Begun by a signed-in person from Your profile. The sign-in cookie is SameSite=Strict, so another site cannot begin it for them.
+      if (pathname === '/api/auth/linkedin/connect') return linkedin.connect(req, res, query, requireUser(req));
       if (pathname === '/api/auth/linkedin/callback') return linkedin.callback(req, res, query);
       if (pathname === '/api/auth/linkedin/pending') {
         const waiting = linkedin.pendingFor(req, query.get('id'));
-        return waiting ? send(res, 200, waiting) : send(res, 404, { error: 'not_found' });
+        return waiting ? send(res, 200, { email: waiting.email, firstName: waiting.firstName }) : send(res, 404, { error: 'not_found' });
       }
     }
     if (pathname.startsWith('/api/auth/')) return send(res, 404, { error: 'not_found' });

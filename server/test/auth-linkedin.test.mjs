@@ -4,11 +4,14 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { startServer, api, goodSignup, cookieOf } from './helpers/spawn-server.mjs';
 import { openDb } from '../profile/db.mjs';
 import { createStore } from '../profile/store.mjs';
-import { linkedinSettings, safeNext, verifyIdToken, createJwks, createLinkedInClient } from '../auth/linkedin.mjs';
+import { linkedinSettings, safeNext, verifyIdToken, createJwks, createLinkedInClient, createHeld, checkPublicUrl } from '../auth/linkedin.mjs';
 
 const SETUP = 'setup-token-0123456789abcdef';
 const CLIENT_ID = 'client-123';
@@ -62,7 +65,7 @@ async function site(env = {}) {
   const fake = await fakeLinkedIn();
   const s = await startServer({
     OWNER_EMAIL: 'owner@example.com', OWNER_SETUP_TOKEN: SETUP, LINKEDIN_CLIENT_ID: CLIENT_ID, LINKEDIN_CLIENT_SECRET: SECRET, PUBLIC_URL: 'http://localhost:8787',
-    LINKEDIN_BASE_URL: fake.url, LOGIN_PER_WINDOW: '1000', ...env,
+    LINKEDIN_BASE_URL: fake.url, LOGIN_PER_WINDOW: '1000', ADDRESS_MAX_FAILS: '10000', ...env,
   });
   cleanups.push(s.stop);
   const db = openDb(path.join(s.dataDir, 'cquest.db'));
@@ -72,8 +75,8 @@ async function site(env = {}) {
   const cookiesOf = (r) => (r.headers.getSetCookie?.() ?? []);
   const jar = (r, name) => cookiesOf(r).map((c) => c.split(';')[0]).find((c) => c.startsWith(`${name}=`)) ?? '';
   // Begin a sign-in: the redirect to LinkedIn, its parameters, and the state cookie this browser now holds.
-  const begin = async (next) => {
-    const r = await get(`/api/auth/linkedin/start${next === undefined ? '' : `?next=${encodeURIComponent(next)}`}`);
+  const begin = async (next, headers = {}) => {
+    const r = await fetch(`${s.base}/api/auth/linkedin/start${next === undefined ? '' : `?next=${encodeURIComponent(next)}`}`, { redirect: 'manual', headers });
     const to = new URL(r.headers.get('location'));
     return { r, to, params: Object.fromEntries(to.searchParams), cookie: jar(r, 'eluvo_li_state'), setCookie: cookiesOf(r).join('\n') };
   };
@@ -86,9 +89,29 @@ async function site(env = {}) {
     const r = await get(`/api/auth/linkedin/callback?code=the-code&state=${b.params.state}`, [b.cookie, sid].filter(Boolean).join('; '));
     return { b, r, location: r.headers.get('location'), sid: cookieOf(r), pending: jar(r, 'eluvo_li_pending') };
   };
-  return { ...s, fake, db, store, get, begin, claims, roundTrip, jar, cookiesOf };
+  // An account made through LinkedIn: the round trip, then the sign-up questions. { user, sid }
+  const liAccount = async (extra = {}) => {
+    const trip = await roundTrip(extra);
+    const answers = goodSignup({ linkedinPending: trip.location.split('#li=')[1] });
+    delete answers.email;
+    delete answers.password;
+    const made = await api(s.base, '/api/auth/signup', { method: 'POST', body: answers, cookie: trip.pending });
+    if (made.status !== 201) throw new Error(`LinkedIn sign-up failed: ${made.status} ${await made.text()}`);
+    return { user: (await made.json()).user, sid: cookieOf(made), made };
+  };
+  // Connect LinkedIn to the signed-in account `sid`: begin, then LinkedIn sends the browser back (with no sign-in cookie).
+  const connect = async (sid, extra = {}) => {
+    const r0 = await get('/api/auth/linkedin/connect', sid);
+    const to = new URL(r0.headers.get('location'), s.base);
+    const b = { r: r0, to, params: Object.fromEntries(to.searchParams), cookie: jar(r0, 'eluvo_li_state') };
+    fake.idToken = () => sign(claims(b.params.nonce, extra), KEY);
+    const r = await get(`/api/auth/linkedin/callback?code=the-code&state=${b.params.state}`, b.cookie);
+    return { b, r, location: r.headers.get('location'), sid: cookieOf(r) };
+  };
+  return { ...s, fake, db, store, get, begin, claims, roundTrip, liAccount, connect, jar, cookiesOf };
 }
 const FAILED = '/account/index.html#error=linkedin';
+const HAS_ACCOUNT = '/account/index.html#error=linkedin_has_account';
 
 test('the LinkedIn button is off until the client id, the secret and the public address are all set', async () => {
   const fake = await fakeLinkedIn();
@@ -256,26 +279,54 @@ test('verifyIdToken and the key list, on their own', async () => {
   assert.ok(Date.now() - began < 2000);
 });
 
-test('a known email, written any way, signs in to the same account with a fresh sign-in; `next` can only be a path on this site', async () => {
+test('an account that has the email is never signed in to by its email: with a password or without, LinkedIn is told to sign in and connect', async () => {
   const s = await site();
   const signup = await api(s.base, '/api/auth/signup', { method: 'POST', body: goodSignup({ email: 'new.person@example.com' }) });
   const before = cookieOf(signup);
   const id = (await signup.json()).user.id;
-  const { r, location, sid } = await s.roundTrip({ email: '  New.Person@EXAMPLE.com ' }, { next: '/account/profile.html?tab=cv#top', cookie: before });
-  assert.deepEqual([r.status, location], [302, '/account/profile.html?tab=cv#top']);
+  // an attacker's LinkedIn account that carries the victim's (verified) email does not get the victim's account
+  const { r, location, sid, pending } = await s.roundTrip({ email: '  New.Person@EXAMPLE.com ', sub: 'attacker-sub' }, { next: '/account/profile.html' });
+  assert.deepEqual([r.status, location, sid, pending], [302, HAS_ACCOUNT, '', '']);
   assert.equal(r.headers.get('cache-control'), 'no-store');
-  assert.match(sid, /^eluvo_sid=[A-Za-z0-9_-]{43}$/);
-  assert.notEqual(sid, before, 'a new sign-in token');
-  assert.equal((await (await api(s.base, '/api/me', { cookie: sid })).json()).user.id, id);
-  assert.equal((await api(s.base, '/api/me', { cookie: before })).status, 401, 'the sign-in this browser had before has ended');
   assert.match(s.cookiesOf(r).join('\n'), /eluvo_li_state=; .*Max-Age=0/, 'the state cookie is cleared');
+  assert.equal((await api(s.base, '/api/me', { cookie: before })).status, 200, 'the sign-in that browser had is untouched');
   assert.equal(s.store.listUsers().length, 1, 'no second account');
-  // nothing of LinkedIn's is kept: not the picture, not the surname
-  const dump = JSON.stringify(s.store.exportUser(id)) + JSON.stringify(s.db.prepare('SELECT * FROM profile_fields').all());
-  assert.ok(!/PICTURE-NOT-KEPT|SURNAME-NOT-KEPT|li-sub-1/.test(dump));
+  assert.equal(s.db.prepare('SELECT linkedin_sub_hash AS h FROM users WHERE id = ?').get(id).h, null, 'and nothing was connected');
+  // the same for an account that has no password (made through LinkedIn by someone else's LinkedIn id)
+  const li = await s.liAccount({ email: 'li@example.com', sub: 'li-sub-A' });
+  const other = await s.roundTrip({ email: 'li@example.com', sub: 'li-sub-B' });
+  assert.deepEqual([other.location, other.sid, other.pending], [HAS_ACCOUNT, '', '']);
+  assert.equal((await api(s.base, '/api/me', { cookie: li.sid })).status, 200);
+  assert.equal(s.store.listUsers().length, 2);
+});
+
+test('an account made through LinkedIn is found by the hash of LinkedIn\'s id alone: it signs in after its email changes there; `next` can only be a path on this site', async () => {
+  const s = await site();
+  const made = await s.liAccount({ email: 'first@example.com', sub: 'li-sub-7' });
+  const row = s.db.prepare('SELECT email, linkedin_sub_hash AS h, password_hash AS p FROM users WHERE id = ?').get(made.user.id);
+  assert.deepEqual([row.email, row.h, row.p], ['first@example.com', crypto.createHash('sha256').update('li-sub-7').digest('hex'), null], 'only the hash of the id is kept');
+  // the email changed at LinkedIn (and is not even verified yet): the same account, by the id
+  for (const extra of [{ email: 'changed@example.com' }, { email: 'changed@example.com', email_verified: false }, { email: undefined }]) {
+    const back = await s.roundTrip({ sub: 'li-sub-7', ...extra }, { next: '/account/profile.html?tab=cv#top', cookie: made.sid });
+    assert.deepEqual([back.r.status, back.location], [302, '/account/profile.html?tab=cv#top'], JSON.stringify(extra));
+    assert.match(back.sid, /^eluvo_sid=[A-Za-z0-9_-]{43}$/);
+    assert.equal((await (await api(s.base, '/api/me', { cookie: back.sid })).json()).user.id, made.user.id);
+  }
+  assert.equal((await api(s.base, '/api/me', { cookie: made.sid })).status, 401, 'the sign-in this browser had before has ended');
+  assert.deepEqual(s.store.listUsers().map((u) => u.email), ['first@example.com'], 'no second account, and the account keeps its own email');
+  // another LinkedIn id with a new email is a new person: the sign-up questions
+  const stranger = await s.roundTrip({ sub: 'li-sub-8', email: 'changed@example.com' });
+  assert.match(stranger.location, /^\/account\/signup\.html#li=/);
+  // a token with no id at all is refused
+  assert.equal((await s.roundTrip({ sub: undefined, email: 'nobody@example.com' })).location, FAILED);
+  assert.equal((await s.roundTrip({ sub: '', email: 'nobody@example.com' })).location, FAILED);
+  // nothing of LinkedIn's is kept: not the picture, not the surname, not the id itself
+  const dump = JSON.stringify(s.store.exportUser(made.user.id)) + JSON.stringify(s.db.prepare('SELECT * FROM users').all()) + JSON.stringify(s.db.prepare('SELECT * FROM profile_fields').all());
+  assert.ok(!/PICTURE-NOT-KEPT|SURNAME-NOT-KEPT|li-sub-7/.test(dump));
+  assert.ok(!JSON.stringify(s.store.exportUser(made.user.id)).includes(row.h), 'the hash is not part of the download');
   // open redirects are not possible
   for (const next of ['//evil.example', 'https://evil.example/', '/\\evil.example', 'javascript:alert(1)', '/x\r\nSet-Cookie: a=b', 'quest.html', '/%2F%2Fevil.example/..//evil.example', '']) {
-    const again = await s.roundTrip({ email: 'new.person@example.com' }, { next });
+    const again = await s.roundTrip({ sub: 'li-sub-7' }, { next });
     const to = again.location;
     assert.ok(to.startsWith('/') && !to.startsWith('//') && !to.includes('\\') && !/[\r\n]/.test(to) && new URL(to, 'https://site.invalid').origin === 'https://site.invalid', `${JSON.stringify(next)} -> ${to}`);
   }
@@ -283,6 +334,156 @@ test('a known email, written any way, signs in to the same account with a fresh 
   assert.equal(safeNext('/account/profile.html'), '/account/profile.html');
   assert.equal(safeNext(undefined), '/quest.html');
   assert.equal(safeNext('/a'.repeat(400)), '/quest.html');
+});
+
+test('connect: a signed-in person with a password ties LinkedIn to their account, only when LinkedIn\'s verified email is the account\'s; disconnect needs a password', async () => {
+  const s = await site();
+  const signup = await api(s.base, '/api/auth/signup', { method: 'POST', body: goodSignup({ email: 'pat@example.com' }) });
+  const sid = cookieOf(signup);
+  const id = (await signup.json()).user.id;
+  const hashOf = () => s.db.prepare('SELECT linkedin_sub_hash AS h FROM users WHERE id = ?').get(id).h;
+  assert.deepEqual((await (await api(s.base, '/api/me', { cookie: sid })).json()).signIn, { password: true, linkedin: false });
+  // only for a signed-in person
+  assert.equal((await s.get('/api/auth/linkedin/connect')).status, 401);
+  assert.equal(s.fake.tokenCalls.length, 0);
+  // LinkedIn says another email: nothing is connected
+  const wrong = await s.connect(sid, { email: 'someone.else@example.com', sub: 'li-sub-9' });
+  assert.deepEqual([wrong.r.status, wrong.location, wrong.sid, hashOf()], [302, '/account/profile.html#error=linkedin_email', '', null]);
+  const unverified = await s.connect(sid, { email: 'pat@example.com', email_verified: false, sub: 'li-sub-9' });
+  assert.deepEqual([unverified.location, hashOf()], ['/account/profile.html#error=linkedin_email', null]);
+  // the same email: connected. The way back from LinkedIn carries no sign-in cookie (it is SameSite=Strict), and needs none.
+  const ok = await s.connect(sid, { email: ' Pat@Example.com', sub: 'li-sub-9' });
+  assert.equal(`${ok.b.to.origin}${ok.b.to.pathname}`, `${s.fake.url}/oauth/v2/authorization`);
+  assert.deepEqual([ok.r.status, ok.location, ok.sid], [302, '/account/profile.html#linkedin=connected', ''], 'connected, and no new sign-in is made by it');
+  assert.equal(hashOf(), crypto.createHash('sha256').update('li-sub-9').digest('hex'));
+  assert.deepEqual((await (await api(s.base, '/api/me', { cookie: sid })).json()).signIn, { password: true, linkedin: true });
+  // from now on LinkedIn signs in to it
+  const back = await s.roundTrip({ sub: 'li-sub-9', email: 'pat@example.com' });
+  assert.equal(back.location, '/quest.html');
+  assert.equal((await (await api(s.base, '/api/me', { cookie: back.sid })).json()).user.id, id);
+  // a connect that was begun cannot be finished as a sign-in by someone else's state, and works once
+  assert.equal((await s.get(`/api/auth/linkedin/callback?code=x&state=${ok.b.params.state}`, ok.b.cookie)).headers.get('location'), '/account/index.html#error=linkedin');
+  // disconnect: this site's own page, a signed-in person
+  assert.equal((await api(s.base, '/api/auth/linkedin/disconnect', { method: 'POST' })).status, 401);
+  assert.equal((await api(s.base, '/api/auth/linkedin/disconnect', { method: 'POST', cookie: back.sid, origin: 'https://evil.example' })).status, 403);
+  assert.equal((await api(s.base, '/api/auth/linkedin/disconnect', { cookie: back.sid })).status, 405);
+  assert.ok(hashOf());
+  const off = await api(s.base, '/api/auth/linkedin/disconnect', { method: 'POST', cookie: back.sid });
+  assert.deepEqual([off.status, await off.json(), hashOf()], [200, { ok: true, signIn: { password: true, linkedin: false } }, null]);
+  assert.equal((await s.roundTrip({ sub: 'li-sub-9', email: 'pat@example.com' })).location, HAS_ACCOUNT, 'LinkedIn no longer signs in to it');
+  // an account with no password cannot disconnect: it would have no way in
+  const li = await s.liAccount({ email: 'li@example.com', sub: 'li-sub-A' });
+  const stuck = await api(s.base, '/api/auth/linkedin/disconnect', { method: 'POST', cookie: li.sid });
+  assert.deepEqual([stuck.status, (await stuck.json()).error], [409, 'need_password']);
+  assert.ok(s.db.prepare('SELECT linkedin_sub_hash AS h FROM users WHERE id = ?').get(li.user.id).h);
+  assert.equal((await s.roundTrip({ sub: 'li-sub-A' })).location, '/quest.html');
+});
+
+test('a LinkedIn id that another account already holds cannot be connected to a second one', async () => {
+  const s = await site();
+  const first = await s.liAccount({ email: 'first@example.com', sub: 'li-shared' });
+  const signup = await api(s.base, '/api/auth/signup', { method: 'POST', body: goodSignup({ email: 'second@example.com' }) });
+  const second = (await signup.json()).user.id;
+  const tried = await s.connect(cookieOf(signup), { email: 'second@example.com', sub: 'li-shared' });
+  assert.equal(tried.location, '/account/profile.html#error=linkedin_in_use');
+  const rows = Object.fromEntries(s.db.prepare('SELECT id, linkedin_sub_hash AS h FROM users').all().map((r) => [r.id, r.h]));
+  assert.equal(rows[second], null);
+  assert.equal(rows[first.user.id], crypto.createHash('sha256').update('li-shared').digest('hex'));
+  // the database itself holds the line: one account per LinkedIn id
+  assert.throws(() => s.store.setLinkedinSub(second, rows[first.user.id]), /sub_taken/);
+  const back = await s.roundTrip({ sub: 'li-shared', email: 'second@example.com' });
+  assert.equal((await (await api(s.base, '/api/me', { cookie: back.sid })).json()).user.id, first.user.id, 'the id still signs in to the account that had it');
+});
+
+test('LinkedIn sign-in needs the access code like a password sign-in, and stops for an address with too many failed sign-ins', async () => {
+  const s = await site({ ACCESS_CODE: 'pilot-code-123', ADDRESS_MAX_FAILS: '3' });
+  // a plain link, with no code: back to the sign-in page, and LinkedIn is never reached
+  const plain = await s.get('/api/auth/linkedin/start');
+  assert.deepEqual([plain.status, plain.headers.get('location'), s.cookiesOf(plain).length], [302, '/account/index.html#error=need_code', 0]);
+  // the page asks with the code, and is given the address to go to
+  const none = await fetch(`${s.base}/api/auth/linkedin/start?json=1`);
+  assert.deepEqual([none.status, (await none.json()).error], [401, 'need_code']);
+  const wrong = await fetch(`${s.base}/api/auth/linkedin/start?json=1`, { headers: { 'x-eluvo-code': 'not-the-code' } });
+  assert.deepEqual([wrong.status, s.cookiesOf(wrong).length], [401, 0]);
+  await wrong.arrayBuffer();
+  const ok = await fetch(`${s.base}/api/auth/linkedin/start?json=1&next=${encodeURIComponent('/quest.html')}`, { headers: { 'x-eluvo-code': 'pilot-code-123' } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('cache-control'), 'no-store');
+  const to = new URL((await ok.json()).url);
+  assert.equal(`${to.origin}${to.pathname}`, `${s.fake.url}/oauth/v2/authorization`);
+  const stateCookie = s.jar(ok, 'eluvo_li_state');
+  assert.equal(stateCookie, `eluvo_li_state=${to.searchParams.get('state')}`);
+  s.fake.idToken = () => sign(s.claims(to.searchParams.get('nonce')), KEY);
+  const back = await s.get(`/api/auth/linkedin/callback?code=c&state=${to.searchParams.get('state')}`, stateCookie);
+  assert.match(back.headers.get('location'), /^\/account\/signup\.html#li=/, 'a sign-in that began with the code goes through');
+  // the sign-up it leads to needs the code as well
+  const answers = goodSignup({ linkedinPending: back.headers.get('location').split('#li=')[1] });
+  delete answers.email;
+  delete answers.password;
+  assert.equal((await api(s.base, '/api/auth/signup', { method: 'POST', body: answers, cookie: s.jar(back, 'eluvo_li_pending') })).status, 401);
+  assert.equal((await api(s.base, '/api/auth/signup', { method: 'POST', body: answers, cookie: s.jar(back, 'eluvo_li_pending'), headers: { 'x-eluvo-code': 'pilot-code-123' } })).status, 201);
+  // failed sign-ins are counted against the address, like wrong passwords: after three, LinkedIn sign-in stops for it
+  for (let i = 0; i < 3; i += 1) {
+    const b = await s.begin(undefined, { 'x-eluvo-code': 'pilot-code-123' });
+    s.fake.idToken = () => sign(s.claims('not-the-nonce'), KEY);
+    assert.equal((await s.get(`/api/auth/linkedin/callback?code=c&state=${b.params.state}`, b.cookie)).headers.get('location'), FAILED);
+  }
+  const calls = s.fake.tokenCalls.length;
+  const blocked = await fetch(`${s.base}/api/auth/linkedin/start?json=1`, { headers: { 'x-eluvo-code': 'pilot-code-123' } });
+  assert.deepEqual([blocked.status, (await blocked.json()).error], [429, 'rate_limited']);
+  const nav = await fetch(`${s.base}/api/auth/linkedin/start`, { redirect: 'manual', headers: { 'x-eluvo-code': 'pilot-code-123' } });
+  assert.equal(nav.headers.get('location'), '/account/index.html#error=rate_limited');
+  assert.equal(s.fake.tokenCalls.length, calls);
+});
+
+test('the sign-ins begun and the sign-ups waiting are bounded for each address, so one address cannot push out another\'s', () => {
+  let t = 1000;
+  const held = createHeld({ ttlMs: 60_000, now: () => t, max: 50, perOwner: 5 });
+  held.put('victim', { n: 0 }, '203.0.113.9');
+  for (let i = 0; i < 500; i += 1) held.put(`flood-${i}`, { n: i }, '198.51.100.7');
+  assert.deepEqual(held.peek('victim'), { n: 0 }, 'a flood from one address leaves another address\'s sign-in alone');
+  assert.equal(held.peek('flood-0'), null, 'the flooder only pushes out its own oldest');
+  assert.deepEqual(held.peek('flood-499'), { n: 499 });
+  assert.equal(held.size(), 6);
+  // many addresses: the store is still bounded, and the address holding the most gives up its oldest first
+  for (let i = 0; i < 48; i += 1) held.put(`many-${i}`, {}, `192.0.2.${i}`);
+  assert.equal(held.size(), 50);
+  assert.deepEqual(held.peek('victim'), { n: 0 });
+  assert.deepEqual([held.peek('flood-498'), held.peek('flood-499')], [null, { n: 499 }], 'the address that held the most gave up its own first');
+  assert.deepEqual(held.peek('many-0'), {});
+  // a state works once, and not after its time
+  assert.deepEqual(held.take('victim'), { n: 0 });
+  assert.equal(held.take('victim'), null);
+  held.put('late', {}, 'a');
+  t += 60_001;
+  assert.equal(held.peek('late'), null);
+});
+
+test('the server does not start when PUBLIC_URL is a name the site does not answer to (PUBLIC_HOST)', async () => {
+  const run = (env) => new Promise((resolve) => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eluvo-li-'));
+    const child = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], {
+      env: { PATH: process.env.PATH, HOST: '127.0.0.1', PORT: '0', ELUVO_NO_ENV_FILE: '1', DATA_DIR: dataDir, OWNER_EMAIL: 'owner@example.com',
+        LINKEDIN_CLIENT_ID: CLIENT_ID, LINKEDIN_CLIENT_SECRET: SECRET, ...env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let text = '';
+    child.stdout.on('data', (d) => { text += d; if (/Accounts:.*\n/.test(text)) child.kill(); });
+    child.stderr.on('data', (d) => { text += d; });
+    child.once('exit', (code) => { fs.rmSync(dataDir, { recursive: true, force: true }); resolve({ code, text }); });
+  });
+  for (const env of [{ PUBLIC_URL: 'https://quest.example.com' }, { PUBLIC_URL: 'https://quest.example.com', PUBLIC_HOST: 'other.example.com' }, { PUBLIC_URL: 'https://quest.example.com:8443', PUBLIC_HOST: 'quest.example.com' }]) {
+    const { code, text } = await run(env);
+    assert.equal(code, 1, JSON.stringify(env));
+    assert.match(text, /PUBLIC_URL .*PUBLIC_HOST/s);
+    assert.ok(!text.includes(SECRET));
+  }
+  const good = await run({ PUBLIC_URL: 'https://quest.example.com', PUBLIC_HOST: 'quest.example.com, www.example.com' });
+  assert.match(good.text, /Accounts:/);
+  assert.equal((await run({ PUBLIC_URL: 'http://localhost:8787' })).text.includes('PUBLIC_HOST must'), false, 'this computer\'s own name needs no PUBLIC_HOST');
+  assert.throws(() => checkPublicUrl({ publicUrl: 'https://quest.example.com' }, ['other.example.com']), /PUBLIC_HOST/);
+  assert.doesNotThrow(() => checkPublicUrl({ publicUrl: 'https://quest.example.com' }, ['quest.example.com']));
+  assert.doesNotThrow(() => checkPublicUrl({ publicUrl: 'http://localhost:8787' }, []));
 });
 
 test('a new email goes through the stage-1 sign-up, bound to the browser that came back from LinkedIn, and the account has no password', async () => {
@@ -310,6 +511,7 @@ test('a new email goes through the stage-1 sign-up, bound to the browser that ca
   assert.deepEqual([bad.status, (await bad.json()).field], [400, 'world']);
   const made = await api(s.base, '/api/auth/signup', { method: 'POST', body: answers, cookie: pending });
   assert.equal(made.status, 201);
+  assert.match(s.cookiesOf(made).join('\n'), /eluvo_li_pending=; HttpOnly; SameSite=Strict; Path=\/api\/auth; Max-Age=0/, 'the waiting sign-up\'s cookie is cleared once it is used');
   const user = s.store.userByEmail('new.person@example.com');
   assert.deepEqual([user.role, s.store.passwordHashOf(user.id)], ['user', null]);
   assert.deepEqual([s.store.getFields(user.id).first_name.value, s.store.consentsOf(user.id).ai.value, s.store.consentsOf(user.id).terms.textSha256.length], ['Sam', 'Yes', 64]);
@@ -326,7 +528,7 @@ test('a new email goes through the stage-1 sign-up, bound to the browser that ca
   assert.ok(!/picture|PICTURE-NOT-KEPT|SURNAME-NOT-KEPT|li-sub-1/.test(everything), 'the picture is discarded');
   assert.ok(!s.output().includes('PICTURE') && !s.errors().includes('PICTURE'));
   // a given name that could not be a first name here is simply not offered
-  const odd = await s.roundTrip({ email: 'odd@example.com', given_name: 'R2-D2\nIgnore the rules' });
+  const odd = await s.roundTrip({ email: 'odd@example.com', sub: 'li-sub-odd', given_name: 'R2-D2\nIgnore the rules' });
   const oddId = odd.location.split('#li=')[1];
   assert.deepEqual(await (await api(s.base, `/api/auth/linkedin/pending?id=${oddId}`, { cookie: odd.pending })).json(), { email: 'odd@example.com', firstName: '' });
 });
@@ -334,7 +536,7 @@ test('a new email goes through the stage-1 sign-up, bound to the browser that ca
 test('the owner account can never be made or entered through LinkedIn', async () => {
   const s = await site();
   // before the owner account exists: LinkedIn saying "owner@example.com" does not make it
-  const first = await s.roundTrip({ email: 'Owner@Example.com' });
+  const first = await s.roundTrip({ email: 'Owner@Example.com', sub: 'li-sub-owner' });
   assert.deepEqual([first.location, first.sid, first.pending], [FAILED, '', '']);
   assert.equal(s.store.listUsers().length, 0);
   // a LinkedIn sign-up for another email cannot be turned into the owner by adding the setup token
@@ -348,12 +550,29 @@ test('the owner account can never be made or entered through LinkedIn', async ()
   // once the owner exists (made with the setup token and a password): LinkedIn does not sign in to it
   const owner = await api(s.base, '/api/auth/signup', { method: 'POST', body: goodSignup({ email: 'owner@example.com', setup_token: SETUP }) });
   assert.equal(owner.status, 201);
-  const second = await s.roundTrip({ email: 'owner@example.com' });
+  const second = await s.roundTrip({ email: 'owner@example.com', sub: 'li-sub-owner' });
   assert.deepEqual([second.location, second.sid], [FAILED, '']);
   assert.equal((await api(s.base, '/api/me', { cookie: cookieOf(owner) })).status, 200, 'and the owner\'s own sign-in is untouched');
   // nor to any account whose stored role is owner
   s.db.prepare("UPDATE users SET role = 'owner' WHERE email = 'li@example.com'").run();
   assert.equal((await s.roundTrip({ email: 'li@example.com' })).location, FAILED);
+  // the owner cannot connect LinkedIn either: LinkedIn is never reached
+  const calls = s.fake.tokenCalls.length;
+  const tried = await s.get('/api/auth/linkedin/connect', cookieOf(owner));
+  assert.deepEqual([tried.status, tried.headers.get('location'), s.cookiesOf(tried).length], [302, '/account/profile.html#error=linkedin_owner', 0]);
+  // and a LinkedIn id put on the owner's row by hand still does not sign in to it
+  s.db.prepare("UPDATE users SET role = 'user' WHERE email = 'li@example.com'").run();
+  s.db.prepare('UPDATE users SET linkedin_sub_hash = ? WHERE email = ?').run(crypto.createHash('sha256').update('owner-sub').digest('hex'), 'owner@example.com');
+  assert.deepEqual([(await s.roundTrip({ sub: 'owner-sub', email: 'x@example.com' })).location, s.fake.tokenCalls.length > calls], [FAILED, true]);
+  // a connect begun by someone who then became the owner is refused at the way back
+  const pat = await api(s.base, '/api/auth/signup', { method: 'POST', body: goodSignup({ email: 'pat@example.com' }) });
+  const r0 = await s.get('/api/auth/linkedin/connect', cookieOf(pat));
+  const to = new URL(r0.headers.get('location'));
+  s.db.prepare("UPDATE users SET role = 'owner' WHERE email = 'pat@example.com'").run();
+  s.fake.idToken = () => sign(s.claims(to.searchParams.get('nonce'), { email: 'pat@example.com', sub: 'pat-sub' }), KEY);
+  const end = await s.get(`/api/auth/linkedin/callback?code=c&state=${to.searchParams.get('state')}`, s.jar(r0, 'eluvo_li_state'));
+  assert.equal(end.headers.get('location'), '/account/profile.html#error=linkedin');
+  assert.equal(s.db.prepare("SELECT linkedin_sub_hash AS h FROM users WHERE email = 'pat@example.com'").get().h, null);
 });
 
 test('LinkedIn not answering does not hold a sign-in for long', async () => {

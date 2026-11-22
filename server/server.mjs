@@ -20,7 +20,7 @@ import { createStore } from "./profile/store.mjs";
 import { createAuthRoutes } from "./auth/routes.mjs";
 import { createSessions } from "./auth/tokens.mjs";
 import { createAddressGuard, parsePublicHosts } from "./auth/http.mjs";
-import { linkedinSettings } from "./auth/linkedin.mjs";
+import { linkedinSettings, checkPublicUrl } from "./auth/linkedin.mjs";
 import { backendFor, canTalk } from "./profile/backend.mjs";
 import { createRecorder } from "./profile/recorder.mjs";
 import { createTextSessions } from "./profile/text-sessions.mjs";
@@ -266,7 +266,9 @@ const LEGAL_FACTS = {
 // Sign in with LinkedIn is on when its client id, its secret and this site's public address are all set.
 function linkedinOrExit() {
   try {
-    return linkedinSettings(env);
+    const settings = linkedinSettings(env);
+    if (settings) checkPublicUrl(settings, PUBLIC_HOSTS); // LinkedIn sends people back to PUBLIC_URL: the site must answer to that name
+    return settings;
   } catch (err) {
     console.error(`\n${err.message} Fix it in server/.env.\n`);
     process.exit(1);

@@ -5,23 +5,29 @@
 //     it the protections are state, nonce, the client secret and the exact redirect address.
 //   - The ID token is verified: RS256 signature against LinkedIn's published keys (cached), issuer,
 //     audience, expiry, nonce. Only an email LinkedIn says is verified is used.
-//   - The picture, the surname and LinkedIn's own id for the person are never read or kept.
-//   - The owner account can never be made or entered this way.
+//   - An account is found by the SHA-256 of LinkedIn's own id for the person (`sub`), never by its
+//     email. Only that hash is kept; the id itself, the picture and the surname are not.
+//   - An email that already has an account here is never signed in to: the person signs in with
+//     their password and connects LinkedIn from Your profile.
+//   - The owner account can never be made, entered or connected this way.
+//   - The access code and the per-address limit on failed sign-ins hold here as for a password.
 //   - Every request to LinkedIn goes through the one small client below, with a time limit.
 // Nothing here logs an email, a code, a token or the secret.
 import crypto from 'node:crypto';
 import { normalizeEmail, emailOk } from './password.mjs';
-import { parseCookies, isHttps } from './http.mjs';
+import { parseCookies, isHttps, ipGroup } from './http.mjs';
 import { validateField } from '../profile/validate.mjs';
 
 const HOME = '/quest.html';
-const FAILED = '/account/index.html#error=linkedin';
+const SIGNIN = '/account/index.html';
+const PROFILE = '/account/profile.html';
 const SIGNUP = '/account/signup.html#li=';
 const STATE_COOKIE = 'eluvo_li_state';
 const PENDING_COOKIE = 'eluvo_li_pending';
 const STATE_TTL_MS = 10 * 60 * 1000;
 const PENDING_TTL_MS = 15 * 60 * 1000;
-const MAX_HELD = 1000; // sign-ins begun, and sign-ups waiting, at once; the oldest goes first
+const MAX_HELD = 1000; // sign-ins begun, and sign-ups waiting, at once
+const MAX_HELD_PER_ADDRESS = 20; // and from one address (see createHeld)
 const TIMEOUT_MS = 8000;
 const MAX_REPLY_BYTES = 100_000;
 const MAX_TOKEN_CHARS = 8000;
@@ -179,39 +185,79 @@ export async function verifyIdToken(token, { keyFor, issuer, audience, nonce, no
   return claims;
 }
 
-// A small store with a time limit and a bound: the oldest goes when it is full.
-function held(ttlMs, now) {
-  const map = new Map();
+// The site's public address must be a name the site answers to: this computer's own name, or one of
+// PUBLIC_HOST. Otherwise LinkedIn would send people back to an address where no page of this site
+// can sign them in. Throws, with words for the owner.
+export function checkPublicUrl(settings, publicHosts = []) {
+  const site = new URL(settings.publicUrl);
+  if (isLoopback(site.hostname) || (publicHosts ?? []).includes(site.host)) return;
+  throw new Error(`PUBLIC_URL is ${site.origin}, but PUBLIC_HOST does not list ${site.host}. Sign in with LinkedIn sends people back to PUBLIC_URL, so add that name to PUBLIC_HOST (or correct PUBLIC_URL).`);
+}
+
+// A small store with a time limit and two bounds: each owner (an address) holds at most perOwner
+// entries, and one more pushes out that owner's own oldest; the whole store holds at most max, and
+// when it is full the owner holding the most gives up its oldest. So one address cannot push out
+// what another address is in the middle of.
+export function createHeld({ ttlMs, now = Date.now, max = MAX_HELD, perOwner = MAX_HELD_PER_ADDRESS }) {
+  const map = new Map(); // key -> { value, until, owner }
+  const owned = new Map(); // owner -> the keys it holds, oldest first
+  function drop(key) {
+    const entry = map.get(key);
+    if (!entry) return;
+    map.delete(key);
+    const keys = owned.get(entry.owner);
+    keys?.delete(key);
+    if (keys?.size === 0) owned.delete(entry.owner);
+  }
+  const oldestOf = (owner) => owned.get(owner)?.values().next().value;
   return {
-    put(key, value) {
-      map.set(key, { value, until: now() + ttlMs });
-      if (map.size > MAX_HELD) map.delete(map.keys().next().value);
+    put(key, value, owner = '') {
+      drop(key);
+      const t = now();
+      for (const k of [...(owned.get(owner) ?? [])]) if (map.get(k).until <= t) drop(k); // this owner's own stale ones go first
+      while ((owned.get(owner)?.size ?? 0) >= perOwner) drop(oldestOf(owner));
+      if (map.size >= max) {
+        let most = null;
+        for (const [name, keys] of owned) if (most === null || keys.size > owned.get(most).size) most = name;
+        drop(oldestOf(most));
+      }
+      map.set(key, { value, until: t + ttlMs, owner });
+      if (!owned.has(owner)) owned.set(owner, new Set());
+      owned.get(owner).add(key);
     },
     peek(key) {
       const entry = typeof key === 'string' ? map.get(key) : undefined;
       if (!entry) return null;
       if (entry.until <= now()) {
-        map.delete(key);
+        drop(key);
         return null;
       }
       return entry.value;
     },
     take(key) {
       const value = this.peek(key);
-      if (value !== null) map.delete(key);
+      if (value !== null) drop(key);
       return value;
     },
+    size: () => map.size,
   };
 }
 
-// { start, callback, pending, pendingFor, clearPending }
-//   signIn(req, res, user, location): ends the sign-in this browser had, starts a new one, and sends
-//   the browser on (auth/routes.mjs). ownerEmail: the account that can never come this way.
-export function createLinkedIn({ settings, store, ownerEmail, signIn, limit, client = createLinkedInClient(settings), now = Date.now }) {
+// { start, connect, callback, pendingFor, usePending, clearPending }
+//   signIn(req, res, user, location, cookies): ends the sign-in this browser had, starts a new one,
+//   and sends the browser on (auth/routes.mjs). ownerEmail: the account that can never come this way.
+//   requireAccess(req): the site's access code, as for a password sign-in. loginGuard, visitor: the
+//   per-address count of failed sign-ins (auth/http.mjs), shared with password sign-in.
+// An account is found by the hash of LinkedIn's id for the person (`sub`), and by nothing else. An
+// email LinkedIn gives never opens an account that already exists: that person signs in with their
+// password and connects LinkedIn from Your profile (connect, below).
+export function createLinkedIn({ settings, store, ownerEmail, signIn, limit, requireAccess = () => {}, loginGuard = { blocked: () => false, fail() {} }, visitor = () => '', HttpError = Error, client = createLinkedInClient(settings), now = Date.now }) {
   const owner = normalizeEmail(ownerEmail);
-  const states = held(settings.stateTtlMs, now);
-  const pendings = held(PENDING_TTL_MS, now);
+  const states = createHeld({ ttlMs: settings.stateTtlMs, now });
+  const pendings = createHeld({ ttlMs: PENDING_TTL_MS, now });
   const jwks = createJwks({ load: () => client.jwks(), now });
+  const isOwner = (user) => user?.role === 'owner' || (owner !== '' && normalizeEmail(user?.email) === owner);
+  const hashOfSub = (sub) => crypto.createHash('sha256').update(sub, 'utf8').digest('hex');
 
   // Over https the cookies carry the __Secure- prefix and the Secure flag.
   const named = (req, name) => (isHttps(req) ? `__Secure-${name}` : name);
@@ -223,31 +269,65 @@ export function createLinkedIn({ settings, store, ownerEmail, signIn, limit, cli
     res.end();
   };
 
-  function start(req, res, query) {
+  // Sends the browser to LinkedIn. connectTo: the signed-in account this is being connected to (null: a sign-in).
+  // With ?json=1 the address comes back as { url } instead of a redirect, so a page can ask with the
+  // access code in its header (a plain link cannot carry one).
+  function begin(req, res, query, connectTo) {
     limit(req, 'login', { daily: false });
+    const json = query.get('json') === '1';
+    const back = connectTo ? PROFILE : SIGNIN;
+    if (loginGuard.blocked(visitor(req))) {
+      if (json) throw new HttpError(429, 'rate_limited', 'Too many tries. Wait 15 minutes, then try again.');
+      return redirect(res, `${back}#error=rate_limited`);
+    }
+    if (!connectTo) { // a signed-in person is already past the access code
+      try {
+        requireAccess(req);
+      } catch (error) {
+        if (json || (error?.code !== 'need_code' && error?.code !== 'rate_limited')) throw error;
+        return redirect(res, `${back}#error=${error.code}`);
+      }
+    }
     const state = random();
     const nonce = random();
     const verifier = settings.pkce ? random() : null;
-    states.put(state, { nonce, verifier, next: safeNext(query.get('next')) });
+    states.put(state, { nonce, verifier, next: safeNext(query.get('next')), connectTo }, ipGroup(visitor(req)));
     const to = new URL(`${settings.baseUrl}/oauth/v2/authorization`);
     to.search = new URLSearchParams({
       response_type: 'code', client_id: settings.clientId, redirect_uri: settings.redirectUri, scope: 'openid profile email', state, nonce,
       ...(verifier ? { code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' } : {}),
     }).toString();
-    redirect(res, to.href, [stateCookie(req, state, Math.floor(settings.stateTtlMs / 1000))]);
+    const cookies = [stateCookie(req, state, Math.floor(settings.stateTtlMs / 1000))];
+    if (!json) return redirect(res, to.href, cookies);
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'set-cookie': cookies });
+    return res.end(JSON.stringify({ url: to.href }));
+  }
+  const start = (req, res, query) => begin(req, res, query, null);
+  // user: the signed-in person (the route checked). The owner account is never connected.
+  function connect(req, res, query, user) {
+    if (isOwner(user)) return redirect(res, `${PROFILE}#error=linkedin_owner`);
+    return begin(req, res, query, user.id);
   }
 
   async function callback(req, res, query) {
     limit(req, 'login', { daily: false });
+    const ip = visitor(req);
     const done = [stateCookie(req, '', 0)]; // whatever happens, the state cookie has been used
-    const failed = () => redirect(res, FAILED, done);
     const state = query.get('state');
     const mine = parseCookies(req.headers.cookie)[named(req, STATE_COOKIE)];
     // The state must be the one this browser was given, and one this server made and has not used.
-    if (!RANDOM.test(state ?? '') || !sameText(state, mine)) return failed();
-    const begun = states.take(state);
+    const begun = RANDOM.test(state ?? '') && sameText(state, mine) ? states.take(state) : null;
+    const back = begun?.connectTo ? PROFILE : SIGNIN;
+    const to = (hash) => redirect(res, `${back}#${hash}`, done);
+    // A sign-in that failed is counted against the address, as a wrong password is.
+    const failed = () => {
+      loginGuard.fail(ip);
+      return to('error=linkedin');
+    };
+    if (!begun) return failed();
+    if (loginGuard.blocked(ip)) return to('error=rate_limited');
     const code = query.get('code');
-    if (!begun || query.get('error') || typeof code !== 'string' || code === '' || code.length > 2000) return failed();
+    if (query.get('error') || typeof code !== 'string' || code === '' || code.length > 2000) return failed();
     let claims;
     try {
       const token = await client.token({ code, redirectUri: settings.redirectUri, clientId: settings.clientId, clientSecret: settings.clientSecret, codeVerifier: begun.verifier });
@@ -255,31 +335,55 @@ export function createLinkedIn({ settings, store, ownerEmail, signIn, limit, cli
     } catch {
       return failed();
     }
-    // Only these three claims are ever read. The picture, the surname and LinkedIn's id for the person are not.
-    const { email: claimed, email_verified: verified, given_name: given } = claims;
+    // Only these four claims are ever read. LinkedIn's id for the person is hashed at once and only the
+    // hash goes any further; the picture and the surname are never read.
+    const { sub, email: claimed, email_verified: verified, given_name: given } = claims;
+    if (typeof sub !== 'string' || sub === '' || sub.length > 255) return failed();
+    const subHash = hashOfSub(sub);
     const email = normalizeEmail(claimed);
-    if ((verified !== true && verified !== 'true') || !emailOk(email)) return failed();
-    if (email === owner) return failed(); // the owner account is never made or entered through LinkedIn
-    const user = store.userByEmail(email);
-    if (user) {
-      if (user.role === 'owner') return failed();
-      return signIn(req, res, user, begun.next, done);
+    const emailGood = (verified === true || verified === 'true') && emailOk(email);
+    const holder = store.userByLinkedinSub(subHash);
+
+    if (begun.connectTo) {
+      // Connecting: the account that began it, and only when LinkedIn's verified email is that account's own.
+      const user = store.userById(begun.connectTo);
+      if (!user || isOwner(user)) return failed();
+      if (!emailGood || email !== normalizeEmail(user.email)) return to('error=linkedin_email');
+      if (holder && holder.id !== user.id) return to('error=linkedin_in_use');
+      try {
+        store.setLinkedinSub(user.id, subHash);
+      } catch (error) {
+        if (error?.message === 'sub_taken') return to('error=linkedin_in_use');
+        if (error?.message === 'no_user') return failed();
+        throw error;
+      }
+      return to('linkedin=connected');
     }
+
+    if (holder) {
+      if (isOwner(holder)) return failed(); // the owner account is never entered through LinkedIn
+      return signIn(req, res, holder, begun.next, done);
+    }
+    if (!emailGood) return failed();
+    if (email === owner) return failed(); // nor made through it
+    // An account already has this email: LinkedIn does not open it, with a password or without.
+    if (store.userByEmail(email)) return to('error=linkedin_has_account');
     // A new person: the sign-up questions and consents come first. The email waits here, tied to this browser.
     const first = typeof given === 'string' ? validateField('first_name', given) : { ok: false };
     const id = random();
     const secret = random();
-    pendings.put(id, { email, firstName: first.ok ? first.value : '', secret });
+    pendings.put(id, { email, firstName: first.ok ? first.value : '', secret, subHash }, ipGroup(ip));
     return redirect(res, `${SIGNUP}${id}`, [...done, pendingCookie(req, secret, PENDING_TTL_MS / 1000)]);
   }
 
-  // The sign-up that is waiting under this id, for this browser; null for anyone else.
+  // The sign-up that is waiting under this id, for this browser; null for anyone else. subHash is
+  // for the account that is made from it, never for a page.
   function pendingFor(req, id) {
     const entry = RANDOM.test(id ?? '') ? pendings.peek(id) : null;
-    return entry && sameText(parseCookies(req.headers.cookie)[named(req, PENDING_COOKIE)], entry.secret) ? { email: entry.email, firstName: entry.firstName } : null;
+    return entry && sameText(parseCookies(req.headers.cookie)[named(req, PENDING_COOKIE)], entry.secret) ? { email: entry.email, firstName: entry.firstName, subHash: entry.subHash } : null;
   }
   const usePending = (id) => { pendings.take(id); };
   const clearPending = (req) => pendingCookie(req, '', 0);
 
-  return { start, callback, pendingFor, usePending, clearPending };
+  return { start, connect, callback, pendingFor, usePending, clearPending };
 }

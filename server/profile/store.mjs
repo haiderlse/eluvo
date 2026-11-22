@@ -94,16 +94,39 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
 
   // ---------- Users ----------
 
-  function createUser({ email, passwordHash = null, role }) {
+  // linkedinSubHash: the SHA-256 of LinkedIn's id for the person, for an account made through LinkedIn.
+  // An email, or a LinkedIn id, that another account already has: email_taken.
+  function createUser({ email, passwordHash = null, role, linkedinSubHash = null }) {
     const id = uuid();
     const at = iso();
     try {
-      sql('INSERT INTO users (id, email, password_hash, role, stage, created_at, last_active_at) VALUES (?, ?, ?, ?, 1, ?, ?)').run(id, email, passwordHash, role, at, at);
+      sql('INSERT INTO users (id, email, password_hash, role, stage, created_at, last_active_at, linkedin_sub_hash) VALUES (?, ?, ?, ?, 1, ?, ?, ?)').run(id, email, passwordHash, role, at, at, linkedinSubHash);
     } catch (error) {
       if (isConstraint(error, 'UNIQUE')) throw new Error('email_taken');
       throw error;
     }
     return userById(id);
+  }
+  // ---------- Sign in with LinkedIn: the account is found by the hash of LinkedIn's id, never by email ----------
+
+  function userByLinkedinSub(hash) {
+    if (typeof hash !== 'string' || hash === '') return null;
+    return toUser(sql('SELECT * FROM users WHERE linkedin_sub_hash = ?').get(hash)) ?? null;
+  }
+  function linkedinConnected(id) {
+    return (sql('SELECT linkedin_sub_hash FROM users WHERE id = ?').get(id)?.linkedin_sub_hash ?? null) !== null;
+  }
+  // Throws sub_taken when another account already holds this LinkedIn id.
+  function setLinkedinSub(id, hash) {
+    try {
+      mustChange(sql('UPDATE users SET linkedin_sub_hash = ? WHERE id = ?').run(hash, id));
+    } catch (error) {
+      if (isConstraint(error, 'UNIQUE')) throw new Error('sub_taken');
+      throw error;
+    }
+  }
+  function clearLinkedinSub(id) {
+    sql('UPDATE users SET linkedin_sub_hash = NULL WHERE id = ?').run(id);
   }
   function userById(id) {
     return toUser(sql('SELECT * FROM users WHERE id = ?').get(id)) ?? null;
@@ -461,7 +484,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
 
   return {
     transaction,
-    createUser, userById, userByEmail, passwordHashOf, setPassword, touchUser, setStage, listUsers, usersPage, countUsers, ownerExists, usersCreatedSince,
+    createUser, userById, userByEmail, userByLinkedinSub, linkedinConnected, setLinkedinSub, clearLinkedinSub, passwordHashOf, setPassword, touchUser, setStage, listUsers, usersPage, countUsers, ownerExists, usersCreatedSince,
     loginLock, recordLoginFailure, clearLoginFailures,
     setConsent, consentsOf, consentHistory,
     getFields, setField, clearField,
