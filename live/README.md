@@ -95,7 +95,7 @@ and lost the whole step. So:
 ```bash
 export AVATAR_API_TOKEN=$(openssl rand -hex 24)    # keep it; the server needs the same value. Never commit it.
 docker-compose -f live/docker-compose.live.yml up -d kokoro whisper
-docker-compose -f live/docker-compose.live.yml up -d avatar      # needs live/models/avatars/ali.png (and kiran.png)
+docker-compose -f live/docker-compose.live.yml up -d avatar      # needs live/models/avatars/ali.png (and kim.png)
 curl -s 127.0.0.1:4040/health                                     # wait for "status": "ready"
 ```
 
@@ -241,6 +241,11 @@ the stream's own first pose, then dissolved into an idle frame up to 13-29 px aw
   `think` clip (eyes up and to one side, brows up a little, the head turned 3.5 and tilted 2.5 degrees) after
   320 ms (a quicker reply shows nothing), held on its plateau. The first `/say` hands it over to speech (the parked
   frame); `/stop`, another state or 12 s ease it out.
+- Fix round (2026-11-22): a clip asked for just before the look (the question tilt, `probe`) plays first and the
+  look follows it; a park that no speech follows (the render failed or gave no frame) is released on the next frame,
+  with the look; a piece shorter than the 12-frame entry ease ("Yes.") keeps easing its pose and look into the
+  closing pause; a reply during a nod parks on the nod frame showing; the look's size follows
+  `AVATAR_GESTURE_SCALE` (the numbers above are at 1.3).
 - Trailing silence: only audio below -60 dBFS is cut, never less than 160 ms after the last voice (above -45 dBFS),
   with a 10 ms fade (round 2 cut at -34 dBFS and lost up to 73 ms of soft endings, Task 3.1).
 Measured with a script of says and states on Ali and Kim (largest eye step in px, 2 frames before to 13 after each
