@@ -1312,3 +1312,28 @@ test('with no OWNER_EMAIL the live socket and the video routes are as before', a
   await c.next(finished);
   assert.ok(!fs.existsSync(path.join(s.dataDir, 'cquest.db')), 'no database is made');
 });
+
+test('recorder: "Start over" during a call (the story is closed on the server) ends that session as story_reset and carries on in the fresh story', () => {
+  const f = fresh();
+  const { rec, feed, ended } = recorderFor(f);
+  feed(heard('hello'), said('Hi.'), DONE, { type: 'story', state: { step: 3, setting: 'A cafe' } });
+  const old = f.store.currentStory(f.user.id, 'quest');
+  f.store.closeStory(f.user.id, 'quest'); // POST /api/story/reset, from the page, while the call is open
+  feed(heard('a new start'), said('Sure.'), DONE, { type: 'story', state: { step: 1 } });
+  const [first, second] = only(f.store, f.user);
+  assert.deepEqual([first.endReason, first.storyId, second.endedAt, second.mode], ['story_reset', old.id, null, 'quest']);
+  assert.deepEqual(ended, [first.id], 'the ended session goes to be summarised');
+  const now = f.store.currentStory(f.user.id, 'quest');
+  assert.notEqual(now.id, old.id);
+  assert.equal(second.storyId, now.id);
+  assert.deepEqual(lines(f.store, first.id), ['user: hello', 'assistant: Hi.']);
+  assert.deepEqual(lines(f.store, second.id), ['user: a new start', 'assistant: Sure.']);
+  // the page's history is the fresh story only, and its state did not inherit the old one's
+  assert.deepEqual(f.store.storyTurns(now.id), [{ role: 'user', content: 'a new start' }, { role: 'assistant', content: 'Sure.' }]);
+  assert.deepEqual([now.state.step, now.state.setting], [1, null]);
+  // clearing the OTHER kind of story changes nothing for this call
+  f.store.closeStory(f.user.id, 'free');
+  feed(heard('still here'));
+  assert.equal(only(f.store, f.user).length, 2);
+  rec.end('ended');
+});

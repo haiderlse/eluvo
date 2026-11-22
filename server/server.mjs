@@ -33,6 +33,7 @@ import { profileLine } from "./profile/profile-line.mjs";
 import { createProfileRoutes } from "./profile/routes.mjs";
 import { createAdminRoutes } from "./profile/admin-routes.mjs";
 import { createFileRoutes } from "./profile/file-routes.mjs";
+import { createStoryRoutes } from "./profile/story-routes.mjs";
 import { createFileStore, parseFilesKey, detectSandbox } from "./profile/files.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -357,6 +358,11 @@ const profileRoutes = accounts
       store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin,
       dataDir: DATA_DIR, legalFacts: LEGAL_FACTS, endLiveFor, textSessions, files,
     })
+  : null;
+// The page's story and free chat, kept for the signed-in person (profile/story-routes.mjs). A story brought in from
+// a browser is a session like any other: it goes to be summarised.
+const storyRoutes = accounts
+  ? createStoryRoutes({ store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, onEnded: (id) => profileHooks.sessionEnded(id) })
   : null;
 // A file's text is read into the profile on the summary worker's own line, with the uploader's own model.
 const fileRoutes = accounts
@@ -696,6 +702,7 @@ const server = http.createServer(async (req, res) => {
     // Sign-up, sign-in, /api/me and the legal texts answer for themselves.
     if (accounts && (await accounts.route(req, res, pathname))) return;
     if (profileRoutes && (await profileRoutes.route(req, res, pathname))) return;
+    if (storyRoutes && (await storyRoutes.route(req, res, pathname))) return;
     if (adminRoutes && (await adminRoutes.route(req, res, pathname, searchParams))) return;
     if (fileRoutes && (await fileRoutes.route(req, res, pathname, searchParams))) return;
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });

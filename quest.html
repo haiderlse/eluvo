@@ -150,8 +150,8 @@
 <script src="config.js"></script>
 <script src="live-turn.js?v=28018eac" defer></script>
 <script src="live-media.js?v=06b2ab50" defer></script>
-<script src="live-state.js?v=bd111079" defer></script>
-<script src="live.js?v=c5fc8f15" defer></script>
+<script src="live-state.js?v=2641ca9c" defer></script>
+<script src="live.js?v=587dd625" defer></script>
 </head>
 <body class="app" data-page="ai" data-title="AI professional">
 <!-- shell:top -->
@@ -243,7 +243,7 @@
     <div class="numrow"><span>headspace</span><b>1800 650 890</b></div>
     <div class="numrow"><span>In danger</span><b>000</b></div>
   </div>
-  <p class="small muted" id="helpNote">Kim is an AI professional, modelled on Kim’s coaching approach. She is not Kim herself, and not a person. What you say or type is sent to AI services so she can answer. Your story is saved in this browser only. This version cannot connect you to a person.</p>
+  <p class="small muted" id="helpNote">Kim is an AI professional, modelled on Kim’s coaching approach. She is not Kim herself, and not a person. What you say or type is sent to AI services so she can answer. Your story is saved in this browser, or in your account when you are signed in. This version cannot connect you to a person.</p>
   <div class="rowb" style="margin-top:14px"><button class="btn btn-gold" type="button" id="helpClose">Back to Kim</button></div>
 </dialog>
 
@@ -365,16 +365,32 @@
   function blank(){return {step:0,setting:null,voice:null,fits:null,reply:null,skill:null,action:null,prediction:null,sealed:false,support:false,emo:'neutral'}}
   var S={started:false,turns:[],state:blank(),chips:[]};
   function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.turns)&&v.state)return v}catch(e){}return null}
-  function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+  // Signed in on the site (accounts on), the story and the free chat are the account's: they come from the server
+  // (GET /api/story) and every call is saved there as it happens, so nothing is written to this browser.
+  var serverStory=false;
+  function save(){if(serverStory)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
   function wipe(){try{localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY)}catch(e){}}
   // A free chat is kept apart from the story: its own text turns and a small state.
   var FREE_KEY='cquest-free-v1',MODE='quest';
   function blankFree(){return {turns:[],state:{emo:'neutral',support:false}}}
   function loadFree(){try{var v=JSON.parse(localStorage.getItem(FREE_KEY)||'null');if(v&&Array.isArray(v.turns)&&v.state&&typeof v.state==='object')return {turns:v.turns.filter(function(t){return t&&(t.role==='user'||t.role==='assistant')&&typeof t.content==='string'}).map(function(t){return {role:t.role,content:t.content}}),state:{emo:EMOS.indexOf(v.state.emo)>=0?v.state.emo:'neutral',support:v.state.support===true}}}catch(e){}return null}
-  function saveFree(){try{localStorage.setItem(FREE_KEY,JSON.stringify(F))}catch(e){}}
+  function saveFree(){if(serverStory)return;try{localStorage.setItem(FREE_KEY,JSON.stringify(F))}catch(e){}}
   function wipeFree(){try{localStorage.removeItem(FREE_KEY)}catch(e){}}
   var F=loadFree()||blankFree();
-  function clearFree(){wipeFree();F=blankFree();if(MODE==='free'){emptyLog();$('supportBox').hidden=true}}   // the free chat only; the story is untouched
+  function clearFree(){wipeFree();F=blankFree();if(MODE==='free'){emptyLog();$('supportBox').hidden=true}tellServer('/api/story/clear-free')}   // the free chat only; the story is untouched
+  // "Start over" and "Clear free chat" also start again on the server (signed in only). What was said stays the person's own there.
+  function tellServer(pathname){
+    if(!serverStory)return;
+    siteFetch(pathname,{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).then(function(r){if(!r.ok)return Promise.reject()}).catch(function(){note('That could not be cleared on the server, so it may come back. Check your connection and try again.')});
+  }
+  function turnsFrom(list){return Array.isArray(list)?list.filter(function(t){return t&&(t.role==='user'||t.role==='assistant')&&typeof t.content==='string'}).map(function(t){return {role:t.role,content:t.content}}):[]}
+  function useServerStory(j){   // j: what GET /api/story gave. From here on the server is the source.
+    var q=(j&&j.quest)||{},f=(j&&j.free)||{};
+    serverStory=true;
+    S={started:q.started===true,turns:turnsFrom(q.turns),state:blank(),chips:[]};applyState(q.state&&typeof q.state==='object'?q.state:{});S.chips=[];
+    F=blankFree();F.turns=turnsFrom(f.turns);keepFree(f.state);
+    $('supportBox').hidden=true;redrawLog();renderStory();
+  }
   var $=function(id){return document.getElementById(id)};
   var log=$('log');
   var site={base:null,code:'',health:null};
@@ -462,6 +478,7 @@
     emptyLog();
     $('supportBox').hidden=true;note('');
     resetArmed=false;this.textContent='Start over';renderStory();closeSide();
+    tellServer('/api/story/reset');
   });
 
   // ---------- panels ----------
@@ -529,11 +546,38 @@
     if(typeof window.ELUVO_API!=='string'){unavailable(navigator.onLine===false?'offline':'nosite');return}   // config.js is never kept offline
     site.base=window.ELUVO_API.replace(/\/+$/,'');try{site.code=sessionStorage.getItem('eluvo-code')||''}catch(e){}
     // With accounts on (h.accounts), a call is for a signed-in person: nobody signed in is told so, with the two ways in.
-    function needSignIn(){
+    function needSignIn(again){   // again: a call was open and the sign-in ended (signed out here or elsewhere)
       var o=$('offline');liveAvail=false;liveStarts();o.hidden=false;o.textContent='';
-      o.appendChild(node('b','','Sign in to call Kim'));o.appendChild(node('span','','You need an account to talk to Kim. Making one takes a minute.'));
+      ['profileBtn','signOutBtn','importBox'].forEach(function(id){var b=$(id);if(b)b.remove()});
+      o.appendChild(node('b','',again?'You are signed out':'Sign in to call Kim'));o.appendChild(node('span','',again?'Your call has ended. Sign in again to carry on with Kim.':'You need an account to talk to Kim. Making one takes a minute.'));
       var a=node('a','btn btn-gold','Sign in');a.href='account/index.html?next=/quest.html';o.appendChild(a);
       var b=node('a','btn btn-line','Make an account');b.href='account/signup.html?next=/quest.html';o.appendChild(b);
+      if(again&&a.focus)a.focus();
+    }
+    window.CQuest.needSignIn=function(){needSignIn(true)};   // the call script: the server said need_signin during a call
+    // A story saved in this browser before there were accounts is offered to the account once, when the account's own
+    // story is empty. Either answer is remembered (one flag for this browser), so it is never asked twice.
+    function offerImport(j){
+      var FLAG='cquest-imported',old=load(),done=true;
+      try{done=localStorage.getItem(FLAG)==='1'}catch(e){}
+      if(done||!old||!old.started||!old.turns.length||(j&&j.quest&&j.quest.started)||$('importBox'))return;
+      var box=node('div','novideo'),row=node('div','rowb'),yes=node('button','btn btn-gold','Yes, bring it in'),no=node('button','btn btn-line','No thanks');
+      box.id='importBox';box.setAttribute('role','group');box.setAttribute('aria-label','Your saved story');yes.type='button';no.type='button';
+      box.appendChild(node('b','','Bring your saved story into your account?'));
+      box.appendChild(node('span','','This browser has a C-Quest story from before you signed in. Bring it in to carry on with Kim where you left off.'));
+      function settle(){try{localStorage.setItem(FLAG,'1')}catch(e){}box.remove();var c=$('liveBtn');if(c&&!c.hidden&&c.focus)c.focus()}
+      no.addEventListener('click',settle);
+      yes.addEventListener('click',function(){
+        yes.disabled=true;no.disabled=true;
+        var turns=old.turns.slice(-60).filter(function(t){return t&&typeof t.content==='string'}).map(function(t){return {role:t.role,content:t.role==='assistant'?shown(t.content):t.content}});
+        siteFetch('/api/story/import',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({turns:turns,state:old.state})}).then(function(r){
+          settle();   // the server answered: brought in, or the account already has a story
+          if(r.ok)wipe();   // it is in the account now: the copy in this browser goes
+          return siteFetch('/api/story',{cache:'no-store'}).then(function(s){return s.ok?s.json():Promise.reject()}).then(function(now){useServerStory(now);note(r.ok?'Your saved story is in your account now. Call Kim to carry on.':'Your account already has a story, so the saved one was not brought in.')});
+        }).catch(function(){yes.disabled=false;no.disabled=false;note('That story could not be brought in just now. Check your connection and try again.')});
+      });
+      row.appendChild(yes);row.appendChild(no);box.appendChild(row);
+      var o=$('offline');if(o.parentNode)o.parentNode.insertBefore(box,o);
     }
     function signedIn(){   // Your profile and a Sign out button in the top bar, once
       if($('signOutBtn')||!window.EluvoApp||!window.EluvoApp.action)return;
@@ -551,7 +595,9 @@
       siteFetch('/api/me',{cache:'no-store'}).then(function(r){
         if(r.status===401){site.health=h;needSignIn();return}
         if(!r.ok)return Promise.reject();
-        signedIn();siteReady(h);
+        signedIn();
+        // signed in: the story and the free chat come from the account, then the page is ready
+        return siteFetch('/api/story',{cache:'no-store'}).then(function(s){return s.ok?s.json():Promise.reject()}).then(function(j){useServerStory(j);offerImport(j);siteReady(h)});
       }).catch(function(){unavailable(navigator.onLine===false?'offline':'server')});
     }
     siteFetch('/api/health',{cache:'no-store'}).then(function(r){return r.ok?r.json():Promise.reject()}).then(function(h){

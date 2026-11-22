@@ -90,6 +90,17 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
     return id;
   }
 
+  // The person pressed "Start over" (or "Clear free chat") while this call is open: the story this session was saved
+  // into is closed (story-routes.mjs), and a fresh one is the person's current story. The session ends there
+  // (story_reset) and a new one carries on in the fresh story, so what is said from now on is in the history the page
+  // gets back, and none of it lands in the story that was let go. ended: the ids of the sessions this ended.
+  function follow(ended) {
+    if (!current || store.currentStory(user.id, current.mode).id === current.storyId) return;
+    const mode = current.mode;
+    ended.push(close('story_reset'));
+    open(mode);
+  }
+
   function transcript(text) {
     const joins = joining && lastUser !== null;
     const typed = typedNext;
@@ -120,7 +131,7 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
     if (!msg || typeof msg !== 'object' || !current) return;
     if (msg.type === 'transcript') {
       expecting = false;
-      if (typeof msg.text === 'string' && msg.text) store.transaction(() => transcript(msg.text));
+      if (typeof msg.text === 'string' && msg.text) store.transaction(() => { follow(ended); transcript(msg.text); });
     } else if (msg.type === 'error') {
       expecting = false; // the line did not come through (stt_failed), or the turn was refused
     } else if (msg.type === 'reply_delta') {
@@ -137,7 +148,7 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
         lastUser = null;
       }
     } else if (msg.type === 'story') {
-      if (msg.state && typeof msg.state === 'object') store.transaction(() => story(msg.state));
+      if (msg.state && typeof msg.state === 'object') store.transaction(() => { follow(ended); story(msg.state); });
     } else if (msg.type === 'mode' && msg.ok === true) {
       store.transaction(() => {
         ended.push(close('mode_switch'));

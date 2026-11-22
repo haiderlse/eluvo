@@ -150,6 +150,7 @@
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (j.error === 'avatar_auth') throw { code: 'problem' };   // the server's own key: a video problem, never a code prompt
           if (j.error === 'busy') throw { code: 'busy' };
+          if (r.status === 401 && j.error === 'need_signin') throw { code: 'need_signin' };   // signed out: not an access-code matter
           if (r.status === 401 || r.status === 403) throw { code: 'need_code' };
           if (r.status === 429) throw { code: 'rate_limited' };
           if (!r.ok) throw { code: 'problem' };
@@ -326,7 +327,7 @@
     if (!c.sess || c.accepted) return;
     Q.fetch('/avatar/sessions/' + encodeURIComponent(c.sess.session_id), { method: 'DELETE', keepalive: true }).catch(function () {});
   }
-  function end(c, message, needCode) {   // safe to call twice, and at any point of the set-up
+  function end(c, message, needCode) {   // safe to call twice, and at any point of the set-up. needCode: true (ask for the access code) or 'signin'
     if (!c || c.ended) return;
     var inCall = stage.contains(document.activeElement);   // asked before the stage is hidden
     c.st.end();   // marks the call ended, and saves what Kim had started to say
@@ -353,7 +354,8 @@
     label(message ? TXT.retry : TXT.call);   // after a problem, the Call button is the way to try again
     // the stage is gone: focus goes back to Call (or the page, with no Call button), unless the person is elsewhere
     if (inCall || !document.activeElement || document.activeElement === document.body) focusIn(btn.hidden ? $('main') : btn);
-    if (needCode) Q.needCode();
+    if (needCode === 'signin') { if (Q.needSignIn) Q.needSignIn(); }   // the call ended because the person is signed out: the page says so, with the way back in
+    else if (needCode) Q.needCode();
   }
   function begin(mode) {   // mode: 'quest' (C-Quest) or 'free' (Free chat)
     if (call) return;
@@ -393,7 +395,7 @@
       var code = e && e.code;
       if (code === 'ended') { end(c, ''); return; }
       var m = c.st.COPY;
-      end(c, code === 'busy' ? m.busy : code === 'rate_limited' ? m.rate : code === 'setup' ? TXT.setup : code === 'nomedia' ? TXT.noMedia : code === 'need_code' ? '' : m.problem + TXT.again, code === 'need_code');
+      end(c, code === 'busy' ? m.busy : code === 'rate_limited' ? m.rate : code === 'setup' ? TXT.setup : code === 'nomedia' ? TXT.noMedia : code === 'need_code' || code === 'need_signin' ? '' : m.problem + TXT.again, code === 'need_signin' ? 'signin' : code === 'need_code');
     })
     .then(function () { if (call === null) btn.disabled = false; });
   }

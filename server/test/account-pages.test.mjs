@@ -341,7 +341,7 @@ test('GET /api/schema/stage1 returns the sheet\'s labels', async () => {
 // bootSite() as the page has it, run against stand-ins for the page around it. The result says what the
 // page did, in order; boot() runs it again (what the code box does once the code is right); actions are
 // the top bar's buttons the page added, by label.
-function bootWith(file, { health, me = 401, code = '' }) {
+function bootWith(file, { health, me = 401, code = '', story = { quest: { started: false, turns: [], state: {} }, free: { turns: [], state: {} } }, local = null, flags = {} }) {
   const html = read(file);
   const at = html.indexOf('function bootSite(');
   let depth = 0;
@@ -351,31 +351,39 @@ function bootWith(file, { health, me = 401, code = '' }) {
     else if (html[i] === '}' && (depth -= 1) === 0) { end = i + 1; break; }
   }
   const did = [];
-  const el = () => ({ hidden: false, textContent: '', style: {}, children: [], appendChild(c) { this.children.push(c); }, addEventListener() {} });
+  const el = () => ({ hidden: false, textContent: '', style: {}, children: [], attrs: {}, on: {}, appendChild(c) { this.children.push(c); }, addEventListener(type, fn) { this.on[type] = fn; }, setAttribute(k, v) { this.attrs[k] = v; }, remove() { this.removed = true; }, focus() {} });
   const offline = el();
+  const shownBoxes = []; // what the page put in front of the "offline" box (the offer to bring a saved story in)
+  offline.parentNode = { insertBefore: (box) => shownBoxes.push(box) };
   const site = { base: null, code: '' };
   const actions = {};
   let signOut = null;
-  const siteFetch = (pathname) => {
+  const siteFetch = (pathname, opts = {}) => {
     did.push(`fetch:${pathname}`);
     if (pathname === '/api/health') return Promise.resolve({ ok: true, status: 200, json: async () => health });
     if (pathname === '/api/auth/logout') return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    if (pathname === '/api/story') return Promise.resolve({ ok: story !== null, status: story === null ? 500 : 200, json: async () => story });
+    if (pathname === '/api/story/import') { did.push('import:' + JSON.parse(opts.body).turns.map((t) => `${t.role}=${t.content}`).join('|')); return Promise.resolve({ ok: true, status: 201, json: async () => ({ ok: true }) }); }
     return Promise.resolve({ ok: me === 200, status: me, json: async () => ({}) });
   };
   const EluvoApp = {
-    action(label, shapes, onClick) { did.push(`action:${label}`); actions[label] = onClick; signOut = { id: '' }; return signOut; },
+    action(label, shapes, onClick) { did.push(`action:${label}`); actions[label] = onClick; signOut = { id: '', remove() { this.id = ''; } }; return signOut; },
     forgetShell() { did.push('forgetShell'); return Promise.resolve(1); },
   };
+  const CQuest = {};
   const env = {
-    window: { ELUVO_API: '', EluvoApp }, sessionStorage: { getItem: () => code }, site, siteFetch, navigator: { onLine: true },
+    window: { ELUVO_API: '', EluvoApp, CQuest }, sessionStorage: { getItem: () => code }, site, siteFetch, navigator: { onLine: true },
     document: { createTextNode: (t) => ({ textContent: t }) }, location: { protocol: 'https:', reload() { did.push('reload'); } },
-    $: (id) => (id === 'offline' ? offline : id === 'signOutBtn' ? (signOut?.id === 'signOutBtn' ? signOut : null) : el()), node: (tag, cls, text) => Object.assign(el(), { tag, className: cls, textContent: text ?? '' }),
+    $: (id) => (id === 'offline' ? offline : id === 'signOutBtn' ? (signOut?.id === 'signOutBtn' ? signOut : null) : id === 'importBox' ? (shownBoxes.find((b) => !b.removed) ?? null) : id === 'profileBtn' ? null : el()), node: (tag, cls, text) => Object.assign(el(), { tag, className: cls, textContent: text ?? '' }),
     liveAvail: true, liveStarts: () => {},
+    // the story: what GET /api/story gave goes to useServerStory; a story saved in this browser (local) may be offered once
+    useServerStory: (j) => did.push(`story:${j.quest.started ? 'started' : 'empty'}`), load: () => local, shown: (t) => t.replace(/@@.*$/s, '').trim(), wipe: () => did.push('wipe'), note: (t) => did.push(`note:${t}`),
+    localStorage: { getItem: (k) => flags[k] ?? null, setItem: (k, v) => { flags[k] = v; did.push(`flag:${k}=${v}`); } },
     askCode: () => did.push('askCode'), siteReady: () => did.push('siteReady'), unavailable: (why) => did.push(`unavailable:${why ?? ''}`),
   };
   const bootSite = new Function(...Object.keys(env), `${html.slice(at, end)}; return bootSite;`)(...Object.values(env));
   bootSite();
-  return { did, site, offline, actions, boot: bootSite, settle: () => new Promise((resolve) => setTimeout(resolve, 5)) };
+  return { did, site, offline, actions, CQuest, flags, shownBoxes, boot: bootSite, settle: () => new Promise((resolve) => setTimeout(resolve, 5)) };
 }
 
 test('with an access code and accounts both on, a new visitor is asked for the code first, then to sign in', async () => {
@@ -397,11 +405,11 @@ test('with an access code and accounts both on, a new visitor is asked for the c
     // the code is already known to this tab and the person is signed in: straight to the call page, with a Sign out button
     const known = bootWith(file, { health: { live: true, locked: true, unlocked: true, accounts: true }, me: 200, code: 'let-me-in' });
     await known.settle();
-    assert.deepEqual(known.did, ['fetch:/api/health', 'fetch:/api/me', 'action:Your profile', 'action:Sign out', 'siteReady'], file);
+    assert.deepEqual(known.did, ['fetch:/api/health', 'fetch:/api/me', 'action:Your profile', 'action:Sign out', 'fetch:/api/story', 'story:empty', 'siteReady'], file);
     // the page is started again later (Try again, or the code box): one Sign out button, not two
     known.boot();
     await known.settle();
-    assert.deepEqual(known.did.slice(5), ['fetch:/api/health', 'fetch:/api/me', 'siteReady'], file);
+    assert.deepEqual(known.did.slice(7), ['fetch:/api/health', 'fetch:/api/me', 'fetch:/api/story', 'story:empty', 'siteReady'], file);
     // signing out: the server first, then the kept copy of the app's shell is dropped, then the page starts again
     known.did.length = 0;
     known.actions['Sign out']();
@@ -426,6 +434,80 @@ test('with an access code and accounts both on, a new visitor is asked for the c
   }
   // the code box starts the page again once the code is right
   for (const file of ['artifact/c-quest.html', 'quest.html']) assert.match(read(file), /sessionStorage\.setItem\('eluvo-code',v\)\}catch\(x\)\{\}bootSite\(\);/, file);
+});
+
+test('Task 9: signed in, the page takes the story from the server; a story saved in the browser is offered to the account once, and either answer is remembered', async () => {
+  const health = { live: true, locked: false, unlocked: true, accounts: true };
+  const saved = { started: true, turns: [{ role: 'user', content: 'I feel stuck' }, { role: 'assistant', content: 'Tell me more.\n@@STATE {"step":2}' }], state: { step: 2 } };
+  const serverStory = { quest: { started: true, turns: [{ role: 'user', content: 'hello' }], state: { step: 1 } }, free: { turns: [], state: {} } };
+  for (const file of ['artifact/c-quest.html', 'quest.html']) {
+    // the account has a story: it is used, and nothing is offered even with a story in the browser
+    const has = bootWith(file, { health, me: 200, story: serverStory, local: saved });
+    await has.settle();
+    assert.deepEqual(has.did, ['fetch:/api/health', 'fetch:/api/me', 'action:Your profile', 'action:Sign out', 'fetch:/api/story', 'story:started', 'siteReady'], file);
+    assert.equal(has.shownBoxes.length, 0, file);
+    // the account's story is empty and the browser has one: offered, with two buttons
+    const offer = bootWith(file, { health, me: 200, local: saved });
+    await offer.settle();
+    assert.equal(offer.shownBoxes.length, 1, file);
+    const [box] = offer.shownBoxes;
+    assert.equal(box.children[0].textContent, 'Bring your saved story into your account?', file);
+    const [yes, no] = box.children[2].children;
+    assert.deepEqual([yes.textContent, no.textContent], ['Yes, bring it in', 'No thanks'], file);
+    // Yes: the turns go up (the guide's lines without their markers), the flag is set, the browser's copy goes, the story is read again
+    offer.did.length = 0;
+    yes.on.click();
+    await offer.settle();
+    assert.deepEqual(offer.did, ['fetch:/api/story/import', 'import:user=I feel stuck|assistant=Tell me more.', 'flag:cquest-imported=1', 'wipe', 'fetch:/api/story', 'story:empty', 'note:Your saved story is in your account now. Call Kim to carry on.'], file);
+    assert.equal(box.removed, true, file);
+    // No: only the flag; nothing is sent, nothing is removed from the browser
+    const refuse = bootWith(file, { health, me: 200, local: saved });
+    await refuse.settle();
+    refuse.did.length = 0;
+    refuse.shownBoxes[0].children[2].children[1].on.click();
+    await refuse.settle();
+    assert.deepEqual(refuse.did, ['flag:cquest-imported=1'], file);
+    // asked once: with the flag set there is no offer
+    const asked = bootWith(file, { health, me: 200, local: saved, flags: { 'cquest-imported': '1' } });
+    await asked.settle();
+    assert.equal(asked.shownBoxes.length, 0, file);
+    // no story in the browser: no offer; the story could not be read: "the server cannot be reached", never an empty story shown as theirs
+    const none = bootWith(file, { health, me: 200 });
+    await none.settle();
+    assert.equal(none.shownBoxes.length, 0, file);
+    const broken = bootWith(file, { health, me: 200, story: null });
+    await broken.settle();
+    assert.deepEqual(broken.did.slice(-2), ['fetch:/api/story', 'unavailable:server'], file);
+    // accounts off: the page never asks for a story, and behaves as before
+    const off = bootWith(file, { health: { live: true, locked: false, unlocked: true, accounts: false }, local: saved });
+    await off.settle();
+    assert.deepEqual(off.did, ['fetch:/api/health', 'siteReady'], file);
+
+    const html = read(file);
+    // signed in, nothing of the story is written to the browser; "Start over" and "Clear free chat" also tell the server
+    assert.match(html, /function save\(\)\{if\(serverStory\)return;/, file);
+    assert.match(html, /function saveFree\(\)\{if\(serverStory\)return;/, file);
+    assert.match(html, /function tellServer\(pathname\)\{\s*if\(!serverStory\)return;/, file);
+    assert.match(html, /renderStory\(\);closeSide\(\);\s*tellServer\('\/api\/story\/reset'\);/, file);
+    assert.match(html, /function clearFree\(\)\{[^\n]*tellServer\('\/api\/story\/clear-free'\)\}/, file);
+    assert.equal((html.match(/serverStory=true/g) ?? []).length, 1, `${file}: only useServerStory switches it on`);
+  }
+});
+
+test('a call that ends because the person is signed out shows the sign-in prompt, and the top bar\'s account buttons go', async () => {
+  for (const file of ['artifact/c-quest.html', 'quest.html']) {
+    const page = bootWith(file, { health: { live: true, locked: false, unlocked: true, accounts: true }, me: 200 });
+    await page.settle();
+    assert.equal(typeof page.CQuest.needSignIn, 'function', file);
+    page.CQuest.needSignIn();
+    assert.deepEqual(page.offline.children.map((c) => c.textContent), ['You are signed out', 'Your call has ended. Sign in again to carry on with Kim.', 'Sign in', 'Make an account'], file);
+    assert.equal(page.offline.hidden, false, file);
+  }
+  const live = fs.readFileSync('live.js', 'utf8'), state = fs.readFileSync('live-state.js', 'utf8');
+  assert.match(live, /if \(r\.status === 401 && j\.error === 'need_signin'\) throw \{ code: 'need_signin' \};/, 'a 401 from /avatar/* that says need_signin');
+  assert.ok(live.indexOf("j.error === 'need_signin'") < live.indexOf("throw { code: 'need_code' }"), 'checked before the access-code case');
+  assert.match(live, /if \(needCode === 'signin'\) \{ if \(Q\.needSignIn\) Q\.needSignIn\(\); \}/);
+  assert.match(state, /else if \(c === 'need_signin'\) ui\.end\('', 'signin'\);/);
 });
 
 test('the sign-in and sign-up pages ask for the access code when the server wants one, and send it to /api/unlock', async () => {

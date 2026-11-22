@@ -268,6 +268,7 @@
       if (NOTE[c]) { ui.note(m.message || NOTE[c]); unthink(); closeMerge(); settled(); }   // the turn is over: nothing joins it
       else if (c === 'busy') ui.end(COPY.busy, false);
       else if (c === 'need_code') ui.end('', true);
+      else if (c === 'need_signin') ui.end('', 'signin');   // signed out (here or in another tab), or the account is gone: the call ends, and the page asks to sign in
       else if (c === 'call_ended' || c === 'bad_session') ui.end(m.message || COPY.problem, false);
       else ui.end(COPY.problem, false);   // avatar_auth, video errors and anything unknown
     }

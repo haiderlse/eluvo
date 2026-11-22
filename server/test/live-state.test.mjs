@@ -19,7 +19,7 @@ function rig({ now, openers = OPENERS } = {}) {
     getHistory: () => [{ role: 'assistant', content: 'Hi.' }],
   };
   const ui = {
-    note: (t) => log.notes.push(t), end: (m, needCode) => log.ended.push([m, !!needCode]), show: () => { log.shows++; },
+    note: (t) => log.notes.push(t), end: (m, needCode) => log.ended.push([m, needCode === 'signin' ? 'signin' : !!needCode]), show: () => { log.shows++; },
     chips: (list) => log.chips.push(list.map((c) => c.label)),
     controls: (c) => log.controls.push({ ...c }),
   };
@@ -126,6 +126,7 @@ test('call-ending error codes end the call with the right copy', () => {
     [{ code: 'busy' }, [['Kim is with someone right now. Try again in a few minutes.', false]]],
     [{ code: 'call_ended', message: 'That is the end of our time.' }, [['That is the end of our time.', false]]],
     [{ code: 'need_code' }, [['', true]]],
+    [{ code: 'need_signin', message: 'You have been signed out.' }, [['', 'signin']]],
     [{ code: 'bad_session', message: 'That video session is not valid. Start again.' }, [['That video session is not valid. Start again.', false]]],
     [{ code: 'avatar_auth', message: "Kim's video service refused the server's key." }, [[problem, false]]],
     [{ code: 'unreachable' }, [[problem, false]]],
