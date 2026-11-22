@@ -1,6 +1,8 @@
 // Uploading a CV or a LinkedIn "Save to PDF", having it back, and removing it.
 //   POST   /api/files?kind=cv|linkedin   the raw bytes as the body
-//   GET    /api/files/:id                the person whose file it is, or the site owner (logged)
+//   GET    /api/files/:id                the person whose file it is, and nobody else: the site owner
+//                                        never gets the file itself, only its words as plain text
+//                                        (admin-routes.mjs GET /api/admin/files/:id/text)
 //   DELETE /api/files/:id                the person whose file it is; { "removeValues": true } also clears what was read from it
 // The file's text is data, never instructions: it goes through the same summary step as a session
 // (summary.mjs summarizeDocument), limited to the CV fields, with the uploader's own model, and
@@ -8,8 +10,7 @@
 // its text. The one log line this file can print has a code only.
 import { validateField } from './validate.mjs';
 import { fieldOf } from './schema.mjs';
-import { isOwner } from './backend.mjs';
-import { sniff, docxProblem, extractText, MIME, MAX_FILE_BYTES, MAX_FILES_PER_USER } from './files.mjs';
+import { sniff, extractText, MIME, MAX_FILE_BYTES, MAX_FILES_PER_USER } from './files.mjs';
 import { createWorkGate } from '../auth/limits.mjs';
 
 const KINDS = new Set(['cv', 'linkedin']);
@@ -23,7 +24,7 @@ const REASON_MESSAGES = {
   already_processing: 'Your file is saved, but we are still reading the one before it. Upload it again when that is done.',
 };
 const STILL_READING = 'We are still reading the file you sent a moment ago. Wait for that to finish, then send this one.';
-const NOT_PLAIN = 'This Word file has macros or content from outside the file, so we cannot take it. Save it as a plain .docx or as a PDF and try again.';
+const NOT_PLAIN = 'This Word file has macros, content from outside the file, or parts we do not take, so we cannot keep it. Save it as a plain .docx or as a PDF and try again.';
 const KEPT = 'The file is removed. What we read from it is still in your profile. To remove that as well, remove the file with removeValues: true, or clear the values in Your profile.';
 const CLEARED = 'The file is removed, and so is what we read from it.';
 const TOO_BUSY = 'The server is busy reading other files. Try again in a moment.';
@@ -99,8 +100,19 @@ export function createFileRoutes({
     const bytes = await readBody(req, MAX_FILE_BYTES);
     const type = sniff(bytes); // by its bytes: its name and what the browser called it decide nothing
     if (!type || (kind === 'linkedin' && type !== 'pdf')) throw new HttpError(415, 'bad_file', kind === 'linkedin' ? "Upload LinkedIn's own Save to PDF file." : 'Upload a PDF or a Word (.docx) file.');
-    if (type === 'docx' && docxProblem(bytes)) throw new HttpError(415, 'bad_file', NOT_PLAIN);
     if (store.filesOf(user.id).length >= MAX_FILES_PER_USER) throw new HttpError(409, 'too_many_files', 'You have the most files you can keep. Remove one first.');
+
+    // The text is read first, before anything is kept: a Word file the reader refuses, and a server
+    // with no place left to read it, both end here with nothing saved.
+    let text;
+    try {
+      text = await reads.run(() => extract(bytes, type, { sandbox }));
+    } catch (error) {
+      if (error?.code === 'busy') throw new HttpError(503, 'busy', TOO_BUSY);
+      throw error;
+    }
+    if (text.refused) throw new HttpError(415, 'bad_file', NOT_PLAIN);
+    if (!store.userById(user.id)) throw gone(user); // the account went while the text was being read
 
     const name = `${kind}.${type}`; // a name of ours: the person's own file name is never kept
     const stored = files.save(user.id, bytes);
@@ -121,17 +133,7 @@ export function createFileRoutes({
       if (error?.message === 'no_user') throw gone(user); // the account was deleted while this was on its way
       throw error;
     }
-
     const linked = kind === 'linkedin' ? 1 : 0; // has_linkedin was set above
-    let text;
-    try {
-      text = await reads.run(() => extract(bytes, type, { sandbox }));
-    } catch (error) {
-      if (error?.code !== 'busy') throw error;
-      return send(res, 201, { fileId, ...failedAs('busy'), saved: linked }); // the last place went meanwhile: the file is kept, unread
-    }
-    if (text.noPdfTool) log('[profile] a PDF could not be read: pdftotext is not installed');
-    if (!store.userById(user.id)) throw gone(user); // the account went while the text was being read
     if (!text.paragraphs) return send(res, 201, { fileId, saved: linked, unreadable: true, message: UNREADABLE });
     const read = await readInto(user, kind, fileId, text.paragraphs);
     if (!store.userById(user.id)) throw gone(user);
@@ -140,10 +142,12 @@ export function createFileRoutes({
 
   function download(req, res, user, id) {
     const file = FILE_ID.test(id) ? store.fileById(id) : null;
-    const mine = file?.userId === user.id;
-    if (!file || (!mine && !isOwner(user, ownerEmail))) throw notFound(); // someone else's file does not exist, for them
+    // The file itself goes back to the person who uploaded it and to nobody else, the site owner
+    // included: for anyone else it does not exist. This is the boundary that keeps a crafted file
+    // from ever being opened by someone other than its author (the checks on a file's insides are
+    // only hygiene: file-text.mjs docxProblem).
+    if (!file || file.userId !== user.id) throw notFound();
     if (!files) throw new HttpError(503, 'not_configured', 'File upload is not set up on this server yet.');
-    if (!mine) store.logAccess({ actorId: user.id, action: 'download_file', targetUserId: file.userId });
     let bytes;
     try {
       bytes = files.read(file.path);
@@ -152,7 +156,7 @@ export function createFileRoutes({
     }
     res.writeHead(200, {
       'content-type': file.mime === MIME.pdf ? MIME.pdf : MIME.docx, 'content-length': bytes.length, 'content-disposition': `attachment; filename="${file.kind === 'linkedin' ? 'linkedin' : 'cv'}.${file.mime === MIME.pdf ? 'pdf' : 'docx'}"`,
-      'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", // if a browser ever shows it instead of saving it, nothing in it runs or loads
     });
     return res.end(bytes);
   }

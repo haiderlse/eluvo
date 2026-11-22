@@ -272,19 +272,39 @@ test('a CV fills work history and study with source upload, never a phone number
   assert.ok(!JSON.stringify(s.db.prepare('SELECT * FROM files').all()).includes('Sam_Example'));
   assert.deepEqual((await (await s.call('/api/profile', { cookie: sam.cookie })).json()).files.map((f) => [f.id, f.kind, f.name]), [[file.id, 'cv', 'cv.docx']]);
 
-  // who may have it back: the person, and the site owner (logged); nobody else
+  // who may have the file itself back: the person who uploaded it, and nobody else. The site owner never gets the original.
   const mine = await s.call(`/api/files/${file.id}`, { cookie: sam.cookie });
   assert.equal(mine.status, 200);
   assert.deepEqual(Buffer.from(await mine.arrayBuffer()), docx);
-  assert.deepEqual([mine.headers.get('content-disposition'), mine.headers.get('cache-control'), mine.headers.get('x-content-type-options')], ['attachment; filename="cv.docx"', 'no-store', 'nosniff']);
+  assert.deepEqual([mine.headers.get('content-disposition'), mine.headers.get('cache-control'), mine.headers.get('x-content-type-options'), mine.headers.get('content-security-policy')], ['attachment; filename="cv.docx"', 'no-store', 'nosniff', "default-src 'none'; sandbox"]);
   assert.equal((await s.call(`/api/files/${file.id}`, { cookie: li.cookie })).status, 404, 'another person cannot download my CV');
   assert.equal((await s.call(`/api/files/${file.id}`)).status, 401);
   assert.equal((await s.call(`/api/files/${file.id}`, { cookie: li.cookie, method: 'DELETE' })).status, 404);
   assert.deepEqual(s.store.accessLog(10), []);
   const theirs = await s.call(`/api/files/${file.id}`, { cookie: owner.cookie });
-  assert.equal(theirs.status, 200);
-  assert.deepEqual(Buffer.from(await theirs.arrayBuffer()), docx);
-  assert.deepEqual(s.store.accessLog(10).map((e) => [e.actorId, e.action, e.targetUserId]), [[owner.id, 'download_file', sam.id]]);
+  assert.equal(theirs.status, 404, 'the owner asking for another person\'s file gets what anyone else gets');
+  assert.ok(!Buffer.from(await theirs.arrayBuffer()).includes('PK'), 'and not one byte of it');
+  assert.deepEqual(s.store.accessLog(10), [], 'nothing was looked at, so nothing is logged');
+  // what the owner can have is the file's words, as plain text, and that look is logged
+  const words = await s.call(`/api/admin/files/${file.id}/text`, { cookie: owner.cookie });
+  assert.equal(words.status, 200);
+  assert.deepEqual([words.headers.get('content-type'), words.headers.get('content-disposition'), words.headers.get('x-content-type-options'), words.headers.get('cache-control'), words.headers.get('content-security-policy')],
+    ['text/plain; charset=utf-8', 'attachment; filename="cv.txt"', 'nosniff', 'no-store', "default-src 'none'; sandbox"]);
+  const text = Buffer.from(await words.arrayBuffer());
+  assert.equal(text.toString('utf8'), `${CV.join('\n\n')}\n`);
+  assert.ok(!text.includes('PK\x03\x04') && !text.includes('word/document.xml'), 'text only: nothing of the file itself');
+  assert.deepEqual(s.store.accessLog(10).map((e) => [e.actorId, e.action, e.targetUserId]), [[owner.id, 'view_file_text', sam.id]]);
+  assert.equal(anthropic.calls.length, 1, 'no model is asked for it');
+  // only the owner, only a real file; and no admin route gives the bytes
+  assert.equal((await s.call(`/api/admin/files/${file.id}/text`, { cookie: sam.cookie })).status, 403);
+  assert.equal((await s.call(`/api/admin/files/${file.id}/text`)).status, 401);
+  assert.equal((await s.call('/api/admin/files/00000000-0000-0000-0000-000000000000/text', { cookie: owner.cookie })).status, 404);
+  for (const p of [`/api/admin/files/${file.id}`, `/api/admin/files/${file.id}/download`, `/api/admin/files/${file.id}/raw`, `/api/admin/users/${sam.id}/files/${file.id}`]) {
+    const r = await s.call(p, { cookie: owner.cookie });
+    assert.equal(r.status, 404, p);
+  }
+  assert.equal(s.store.accessLog(10).length, 1);
+  assert.ok(!s.output().includes('Barista') && !s.errors().includes('Barista'));
   assert.equal((await s.call(`/api/files/${file.id}`, { cookie: owner.cookie, method: 'DELETE' })).status, 404, 'only the person removes their file');
   assert.equal((await s.call('/api/files/not-a-file', { cookie: sam.cookie })).status, 404);
 
@@ -625,7 +645,7 @@ function direct(opts = {}) {
   const files = createFileStore({ dir, key: parseFilesKey(KEY) });
   class HttpError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
   const routes = createFileRoutes({
-    store, files, summarizer: {}, worker: { documentFor: () => false }, HttpError, readBody: async (req) => req.body ?? Buffer.alloc(0), limit() {}, requireUser: (req) => req.user, requireOrigin() {}, ownerEmail: 'owner@example.com',
+    store, files, summarizer: { summarizeDocument: async () => ({ saved: 0 }) }, worker: { documentFor: () => false, run: (fn) => fn() }, HttpError, readBody: async (req) => req.body ?? Buffer.alloc(0), limit() {}, requireUser: (req) => req.user, requireOrigin() {}, ownerEmail: 'owner@example.com',
     send: (res, status, body) => { res.status = status; res.body = body; }, extract: async () => ({ unreadable: true }), ...opts,
   });
   const call = async (method, pathname, user, { body, query = '' } = {}) => {
@@ -714,30 +734,50 @@ test('Low 5: removing a CV says that what was read from it is kept, and removeVa
   assert.deepEqual([gone.body.removed, d.store.getFields(sam.id).has_linkedin], [{ fields: 1, records: 0 }, undefined]);
 });
 
-test('Low 6: a Word file with macros, or one that reaches outside itself (a remote template, an outside picture or object), is refused; an ordinary link in a CV is fine', async () => {
+test('Low 6: a Word file with macros, with a part that reaches outside the file, with two parts of one name, or with a DOCTYPE or an entity in its XML is refused; an ordinary link in a CV is fine', async () => {
   const rels = (inner) => `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${inner}</Relationships>`;
   const TYPE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-  const plain = makeDocx(CV, { 'word/_rels/document.xml.rels': rels(`<Relationship Id="rId1" Type="${TYPE}/styles" Target="styles.xml"/>`) });
-  const linked = makeDocx(CV, { 'word/_rels/document.xml.rels': rels(`<Relationship Id="rId2" Type="${TYPE}/hyperlink" Target="https://www.linkedin.com/in/sam-example" TargetMode="External"/>`) });
-  const macros = makeDocx(CV, { 'word/vbaProject.bin': 'not really a macro' });
-  const macrosElsewhere = makeDocx(CV, { 'word/extra/VBAPROJECT.BIN': 'x' });
-  const template = makeDocx(CV, { 'word/_rels/settings.xml.rels': rels(`<Relationship Id="rId1" Type="${TYPE}/attachedTemplate" Target="https://evil.example/t.dotm" TargetMode="External"/>`) });
-  const picture = makeDocx(CV, { 'word/_rels/document.xml.rels': rels(`<Relationship Id="rId9" Type="${TYPE}/image" Target="https://evil.example/pixel.png" TargetMode = 'External' />`) });
-  const mixed = makeDocx(CV, { 'word/_rels/document.xml.rels': rels(`<Relationship Id="rId2" Type="${TYPE}/hyperlink" Target="https://example.com" TargetMode="External"/><Relationship TargetMode="External" Id="rId3" Target="file://///evil.example/share/x" Type="${TYPE}/oleObject"/>`) });
-  const untyped = makeDocx(CV, { 'word/_rels/document.xml.rels': rels('<Relationship Id="rId3" Target="https://evil.example/x" TargetMode="External"/>') });
-  assert.deepEqual([docxProblem(plain), docxProblem(linked), docxProblem(makeDocx(CV))], [null, null, null]);
-  assert.deepEqual([docxProblem(macros), docxProblem(macrosElsewhere)], ['macros', 'macros']);
-  assert.deepEqual([docxProblem(template), docxProblem(picture), docxProblem(mixed), docxProblem(untyped)], ['outside_content', 'outside_content', 'outside_content', 'outside_content']);
-  // at the door: 415, nothing kept
-  const d = direct();
+  const R = 'word/_rels/document.xml.rels';
+  const fine = {
+    plain: makeDocx(CV, { [R]: rels(`<Relationship Id="rId1" Type="${TYPE}/styles" Target="styles.xml"/>`) }),
+    linked: makeDocx(CV, { [R]: rels(`<Relationship Id="rId2" Type="${TYPE}/hyperlink" Target="https://www.linkedin.com/in/sam-example" TargetMode="External"/>`) }),
+    bare: makeDocx(CV),
+  };
+  const refused = {
+    macros: makeDocx(CV, { 'word/vbaProject.bin': 'not really a macro' }),
+    'macros elsewhere': makeDocx(CV, { 'word/extra/VBAPROJECT.BIN': 'x' }),
+    'a remote template': makeDocx(CV, { 'word/_rels/settings.xml.rels': rels(`<Relationship Id="rId1" Type="${TYPE}/attachedTemplate" Target="https://evil.example/t.dotm" TargetMode="External"/>`) }),
+    'an outside picture': makeDocx(CV, { [R]: rels(`<Relationship Id="rId9" Type="${TYPE}/image" Target="https://evil.example/pixel.png" TargetMode = 'External' />`) }),
+    'a link and an outside object': makeDocx(CV, { [R]: rels(`<Relationship Id="rId2" Type="${TYPE}/hyperlink" Target="https://example.com" TargetMode="External"/><Relationship TargetMode="External" Id="rId3" Target="file://///evil.example/share/x" Type="${TYPE}/oleObject"/>`) }),
+    'no type at all': makeDocx(CV, { [R]: rels('<Relationship Id="rId3" Target="https://evil.example/x" TargetMode="External"/>') }),
+    'TargetMode Internal on something that is not a link': makeDocx(CV, { [R]: rels(`<Relationship Id="rId3" Type="${TYPE}/image" Target="media/a.png" TargetMode="Internal"/>`) }),
+    'a type that only ends like a link': makeDocx(CV, { [R]: rels('<Relationship Id="rId3" Type="http://evil.example/hyperlink" Target="https://evil.example/x" TargetMode="External"/>') }),
+    'a prefixed tag': makeDocx(CV, { [R]: rels(`<r:Relationship Id="rId3" Type="${TYPE}/frame" Target="https://evil.example/x" TargetMode="External"/>`) }),
+    'the attribute written with an entity': makeDocx(CV, { [R]: rels(`<Relationship Id="rId3" Type="${TYPE}/image" Target="https://evil.example/x" TargetMode="&#69;xternal"/>`) }),
+    'a DOCTYPE in the relationships': makeDocx(CV, { [R]: `<?xml version="1.0"?><!DOCTYPE r [<!ENTITY m "TargetMode">]>${rels('')}` }),
+    'an entity declared in the document': makeDocx(CV, { 'word/styles.xml': '<?xml version="1.0"?><!doctype x [<!ENTITY a "b">]><w:styles/>' }),
+    'relationships that are not UTF-8': makeDocx(CV, { [R]: Buffer.from(`﻿${rels(`<Relationship Id="rId3" Type="${TYPE}/image" Target="https://evil.example/x" TargetMode="External"/>`)}`, 'utf16le') }),
+    'two parts of one name': writeZip([[R, rels('')], ['word/document.xml', '<w:document/>'], [R, rels(`<Relationship Id="rId3" Type="${TYPE}/image" Target="https://evil.example/x" TargetMode="External"/>`)], ['[Content_Types].xml', '<Types/>']]),
+    'two parts whose names differ only in case': makeDocx(CV, { 'WORD/Document.XML': '<w:document/>' }),
+  };
+  for (const [name, bytes] of Object.entries(fine)) assert.equal(docxProblem(bytes), null, name);
+  for (const [name, bytes] of Object.entries(refused)) assert.match(String(docxProblem(bytes)), /^(macros|outside_content|bad_archive)$/, name);
+  assert.deepEqual([docxProblem(refused.macros), docxProblem(refused['a remote template']), docxProblem(refused['two parts of one name']), docxProblem(refused['a DOCTYPE in the relationships'])], ['macros', 'outside_content', 'bad_archive', 'bad_archive']);
+  // the reader says so (it runs in the worker), and at the door it is 415 with nothing kept
+  assert.deepEqual(await extractText(refused.macros, 'docx'), { refused: 'macros' });
+  assert.deepEqual((await extractText(fine.linked, 'docx')).paragraphs, CV);
+  const d = direct({ extract: extractText });
   const sam = d.store.createUser({ email: 'sam@example.com', role: 'user' });
-  for (const [bytes, why] of [[macros, 'macros'], [template, 'a remote template'], [picture, 'an outside picture']]) {
+  for (const [name, bytes] of Object.entries(refused)) {
+    if (sniff(bytes) !== 'docx') continue; // not even a Word file by its bytes: refused earlier, as any other file
     const r = await d.call('POST', '/api/files', sam, { body: bytes, query: 'kind=cv' });
-    assert.deepEqual([r.status, r.body.error], [415, 'bad_file'], why);
-    assert.match(r.body.message, /macros or content from outside/);
+    assert.deepEqual([r.status, r.body.error], [415, 'bad_file'], name);
+    assert.match(r.body.message, /macros/);
   }
   assert.deepEqual([d.store.filesOf(sam.id), allFilesIn(d.dir)], [[], []]);
-  for (const bytes of [plain, linked]) assert.equal((await d.call('POST', '/api/files', sam, { body: bytes, query: 'kind=cv' })).status, 201);
+  for (const bytes of [fine.plain, fine.linked]) assert.equal((await d.call('POST', '/api/files', sam, { body: bytes, query: 'kind=cv' })).status, 201);
+  // this check is tidiness, not the wall: the wall is that the file itself only ever goes back to the person who sent it
+  assert.match(fs.readFileSync(new URL('../profile/file-text.mjs', import.meta.url), 'utf8'), /hygiene, not a boundary/);
 });
 
 test('Low 8: an upload that arrives as its account is being deleted is answered 401 and leaves no folder behind', async () => {

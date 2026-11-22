@@ -21,8 +21,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { spawnSync } from 'node:child_process';
-import { listZip, readZipEntry } from './zip.mjs';
+import { listZip } from './zip.mjs';
 import { pdfText } from './file-text.mjs';
+
+export { docxProblem } from './file-text.mjs';
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_FILES_PER_USER = 5;
@@ -122,50 +124,15 @@ export function sniff(buf) {
   }
 }
 
-// Why a Word file is not taken although it is one; null when it is fine.
-//   'macros'          it carries a macro project (vbaProject.bin): a .docm under a .docx's name;
-//   'outside_content' one of its relationships points outside the file (TargetMode="External"): a
-//                     remote template, picture, frame or object, which Word would fetch on opening.
-// An ordinary hyperlink (the link to a LinkedIn page in a CV) is also stored as an outside
-// relationship; it is fetched only if someone clicks it, and is allowed. A relationship part that
-// cannot be read is treated as outside content. One pass over each part, with caps.
-const RELS_PARTS = 60;
-const RELS_BYTES = 512 * 1024;
-export function docxProblem(buf) {
-  let entries;
-  try {
-    entries = listZip(buf, { maxEntries: DOCX_ENTRIES, maxTotalBytes: DOCX_TOTAL_BYTES });
-  } catch {
-    return null; // not a zip we take at all: sniff says so
-  }
-  if (entries.some((e) => e.name.toLowerCase().endsWith('vbaproject.bin'))) return 'macros';
-  const rels = entries.filter((e) => e.name.toLowerCase().endsWith('.rels'));
-  if (rels.length > RELS_PARTS) return 'outside_content';
-  for (const entry of rels) {
-    let xml;
-    try {
-      xml = readZipEntry(buf, entry.name, { maxBytes: RELS_BYTES })?.toString('utf8') ?? '';
-    } catch {
-      return 'outside_content';
-    }
-    for (let at = xml.indexOf('<Relationship'); at !== -1; at = xml.indexOf('<Relationship', at + 1)) {
-      const end = xml.indexOf('>', at);
-      const tag = end === -1 ? xml.slice(at, at + 4000) : xml.slice(at, Math.min(end, at + 4000));
-      if (tag.startsWith('<Relationships')) continue;
-      if (!/TargetMode\s{0,20}=\s{0,20}["']External["']/i.test(tag)) continue;
-      if (!/Type\s{0,20}=\s{0,20}["'][^"']{0,300}\/hyperlink["']/.test(tag)) return 'outside_content';
-    }
-  }
-  return null;
-}
-
 const PARSE_TIMEOUT_MS = 25_000;
 const WORKER = new URL('./file-worker.mjs', import.meta.url);
 const UNREADABLE = Object.freeze({ unreadable: true });
 
-// What a reader may answer: exactly one of the three shapes, with a bounded list of strings.
+// What a reader may answer: exactly one of these shapes, with a bounded list of strings.
+const REFUSALS = new Set(['macros', 'outside_content', 'bad_archive']);
 function checked(result) {
   if (result?.noPdfTool === true) return { noPdfTool: true };
+  if (typeof result?.refused === 'string') return REFUSALS.has(result.refused) ? { refused: result.refused } : { ...UNREADABLE };
   const list = result?.paragraphs;
   if (!Array.isArray(list) || list.length === 0 || list.length > 400 || !list.every((p) => typeof p === 'string' && p.length <= 2500)) return { ...UNREADABLE };
   return { paragraphs: list };
@@ -193,7 +160,8 @@ export function detectSandbox({ run = spawnSync, platform = process.platform } =
   };
 }
 
-// kind: what sniff said. { paragraphs: string[] } | { unreadable: true } | { noPdfTool: true }.
+// kind: what sniff said. { paragraphs: string[] } | { unreadable: true } | { noPdfTool: true } |
+// { refused: 'macros' | 'outside_content' | 'bad_archive' } (a Word file we do not take: file-text.mjs docxProblem).
 // A Word file is read in a worker thread of its own, so nothing it does can hold up the server. A
 // PDF is first turned into text by the pdftotext tool, which this thread starts and owns (so the
 // tool is always killed and reaped: when it answers, at its time limit, when the server stops; no

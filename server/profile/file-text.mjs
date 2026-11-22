@@ -125,6 +125,75 @@ export function docxParagraphsOf(xml) {
   return bounded(out);
 }
 
+// Why a Word file is not taken although it is one; null when it is fine.
+//   'macros'          it carries a macro project (vbaProject.bin): a .docm under a .docx's name;
+//   'outside_content' a relationship says where its target is (any TargetMode at all) and is not a
+//                     plain hyperlink: a remote template, picture, frame or object;
+//   'bad_archive'     two parts of one name, a DOCTYPE or an entity declaration in an XML part,
+//                     relationships that are not UTF-8, or XML parts too big to look through.
+// This is hygiene, not a boundary. Looking for bad things in a file by scanning its text can be got
+// round (another encoding, an entity, a field code, a part this does not look at), and nothing
+// relies on it. The boundary is elsewhere: the file itself only ever goes back to the person who
+// uploaded it (file-routes.mjs), and the site owner is only ever given its words as plain text
+// (admin-routes.mjs). So nobody but its own author ever opens it in Word.
+// An ordinary hyperlink (the link to a LinkedIn page in a CV) is stored as an outside relationship
+// too; it is allowed only when the tag carries the exact hyperlink type. One pass over each part,
+// with caps. Runs in the worker thread (readText).
+const HYPERLINK = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink';
+const XML_PART = /\.(xml|rels|vml)$/i;
+const XML_PART_BYTES = 10 * 1024 * 1024;
+const XML_TOTAL_BYTES = 40 * 1024 * 1024;
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+export function docxProblem(buf) {
+  let entries;
+  try {
+    entries = listZip(buf, { maxEntries: DOCX_ENTRIES, maxTotalBytes: DOCX_TOTAL_BYTES });
+  } catch {
+    return null; // not a zip this reader takes at all: reading it says so (unreadable)
+  }
+  const names = new Set();
+  for (const entry of entries) {
+    const name = entry.name.toLowerCase();
+    if (names.has(name)) return 'bad_archive'; // two parts of one name: which one a reader takes is up to the reader
+    names.add(name);
+    if (name.endsWith('vbaproject.bin')) return 'macros';
+  }
+  let total = 0;
+  for (const entry of entries) {
+    if (!XML_PART.test(entry.name)) continue;
+    let raw;
+    try {
+      raw = readZipEntry(buf, entry.name, { maxBytes: XML_PART_BYTES });
+    } catch {
+      if (entry.name === 'word/document.xml') continue; // too big to read at all: the reader says unreadable
+      return 'bad_archive';
+    }
+    if (!raw) continue;
+    total += raw.length;
+    if (total > XML_TOTAL_BYTES) return 'bad_archive';
+    const rels = entry.name.toLowerCase().endsWith('.rels');
+    let xml;
+    try {
+      xml = utf8.decode(raw);
+    } catch {
+      if (rels) return 'bad_archive'; // relationships must be UTF-8: anything else cannot be looked through
+      xml = raw.toString('latin1');
+    }
+    if (raw.includes(0)) return 'bad_archive'; // UTF-16 and the like
+    const lower = xml.toLowerCase();
+    if (lower.includes('<!doctype') || lower.includes('<!entity')) return 'bad_archive';
+    if (!rels) continue;
+    // Every tag of the part: one that says TargetMode, in any spelling, must be a plain hyperlink.
+    for (let at = lower.indexOf('<'); at !== -1; at = lower.indexOf('<', at + 1)) {
+      const next = lower.indexOf('<', at + 1);
+      const end = next === -1 ? lower.length : next;
+      if (lower.slice(at, end).includes('targetmode') && !xml.slice(at, end).includes(HYPERLINK)) return 'outside_content';
+    }
+    if (lower.includes('&#') && lower.includes('relationship')) return 'outside_content'; // an attribute spelt with character references
+  }
+  return null;
+}
+
 function docxParagraphs(buf) {
   listZip(buf, { maxEntries: DOCX_ENTRIES, maxTotalBytes: DOCX_TOTAL_BYTES });
   const xml = readZipEntry(buf, 'word/document.xml', { maxBytes: DOCUMENT_XML_BYTES });
@@ -197,10 +266,13 @@ export function pdfText(buf, { pdftotext = 'pdftotext', timeoutMs = 20_000, sand
 }
 
 // kind 'docx': the Word file's bytes. kind 'pdftext': what the PDF tool printed (UTF-8 bytes).
-// { paragraphs: string[] } | { unreadable: true }. Never throws.
+// { paragraphs: string[] } | { unreadable: true } | { refused: why } (a Word file we do not take). Never throws.
 export function readText(buf, kind) {
   try {
-    if (kind === 'docx') return readable(docxParagraphs(buf));
+    if (kind === 'docx') {
+      const problem = docxProblem(buf);
+      return problem ? { refused: problem } : readable(docxParagraphs(buf));
+    }
     if (kind === 'pdftext') return readable(bounded(buf.toString('utf8').split(/[\r\n\f]+/))); // one character class, one repeat: one pass
   } catch {
     // not a file we can read

@@ -5,7 +5,7 @@ export function writeZip(entries, { deflate = false } = {}) {
   const locals = [];
   const central = [];
   let offset = 0;
-  for (const [name, content] of Object.entries(entries)) {
+  for (const [name, content] of Array.isArray(entries) ? entries : Object.entries(entries)) { // a list of [name, content] pairs allows two entries of one name
     const raw = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
     const data = deflate ? zlib.deflateRawSync(raw) : raw;
     const nameBuf = Buffer.from(name, 'utf8');

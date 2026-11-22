@@ -25,7 +25,7 @@ import { backendFor, canTalk } from "./profile/backend.mjs";
 import { createRecorder } from "./profile/recorder.mjs";
 import { createTextSessions } from "./profile/text-sessions.mjs";
 import { normalizeEmail, emailOk } from "./auth/password.mjs";
-import { readLimit } from "./auth/limits.mjs";
+import { readLimit, createWorkGate } from "./auth/limits.mjs";
 import { createSummarizer } from "./profile/summary.mjs";
 import { createSummaryWorker } from "./profile/worker.mjs";
 import { modelForUser } from "./profile/model.mjs";
@@ -347,6 +347,9 @@ const files = ACCOUNTS ? fileStore() : null;
 // What holds the PDF reader (pdftotext) in on this machine, looked for once: prlimit for a memory and CPU limit,
 // and unshare for no network when ordinary users may do that here (profile/files.mjs detectSandbox).
 const PDF_SANDBOX = files ? detectSandbox() : null;
+// How many files have their text read at once, for uploads and for the owner's look at a file's words together:
+// two at a time, four more waiting, then "try again" (auth/limits.mjs createWorkGate).
+const fileReads = createWorkGate({ max: 2, queue: 4 });
 // Your profile: what a signed-in person can see, change, download and delete (profile/routes.mjs).
 const profileRoutes = accounts
   ? createProfileRoutes({
@@ -356,11 +359,11 @@ const profileRoutes = accounts
   : null;
 // A file's text is read into the profile on the summary worker's own line, with the uploader's own model.
 const fileRoutes = accounts
-  ? createFileRoutes({ store, files, summarizer, worker: summaryWorker, HttpError, readBody, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL, extractionsPerDay: ACCOUNT_LIMITS.extractionsPerDay, sandbox: PDF_SANDBOX })
+  ? createFileRoutes({ store, files, summarizer, worker: summaryWorker, HttpError, readBody, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL, extractionsPerDay: ACCOUNT_LIMITS.extractionsPerDay, sandbox: PDF_SANDBOX, reads: fileReads })
   : null;
 // The owner's page (profile/admin-routes.mjs): the owner only, every look logged, every list paged.
 const adminRoutes = accounts
-  ? createAdminRoutes({ store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL, worker: summaryWorker })
+  ? createAdminRoutes({ store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL, worker: summaryWorker, files, sandbox: PDF_SANDBOX, reads: fileReads })
   : null;
 // A live call still open in the database whose person has no live socket any more is ended and summarised
 // (profile/worker.mjs sweepLive). The socket registry knows who is connected.

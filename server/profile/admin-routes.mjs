@@ -6,6 +6,8 @@ import { loadSchema, fieldOf } from './schema.mjs';
 import { validateRecord } from './validate.mjs';
 import { isOwner } from './backend.mjs';
 import { newToken } from '../auth/tokens.mjs';
+import { sniff, extractText } from './files.mjs';
+import { createWorkGate } from '../auth/limits.mjs';
 
 const BODY_LIMIT = 4000;
 const DEFAULT_LIMIT = 50;
@@ -13,6 +15,8 @@ const MAX_LIMIT = 100;
 const MAX_PAGE = 1_000_000;
 const RESET_TTL_MS = 24 * 60 * 60 * 1000;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const FILE_ID = /^[0-9a-f-]{36}$/;
+const FILE_TEXT_CHARS = 200_000; // the most of a file's words the owner is sent
 const CONSENT_KIND = { consent_terms: 'terms', consent_privacy: 'privacy', consent_ai: 'ai', consent_parts_work: 'parts_work' };
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -21,7 +25,10 @@ const whole = (text, { def, min, max }) => {
   return Math.min(max, Math.max(min, n));
 };
 
-export function createAdminRoutes({ store, HttpError, readJson, send, limit, requireUser, requireOrigin, ownerEmail, worker, now = Date.now }) {
+export function createAdminRoutes({
+  store, HttpError, readJson, send, limit, requireUser, requireOrigin, ownerEmail, worker, now = Date.now,
+  files = null, extract = extractText, sandbox = null, reads = createWorkGate({ max: 2, queue: 4 }), // for a file's words: the same bounded reader as an upload (file-routes.mjs)
+}) {
   const notFound = () => new HttpError(404, 'not_found', 'That was not found.');
   const badRequest = (message = 'That was not understood.') => new HttpError(400, 'bad_request', message);
 
@@ -138,6 +145,36 @@ export function createAdminRoutes({ store, HttpError, readJson, send, limit, req
     return { url: `${origin}/account/reset.html#${token}`, expiresAt };
   }
 
+  // The words of a person's uploaded file, as plain text. The owner is never given the file itself
+  // (not here, not anywhere): a Word file or a PDF made to do something when it is opened is then
+  // only ever opened by the person who made it. The text is read out again each time, by the same
+  // bounded reader as an upload; no model is asked. The look is logged first.
+  async function fileText(owner, id, res) {
+    const file = FILE_ID.test(id) ? store.fileById(id) : null;
+    if (!file) throw notFound();
+    if (!files) throw new HttpError(503, 'not_configured', 'File upload is not set up on this server yet.');
+    looked(owner, 'view_file_text', file.userId);
+    let read;
+    try {
+      const bytes = files.read(file.path);
+      const type = sniff(bytes);
+      if (!type) throw notFound();
+      read = await reads.run(() => extract(bytes, type, { sandbox }));
+    } catch (error) {
+      if (error?.code === 'busy') throw new HttpError(503, 'busy', 'The server is busy reading other files. Try again in a moment.');
+      throw error instanceof HttpError ? error : notFound();
+    }
+    if (!Array.isArray(read?.paragraphs)) throw new HttpError(422, 'unreadable', 'No text could be read from this file.');
+    // Plain text and nothing else: control characters and the marks that reorder or hide text are dropped.
+    const text = read.paragraphs.join('\n\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ').slice(0, FILE_TEXT_CHARS);
+    const body = Buffer.from(`${text}\n`, 'utf8');
+    res.writeHead(200, {
+      'content-type': 'text/plain; charset=utf-8', 'content-length': body.length, 'content-disposition': `attachment; filename="${file.kind === 'linkedin' ? 'linkedin' : 'cv'}.txt"`,
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox",
+    });
+    return res.end(body);
+  }
+
   function accessLog(query) {
     const p = paging(query);
     return { entries: store.accessLogPage(p), page: p.page, limit: p.limit, total: store.countAccessLog() };
@@ -156,6 +193,7 @@ export function createAdminRoutes({ store, HttpError, readJson, send, limit, req
     if (get && (m = at(/^\/api\/admin\/users\/([^/]{1,80})$/))) return send(res, 200, person(user, m[1]));
     if (get && (m = at(/^\/api\/admin\/users\/([^/]{1,80})\/sessions$/))) return send(res, 200, personSessions(user, m[1], query));
     if (get && (m = at(/^\/api\/admin\/users\/([^/]{1,80})\/records$/))) return send(res, 200, personRecords(user, m[1], query));
+    if (get && (m = at(/^\/api\/admin\/files\/([^/]{1,80})\/text$/))) return fileText(user, m[1], res);
     if (get && (m = at(/^\/api\/admin\/sessions\/([^/]{1,80})\/turns$/))) return send(res, 200, turns(user, m[1], query));
     if (req.method === 'POST' && (m = at(/^\/api\/admin\/sessions\/([^/]{1,80})\/resummarize$/))) return send(res, 200, resummarize(user, m[1]));
     if (req.method === 'PUT' && (m = at(/^\/api\/admin\/records\/([^/]{1,80})\/status$/))) return send(res, 200, await flagStatus(user, m[1], req));
