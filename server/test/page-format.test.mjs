@@ -19,7 +19,7 @@ test('rules.txt asks for EMO first and emo in STATE', () => {
   assert.match(r, /never comment on .*body/i);
 });
 
-test('the website page loads the Live scripts and the standalone artifact does not', () => {
+test('the website page loads the Live scripts after config.js and the shell; the source page names none of them', () => {
   const quest = fs.readFileSync('quest.html', 'utf8');
   // live-turn.js first: live-media.js uses it (the end-of-turn check) when a call starts
   assert.match(quest, /<script src="live-turn\.js\?v=[0-9a-f]{8}" defer><\/script>\s*<script src="live-media\.js\?v=[0-9a-f]{8}" defer><\/script>\s*<script src="live-state\.js\?v=[0-9a-f]{8}" defer><\/script>\s*<script src="live\.js\?v=[0-9a-f]{8}" defer><\/script>/);
@@ -29,38 +29,63 @@ test('the website page loads the Live scripts and the standalone artifact does n
     assert.ok(quest.includes(`<script src="${f}?v=${v}" defer></script>`), `${f} version is stale: rebuild`);
   }
   assert.ok(quest.indexOf('config.js') < quest.indexOf('live.js'));
-  assert.ok(!html.includes('live.js') && !html.includes('live-media.js') && !html.includes('live-state.js') && !html.includes('live-turn.js'));
+  assert.ok(!/<script[^>]*src=/.test(html), 'the source page loads no script itself: the build adds them');
+  assert.ok(quest.includes(html.slice(html.indexOf('<main ')).trim()), 'quest.html is stale: rebuild');
 });
 
-test('the Live notice says pictures and sound are not saved, and the page has the live-only notice', () => {
+test('the call says pictures and sound are not saved, and that Kim is an AI modelled on Kim\'s approach, not Kim herself', () => {
   assert.ok(html.includes('Your camera picture is sent to the AI each time you speak. Pictures and sound are not saved.'));
   assert.ok(!html.includes('Nothing is saved.'));
-  assert.ok(html.includes('Ali can talk in Live mode. Typing needs an Anthropic API key on the server.'));
+  // before the call, and in the Help dialog: who Kim is, and is not
+  const LINE = 'Kim is an AI professional, modelled on Kim’s coaching approach. She is not Kim herself, and not a person.';
+  assert.match(html, /<p class="about" id="aiNote">Kim is an AI professional, modelled on Kim’s coaching approach\. She is not Kim herself, and not a person\. Coaching, not therapy\.<\/p>/);
+  assert.equal(html.split(LINE).length - 1, 2, 'on the page and in Help');
+  assert.ok(!/aiNote'\)\.hidden/.test(html), 'the line is never hidden');
+  assert.match(html, /<h2 id="preH">Kim <span class="aitag">AI professional<\/span><\/h2>/);
+  assert.match(html, /<span class="nametag">Kim <span>· AI professional<\/span><\/span>/);
 });
 
-// Static only: the page's start-up runs in a browser. This pins that Live-only mode (no API key, LLM_BACKEND=claude-code)
-// draws the saved conversation and the story panel through the same function resume() uses, without the chips.
-test('Live-only mode draws the saved conversation and story through the same code as resume, without chips', () => {
-  const body = (name) => {
-    const at = html.indexOf(`function ${name}(`);
-    assert.ok(at >= 0, `${name}() not found in artifact/c-quest.html`);
-    let depth = 0;
-    for (let i = html.indexOf('{', at); i < html.length; i++) {
-      if (html[i] === '{') depth++;
-      else if (html[i] === '}' && --depth === 0) return html.slice(at, i + 1);
-    }
-    throw new Error(`${name}() is not closed`);
-  };
-  const saved = body('showSaved'), resume = body('resume'), live = body('liveOnly'), ready = body('siteReady');
-  assert.match(saved, /S\.turns\.forEach\(function\(t\)\{logAdd\(/);   // the conversation log
-  assert.match(saved, /renderStory\(\)/);                              // the story panel
-  assert.ok(!saved.includes('renderChips') && !saved.includes('composer.hidden'));
-  assert.match(resume, /showSaved\(\)/);
-  assert.match(live, /if\(S\.started\)showSaved\(\)/);
-  assert.ok(!live.includes('renderChips'));
-  assert.match(ready, /if\(!h\.chat\)\{liveOnly\(\);return\}/);
-  const quest = fs.readFileSync('quest.html', 'utf8');                // the generated page is up to date
-  assert.ok(quest.includes(saved) && quest.includes(live));
+// Static only: the page's start-up runs in a browser (checked there). This pins what the owner asked for: the cartoon
+// stage, its typed chat and the guide picker are gone, and when video cannot run the page says so, with a retry and
+// no text chat instead.
+const body = (name, src = html) => {
+  const at = src.indexOf(`function ${name}(`);
+  assert.ok(at >= 0, `${name}() not found`);
+  let depth = 0;
+  for (let i = src.indexOf('{', at); i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}' && --depth === 0) return src.slice(at, i + 1);
+  }
+  throw new Error(`${name}() is not closed`);
+};
+test('the cartoon stage, its typed chat, the voice and dictation code and the guide picker are gone', () => {
+  const live = fs.readFileSync('live.js', 'utf8');
+  for (const gone of ['guide.webp', 'id="stage"', 'class="room"', 'id="composer"', 'id="msgIn"', 'id="sendForm"', 'id="micBtn"', 'id="voiceBtn"', 'id="subTxt"', '/api/chat', '/api/tts', '/api/stt',
+    'speechSynthesis', 'MediaRecorder', 'window.claude', 'claude.ai/artifact', 'quest-preview', 'siteSample', 'liveOnly', 'setGuide', 'storyKey', 'livePick', 'prefers-color-scheme']) {
+    assert.ok(!html.includes(gone), 'the page: ' + gone);
+  }
+  for (const gone of ['livePick', 'drawPicker', 'GUIDE_KEY', 'liveFreeBtn', 'setGuide', 'stopDictation', 'You can keep talking', 'in text.']) assert.ok(!live.includes(gone), 'live.js: ' + gone);
+  assert.ok(!fs.existsSync('artifact/guide.webp'), 'the cartoon picture is deleted');
+  assert.match(html, /<button class="btn btn-gold callbtn" type="button" id="liveBtn" data-livestart hidden>/);   // one Call button
+  assert.equal(html.split('data-livestart').length - 1, 2, 'the button, and the code that shows it');
+  assert.match(html, /<input type="radio" name="callMode" value="quest" checked>/);
+  assert.match(html, /<input type="radio" name="callMode" value="free">/);
+});
+
+test('when video cannot run the page says what is wrong and how to fix it, with a retry and no text chat', () => {
+  const un = body('unavailable'), ready = body('siteReady'), boot = body('bootSite');
+  for (const why of ['file', 'offline', 'nosite', 'server', 'off', 'not_ready']) assert.match(html, new RegExp(`\\n    ${why}:\\['[^']+','[^']+'`), why + ': a heading and what to do');
+  assert.match(un, /node\('button','btn btn-line','Try again'\)/);
+  assert.match(un, /b\.addEventListener\('click',function\(\)\{[^\n]*bootSite\(\)\}\)/, 'Try again asks the server again');
+  assert.match(un, /liveAvail=false;liveStarts\(\)/, 'no Call button while she cannot take one');
+  assert.match(ready, /if\(h\.live!==true\)\{tellHealth\(h\);unavailable\(h\.liveWhy==='not_ready'\?'not_ready':'off'\);return\}/);
+  assert.match(boot, /\.catch\(function\(\)\{unavailable\(navigator\.onLine===false\?'offline':'server'\)\}\)/);
+  assert.match(html, /<div class="novideo" id="offline" role="alert" hidden><\/div>/);
+  const live = fs.readFileSync('live.js', 'utf8');
+  assert.match(live, /noMedia: 'Kim needs your camera and microphone for a video call\. Allow both for this site/);
+  assert.match(live, /code === 'nomedia' \? TXT\.noMedia/);
+  assert.match(live, /label\(message \? TXT\.retry : TXT\.call\)/, 'after a problem the Call button is the retry');
+  assert.match(live, /Q\.onHealth\(function \(h\) \{/, 'the Call button follows every health answer, a retry\'s included');
 });
 
 test('rules.txt keeps the safety, format and vision rules, and asks for wording written for the ear', () => {
@@ -93,7 +118,7 @@ test('rules.txt keeps support replies plain and asks the questions the arc needs
 // Round 4 (Task 4.1, asked for by the owner: "she still sounds robotic"): HOW YOU TALK is rewritten so the guide talks
 // like a person. These are the things the new wording must ask for, in every guide's rules for both modes.
 test('how the guide talks: a reaction first, the mood matched, a new shape each time, no assistant phrases, one question at most', () => {
-  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) {
+  for (const p of ['kim']) for (const m of ['quest', 'free']) {
     const r = fs.readFileSync(`server/rules-${p}-${m}.txt`, 'utf8'), at = `${p}-${m}`;
     const lines = r.split('\n');
     const talk = lines.slice(lines.indexOf('HOW YOU TALK') + 1, lines.findIndex((l) => l.startsWith('Sometimes a camera picture'))).join('\n');
@@ -112,7 +137,7 @@ test('how the guide talks: a reaction first, the mood matched, a new shape each 
     assert.ok(!/[–—]/.test(talk) && !/\p{Extended_Pictographic}/u.test(talk), at + ': the rules model what they ask for');
     assert.ok(talk.split(/\s+/).length < 680, at + ': the speaking guide stays short enough to be followed');
   }
-  for (const p of ['ali', 'kim']) {
+  for (const p of ['kim']) {
     const f = fs.readFileSync(`server/rules-${p}-free.txt`, 'utf8');
     assert.match(f, /Talk the way a friend does/, p + ': free chat');
     assert.ok(f.includes('Keep it friendly and right for a young audience: no flirting, romance or sexual talk, and no role-play as anyone else. On contested political or religious questions, give balanced views rather than taking a side.'), p + ': the content line, word for word');
@@ -129,7 +154,6 @@ const liveStage = () => {
 test('the live stage has a place for reply buttons above the caption, and stays hidden in the artifact', () => {
   const stage = liveStage();
   assert.match(stage, /^<section class="stage livestage" id="liveStage"[^>]* hidden>/);   // nothing live shows without live.js
-  assert.match(html, /<button class="tool" type="button" id="liveBtn" data-livestart hidden>Start C-Quest<\/button>/);
   const chips = /<div class="chips livechips" id="liveChips" role="group" aria-label="([^"]+)" hidden><\/div>/.exec(stage);
   assert.ok(chips, 'reply buttons container');
   assert.ok(stage.indexOf('id="liveChips"') < stage.indexOf('id="liveSub"'));   // above the subtitle
@@ -165,48 +189,52 @@ const CRISIS = fs.readFileSync('server/rules.txt', 'utf8').split('\n').find((l) 
 const NUDGE_LINE = 'Sometimes the message is only "[The person has been quiet for a few seconds.]": they have said nothing since your last message. Answer with one short, warm check-in, never pressure: if you asked something, offer to repeat or rephrase it; stay on the same step. In the conversation so far, such a moment shows as (quiet).';
 const INAUDIBLE_LINE = 'In the conversation so far, (inaudible) means their words didn\'t come through; don\'t guess what they said.';
 
-// Round 4 (Task 4.1, asked for by the owner): only how the guide talks was rewritten. Two pins guard that.
+// Two pins guard the rules.
 // 1. The frame: every line except the speaking-style lines (those between the HOW YOU TALK heading and the vision rule,
-//    and the first line of THIS CHAT in free chat). These hashes were taken from the rules BEFORE the rewrite, so the
-//    safety lines, the vision rule, the content line, the story, the format and the persona notes are byte for byte as before.
-// 2. Ali's C-Quest rules as a whole (rules.txt and rules-ali-quest.txt). Change this pin only on purpose.
+//    and the first line of THIS CHAT in free chat). These hashes were taken from Kim's rules BEFORE the Round 4 rewrite of
+//    how she talks, and were not touched when Ali was removed (the app-shell change, 2026-11-22): the safety lines, the
+//    vision rule, the content line, the story, the format and the persona note are byte for byte as before.
+// 2. Kim's rules as a whole: C-Quest (rules.txt and rules-kim-quest.txt) and free chat. Removing Ali changed neither
+//    file by a byte; rules.txt, which was Ali's C-Quest set, is Kim's now. Change these pins only on purpose.
 const frame = (r) => {
   const l = r.split('\n'), a = l.indexOf('HOW YOU TALK'), b = l.findIndex((x) => x.startsWith('Sometimes a camera picture comes with their message.'));
   assert.ok(a > 0 && b > a + 1);
   return l.filter((x, i) => !(i > a && i < b) && !x.startsWith('This is a free chat, not the C-Quest story.')).join('\n');
 };
 const FRAME_SHA = {
-  'ali-quest': 'eb71b7aa7ea19eab8a1fdeab15c4b4a88e851a4cfbe1b321de5f5b6b54e67b02',
-  'ali-free': '43fb67568374394df03552981d88263473af67f5775dc6e4843252ca6913b576',
   'kim-quest': '948f4bbdc749179092653736d6d0dfd79977e94c54b48991c2c94b4995ecbf3b',
   'kim-free': '31f3242af9685ca3a3a4950bb30d67751a0d7cb2052e08262a820f2cfff382ed',
 };
-const RULES_SHA_WORDS = '6d01b05a4922beae84a26f94bde35e005a466a36bb1d6118f901be4b16593757';   // Ali's C-Quest rules after the Task 4.1 rewrite
+const RULES_SHA = {   // the whole files
+  'kim-quest': '42f86236fbb77d85065101d4925b7572fda680f91707845a1fc9dfa06edb3408',
+  'kim-free': '8220baadafe47095e6a34807cf86af428827ca0de385f3045a4415923456ef4d',
+};
 
 test('outside the speaking-style lines, every rules file is byte for byte what it was before the Task 4.1 rewrite', () => {
-  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) assert.equal(sha(frame(rulesFile(p, m))), FRAME_SHA[`${p}-${m}`], `${p}-${m}`);
-  assert.equal(sha(frame(fs.readFileSync('server/rules.txt', 'utf8'))), FRAME_SHA['ali-quest'], 'rules.txt');
+  for (const p of ['kim']) for (const m of ['quest', 'free']) assert.equal(sha(frame(rulesFile(p, m))), FRAME_SHA[`${p}-${m}`], `${p}-${m}`);
+  assert.equal(sha(frame(fs.readFileSync('server/rules.txt', 'utf8'))), FRAME_SHA['kim-quest'], 'rules.txt');
 });
 
-test("Ali's C-Quest rules are pinned, in rules.txt and rules-ali-quest.txt, with the check-in and (inaudible) lines after the vision rule", () => {
-  for (const f of ['server/rules.txt', 'server/rules-ali-quest.txt']) {
+test("Kim's rules are pinned whole: C-Quest in rules.txt and rules-kim-quest.txt, and free chat, with the check-in and (inaudible) lines after the vision rule", () => {
+  for (const f of ['server/rules.txt', 'server/rules-kim-quest.txt', 'server/rules-kim-free.txt']) {
     const r = fs.readFileSync(f, 'utf8');
     for (const line of [NUDGE_LINE, INAUDIBLE_LINE]) assert.equal(r.split('\n').filter((l) => l === line).length, 1, f);
     assert.ok(r.includes('Treat it as background awareness only.') && r.indexOf(NUDGE_LINE) > r.indexOf('If the picture is dark or unclear, say nothing about it.'), f + ': after the vision rule');
     assert.ok(r.indexOf(INAUDIBLE_LINE) === r.indexOf(NUDGE_LINE) + NUDGE_LINE.length + 1, f + ': right after the check-in line');
-    assert.equal(sha(r), RULES_SHA_WORDS, f);
+    assert.equal(sha(r), RULES_SHA[f.endsWith('free.txt') ? 'kim-free' : 'kim-quest'], f);
   }
+  assert.deepEqual(fs.readdirSync('server').filter((f) => /^rules/.test(f)).sort(), ['rules-kim-free.txt', 'rules-kim-quest.txt', 'rules.txt'], 'no other rules files: Ali\'s are deleted');
 });
 
 test('every rules file has the check-in and (inaudible) lines once, word for word', () => {
-  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) {
+  for (const p of ['kim']) for (const m of ['quest', 'free']) {
     for (const line of [NUDGE_LINE, INAUDIBLE_LINE]) assert.equal(rulesFile(p, m).split('\n').filter((l) => l === line).length, 1, `${p}-${m}`);
   }
 });
 
 test('every rules file keeps the crisis rule word for word, the AI disclosure, how to talk, the vision rule and both markers', () => {
   assert.ok(CRISIS && CRISIS.includes('Lifeline 13 11 14'));
-  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) {
+  for (const p of ['kim']) for (const m of ['quest', 'free']) {
     const r = rulesFile(p, m), at = `${p}-${m}`;
     assert.ok(r.includes(CRISIS), at + ': crisis rule');
     for (const n of ['Lifeline 13 11 14', 'Kids Helpline 1800 55 1800', 'headspace 1800 650 890', '000 if they are in danger']) assert.ok(r.includes(n), at + ': ' + n);
@@ -222,7 +250,7 @@ test('every rules file keeps the crisis rule word for word, the AI disclosure, h
 });
 
 test('the free-chat rules have no story: no arc, no voices list, no sealed prediction, and only emo, support and chips in the state', () => {
-  for (const p of ['ali', 'kim']) {
+  for (const p of ['kim']) {
     const r = rulesFile(p, 'free');
     for (const gone of ['THE ARC', 'The six voices', 'Over-thinker', 'Snooze Button', 'sealed', 'PREDICTION', 'WHAT THIS SESSION IS', 'HOW IT STARTS', '"step"', 'Leader skills']) {
       assert.ok(!r.includes(gone), `${p}: ${gone}`);
@@ -234,42 +262,32 @@ test('the free-chat rules have no story: no arc, no voices list, no sealed predi
   }
 });
 
-test("Kim's rules name her and say she is not the real Kim; Ali's do not mention Kim", () => {
+test("Kim's rules name her, say she is an AI and not the real Kim, and never mention Ali", () => {
   const LINE = 'You are an AI guide. You are not the real Kim and must never claim to be her or speak for her.';
   for (const m of ['quest', 'free']) {
-    const k = rulesFile('kim', m), a = rulesFile('ali', m);
+    const k = rulesFile('kim', m);
     assert.ok(k.startsWith('You are Kim, the on-screen guide for C-Quest'), m);
-    assert.ok(k.includes(LINE), m);
+    assert.equal(k.split('\n')[1], LINE, m + ': the persona note is the second line');
+    assert.ok(k.includes('Kim is an AI character. You are not a real person, not a coach and not a therapist, and you say so plainly if asked.'), m);
     assert.ok(!/\bAli\b/.test(k), m + ': no Ali in Kim\'s rules');
-    assert.ok(a.startsWith('You are Ali, the on-screen guide for C-Quest'), m);
-    assert.ok(!a.includes('Kim'), m);
   }
   assert.ok(rulesFile('kim', 'quest').includes('"Hey, I am Kim. How can I help you today?"'));
 });
 
-test('the rules are built from one block in the page, which the artifact uses for Ali in C-Quest only', () => {
+test('the rules are built from one block in the page, for Kim only', () => {
   const block = /\/\/ RULES-BEGIN\n([\s\S]*?)\n\s*\/\/ RULES-END/.exec(html);
   assert.ok(block, 'rules block');
   const rulesFor = new Function(block[1] + '; return rulesFor;')();
-  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) assert.equal(rulesFor(p, m) + '\n', rulesFile(p, m), `${p}-${m} is stale: rebuild`);
-  assert.match(html, /var RULES=rulesFor\('ali','quest'\);/);
-  assert.ok(!/\{\{NAME\}\}/.test(rulesFor('ali', 'quest')));
-  assert.ok(!html.includes('Free chat'), 'the artifact has no Free chat button');
-  assert.ok(!html.includes('rules-free'));
+  for (const m of ['quest', 'free']) assert.equal(rulesFor('kim', m) + '\n', rulesFile('kim', m), `kim-${m} is stale: rebuild`);
+  assert.equal(rulesFor('kim', 'quest') + '\n', fs.readFileSync('server/rules.txt', 'utf8'), 'rules.txt is Kim\'s C-Quest set');
+  for (const gone of ['ali', 'kiran', 'Ali', '__proto__', 'toString']) assert.throws(() => rulesFor(gone, 'quest'), gone);
+  assert.match(block[1], /var PERSONAS=\{\n    kim:\{name:'Kim',note:\['You are an AI guide\. You are not the real Kim and must never claim to be her or speak for her\.'\]\}/);
+  assert.ok(!/\{\{NAME\}\}/.test(rulesFor('kim', 'quest')));
+  assert.ok(!html.includes('rules-free') && !/var RULES=/.test(html), 'the page itself never sends the rules');
 });
 
 // The page side of free chat runs in a browser (checked there); this pins the parts that keep it safe and separate.
 test('free chat keeps its own history, with the same crisis check and support box as the story', () => {
-  const body = (name) => {
-    const at = html.indexOf(`function ${name}(`);
-    assert.ok(at >= 0, `${name}() not found`);
-    let depth = 0;
-    for (let i = html.indexOf('{', at); i < html.length; i++) {
-      if (html[i] === '{') depth++;
-      else if (html[i] === '}' && --depth === 0) return html.slice(at, i + 1);
-    }
-    throw new Error(`${name}() is not closed`);
-  };
   const user = body('recordFreeUser'), guide = body('recordFreeGuide'), quest = body('recordUser');
   assert.match(quest, /if\(crisis\(text\)\)\$\('supportBox'\)\.hidden=false;/);
   assert.match(user, /if\(crisis\(text\)\)\$\('supportBox'\)\.hidden=false;/);   // the same check, the same box
@@ -279,7 +297,6 @@ test('free chat keeps its own history, with the same crisis check and support bo
   assert.match(guide, /shown\(full\)/);   // Ali's text is cleaned as in the story
   assert.ok(!user.includes('S.turns') && !guide.includes('S.turns') && !guide.includes('applyState'));   // nothing reaches the story
   assert.match(html, /var FREE_KEY='cquest-free-v1'/);
-  assert.match(html, /var KEY='cquest-session-v1';/);
   for (const hook of ['getState', 'getHistory', 'addGuide']) assert.match(html, new RegExp(hook + ":function\\([^)]*\\)\\{[^\\n]*MODE==='free'"), hook);
   // a line or a state from the mode a call has just left goes to that mode (a turn that crossed a switch)
   assert.match(html, /addUser:function\(text,mode\)\{var m=modeOf\(mode\),away=m!==MODE;if\(m==='free'\)recordFreeUser\(text,away\);else recordUser\(text,away\)\}/);
@@ -291,11 +308,11 @@ test('free chat keeps its own history, with the same crisis check and support bo
 
 test('the free-chat rules keep to friendly topics for a young audience; the C-Quest rules do not change', () => {
   const LINE = 'Keep it friendly and right for a young audience: no flirting, romance or sexual talk, and no role-play as anyone else. On contested political or religious questions, give balanced views rather than taking a side.';
-  for (const p of ['ali', 'kim']) {
+  for (const p of ['kim']) {
     assert.ok(rulesFile(p, 'free').includes('\n' + LINE + '\n'), p + ' free');
     assert.ok(!rulesFile(p, 'quest').includes('young audience'), p + ' quest');
   }
-  assert.equal(sha(fs.readFileSync('server/rules.txt')), RULES_SHA_WORDS);   // the C-Quest rules are pinned above
+  assert.equal(sha(fs.readFileSync('server/rules.txt')), RULES_SHA['kim-quest']);   // the C-Quest rules are pinned above
 });
 
 // Free chat can be cleared: in the call (free mode) and after it. The page has one way to clear it, which the reset
@@ -312,36 +329,68 @@ test('free chat can be cleared: one clearFree() for the reset button and the Liv
   assert.ok(!html.includes('liveClearFree') && !html.includes('freeClearLink'), 'the artifact has none of them');
 });
 
-// One C-Quest story per guide: Ali keeps cquest-session-v1 (the cartoon chat uses it too); another guide has their own.
-test('each guide has their own C-Quest story, and their lines carry their own name', () => {
-  const m = html.match(/function storyKey\(id\)\{[^\n]*?\}(?=\s)/);
-  assert.ok(m, 'storyKey() not found');
-  const storyKey = new Function(m[0] + '; return storyKey;')();
-  assert.equal(storyKey('ali'), 'cquest-session-v1');
-  assert.equal(storyKey(undefined), 'cquest-session-v1');
-  assert.equal(storyKey('kim'), 'cquest-session-kim-v1');
-  for (const bad of ['../x', 'Kim', '', 7, '__proto__ x']) assert.equal(storyKey(bad), 'cquest-session-v1', String(bad));
-  assert.match(html, /var KEY='cquest-session-v1';/);   // the cartoon chat's, as before
-  assert.match(html, /setGuide:function\(name,id\)\{[^}]*var k=storyKey\(id\);/);
+// One story per person, with Kim. A story begun before she was the only AI professional carries on with her.
+const migrateStory = () => {
+  const m = html.match(/function migrateStory\(store\)\{[^\n]*\}(?=\n)/);
+  assert.ok(m, 'migrateStory() not found');
+  return new Function("var KEY='cquest-session-kim-v1',OLD_KEY='cquest-session-v1';" + m[0] + '; return migrateStory;')();
+};
+const fakeStore = (init = {}) => {
+  const d = new Map(Object.entries(init));
+  return { d, getItem: (k) => (d.has(k) ? d.get(k) : null), setItem: (k, v) => { d.set(k, String(v)); }, removeItem: (k) => { d.delete(k); } };
+};
+const story = (voice, started = true) => JSON.stringify({ started, turns: started ? [{ role: 'user', content: 'hi' }] : [], state: { step: 4, voice }, chips: [] });
+
+test('the story is kept under Kim\'s key, and the old key is used once when hers is empty', () => {
+  assert.match(html, /var KEY='cquest-session-kim-v1',OLD_KEY='cquest-session-v1';/);
+  assert.match(html, /try\{migrateStory\(localStorage\)\}catch\(e\)\{\}\n  var saved=load\(\);/, 'moved across before the story is read');
+  const migrate = migrateStory();
+  // an old story (begun with Ali, or before guides had their own) and none with Kim: it is Kim's now, once
+  const a = fakeStore({ 'cquest-session-v1': story('Doubter') });
+  assert.equal(migrate(a), true);
+  assert.equal(a.getItem('cquest-session-kim-v1'), story('Doubter'));
+  assert.equal(a.getItem('cquest-session-v1'), null, 'moved, not copied: it cannot come back later');
+  assert.equal(migrate(a), false, 'once');
+  // Kim already has a story: hers stays, and the old one is left alone
+  const b = fakeStore({ 'cquest-session-v1': story('Doubter'), 'cquest-session-kim-v1': story('Pleaser') });
+  assert.equal(migrate(b), false);
+  assert.equal(b.getItem('cquest-session-kim-v1'), story('Pleaser'));
+  assert.equal(b.getItem('cquest-session-v1'), story('Doubter'));
+  // "empty" is also a story that never started, or text that cannot be read
+  for (const empty of [story(null, false), 'not json', '{}', 'null']) {
+    const c = fakeStore({ 'cquest-session-v1': story('Comparer'), 'cquest-session-kim-v1': empty });
+    assert.equal(migrate(c), true, empty);
+    assert.equal(c.getItem('cquest-session-kim-v1'), story('Comparer'));
+  }
+  // nothing to move: no old story, or one that never started or cannot be read
+  for (const old of [undefined, story(null, false), 'not json']) {
+    const d = fakeStore(old === undefined ? {} : { 'cquest-session-v1': old });
+    assert.equal(migrate(d), false, String(old));
+    assert.equal(d.getItem('cquest-session-kim-v1'), null);
+  }
+  // storage that throws (private mode) is not an error
+  assert.equal(migrate({ getItem() { throw new Error('denied'); }, setItem() {}, removeItem() {} }), false);
+  // the free chat has one history, as before; lines saved with another guide's name are read without it
+  assert.match(html, /var FREE_KEY='cquest-free-v1'/);
+  assert.match(html, /\.map\(function\(t\)\{return \{role:t\.role,content:t\.content\}\}\)/);
+  assert.match(html, /function logAdd\(role,text\)\{/);
+  assert.match(html, /var guideName='Kim';/);
   assert.match(html, /function hello\(\)\{return 'Hey, I’m '\+guideName\+'\. How can I help you today\?'\}/);
-  assert.ok(!/\bHELLO\b/.test(html), 'no fixed greeting with Ali\'s name is left');
-  assert.match(html, /F\.turns\.push\(\{role:'assistant',content:say,name:guideName\}\)/);   // free chat lines keep who said them
-  const live = fs.readFileSync('live.js', 'utf8');
-  const at = live.indexOf('function begin(');
-  const g = live.indexOf('Q.setGuide(guide.name, guide.id);', at), md = live.indexOf('Q.setMode(mode);', at);
-  assert.ok(g > at && md > g, 'the guide (and so the story) is set before the mode reads it');
-  assert.match(live, /Q\.setGuide\('Ali', 'ali'\);/);   // after a call: Ali's story again
 });
 
-test('the guide picker shows the server\'s small thumbnails, never the full portraits', () => {
+test('a saved guide choice of ali or kiran is Kim: there is no picker, and the old choice is let go', () => {
+  const live = fs.readFileSync('live.js', 'utf8');
+  assert.match(live, /guide\.id = H\.guideFor\(localStorage\.getItem\('cquest-guide'\)\); localStorage\.removeItem\('cquest-guide'\);/);
+  assert.match(live, /var guide = \{ id: [^,]+, name: 'Kim' \};/);
+  assert.ok(!/cquest-session-kiran/.test(live + html), 'nothing reads or writes the old guide\'s story');
+  const at = live.indexOf('function begin(');
+  assert.ok(live.indexOf('Q.setMode(mode);', at) > at, 'the mode is set before the greeting reads the conversation');
+});
+
+test('Kim\'s picture before a call is the server\'s small thumbnail when there is one, never the full portrait', () => {
   const live = fs.readFileSync('live.js', 'utf8');
   assert.ok(!live.includes('live/models'), 'no portrait path in live.js');
-  assert.match(live, /\/\^live\\\/thumbs\\\/\[a-z0-9_-\]\+\\\.jpg\$\/\.test\(g\.image \|\| ''\)/);
+  assert.match(live, /\/\^live\\\/thumbs\\\/\[a-z0-9_-\]\+\\\.jpg\$\/\.test\(k\.image \|\| ''\)/);
   assert.match(fs.readFileSync('.gitignore', 'utf8'), /^live\/thumbs\/$/m);
-});
-
-test('a saved picker choice of the old guide, kiran, picks Kim; the old story key is left alone', () => {
-  const live = fs.readFileSync(new URL('../../live.js', import.meta.url), 'utf8');
-  assert.match(live, /choose\(saved === 'kiran' \? 'kim' : saved\)/);
-  assert.ok(!/cquest-session-kiran/.test(live + html), 'nothing reads or writes the old guide\'s story');
+  assert.match(html, /<img class="face" id="kimFace" src="kim-avatar\.jpg" width="120" height="120" alt="">/);
 });

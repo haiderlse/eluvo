@@ -8,12 +8,12 @@ const SESSION_TTL_MS = 60 * 1000; // a video session must be claimed by a socket
 const HEALTH_TTL_MS = 10_000;
 const LIST_TTL_MS = 10_000; // how long the avatar service's list of avatars is trusted
 const AVATAR_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/; // the avatar service's own id rule
-const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
-const AUTH_MESSAGE = "Ali's video service refused the server's key.";
+const BUSY_MESSAGE = 'Kim is with someone right now. Try again in a few minutes.';
+const AUTH_MESSAGE = "Kim's video service refused the server's key.";
 const AUTH_LOG = '[live] the avatar service rejected AVATAR_API_TOKEN. If the containers were started by an earlier --live run, restart them or set AVATAR_API_TOKEN in server/.env.';
 
 // defaultAvatar: the persona of a session asked for with no avatar, when the service does not say which it used.
-export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, limit, readJson, sessionTtlMs = SESSION_TTL_MS, log = console.error, defaultAvatar = 'ali' }) {
+export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, limit, readJson, sessionTtlMs = SESSION_TTL_MS, log = console.error, defaultAvatar = 'kim' }) {
   const sessions = new Map(); // id -> { claimed, timer, avatar }
   let health = { at: 0, value: false };
   let listing = { at: 0, value: null };

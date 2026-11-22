@@ -3,7 +3,7 @@
 //   node tools/start.mjs            start
 //   node tools/start.mjs --keys     ask for every key again (Enter keeps the one already saved)
 //   node tools/start.mjs --no-open  start without opening the browser
-//   node tools/start.mjs --live     also start Live Ali (photoreal face), which needs a GPU and Docker; see README.md
+//   node tools/start.mjs --live     also start Live (Kim's video calls, a photoreal face), which needs a GPU and Docker; see README.md
 // On Windows double-click start.bat; on a Mac double-click start.command. Both run this file.
 import fs from "node:fs";
 import path from "node:path";
@@ -84,12 +84,12 @@ if (process.stdin.isTTY && (askAll || !has("ANTHROPIC_API_KEY"))) {
     }
     return value;
   };
-  console.log(askAll ? "Ali needs keys to talk. Paste each one and press Enter, or press Enter alone to skip it.\nWhat you paste stays hidden.\n" : "Ali cannot reply without an Anthropic API key. Paste it and press Enter, or press Enter alone to carry on without him.\nWhat you paste stays hidden.\n");
-  const brain = await ask("ANTHROPIC_API_KEY", "Anthropic API key, for Ali's replies");
+  console.log(askAll ? "Kim needs keys to talk. Paste each one and press Enter, or press Enter alone to skip it.\nWhat you paste stays hidden.\n" : "Kim cannot reply without an Anthropic API key. Paste it and press Enter, or press Enter alone to carry on without her.\nWhat you paste stays hidden.\n");
+  const brain = await ask("ANTHROPIC_API_KEY", "Anthropic API key, for Kim's replies");
   if (brain && !brain.startsWith("sk-ant-")) console.log("    Check that one: Anthropic keys start with sk-ant-. It was saved as you gave it.");
   if (askAll) {
-    await ask("ELEVENLABS_API_KEY", "ElevenLabs API key, for his voice and hearing");
-    if (saved.ELEVENLABS_API_KEY) await ask("ELEVENLABS_VOICE_ID", "ElevenLabs Voice ID, the voice he speaks with");
+    await ask("ELEVENLABS_API_KEY", "ElevenLabs API key, for her voice and hearing");
+    if (saved.ELEVENLABS_API_KEY) await ask("ELEVENLABS_VOICE_ID", "ElevenLabs Voice ID, the voice she speaks with");
     await ask("OPENAI_API_KEY", "OpenAI API key, only if Whisper should do the hearing");
     if (saved.OPENAI_API_KEY && !saved.ELEVENLABS_API_KEY) envText = setEnv(envText, "STT_PROVIDER", "openai");
   }
@@ -114,7 +114,7 @@ const port = await started;
 const url = `http://localhost:${port}/`;
 
 console.log(`\nEluvo is running. Open ${url}`);
-console.log(`Talk to Ali at ${url}quest.html`);
+console.log(`Call Kim at ${url}quest.html`);
 console.log("Keep this window open while you use the site. Close it, or press Ctrl+C, to stop.\n");
 
 if (!args.has("--no-open")) {

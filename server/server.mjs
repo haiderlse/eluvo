@@ -1,4 +1,4 @@
-// Eluvo server: gives Ali a brain (Claude), a voice (ElevenLabs) and ears (ElevenLabs or OpenAI Whisper).
+// Eluvo server: gives Kim, the AI professional, a brain (Claude), a voice (ElevenLabs) and ears (ElevenLabs or OpenAI Whisper).
 // The API keys live here, in server/.env or the host's settings, and never reach the browser.
 // Run it on your own computer:  node tools/start.mjs  (or double-click start.bat / start.command)
 // Run it on a host:              cd server && npm install && npm start
@@ -168,7 +168,7 @@ function requireAccess(req) {
   if (result !== "ok") throw new HttpError(401, "need_code", "An access code is needed.");
 }
 
-// ---------- Ali's replies ----------
+// ---------- replies to /api/chat (no page uses it now; the call has its own brain) ----------
 const STATE_KEYS = ["step", "setting", "voice", "fits", "reply", "skill", "action", "prediction", "sealed", "support", "emo"];
 function cleanState(state) {
   const out = {};
@@ -192,7 +192,7 @@ function cleanTurns(turns) {
   if (!out.length || out[out.length - 1].role !== "user") throw new HttpError(400, "bad_request", "The last turn must be the person's message.");
   return out;
 }
-// Like cleanTurns, for a live call's history: an empty list is fine and the last turn may be Ali's.
+// Like cleanTurns, for a live call's history: an empty list is fine and the last turn may be Kim's.
 function cleanHistory(turns) {
   if (turns === undefined) return [];
   if (!Array.isArray(turns)) throw new HttpError(400, "bad_request", "history must be a list.");
@@ -244,7 +244,7 @@ async function chat(body) {
   return { text, truncated: response.stop_reason === "max_tokens" };
 }
 
-// ---------- Ali's voice ----------
+// ---------- /api/tts ----------
 async function tts(body) {
   if (!hasTts) throw new HttpError(503, "not_configured", "No voice is set up on the server.");
   const text = String(body.text || "").replace(/\s+/g, " ").trim().slice(0, 1500);
@@ -266,7 +266,7 @@ async function tts(body) {
   return { audio: j.audio_base64, mime: "audio/mpeg", starts: Array.isArray(a.character_start_times_seconds) ? a.character_start_times_seconds : null };
 }
 
-// ---------- Ali's ears ----------
+// ---------- hearing: /api/stt, and a live call's turns ----------
 async function transcribe(audio, type) {
   if (!hasStt) throw new HttpError(503, "not_configured", "Speech-to-text is not set up on the server.");
   const ext = type.includes("mp4") ? "mp4" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : type.includes("mpeg") ? "mp3" : "webm";
@@ -308,7 +308,7 @@ async function stt(req) {
   return { text: await transcribe(audio, type) };
 }
 
-// ---------- live Ali: avatar proxy (see live/proxy.mjs) ----------
+// ---------- the live call: avatar proxy (see live/proxy.mjs) ----------
 const avatar = LIVE
   ? createAvatar({ baseUrl: env.AVATAR_BASE_URL || "http://127.0.0.1:4040", token: env.AVATAR_API_TOKEN || "", name: env.AVATAR_NAME || "" })
   : null;
@@ -399,10 +399,13 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     if (pathname === "/api/health" && req.method === "GET") {
-      const live = LIVE && liveAllowed(req) && (await proxy.healthy());
+      const on = LIVE && liveAllowed(req);
+      const live = on && (await proxy.healthy());
+      // why a video call cannot run, for the page's message: Live is off here, or the avatar service is not ready yet
+      const liveWhy = live ? undefined : on ? "not_ready" : "off";
       // the guides a live call can have: on the avatar service, and with rules here
       const avatars = live ? (await proxy.avatars()).filter((a) => isPersona(a.id)).map((a) => ({ id: a.id, name: PERSONAS[a.id].name, image: THUMBS[a.id] ? `live/thumbs/${a.id}.jpg` : "" })) : undefined;
-      return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, avatars });
+      return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, liveWhy, avatars });
     }
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
     if (pathname === "/api/unlock") {
@@ -468,13 +471,13 @@ export const started = new Promise((resolve) => {
   server.listen({ port: PORT, host: HOST || undefined }, () => {
     const port = server.address().port; // the real port, which matters when PORT is 0
     console.log(`Eluvo server on http://localhost:${port}/quest.html`);
-    // Live on Claude Code does not need the key; only typing to the cartoon Ali does.
+    // A call on Claude Code does not need the key; only /api/chat does.
     const brainLine = hasChat ? "ready" : LIVE && LIVE_BRAIN === "claude-code" ? "Live replies use Claude Code; typing needs ANTHROPIC_API_KEY" : "MISSING: set ANTHROPIC_API_KEY";
-    console.log(`  Ali's brain  (Claude ${MODEL}): ${brainLine}`);
-    console.log(`  Ali's voice  (ElevenLabs):     ${hasTts ? "ready" : "off: set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID"}`);
-    console.log(`  Ali's ears   (${STT_PROVIDER || "none"}):${" ".repeat(Math.max(1, 16 - (STT_PROVIDER || "none").length))}${hasStt ? "ready" : "off: set ELEVENLABS_API_KEY or OPENAI_API_KEY"}`);
+    console.log(`  Kim's brain  (Claude ${MODEL}): ${brainLine}`);
+    console.log(`  Kim's voice  (ElevenLabs):     ${hasTts ? "ready" : "off: set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID"}`);
+    console.log(`  Kim's ears   (${STT_PROVIDER || "none"}):${" ".repeat(Math.max(1, 16 - (STT_PROVIDER || "none").length))}${hasStt ? "ready" : "off: set ELEVENLABS_API_KEY or OPENAI_API_KEY"}`);
     console.log(`  Access code: ${ACCESS_CODE ? "on" : "off"}   Allowed sites: ${ORIGINS.join(", ")}   Reachable from: ${HOST === "127.0.0.1" || HOST === "localhost" ? "this computer only" : "any computer that can reach this one"}`);
-    console.log(`  Ali's face   (Live):           ${LIVE ? `on (liveBrain: ${LIVE_BRAIN})` : LIVE_REFUSED ? "off: needs an access code" : "off"}`);
+    console.log(`  Kim's face   (Live):           ${LIVE ? `on (liveBrain: ${LIVE_BRAIN})` : LIVE_REFUSED ? "off: needs an access code" : "off"}`);
     if (LIVE_REFUSED) console.log("Live needs an access code when other computers can reach this server. Set ACCESS_CODE in server/.env.");
     resolve(port);
   });

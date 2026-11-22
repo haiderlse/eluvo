@@ -441,21 +441,21 @@ test("the Claude Code child does not inherit another Claude Code session's setti
 // ---------- a brain per persona and mode ----------
 const RULES_DIR = fileURLToPath(new URL('../', import.meta.url));
 test('rulesPath names each persona and mode file, and refuses anything else', () => {
-  assert.deepEqual(Object.keys(PERSONAS), ['ali', 'kim']);
+  assert.deepEqual(Object.keys(PERSONAS), ['kim']);   // one AI professional
   assert.deepEqual(MODES, ['quest', 'free']);
   assert.equal(PERSONAS.kim.name, 'Kim');
-  for (const p of ['ali', 'kim']) for (const m of ['quest', 'free']) {
+  for (const p of ['kim']) for (const m of ['quest', 'free']) {
     assert.equal(rulesPath(p, m), RULES_DIR + `rules-${p}-${m}.txt`);
     assert.ok(fs.existsSync(rulesPath(p, m)));
   }
-  for (const [p, m] of [['bob', 'quest'], ['ali', 'chat'], ['__proto__', 'quest'], ['toString', 'free']]) assert.throws(() => rulesPath(p, m));
+  for (const [p, m] of [['bob', 'quest'], ['ali', 'quest'], ['ali', 'free'], ['kiran', 'quest'], ['kim', 'chat'], ['__proto__', 'quest'], ['toString', 'free']]) assert.throws(() => rulesPath(p, m));
 });
 
-test('the claude-code brain is started with the rules file for its persona and mode; quest with Ali by default', async () => {
+test('the claude-code brain is started with the rules file for its persona and mode; quest with Kim by default', async () => {
   const sys = (calls) => calls[0].args[calls[0].args.indexOf('--system-prompt-file') + 1];
   const a = fakeBrain();
   await collect(a.brain.reply(turn()));
-  assert.equal(sys(a.calls), rulesPath('ali', 'quest'));
+  assert.equal(sys(a.calls), rulesPath('kim', 'quest'));
   const f = fakeBrain({}, { persona: 'kim', mode: 'free' });
   await collect(f.brain.reply(turn()));
   assert.equal(sys(f.calls), rulesPath('kim', 'free'));
@@ -464,17 +464,17 @@ test('the claude-code brain is started with the rules file for its persona and m
 test("the anthropic brain's system text is the rules file for its persona and mode", async () => {
   let seen;
   const client = { messages: { stream(params) { seen = params; return (async function* () { yield { type: 'message_stop' }; })(); } } };
-  const brain = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client, persona: 'ali', mode: 'free' });
+  const brain = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client, persona: 'kim', mode: 'free' });
   await collect(brain.reply(turn()));
-  assert.equal(seen.system, fs.readFileSync(rulesPath('ali', 'free'), 'utf8'));
+  assert.equal(seen.system, fs.readFileSync(rulesPath('kim', 'free'), 'utf8'));
   const quest = createBrain({ LLM_BACKEND: 'anthropic' }, { anthropicClient: client });
   await collect(quest.reply(turn()));
-  assert.equal(seen.system, fs.readFileSync(rulesPath('ali', 'quest'), 'utf8'));
+  assert.equal(seen.system, fs.readFileSync(rulesPath('kim', 'quest'), 'utf8'));
 });
 
 test("a restarted process hears the earlier conversation with the guide's own name", async () => {
-  assert.equal(historyText([{ role: 'assistant', content: 'Hi.' }, { role: 'user', content: 'Yo.' }]), 'EARLIER IN THIS CONVERSATION:\nAli: Hi.\nPerson: Yo.\n\n');
-  assert.equal(historyText([{ role: 'assistant', content: 'Hi.' }], 'Kim'), 'EARLIER IN THIS CONVERSATION:\nKim: Hi.\n\n');
+  assert.equal(historyText([{ role: 'assistant', content: 'Hi.' }, { role: 'user', content: 'Yo.' }]), 'EARLIER IN THIS CONVERSATION:\nKim: Hi.\nPerson: Yo.\n\n');
+  assert.equal(historyText([{ role: 'assistant', content: 'Hi.' }], 'Sam'), 'EARLIER IN THIS CONVERSATION:\nSam: Hi.\n\n');
   const { brain } = fakeBrain({ FAKE_CLAUDE_MODE: 'echo' }, { persona: 'kim', mode: 'quest' });
   const echoed = await collect(brain.reply(turn({ history: [{ role: 'assistant', content: 'Hello, I am Kim.' }], text: 'hi' })));
   assert.match(echoed, /Kim: Hello, I am Kim\./);

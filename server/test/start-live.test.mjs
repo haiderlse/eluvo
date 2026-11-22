@@ -63,11 +63,11 @@ test('bringUpLive: all ready sets LIVE=1 and the env defaults', async () => {
   assert.equal(f.deps.env.STT_PROVIDER, 'openai');
   assert.equal(f.deps.env.OPENAI_BASE_URL, 'http://127.0.0.1:8002');
   assert.equal(f.deps.env.AVATAR_BASE_URL, 'http://127.0.0.1:4040');
-  assert.equal(f.deps.env.AVATAR_NAME, 'ali');
+  assert.equal(f.deps.env.AVATAR_NAME, 'kim');
   assert.equal(f.deps.env.LLM_BACKEND, 'claude-code');
   assert.equal(f.deps.env.WHISPER_MODEL, 'Systran/faster-whisper-small.en'); // the model the compose file loads
   assert.ok(f.calls.some((c) => c.startsWith('docker compose -f') && c.endsWith('up -d')));
-  assert.ok(f.lines.some((l) => l.includes("Ali's face (Live): ready")));
+  assert.ok(f.lines.some((l) => l.includes("Kim's face (Live): ready")));
 });
 
 test('bringUpLive: waits for Whisper on 8002 by default', async () => {
@@ -288,13 +288,13 @@ test('server: without a code, Live answers only this computer itself', async () 
   }
 });
 
-test('server: with Live on Claude Code and no API key, the start-up lines do not say Ali cannot reply', async () => {
+test('server: with Live on Claude Code and no API key, the start-up lines do not say Kim cannot reply', async () => {
   await boot({ HOST: '127.0.0.1', ACCESS_CODE: '', LLM_BACKEND: 'claude-code' });
   await new Promise((r) => setTimeout(r, 50));
   const out = bootOutput();
   assert.ok(!out.includes('MISSING'), out);
   assert.match(out, /typing needs ANTHROPIC_API_KEY/);
-  assert.match(out, /Ali's face +\(Live\): +on \(liveBrain: claude-code\)/);
+  assert.match(out, /Kim's face +\(Live\): +on \(liveBrain: claude-code\)/);
 });
 
 test('server: with Live on the Anthropic API and no key, the brain line still says the key is missing', async () => {

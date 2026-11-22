@@ -372,7 +372,7 @@
         });
       }).catch(function (e) {
         turnLoading = null;
-        console.warn('Live: no end-of-turn model, so Ali waits for a plain pause (' + ((e && e.message) || 'error') + ')');
+        console.warn('Live: no end-of-turn model, so Kim waits for a plain pause (' + ((e && e.message) || 'error') + ')');
         return null;
       });
     }

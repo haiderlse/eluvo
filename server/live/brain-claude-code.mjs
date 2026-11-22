@@ -52,7 +52,7 @@ export function buildArgs(env, rulesPath = RULES_PATH) {
 
 // rulesPath: the system prompt file, fixed for the life of every process (a mode switch makes a new brain).
 // name: the guide's name, for the earlier conversation replayed into a fresh process.
-export function createClaudeCodeBrain(env, { spawn = nodeSpawn, rulesPath = RULES_PATH, name = 'Ali' } = {}) {
+export function createClaudeCodeBrain(env, { spawn = nodeSpawn, rulesPath = RULES_PATH, name = 'Kim' } = {}) {
   let proc = null; // { child, fresh }
   let cwd = null; // one empty scratch directory, reused across respawns, removed on close()
   let turn = null; // the reply in flight

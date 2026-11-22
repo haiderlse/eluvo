@@ -55,7 +55,7 @@ export function parseNudgeMs(v) {
   const n = Number(s);
   return n <= 60000 ? n : NUDGE_MS;
 }
-const BUSY_MESSAGE = 'Ali is with someone right now. Try again in a few minutes.';
+const BUSY_MESSAGE = 'Kim is with someone right now. Try again in a few minutes.';
 
 const logError = (err) => console.error('[live] handler error:', err?.name, err?.code || '');
 
@@ -74,7 +74,7 @@ function b64(value, { required }) {
 //         claimSession(id), releaseSession(id), avatarOf(id) (the persona a video session was made for), isLive(),
 //         speedMapFor?(persona) (that guide's speed per mood; none: the session's own default), authMs?, pingMs?,
 //         maxCallMs?, switchMs? }
-// start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'ali' (default) | 'kim' }. A call keeps its persona;
+// start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'kim' (the one AI professional, and the default) }. A call keeps its persona;
 // its mode can change with { type: 'mode', value, state, history, frame }.
 // One line of counts when a call ends: numbers and reason names only.
 function callLine(c) {
@@ -133,7 +133,7 @@ export function attachLive(server, deps) {
     let unlogged = null; // the turn whose timing line is not printed yet
     let greeted = false;
     let mode = 'quest'; // C-Quest or free chat: which rules the brain has, and which greeting
-    let persona = 'ali';
+    let persona = 'kim';
     let lastSwitch = -Infinity;
     // one timing line per turn: when Ali starts speaking, or when the turn ends without that
     const logTurn = () => {
@@ -193,7 +193,7 @@ export function attachLive(server, deps) {
     function start(msg) {
       if (session) throw bad('already started');
       const want = msg.mode === undefined ? 'quest' : msg.mode;
-      const who = msg.avatar === undefined ? 'ali' : msg.avatar;
+      const who = msg.avatar === undefined ? 'kim' : msg.avatar;
       if (!isMode(want) || !isPersona(who)) throw bad('mode or avatar');
       // the persona must be the face the video session was made with (the proxy checked that one against the service)
       const made = deps.avatarOf?.(msg.avatarSessionId);
@@ -216,7 +216,7 @@ export function attachLive(server, deps) {
         deps.avatar.close(sessionId).catch(() => {}); // do not leak the video session
         deps.releaseSession(sessionId);
         sessionId = null;
-        fail('server_error', 'Ali is not available right now.');
+        fail('server_error', 'Kim is not available right now.');
         ws.close(1011, 'brain');
         return;
       }

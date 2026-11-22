@@ -67,9 +67,9 @@ export function parseFrameEvery(v) {
 export const parseFrameHello = (v) => String(v ?? '').trim() !== '0';
 
 const MSG = {
-  busy: 'Ali is with someone right now. Try again in a few minutes.',
-  video: "Ali's video had a problem.",
-  brain: 'Ali could not answer just then. Try again.',
+  busy: 'Kim is with someone right now. Try again in a few minutes.',
+  video: "Kim's video had a problem.",
+  brain: 'Kim could not answer just then. Try again.',
   stt: 'I could not hear that. Try again.',
   paused: 'The call is paused.',
 };

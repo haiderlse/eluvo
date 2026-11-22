@@ -29,6 +29,9 @@
   var MODES = { quest: 1, free: 1 };
 
   var MAX_TEXT = 300, MAX_CHIPS = 3, CHIP_CHARS = 60;   // a tapped reply: the server takes up to 300 characters
+  // There is one AI professional, Kim. A choice saved by an older page (ali, or kiran before her) is Kim now.
+  var GUIDE = 'kim';
+  function guideFor() { return GUIDE; }
 
   // A story's chips: up to three short strings, each a button whose label is also what it sends. One that is too long
   // is cut at a word (its label then ends in an ellipsis).
@@ -79,7 +82,7 @@
   function createCallState(o) {
     var q = o.q, send = o.send, ui = o.ui, now = o.now || Date.now, openers = o.openers || function () { return []; };
     var setT = o.setTimeout || function (f, ms) { return setTimeout(f, ms); }, clearT = o.clearTimeout || function (id) { clearTimeout(id); };
-    var COPY = copyFor(typeof o.name === 'string' && o.name ? o.name : 'Ali'), NOTE = notesFor(COPY);
+    var COPY = copyFor(typeof o.name === 'string' && o.name ? o.name : 'Kim'), NOTE = notesFor(COPY);
     // srv: what the server last said Ali is doing. audible: his voice is playing right now (avatar events).
     // ignoring: we interrupted him, so replies still in flight belong to the cut turn until the next transcript.
     // talking: voice detection heard something (the first flicker). realTalking: it has lasted long enough to be speech;
@@ -589,7 +592,7 @@
     };
   }
 
-  var api = { createCallState: createCallState };
+  var api = { createCallState: createCallState, guideFor: guideFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') root.LiveHelpers = Object.assign(root.LiveHelpers || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

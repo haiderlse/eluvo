@@ -281,7 +281,7 @@ test('second live socket gets busy', async () => {
   const second = await openCall(server);
   second.c.send({ type: 'start', avatarSessionId: second.sid });
   const e = await second.c.next(ofType('error'));
-  assert.deepEqual(e, { type: 'error', code: 'busy', message: 'Ali is with someone right now. Try again in a few minutes.' });
+  assert.deepEqual(e, { type: 'error', code: 'busy', message: 'Kim is with someone right now. Try again in a few minutes.' });
   await second.c.closed;
   first.c.send({ type: 'hello', state: {}, history: [], frame: FRAME });
   assert.deepEqual((await first.c.next(ofType('story'))).state, { step: 1 });
@@ -374,7 +374,7 @@ test('an avatar service with no free session gives the client busy, without the 
   const { server } = await liveStack({ avatarOpts: { sessionBusy: true } });
   const r = await post(server, '/avatar/sessions');
   assert.equal(r.status, 409);
-  assert.deepEqual(r.json, { error: 'busy', message: 'Ali is with someone right now. Try again in a few minutes.' });
+  assert.deepEqual(r.json, { error: 'busy', message: 'Kim is with someone right now. Try again in a few minutes.' });
   assert.ok(!r.text.includes(TOKEN));
 });
 
@@ -382,7 +382,7 @@ test('an avatar service that refuses the token gives 502 avatar_auth, not need_c
   const { server } = await liveStack({ avatarOpts: { unauthorized: true } });
   const r = await post(server, '/avatar/sessions');
   assert.equal(r.status, 502);
-  assert.deepEqual(r.json, { error: 'avatar_auth', message: "Ali's video service refused the server's key." });
+  assert.deepEqual(r.json, { error: 'avatar_auth', message: "Kim's video service refused the server's key." });
 });
 
 test('DELETE closes an unclaimed video session upstream and refuses unknown or claimed ones', async () => {
@@ -790,7 +790,7 @@ test('pace slow multiplies the speed on the next /say, and normal puts it back',
   c.send({ type: 'pace', value: 'normal' });
   c.send(textMsg('Go on'));
   await collectTurn(c);
-  assert.deepEqual(speeds(), [0.972, 1.08]); // the fake replies warm, 1.08 by default
+  assert.deepEqual(speeds(), [0.945, 1.05]); // the fake replies warm: 1.08, scaled to Kim's pace (1.05 / 1.08); slow is 0.9 of it
 });
 
 test('pause_call and resume_call set the avatar paused and listening', async () => {
@@ -877,18 +877,18 @@ async function openAs(server, avatar) {
   return { c, sid };
 }
 
-test('start picks the rules: C-Quest with Ali by default, free chat with mode free', async () => {
+test('start picks the rules: C-Quest with Kim by default, free chat with mode free', async () => {
   const { server } = await liveStack({ env: RULES_ENV });
   const a = await openCall(server);
   a.c.send({ type: 'start', avatarSessionId: a.sid });
   greet(a.c);
-  assert.equal(await rulesOf(a.c), 'rules-ali-quest.txt');
+  assert.equal(await rulesOf(a.c), 'rules-kim-quest.txt');
   a.c.ws.close();
   await a.c.closed;
   const b = await openCall(server);
   b.c.send({ type: 'start', avatarSessionId: b.sid, mode: 'free' });
   greet(b.c);
-  assert.equal(await rulesOf(b.c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(b.c), 'rules-kim-free.txt');
 });
 
 test('a bad mode on start gets bad_request and does not use up the video session', async () => {
@@ -900,7 +900,7 @@ test('a bad mode on start gets bad_request and does not use up the video session
   }
   c.send({ type: 'start', avatarSessionId: sid, mode: 'free' });
   greet(c);
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
 });
 
 test('a mode switch says mode, then greets with the other rules; the turns after it use them too', async () => {
@@ -908,16 +908,16 @@ test('a mode switch says mode, then greets with the other rules; the turns after
   const { c, sid } = await openCall(server);
   c.send({ type: 'start', avatarSessionId: sid });
   greet(c);
-  assert.equal(await rulesOf(c), 'rules-ali-quest.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-quest.txt');
   await c.next(isListening);
   c.drain();
   c.send({ type: 'mode', value: 'free', state: { emo: 'warm', support: false }, history: [{ role: 'user', content: 'hi' }], frame: FRAME });
   assert.deepEqual(await c.next(), { type: 'mode', value: 'free', ok: true });
   assert.deepEqual(await c.next(), { type: 'state', state: 'thinking' });   // a greeting: no transcript
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
   await c.next(isListening);
   c.send(textMsg('tell me about space'));
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
 });
 
 test('a switch to the mode already on is answered with the mode, not ok, and is not counted', async () => {
@@ -932,10 +932,10 @@ test('a switch to the mode already on is answered with the mode, not ok, and is 
   await sleepMs(200);
   assert.deepEqual(c.drain(), []);
   c.send(textMsg('one'));   // 4
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
   await c.next(isListening);
   c.send(textMsg('two'));   // 5
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
 });
 
 test('a second switch within 5 s is refused with rate_limited then listening, and the mode stays', async () => {
@@ -953,7 +953,7 @@ test('a second switch within 5 s is refused with rate_limited then listening, an
   assert.deepEqual(await c.next(), LISTENING);
   assert.deepEqual(await c.next(), { type: 'mode', value: 'free', ok: false });
   c.send(textMsg('still free?'));
-  assert.equal(await rulesOf(c), 'rules-ali-free.txt');
+  assert.equal(await rulesOf(c), 'rules-kim-free.txt');
 });
 
 test('a switch counts against the daily limit; refused, it changes nothing', async () => {
@@ -1021,7 +1021,7 @@ test("an avatar session for Kim: the service is asked for kim, and the brain get
   c.send({ type: 'start', avatarSessionId: sid, avatar: 'kim', mode: 'free' });
   greet(c);
   assert.equal(await rulesOf(c), 'rules-kim-free.txt');
-  // Kim's pace: the mood speeds scaled by her speed in live/avatars.json (1.05) over Ali's (1.08)
+  // Kim's pace: the mood speeds scaled by her speed in live/avatars.json (1.05) over the base they were tuned at (1.08)
   await until(() => avatar.calls.some((x) => x.path === `/v1/sessions/${sid}/say`));
   assert.deepEqual(avatar.calls.filter((x) => x.path === `/v1/sessions/${sid}/say`).map((x) => x.body.speed), [1.05]);
   await c.next(isListening);
@@ -1042,14 +1042,14 @@ test('start refuses an unknown avatar, or one that is not the video session\'s, 
 });
 
 test('the proxy refuses an avatar the service does not list, one with no rules, and a malformed one, without asking for a session', async () => {
-  const { server, avatar } = await liveStack({ avatarOpts: { avatars: ['ali', 'zed'] } });
-  for (const bad of ['kim', 'zed', 'Bob!', '', 7, '../x']) {
+  const { server, avatar } = await liveStack({ avatarOpts: { avatars: ['kim', 'zed'] } });
+  for (const bad of ['ali', 'kiran', 'zed', 'Bob!', '', 7, '../x']) {   // ali is gone: no rules, so no session
     const r = await post(server, '/avatar/sessions', { avatar: bad });
     assert.equal(r.status, 400, String(bad));
     assert.equal(r.json.error, 'bad_request');
   }
   assert.ok(!avatar.calls.some((x) => x.method === 'POST' && x.path === '/v1/sessions'));
-  assert.equal((await post(server, '/avatar/sessions', { avatar: 'ali' })).status, 200);
+  assert.equal((await post(server, '/avatar/sessions', { avatar: 'kim' })).status, 200);
   assert.equal((await post(server, '/avatar/sessions')).status, 200);   // none: the default, as before
 });
 
@@ -1057,31 +1057,45 @@ test('health lists the avatars a call can have: on the service and with rules; w
   const { server } = await liveStack({ avatarOpts: { avatars: ['ali', 'kim', 'zed'] } });
   const h = await (await fetch(server.http + '/api/health')).json();
   assert.equal(h.live, true);
-  assert.deepEqual(h.avatars, [{ id: 'ali', name: 'Ali', image: '' }, { id: 'kim', name: 'Kim', image: '' }]);
+  assert.deepEqual(h.avatars, [{ id: 'kim', name: 'Kim', image: '' }], 'Kim only, even when the service still lists ali');
+  assert.equal('liveWhy' in h, false, 'no reason when a call can run');
 });
 
-test('the picker gets a small face thumbnail per guide, made at start-up from the portrait, and never the portrait', { skip: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0 && 'no ffmpeg' }, async () => {
+test('health says why a video call cannot run: the avatar service is not ready, or Live is off', async () => {
+  const { server, avatar } = await liveStack();
+  avatar.setReady(false);   // before the server first asks it
+  const h = await (await fetch(server.http + '/api/health')).json();
+  assert.equal(h.live, false);
+  assert.equal(h.liveWhy, 'not_ready');
+  assert.equal(h.avatars, undefined);
+  const off = await startServer({ LIVE: '0' });
+  const o = await (await fetch(off.http + '/api/health')).json();
+  assert.equal(o.live, false);
+  assert.equal(o.liveWhy, 'off');
+});
+
+test('the call page gets a small thumbnail of Kim\'s face, made at start-up from the portrait, and never the portrait', { skip: spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status !== 0 && 'no ffmpeg' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-portraits-'));
   cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
   const portraits = path.join(dir, 'portraits');
   fs.mkdirSync(portraits);
-  assert.equal(spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=1280x720', '-frames:v', '1', path.join(portraits, 'ali.png')]).status, 0);
+  assert.equal(spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=1280x720', '-frames:v', '1', path.join(portraits, 'kim.png')]).status, 0);
   const { server } = await liveStack({ env: { AVATAR_PORTRAITS_DIR: portraits, AVATAR_THUMBS_DIR: path.join(dir, 'thumbs') } });
   const h = await (await fetch(server.http + '/api/health')).json();
-  assert.deepEqual(h.avatars, [{ id: 'ali', name: 'Ali', image: 'live/thumbs/ali.jpg' }, { id: 'kim', name: 'Kim', image: '' }]);
-  const r = await fetch(server.http + '/live/thumbs/ali.jpg');
+  assert.deepEqual(h.avatars, [{ id: 'kim', name: 'Kim', image: 'live/thumbs/kim.jpg' }]);
+  const r = await fetch(server.http + '/live/thumbs/kim.jpg');
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'image/jpeg');
   const { jpegSize } = await import('../live/portraits.mjs');
   assert.deepEqual(jpegSize(Buffer.from(await r.arrayBuffer())), { width: 160, height: 160 });
-  for (const p of ['/live/thumbs/kim.jpg', '/live/thumbs/ALI.jpg', '/live/thumbs/ali.png', '/live/models/avatars/ali.png']) {
+  for (const p of ['/live/thumbs/ali.jpg', '/live/thumbs/KIM.jpg', '/live/thumbs/kim.png', '/live/models/avatars/kim.png']) {
     const x = await fetch(server.http + p);
     assert.equal(x.status, 404, p);
     await x.arrayBuffer();
   }
 });
 
-// /api/chat (the typed chat with the cartoon Ali) keeps Ali's C-Quest rules, whatever a live call does.
+// /api/chat (no page uses it now) keeps the C-Quest rules, Kim's, whatever a live call does.
 test('/api/chat still sends the C-Quest rules as the system text', async () => {
   let system = null;
   const api = http.createServer((req, res) => {

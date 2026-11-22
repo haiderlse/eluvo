@@ -1,6 +1,6 @@
 // What `node tools/start.mjs --live` does before the server starts. Every outside effect is passed in, so the
 // decisions can be tested without Docker. It never throws for an expected problem: it says why and returns
-// { live: false }, and the cartoon Ali starts as usual.
+// { live: false }, and the site starts without video calls (the call page then says they are off).
 import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,15 +22,15 @@ export const defaultsFor = (port) => ({
   STT_PROVIDER: "openai",
   OPENAI_BASE_URL: `http://127.0.0.1:${port}`,
   AVATAR_BASE_URL: "http://127.0.0.1:4040",
-  AVATAR_NAME: "ali",
+  AVATAR_NAME: "kim",
   LLM_BACKEND: "claude-code",
   WHISPER_MODEL: "Systran/faster-whisper-small.en", // the model live/docker-compose.live.yml loads
-  // Measured on Ali's portrait 2026-11-19 (live/README.md); classes 1, 2 and 6 halve his head movement.
+  // Measured on the first portrait 2026-11-19 (live/README.md); classes 1, 2 and 6 halve the head movement.
   AVATAR_EMO_MAP: "neutral:4,warm:7,happy:7,concerned:4,surprised:3",
 });
 const WAIT_MS = 900_000;
 const PROGRESS_MS = 30_000;
-const LABELS = { kokoro: "Kokoro (his voice)", whisper: "Whisper (his hearing)", avatar: "the avatar (his face)" };
+const LABELS = { kokoro: "Kokoro (her voice)", whisper: "Whisper (her hearing)", avatar: "the avatar (her face)" };
 
 // Which Compose is installed: the plugin (`docker compose`) or the standalone `docker-compose` program.
 function detectCompose(run) {
@@ -44,7 +44,7 @@ function detectCompose(run) {
 export async function bringUpLive({ run, waitForParts, exists, log, env, saved = {} }) {
   const off = (why) => {
     log(why);
-    log("Starting without Live. The cartoon Ali still works.");
+    log("Starting without Live. Kim cannot take video calls until it is on.");
     env.LIVE = "0";
     return { live: false, why };
   };
@@ -57,17 +57,17 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
     const r = run(process.execPath, [path.join(root, "tools", "live", "fetch-vad.mjs")]);
     if (r.status !== 0) return off("Live could not get its voice-detection files, so it cannot start. Check your internet connection, then try again.");
   }
-  // The end-of-turn model is optional: without it Ali waits for a plain pause before answering, as before.
+  // The end-of-turn model is optional: without it Kim waits for a plain pause before answering, as before.
   const turnDir = path.join(root, "vendor", "turn");
   if (!Object.keys(TURN_HASHES).every((name) => exists(path.join(turnDir, name)))) {
     log("Live: fetching the end-of-turn model (one time)...");
     const r = run(process.execPath, [path.join(root, "tools", "live", "fetch-turn.mjs")]);
-    if (r.status !== 0) log("Live could not get its end-of-turn model, so Ali will wait for a plain pause before answering. To add it later, run: node tools/live/fetch-turn.mjs");
+    if (r.status !== 0) log("Live could not get its end-of-turn model, so Kim will wait for a plain pause before answering. To add it later, run: node tools/live/fetch-turn.mjs");
   }
 
   if (run("docker", ["--version"]).status !== 0) return off("Live needs Docker, and Docker was not found on this computer. Install Docker with the NVIDIA runtime, then try again.");
 
-  log("Live: starting Ali's face, voice and hearing with Docker.");
+  log("Live: starting Kim's face, voice and hearing with Docker.");
   log("The first start builds engines and takes 5 to 15 minutes. Later starts are much quicker.");
   // Compose reads its settings from the environment, so the owner's server/.env values must be passed to it.
   // The avatar container shares the computer's network, so it always gets a password: a random one for this run if none is set.
@@ -96,6 +96,6 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
     if (!env[key] && !saved[key]) env[key] = value;
   }
   env.LIVE = "1";
-  log("Ali's face (Live): ready");
+  log("Kim's face (Live): ready");
   return { live: true };
 }

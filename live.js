@@ -1,45 +1,49 @@
-// Live Ali: a photoreal video call with Ali on the Eluvo website. The page (artifact/c-quest.html) exposes
-// window.CQuest; this file adds the camera, the hands-free microphone, the WebRTC video and the live socket.
+// The call with Kim, Eluvo's AI professional: a photoreal video call on the Eluvo website. The page
+// (artifact/c-quest.html) exposes window.CQuest; this file adds the camera, the hands-free microphone, the WebRTC
+// video and the live socket. There is no text-only chat: when video cannot run, the page says why.
 // The message and turn logic is in live-state.js, the camera and voice detection in live-media.js.
 // Privacy: nothing here is stored. Audio and camera pictures are held in memory just long enough to send.
 (function () {
   'use strict';
   var Q = window.CQuest, M = window.LiveMedia, H = window.LiveHelpers;
-  if (!Q || !M || !H || !H.createCallState || !H.normalizeIceServers) return;   // standalone artifact, or a scripts failure: the page stays as it was
+  if (!Q || !M || !H || !H.createCallState || !H.normalizeIceServers) return;   // a scripts failure: the page stays as it was
   var $ = function (id) { return document.getElementById(id); };
   var ENDED = { code: 'ended' };   // not an error: the call was ended while it was still being set up
   var TXT = {
-    noMedia: 'Live needs your camera and microphone. You can keep talking to Ali in text.',
-    setup: 'Live mode needs one more setup step on this computer. Run: node tools/live/fetch-vad.mjs',
+    // video cannot run: what is wrong and how to fix it. The Call button is the way to try again.
+    noMedia: 'Kim needs your camera and microphone for a video call. Allow both for this site (the camera icon in the address bar, or your phone’s settings for this browser), then try again.',
+    noRtc: 'This browser can’t make a video call from this page. Open Eluvo in a current Chrome, Edge or Safari, at an https address, then try again.',
+    setup: 'Video calls need one more setup step on this computer. Run: node tools/live/fetch-vad.mjs',
+    again: ' Try again in a moment.',
     pill: { connecting: 'Connecting', listening: 'Listening', thinking: '{name} is thinking…', speaking: '{name} is speaking', muted: 'Muted', paused: 'Paused' },
-    mode: { quest: 'C-Quest', free: 'Free chat' }
+    mode: { quest: 'C-Quest', free: 'Free chat' },
+    call: 'Call Kim', retry: 'Try the call again', starting: 'Starting the call…'
   };
-  // The guides a call can have come from the server (the avatars on the avatar service that have rules). self: for
-  // the headphones notice. The choice is remembered in this browser.
-  var SELF = { ali: 'himself', kim: 'herself' }, GUIDE_KEY = 'cquest-guide';
-  var guides = [], guide = { id: '', name: 'Ali' };
+  // One AI professional. A choice saved by an older page (ali, or kiran) is Kim now, and the old key is let go.
+  var guide = { id: H.guideFor ? H.guideFor(null) : 'kim', name: 'Kim' };
+  try { guide.id = H.guideFor(localStorage.getItem('cquest-guide')); localStorage.removeItem('cquest-guide'); } catch (e) {}
   var MOOD = { listening: 'listening', thinking: 'thinking', speaking: 'talking', connecting: 'idle', muted: 'idle', paused: 'idle' };
   var health = null, call = null;
-  var btn = $('liveBtn'), video = $('liveVideo'), audio = $('liveAudio'), selfView = $('selfView');
+  var btn = $('liveBtn'), btnTxt = $('liveBtnTxt'), video = $('liveVideo'), audio = $('liveAudio'), selfView = $('selfView');
   var pill = $('livePill'), stage = $('liveStage'), muteBtn = $('liveMute'), chipsEl = $('liveChips');
   var repeatBtn = $('liveRepeat'), slowBtn = $('liveSlow'), pauseBtn = $('livePause');
+  function pickedMode() {   // the call chosen before it starts: C-Quest or Free chat
+    var r = document.querySelector('input[name="callMode"]:checked');
+    return r && r.value === 'free' ? 'free' : 'quest';
+  }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  // Free chat: a second start button beside Start C-Quest, and in the call a switch to the other mode and a mode tag.
-  // They are made here, so the standalone artifact (which has no live.js) has none of them.
-  var freeBtn = el('button', 'tool', 'Free chat');
-  freeBtn.type = 'button'; freeBtn.id = 'liveFreeBtn'; freeBtn.hidden = true; freeBtn.setAttribute('data-livestart', '');
-  btn.parentNode.insertBefore(freeBtn, btn.nextSibling);
+  // In the call: a switch to the other mode and a mode tag. They are made here, with the Clear free chat buttons.
   var modeBtn = el('button', 'sbtn', 'Free chat');
   modeBtn.type = 'button'; modeBtn.id = 'liveMode'; modeBtn.disabled = true;
   $('liveEnd').parentNode.insertBefore(modeBtn, $('liveEnd'));
   var nameTag = stage.querySelector('.nametag'), modeTag = el('span', 'modetag', TXT.mode.quest);
   modeTag.id = 'liveModeTag';
   nameTag.parentNode.insertBefore(modeTag, nameTag.nextSibling);
-  // Clear free chat: on the live stage and in the transcript while a call is in free chat, and after a call a small link
-  // beside the start buttons while a free chat is saved in this browser. Each asks for a second tap.
+  // Clear free chat: on the live stage and in the transcript while a call is in free chat, and outside a call a small
+  // link under the Call button while a free chat is saved in this browser. Each asks for a second tap.
   var clearBtns = [mkClear('liveClearFree', 'pill', 'Clear free chat', $('liveLogBtn')),
     mkClear('logClearFree', 'pill', 'Clear free chat', $('logClose')),   // in the dialog's header, beside Close
-    mkClear('freeClearLink', 'freeclear', 'Clear free chat history', $('helpBtn'))];
+    mkClear('freeClearLink', 'freeclear', 'Clear free chat history', $('preLinksEnd'))];
   clearBtns[1].style.marginLeft = 'auto';
   function mkClear(id, cls, text, before) {
     var b = el('button', cls, text);
@@ -69,10 +73,11 @@
   }
 
   function note(t) { var n = $('liveNote'); n.textContent = t || ''; n.hidden = !t; }
+  function label(t) { if (btnTxt) btnTxt.textContent = t; }   // the Call button: Call Kim, Starting…, or Try the call again
   function send(c, msg) { if (!c.ended && c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)); }
   function check(c) { if (c.ended) throw ENDED; }
 
-  function show(c) {   // the pill: what Ali is doing right now (speaking until his whole reply is said), or the mode a switch is going to (it is aria-live)
+  function show(c) {   // the pill: what Kim is doing right now (speaking until his whole reply is said), or the mode a switch is going to (it is aria-live)
     var s = c.st.s.paused ? 'paused' : c.muted ? 'muted' : c.st.speaking() ? 'speaking' : c.st.s.srv;
     pill.textContent = c.st.s.switching ? 'Switching to ' + TXT.mode[c.st.s.mode] + '…' : (TXT.pill[s] || TXT.pill.listening).replace('{name}', guide.name);
     stage.dataset.mood = MOOD[s] || 'idle';
@@ -86,42 +91,14 @@
     if (call === c && c.st) show(c);   // not while the call state is still being made (it draws at once)
   }
 
-  // ---------- the guide: Ali or Kim, chosen before a call ----------
-  function nameGuide(g) {   // the page, the live stage, the notices and the title use the chosen name
-    guide = g;
-    nameTag.firstChild.nodeValue = g.name + ' ';
-    stage.setAttribute('aria-label', 'Live video call with ' + g.name + ', your AI guide');
-    var fine = stage.querySelectorAll('.livefine');
-    if (fine.length > 1) fine[1].textContent = 'Use headphones so ' + g.name + ' doesn’t hear ' + (SELF[g.id] || 'themselves') + '.';
-    document.title = 'Talk to ' + g.name + ' · Eluvo C-Quest';
+  // ---------- before a call: her picture, and the mode picked ----------
+  function showFace(list) {   // the server's small thumbnail of her face, when it has one (never the portrait)
+    var k = list.filter(function (a) { return a.id === guide.id; })[0], img = $('kimFace');
+    if (k && img && /^live\/thumbs\/[a-z0-9_-]+\.jpg$/.test(k.image || '')) img.src = Q.url(k.image);
   }
-  function choose(id) {
-    var g = guides.filter(function (x) { return x.id === id; })[0] || guides[0];
-    if (!g) return;
-    nameGuide(g);
-    try { localStorage.setItem(GUIDE_KEY, g.id); } catch (e) {}
-    Array.prototype.forEach.call(document.querySelectorAll('#livePick .who'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.id === g.id)); });
-  }
-  function drawPicker(list) {   // a small portrait and the name of each guide, beside the start buttons
-    guides = list;
-    if (list.length < 2) { if (list[0]) nameGuide(list[0]); return; }
-    var box = el('div', 'livepick');
-    box.id = 'livePick'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Choose who to talk to'); box.setAttribute('data-livestart', ''); box.hidden = true;
-    list.forEach(function (g) {
-      var b = el('button', 'who');
-      b.type = 'button'; b.dataset.id = g.id; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', 'Talk to ' + g.name);
-      if (/^live\/thumbs\/[a-z0-9_-]+\.jpg$/.test(g.image || '')) {   // the server's small face thumbnail, never the portrait
-        var img = el('img'); img.src = Q.url(g.image); img.alt = ''; img.width = 30; img.height = 30; b.appendChild(img);
-      }
-      b.appendChild(el('span', '', g.name));
-      b.addEventListener('click', function () { if (!call) choose(g.id); });
-      box.appendChild(b);
-    });
-    btn.parentNode.insertBefore(box, btn);
-    var saved = null;
-    try { saved = localStorage.getItem(GUIDE_KEY); } catch (e) {}
-    choose(saved === 'kiran' ? 'kim' : saved);   // Kim replaced Kiran: a saved choice of the old guide picks Kim
-  }
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="callMode"]'), function (r) {
+    r.addEventListener('change', function () { if (!call) { Q.setMode(pickedMode()); drawClear(); } });   // the transcript and the story follow the choice
+  });
 
   function drawChips(c, list) {   // the reply buttons: live-state.js decides which, and when
     var focused = chipsEl.contains(document.activeElement);   // removing a focused button would drop keyboard focus
@@ -141,7 +118,8 @@
     pauseBtn.disabled = !on.pause; slowBtn.disabled = !on.pace; repeatBtn.disabled = !on.repeat;
   }
 
-  // ---------- Ali's video: WebRTC, receive only ----------
+
+  // ---------- Kim's video: WebRTC, receive only ----------
   function postJson(path, body) {
     return Q.fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
       .then(function (r) {
@@ -280,7 +258,7 @@
       var level = info && info.level, why = H.dropReason({ wanted: wanted, samples: samples.length, level: level });
       levels.settle(!why && !c.muted && !c.ended);   // only a turn that is sent is the person's: the rest is the room
       if (c.muted || c.ended) return;
-      // a voice further away, a backchannel or a noise over Ali, or under 0.2 s, is not a turn: the server only counts why
+      // a voice further away, a backchannel or a noise over Kim, or under 0.2 s, is not a turn: the server only counts why
       if (why) {
         var path = why === 'background' ? 'level' : why === 'too_short' ? 'short_clip' : 'not_wanted';
         send(c, { type: 'dropped', reason: why, diag: diag(path, info && info.stats, guide, level) });
@@ -291,7 +269,7 @@
       if (samples.length > cap) samples = samples.subarray(samples.length - cap);
       M.grabFrame(selfView).then(function (frame) {
         if (c.ended || c.muted) return;
-        // Ali is still thinking about the last turn: this one goes on from it, so both go as one turn (the server drops
+        // Kim is still thinking about the last turn: this one goes on from it, so both go as one turn (the server drops
         // the old one), unless together they would pass the cap
         var joined = c.held && c.st.canMerge() ? H.joinClips(c.held.samples, samples, 16000) : null;
         if (!c.st.turnSent(!!joined)) { send(c, { type: 'dropped', reason: 'paused' }); return; }   // paused while the picture was taken
@@ -326,7 +304,7 @@
   }
   function end(c, message, needCode) {   // safe to call twice, and at any point of the set-up
     if (!c || c.ended) return;
-    c.st.end();   // marks the call ended, and saves what Ali had started to say
+    c.st.end();   // marks the call ended, and saves what Kim had started to say
     c.ended = true;
     forget(c);   // the last turn's audio is let go
     release(c);
@@ -339,23 +317,23 @@
     [video, audio, selfView].forEach(function (el) { el.srcObject = null; });
     M.clearFrame();
     if (call === c) call = null;
-    btn.disabled = freeBtn.disabled = false;
+    btn.disabled = false;
     resetControls();
     modeBtn.disabled = true;
-    Q.setMode('quest');   // the page itself (the typed chat and the story panel) is C-Quest with Ali, and his story
-    Q.setGuide('Ali', 'ali');
+    Q.setMode(pickedMode());   // the page shows the conversation of the call picked for next time
     Q.setLiveActive(false);
     drawClear();
     note(message || '');
+    label(message ? TXT.retry : TXT.call);   // after a problem, the Call button is the way to try again
     if (needCode) Q.needCode();
   }
-  function begin(mode) {   // mode: 'quest' (Start C-Quest) or 'free' (Free chat)
+  function begin(mode) {   // mode: 'quest' (C-Quest) or 'free' (Free chat)
     if (call) return;
     note('');
     if (health && health.locked && !Q.code()) { Q.needCode(); return; }
-    if (!navigator.mediaDevices || !window.RTCPeerConnection) { note(TXT.noMedia); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) { note(TXT.noRtc); label(TXT.retry); return; }
     var c = call = { ended: false, muted: false, mode: mode, guide: guide };
-    Q.setGuide(guide.name, guide.id);   // the guide's own C-Quest story, first
+    label(TXT.starting);
     Q.setMode(mode);   // before anything reads the conversation: the greeting gets this mode's state and history
     c.st = H.createCallState({
       q: Q, send: function (m) { send(c, m); }, mode: mode, name: guide.name,
@@ -363,9 +341,8 @@
       ui: { note: note, end: function (m, nc) { end(c, m, nc); }, show: function () { show(c); }, chips: function (list) { drawChips(c, list); },
         controls: drawControls, mode: function (m) { drawMode(c, m); } }
     });
-    btn.disabled = freeBtn.disabled = true;
+    btn.disabled = true;
     drawClear();
-    if (Q.stopDictation) Q.stopDictation();   // the dictation microphone must not run beside the call
     M.loadVad().then(function () {   // the voice-detection files first, so a missing setup never asks for the camera
       check(c);
       return M.getMedia().catch(function () { throw { code: 'nomedia' }; });   // the first and only time the camera and microphone are asked for
@@ -373,6 +350,7 @@
       c.stream = stream;
       if (c.ended) { stream.getTracks().forEach(function (t) { t.stop(); }); throw ENDED; }   // ended during the permission prompt: release it now
       selfView.srcObject = stream; selfView.play().catch(function () {});
+      label(TXT.call);
       Q.setLiveActive(true); show(c); Q.setSubtitle('Connecting to ' + c.guide.name + '…', '');
       return postJson('/avatar/sessions', c.guide.id ? { avatar: c.guide.id } : {});
     }).then(function (sess) {
@@ -386,19 +364,18 @@
       var code = e && e.code;
       if (code === 'ended') { end(c, ''); return; }
       var m = c.st.COPY;
-      end(c, code === 'busy' ? m.busy : code === 'rate_limited' ? m.rate : code === 'setup' ? TXT.setup : code === 'nomedia' ? TXT.noMedia : code === 'need_code' ? '' : m.problem, code === 'need_code');
+      end(c, code === 'busy' ? m.busy : code === 'rate_limited' ? m.rate : code === 'setup' ? TXT.setup : code === 'nomedia' ? TXT.noMedia : code === 'need_code' ? '' : m.problem + TXT.again, code === 'need_code');
     })
-    .then(function () { if (call === null) btn.disabled = freeBtn.disabled = false; });
+    .then(function () { if (call === null) btn.disabled = false; });
   }
-  btn.addEventListener('click', function () { begin('quest'); });
-  freeBtn.addEventListener('click', function () { begin('free'); });
-  modeBtn.addEventListener('click', function () {   // C-Quest to Free chat, or back: Ali greets again in the new mode
+  btn.addEventListener('click', function () { begin(pickedMode()); });
+  modeBtn.addEventListener('click', function () {   // C-Quest to Free chat, or back: she greets again in the new mode
     var c = call; if (!c || c.ended) return;
     c.st.switchMode(c.st.s.mode === 'quest' ? 'free' : 'quest', function () { return M.grabFrame(selfView); });
     sync(c);
   });
   $('liveEnd').addEventListener('click', function () { end(call, ''); });
-  muteBtn.addEventListener('click', function () {   // the microphone is off; Ali may keep talking
+  muteBtn.addEventListener('click', function () {   // the microphone is off; Kim may keep talking
     var c = call; if (!c || c.ended || !c.stream) return;
     c.muted = !c.muted;
     c.st.setMuted(c.muted);   // no check-in after a silence while muted
@@ -412,7 +389,7 @@
     c.st.pace(!c.st.s.slow);
     toggle(slowBtn, c.st.s.slow, 'Normal speed', 'Slower');
   });
-  pauseBtn.addEventListener('click', function () {   // Ali stops, and nothing is heard until Resume
+  pauseBtn.addEventListener('click', function () {   // Kim stops, and nothing is heard until Resume
     var c = call; if (!c || c.ended || !c.stream) return;
     if (c.st.s.paused) c.st.resume(); else c.st.pause();
     sync(c);
@@ -420,17 +397,16 @@
     toggle(pauseBtn, c.st.s.paused, 'Resume', 'Pause');
     show(c);
   });
-  $('liveStoryBtn').addEventListener('click', function () { $('storyBtn').click(); });
-  $('liveLogBtn').addEventListener('click', function () { $('logBtn').click(); });
+  $('liveStoryBtn').addEventListener('click', function () { Q.openStory(this); });
+  $('liveLogBtn').addEventListener('click', function () { Q.openLog(); });
   window.addEventListener('pagehide', function () { end(call, ''); });
 
-  // ---------- is Live switched on? ----------
-  Q.fetch('/api/health').then(function (r) { return r.ok ? r.json() : null; }).then(function (h) {
+  // ---------- can Kim take a call? The page asks the server (and asks again on Try again), and says so when she cannot ----------
+  Q.onHealth(function (h) {
     health = h;
-    if (h && h.live === true) {
-      drawPicker(Array.isArray(h.avatars) ? h.avatars.filter(function (a) { return a && typeof a.id === 'string' && typeof a.name === 'string'; }) : []);
-      Q.setLiveAvailable(true);
-      drawClear();
-    }
-  }).catch(function () {});
+    var on = !!h && h.live === true;
+    if (on) showFace(Array.isArray(h.avatars) ? h.avatars.filter(function (a) { return a && typeof a.id === 'string'; }) : []);
+    Q.setLiveAvailable(on);
+    drawClear();
+  });
 })();
