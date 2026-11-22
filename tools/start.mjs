@@ -24,8 +24,8 @@ function stop(message) {
   process.exit(1);
 }
 
-const major = Number(process.versions.node.split(".")[0]);
-if (major < 20) stop(`Eluvo needs Node.js 20 or newer. This computer has ${process.versions.node}.\nGet the LTS version from https://nodejs.org, install it, then start again.`);
+const [major, minor] = process.versions.node.split(".").map(Number);
+if (major < 22 || (major === 22 && minor < 13)) stop(`Eluvo needs Node.js 22.13 or newer. This computer has ${process.versions.node}.\nGet the LTS version from https://nodejs.org, install it, then start again.`);
 
 console.log("\nEluvo: starting on this computer\n");
 

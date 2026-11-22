@@ -1,0 +1,324 @@
+// Every query against the accounts and profiles database, in one place (a repository).
+// All SQL is parameterised. Times are ISO strings. Field values, record data and story or session
+// state are JSON text in the database and plain objects here. Nothing in this file logs anything.
+import crypto from 'node:crypto';
+
+const SUMMARY_STATUSES = new Set(['pending', 'done', 'failed']);
+const MAX_SUMMARY_ATTEMPTS = 3;
+
+const noUser = () => new Error('no_user');
+const isConstraint = (error, kind) => error?.code === 'ERR_SQLITE_ERROR' && String(error.message).includes(`${kind} constraint failed`);
+const json = (value) => JSON.stringify(value ?? null);
+const parse = (text) => (text === null || text === undefined ? null : JSON.parse(text));
+
+const toUser = (r) => r && { id: r.id, email: r.email, role: r.role, stage: r.stage, createdAt: r.created_at, lastActiveAt: r.last_active_at };
+const toRecord = (r) => ({ id: r.id, type: r.type, data: parse(r.data), source: r.source, sessionId: r.session_id, updatedAt: r.updated_at });
+const toStory = (r) => ({ id: r.id, kind: r.kind, state: parse(r.state) ?? {}, startedAt: r.started_at });
+const toSession = (r) => r && {
+  id: r.id, userId: r.user_id, storyId: r.story_id, mode: r.mode, channel: r.channel, persona: r.persona, state: parse(r.state),
+  startedAt: r.started_at, endedAt: r.ended_at, endReason: r.end_reason, summaryStatus: r.summary_status, attempts: r.attempts, lastError: r.last_error,
+};
+const toTurn = (r) => ({ index: r.idx, role: r.role, text: r.text, createdAt: r.created_at });
+const toFile = (r) => r && { id: r.id, userId: r.user_id, kind: r.kind, name: r.name, mime: r.mime, size: r.size, path: r.path, createdAt: r.created_at };
+
+export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {}) {
+  const statements = new Map();
+  const sql = (text) => {
+    if (!statements.has(text)) statements.set(text, db.prepare(text));
+    return statements.get(text);
+  };
+  const iso = () => new Date(now()).toISOString();
+
+  // A write that points at a user (or their session or story) that is gone fails the foreign key.
+  // Callers get one plain error for that, whatever the table.
+  const write = (fn) => {
+    try {
+      return fn();
+    } catch (error) {
+      if (isConstraint(error, 'FOREIGN KEY')) throw noUser();
+      throw error;
+    }
+  };
+  const mustChange = (result) => {
+    if (result.changes === 0) throw noUser();
+  };
+
+  // Everything inside fn is saved together or not at all. Calls may nest.
+  let depth = 0;
+  function transaction(fn) {
+    const name = `sp_${depth}`;
+    db.exec(depth === 0 ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${name}`);
+    depth += 1;
+    try {
+      const result = fn();
+      depth -= 1;
+      db.exec(depth === 0 ? 'COMMIT' : `RELEASE ${name}`);
+      return result;
+    } catch (error) {
+      depth -= 1;
+      db.exec(depth === 0 ? 'ROLLBACK' : `ROLLBACK TO ${name}; RELEASE ${name}`);
+      throw error;
+    }
+  }
+
+  // ---------- Users ----------
+
+  function createUser({ email, passwordHash = null, role }) {
+    const id = uuid();
+    const at = iso();
+    try {
+      sql('INSERT INTO users (id, email, password_hash, role, stage, created_at, last_active_at) VALUES (?, ?, ?, ?, 1, ?, ?)').run(id, email, passwordHash, role, at, at);
+    } catch (error) {
+      if (isConstraint(error, 'UNIQUE')) throw new Error('email_taken');
+      throw error;
+    }
+    return userById(id);
+  }
+  function userById(id) {
+    return toUser(sql('SELECT * FROM users WHERE id = ?').get(id)) ?? null;
+  }
+  function userByEmail(email) {
+    return toUser(sql('SELECT * FROM users WHERE email = ?').get(email)) ?? null;
+  }
+  function passwordHashOf(id) {
+    return sql('SELECT password_hash FROM users WHERE id = ?').get(id)?.password_hash ?? null;
+  }
+  function setPassword(id, hash) {
+    mustChange(sql('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, id));
+  }
+  function touchUser(id) {
+    mustChange(sql('UPDATE users SET last_active_at = ? WHERE id = ?').run(iso(), id));
+  }
+  function setStage(id, n) {
+    mustChange(sql('UPDATE users SET stage = ? WHERE id = ?').run(n, id));
+  }
+  function listUsers() {
+    return sql('SELECT * FROM users ORDER BY created_at, rowid').all().map(toUser);
+  }
+
+  // ---------- Consents ----------
+
+  function setConsent(userId, { kind, value, version = null, detail = null }) {
+    write(() => sql('INSERT INTO consents (user_id, kind, value, version, detail, at) VALUES (?, ?, ?, ?, ?, ?)').run(userId, kind, value, version, detail === null ? null : json(detail), iso()));
+  }
+  const toConsent = (r) => ({ value: r.value, version: r.version, at: r.at, detail: parse(r.detail) });
+  function consentsOf(userId) {
+    const latest = {};
+    for (const r of sql('SELECT * FROM consents WHERE user_id = ? ORDER BY id').all(userId)) latest[r.kind] = toConsent(r);
+    return latest;
+  }
+  function consentHistory(userId) {
+    return sql('SELECT * FROM consents WHERE user_id = ? ORDER BY id').all(userId).map((r) => ({ kind: r.kind, ...toConsent(r) }));
+  }
+
+  // ---------- Profile fields ----------
+
+  function getFields(userId) {
+    const out = {};
+    for (const r of sql('SELECT * FROM profile_fields WHERE user_id = ? ORDER BY rowid').all(userId)) {
+      out[r.field] = { value: parse(r.value), source: r.source, sessionId: r.session_id, updatedAt: r.updated_at };
+    }
+    return out;
+  }
+  function setField(userId, name, value, { source, sessionId = null }) {
+    write(() => sql(
+      `INSERT INTO profile_fields (user_id, field, value, source, session_id, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, field) DO UPDATE SET value = excluded.value, source = excluded.source, session_id = excluded.session_id, updated_at = excluded.updated_at`,
+    ).run(userId, name, json(value), source, sessionId, iso()));
+  }
+  function clearField(userId, name) {
+    sql('DELETE FROM profile_fields WHERE user_id = ? AND field = ?').run(userId, name);
+  }
+
+  // ---------- Profile records ----------
+
+  function addRecord(userId, type, data, { source, sessionId = null }) {
+    const id = uuid();
+    const at = iso();
+    write(() => sql('INSERT INTO profile_records (id, user_id, type, data, source, session_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, userId, type, json(data), source, sessionId, at, at));
+    return id;
+  }
+  // Replaces the record's data. False when this person has no such record.
+  function updateRecord(userId, id, data, { source, sessionId }) {
+    const result = sessionId === undefined
+      ? sql('UPDATE profile_records SET data = ?, source = ?, updated_at = ? WHERE id = ? AND user_id = ?').run(json(data), source, iso(), id, userId)
+      : sql('UPDATE profile_records SET data = ?, source = ?, session_id = ?, updated_at = ? WHERE id = ? AND user_id = ?').run(json(data), source, sessionId, iso(), id, userId);
+    return result.changes > 0;
+  }
+  function deleteRecord(userId, id) {
+    return sql('DELETE FROM profile_records WHERE id = ? AND user_id = ?').run(id, userId).changes > 0;
+  }
+  function recordsOf(userId, type) {
+    const rows = type === undefined
+      ? sql('SELECT * FROM profile_records WHERE user_id = ? ORDER BY created_at, rowid').all(userId)
+      : sql('SELECT * FROM profile_records WHERE user_id = ? AND type = ? ORDER BY created_at, rowid').all(userId, type);
+    return rows.map(toRecord);
+  }
+
+  // ---------- Stories ----------
+
+  // The person's open story of this kind; one is opened when there is none.
+  function currentStory(userId, kind) {
+    const open = sql('SELECT * FROM stories WHERE user_id = ? AND kind = ? AND closed_at IS NULL ORDER BY rowid DESC LIMIT 1').get(userId, kind);
+    if (open) return toStory(open);
+    const id = uuid();
+    write(() => sql("INSERT INTO stories (id, user_id, kind, state, started_at) VALUES (?, ?, ?, '{}', ?)").run(id, userId, kind, iso()));
+    return toStory(sql('SELECT * FROM stories WHERE id = ?').get(id));
+  }
+  function saveStoryState(storyId, state) {
+    mustChange(sql('UPDATE stories SET state = ? WHERE id = ?').run(json(state ?? {}), storyId));
+  }
+  function closeStory(userId, kind) {
+    sql('UPDATE stories SET closed_at = ? WHERE user_id = ? AND kind = ? AND closed_at IS NULL').run(iso(), userId, kind);
+  }
+
+  // ---------- Sessions and turns ----------
+
+  function openSession({ userId, mode, channel, persona = null, storyId = null }) {
+    const id = uuid();
+    write(() => sql('INSERT INTO sessions (id, user_id, story_id, mode, channel, persona, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, userId, storyId, mode, channel, persona, iso()));
+    return id;
+  }
+  function endSession(id, reason) {
+    sql('UPDATE sessions SET ended_at = ?, end_reason = ? WHERE id = ? AND ended_at IS NULL').run(iso(), reason, id);
+  }
+  function setSessionState(id, state) {
+    mustChange(sql('UPDATE sessions SET state = ? WHERE id = ?').run(json(state), id));
+  }
+  function addTurn(sessionId, role, text) {
+    return transaction(() => {
+      const session = sql('SELECT user_id FROM sessions WHERE id = ?').get(sessionId);
+      if (!session) throw noUser();
+      const index = sql('SELECT COALESCE(MAX(idx), -1) + 1 AS next FROM turns WHERE session_id = ?').get(sessionId).next;
+      write(() => sql('INSERT INTO turns (session_id, idx, user_id, role, text, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(sessionId, index, session.user_id, role, text, iso()));
+      return index;
+    });
+  }
+  function turnsOf(sessionId) {
+    return sql('SELECT * FROM turns WHERE session_id = ? ORDER BY idx').all(sessionId).map(toTurn);
+  }
+  // The latest turns of one story, across its sessions, oldest first.
+  function storyTurns(storyId, limit = 24) {
+    return sql(
+      `SELECT t.role, t.text FROM turns t JOIN sessions s ON s.id = t.session_id
+       WHERE s.story_id = ? ORDER BY t.rowid DESC LIMIT ?`,
+    ).all(storyId, limit).reverse().map((r) => ({ role: r.role, content: r.text }));
+  }
+  function sessionById(id) {
+    return toSession(sql('SELECT * FROM sessions WHERE id = ?').get(id)) ?? null;
+  }
+  function sessionsOf(userId) {
+    return sql('SELECT * FROM sessions WHERE user_id = ? ORDER BY started_at, rowid').all(userId).map(toSession);
+  }
+  function openSessions({ channel } = {}) {
+    const rows = channel === undefined
+      ? sql('SELECT * FROM sessions WHERE ended_at IS NULL ORDER BY started_at, rowid').all()
+      : sql('SELECT * FROM sessions WHERE ended_at IS NULL AND channel = ? ORDER BY started_at, rowid').all(channel);
+    return rows.map(toSession);
+  }
+  // Ended sessions still waiting for a summary: never tried, or failed fewer than three times.
+  function summaryQueue() {
+    return sql(
+      `SELECT id FROM sessions WHERE ended_at IS NOT NULL
+         AND (summary_status = 'pending' OR (summary_status = 'failed' AND attempts < ?))
+       ORDER BY ended_at, rowid`,
+    ).all(MAX_SUMMARY_ATTEMPTS).map((r) => r.id);
+  }
+  // `error` is a short code, never content. `attempts` resets the count (the owner's "run again").
+  function markSummary(id, status, { error = null, attempts } = {}) {
+    if (!SUMMARY_STATUSES.has(status)) throw new Error('bad_summary_status');
+    if (status === 'failed') {
+      sql("UPDATE sessions SET summary_status = 'failed', attempts = attempts + 1, last_error = ? WHERE id = ?").run(error, id);
+    } else {
+      sql('UPDATE sessions SET summary_status = ?, last_error = NULL WHERE id = ?').run(status, id);
+    }
+    if (attempts !== undefined) sql('UPDATE sessions SET attempts = ? WHERE id = ?').run(attempts, id);
+  }
+
+  // ---------- Sign-in and reset tokens (hashes only) ----------
+
+  function addToken({ userId, hash, kind, expiresAt }) {
+    write(() => sql('INSERT INTO auth_tokens (hash, user_id, kind, expires_at, created_at) VALUES (?, ?, ?, ?, ?)').run(hash, userId, kind, expiresAt, iso()));
+  }
+  function tokenByHash(hash) {
+    const r = sql('SELECT user_id, kind, expires_at FROM auth_tokens WHERE hash = ?').get(hash);
+    return r ? { userId: r.user_id, kind: r.kind, expiresAt: r.expires_at } : null;
+  }
+  function extendToken(hash, expiresAt) {
+    sql('UPDATE auth_tokens SET expires_at = ? WHERE hash = ?').run(expiresAt, hash);
+  }
+  function deleteToken(hash) {
+    sql('DELETE FROM auth_tokens WHERE hash = ?').run(hash);
+  }
+  function deleteTokensOf(userId, kind) {
+    if (kind === undefined) sql('DELETE FROM auth_tokens WHERE user_id = ?').run(userId);
+    else sql('DELETE FROM auth_tokens WHERE user_id = ? AND kind = ?').run(userId, kind);
+  }
+
+  // ---------- Files (the rows; the bytes live on disk) ----------
+
+  function addFile(userId, { kind, name, mime, size, path }) {
+    const id = uuid();
+    write(() => sql('INSERT INTO files (id, user_id, kind, name, mime, size, path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, userId, kind, name, mime, size, path, iso()));
+    return id;
+  }
+  function filesOf(userId) {
+    return sql('SELECT * FROM files WHERE user_id = ? ORDER BY created_at, rowid').all(userId).map(toFile);
+  }
+  function fileById(id) {
+    return toFile(sql('SELECT * FROM files WHERE id = ?').get(id)) ?? null;
+  }
+  function deleteFile(id) {
+    sql('DELETE FROM files WHERE id = ?').run(id);
+  }
+
+  // ---------- Logs: who and when, never what ----------
+
+  function logAccess({ actorId, action, targetUserId = null, sessionId = null }) {
+    write(() => sql('INSERT INTO access_log (actor_id, action, target_user_id, session_id, at) VALUES (?, ?, ?, ?, ?)').run(actorId, action, targetUserId, sessionId, iso()));
+  }
+  function accessLog(limit = 100) {
+    return sql('SELECT * FROM access_log ORDER BY id DESC LIMIT ?').all(limit)
+      .map((r) => ({ actorId: r.actor_id, action: r.action, targetUserId: r.target_user_id, sessionId: r.session_id, at: r.at }));
+  }
+  function logDeletion() {
+    sql('INSERT INTO deletions (at) VALUES (?)').run(iso());
+  }
+
+  // ---------- The person's own controls ----------
+
+  // Every row linked to the person. No password hash, no token hashes, no server file paths.
+  function exportUser(userId) {
+    const user = userById(userId);
+    if (!user) return null;
+    return {
+      user,
+      consents: consentHistory(userId),
+      fields: getFields(userId),
+      records: recordsOf(userId),
+      stories: sql('SELECT * FROM stories WHERE user_id = ? ORDER BY started_at, rowid').all(userId).map((r) => ({ ...toStory(r), closedAt: r.closed_at })),
+      sessions: sessionsOf(userId).map((s) => ({ ...s, turns: turnsOf(s.id) })),
+      files: filesOf(userId).map(({ id, kind, name, mime, size, createdAt }) => ({ id, kind, name, mime, size, createdAt })),
+    };
+  }
+  // One transaction: the user row goes and every linked row goes with it; a bare time is kept.
+  function deleteUser(userId) {
+    transaction(() => {
+      if (sql('DELETE FROM users WHERE id = ?').run(userId).changes > 0) logDeletion();
+    });
+  }
+
+  return {
+    transaction,
+    createUser, userById, userByEmail, passwordHashOf, setPassword, touchUser, setStage, listUsers,
+    setConsent, consentsOf,
+    getFields, setField, clearField,
+    addRecord, updateRecord, deleteRecord, recordsOf,
+    currentStory, saveStoryState, closeStory,
+    openSession, endSession, setSessionState, addTurn, turnsOf, storyTurns, sessionById, sessionsOf, openSessions, summaryQueue, markSummary,
+    addToken, tokenByHash, extendToken, deleteToken, deleteTokensOf,
+    addFile, filesOf, fileById, deleteFile,
+    logAccess, accessLog, logDeletion,
+    exportUser, deleteUser,
+  };
+}

@@ -4,3 +4,4 @@ live/models
 live/data/
 vendor/
 live/thumbs/
+server/data/
