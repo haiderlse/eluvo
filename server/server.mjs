@@ -22,6 +22,7 @@ import { createSessions } from "./auth/tokens.mjs";
 import { createAddressGuard, parsePublicHosts } from "./auth/http.mjs";
 import { backendFor, canTalk } from "./profile/backend.mjs";
 import { createRecorder } from "./profile/recorder.mjs";
+import { createTextSessions } from "./profile/text-sessions.mjs";
 import { normalizeEmail, emailOk } from "./auth/password.mjs";
 import { readLimit } from "./auth/limits.mjs";
 
@@ -240,8 +241,29 @@ const accounts = ACCOUNTS
 const WHO = { ownerEmail: OWNER_EMAIL };
 const brainEnvFor = (user) => backendFor(user, env, WHO).env;
 const mayTalk = (user) => canTalk(user, store, env, WHO);
+// Whether typing can work for whoever asks /api/health. With accounts on it depends on the person: a signed-in
+// person needs a brain of their own; before sign-in the page is told yes if anyone at all could be answered.
+function chatFor(req) {
+  if (!accounts) return hasChat;
+  const user = accounts.userOf(req);
+  if (!user) return hasChat || LIVE_BRAIN === "claude-code";
+  return mayTalk(user)?.code !== "not_configured";
+}
 // Told when a saved session starts and ends. The summary step fills these in later.
 const profileHooks = { sessionStarting() {}, sessionEnded() {} };
+// Typed chat is saved as text sessions: one ends after 30 minutes with no message, or when the page closes.
+const textSessions = ACCOUNTS
+  ? createTextSessions({ store, onStarting: (userId) => profileHooks.sessionStarting(userId), onEnded: (id) => profileHooks.sessionEnded(id) })
+  : null;
+if (textSessions) {
+  setInterval(() => {
+    try {
+      textSessions.sweep();
+    } catch (err) {
+      console.error("[profile] the idle sweep failed:", err?.code || err?.name || "error");
+    }
+  }, 60 * 1000).unref();
+}
 // What to say at start-up while there is no owner account yet. The token itself is never printed.
 function ownerAccountLine() {
   if (!store || store.ownerExists()) return "";
@@ -327,6 +349,43 @@ async function chat(body) {
   const text = response.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
   if (!text) throw new HttpError(502, "upstream_error", "Claude sent back nothing.");
   return { text, truncated: response.stop_reason === "max_tokens" };
+}
+
+// Typed chat with accounts on: the person's own brain (the owner's is Claude Code, everyone else's the API key),
+// with the same rules as a live call. The reply goes back whole, as before (the page parses it), and the message
+// and what was said are saved as turns of the person's text session. No turn text is logged.
+const CHAT_PERSONA = "ali";
+const CHAT_MODE = "quest";
+async function userChat(req, user) {
+  const refusal = mayTalk(user); // before the request is counted: a person who may not talk costs nothing
+  if (refusal) throw new HttpError(refusal.code === "not_configured" ? 503 : 403, refusal.code, refusal.message);
+  limit(req, "chat");
+  const body = await readJson(req);
+  const turns = cleanTurns(body.turns);
+  const text = turns[turns.length - 1].content;
+  const state = cleanState(body.state);
+  const sessionId = textSessions.sessionFor(user, { mode: CHAT_MODE, persona: CHAT_PERSONA });
+  // The model's work is done first; saving is one short step afterwards.
+  let rawReply = "";
+  const brain = createBrain(brainEnvFor(user), { persona: CHAT_PERSONA, mode: CHAT_MODE });
+  try {
+    for await (const delta of brain.reply({ state, history: turns.slice(0, -1), text })) rawReply += delta;
+  } catch (err) {
+    if (err?.code === "refused") return { refused: true };
+    console.error("[chat] the reply failed:", err?.code || "error");
+    throw new HttpError(502, "upstream_error", "Claude had a problem. Try again.");
+  } finally {
+    Promise.resolve().then(() => brain.close()).catch(() => {});
+  }
+  rawReply = rawReply.trim();
+  if (!rawReply) throw new HttpError(502, "upstream_error", "Claude sent back nothing.");
+  try {
+    textSessions.record(sessionId, { userId: user.id, userText: text, rawReply });
+  } catch (err) {
+    if (err?.message !== "no_user" && err?.message !== "not_owner") throw err;
+    throw new HttpError(401, "need_signin", "Sign in to talk to Ali."); // the account was deleted meanwhile
+  }
+  return { text: rawReply };
 }
 
 // ---------- Ali's voice ----------
@@ -492,7 +551,7 @@ const server = http.createServer(async (req, res) => {
       const live = LIVE && liveAllowed(req) && (await proxy.healthy());
       // the guides a live call can have: on the avatar service, and with rules here
       const avatars = live ? (await proxy.avatars()).filter((a) => isPersona(a.id)).map((a) => ({ id: a.id, name: PERSONAS[a.id].name, image: THUMBS[a.id] ? `live/thumbs/${a.id}.jpg` : "" })) : undefined;
-      return send(res, 200, { chat: hasChat, tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, avatars, accounts: ACCOUNTS });
+      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, avatars, accounts: ACCOUNTS });
     }
     // Sign-up, sign-in, /api/me and the legal texts answer for themselves.
     if (accounts && (await accounts.route(req, res, pathname))) return;
@@ -504,13 +563,23 @@ const server = http.createServer(async (req, res) => {
       if (result !== "ok") throw new HttpError(401, "need_code", "That code is not right.");
       return send(res, 200, { ok: true });
     }
+    if (accounts && pathname === "/api/session/end") {
+      // The page is closing (navigator.sendBeacon, which cannot send the access code): the person's typed chat ends.
+      const leaving = accounts.requireUser(req);
+      accounts.requireOrigin(req);
+      textSessions.endFor(leaving.id, "page_closed");
+      res.writeHead(204, { "cache-control": "no-store" });
+      return res.end();
+    }
     requireAccess(req);
+    let user = null;
     if (accounts) {
       // Everything below needs a signed-in person, and a request sent by this site's own pages.
-      accounts.requireUser(req);
+      user = accounts.requireUser(req);
       accounts.requireOrigin(req);
     }
     if (pathname === "/api/chat") {
+      if (user) return send(res, 200, await userChat(req, user));
       limit(req, "chat");
       return send(res, 200, await chat(await readJson(req)));
     }
