@@ -9,19 +9,23 @@ import { mergeStoryState } from './story.mjs';
 const MARKS = new Set(['(quiet)', '(inaudible)']);
 const kindOf = (mode) => (mode === 'free' ? 'free' : 'quest');
 
-// { observe(msg), merge(), end(reason) }
-//   observe: every message the live session sends, before it goes to the page.
-//   merge:   the page is sending a turn that takes the place of the turn before it (the person's
-//            sentence went on while the guide was only thinking). The next transcript replaces the
-//            line it joins, so the joined sentence is saved once.
-//   end:     the call is over (ended | dropped | heartbeat | cap).
+// { observe(msg), mergeStop(), merge(), cancelMerge(), end(reason) }
+//   observe:     every message the live session sends to the page.
+//   mergeStop:   the page stopped the guide because the person's sentence went on (interrupt, why:
+//                merge). The stop that follows drops the captions of the reply it cut: the person
+//                never heard them. It joins nothing.
+//   merge:       a turn marked merged was ACCEPTED: it takes the place of the turn before it. The
+//                next transcript replaces the line it joins, so the joined sentence is saved once.
+//   cancelMerge: a turn was refused before it reached the session: nothing is joined.
+//   end:         the call is over (ended | dropped | heartbeat | cap).
 // onEnded(sessionId) is called once for each session that ends (a mode switch ends one and opens another).
 // The story and the session are the store's own, found by the person's id; no id comes from the page.
 export function createRecorder({ store, user, mode = 'quest', persona = null, channel = 'live', onEnded = () => {}, log = console.error }) {
   let current = null; // { id, storyId, mode, state }
   let pending = []; // what the guide has said since the last saved turn
   let lastUser = null; // the index of the person's last line, while nothing of the guide's has been saved after it
-  let merging = false;
+  let stopping = false; // mergeStop: the next stop drops the cut reply's captions
+  let joining = false; // merge: the next transcript replaces the person's last line
   let over = false;
   let failed = false;
 
@@ -45,7 +49,8 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
     current = { id, storyId: story.id, mode: kindOf(nextMode), state: story.state };
     pending = [];
     lastUser = null;
-    merging = false;
+    stopping = false;
+    joining = false;
   }
 
   // The guide's words so far become one turn.
@@ -66,8 +71,9 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
   }
 
   function transcript(text) {
-    const joins = merging && lastUser !== null;
-    merging = false;
+    const joins = joining && lastUser !== null;
+    joining = false;
+    stopping = false;
     if (joins) {
       pending = []; // captions of the reply the merge stopped: the person never heard them
       store.replaceTurn(current.id, lastUser, 'user', text);
@@ -95,9 +101,13 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
       if (msg.replay !== true && typeof msg.text === 'string' && msg.text) pending.push(msg.text);
     } else if (msg.type === 'state') {
       if (msg.state !== 'listening') return;
-      if (merging && lastUser !== null) pending = []; // the stop of the turn a merge replaces
+      if ((stopping || joining) && lastUser !== null) pending = []; // the stop of the turn a merge replaces
+      stopping = false;
       flush();
-      if (typeof msg.canRepeat === 'boolean') merging = false; // a turn's own finish: nothing can join across it
+      if (typeof msg.canRepeat === 'boolean') { // a turn's own finish: nothing can join across it
+        joining = false;
+        lastUser = null;
+      }
     } else if (msg.type === 'story') {
       if (msg.state && typeof msg.state === 'object') story(msg.state);
     } else if (msg.type === 'mode' && msg.ok === true) {
@@ -110,7 +120,9 @@ export function createRecorder({ store, user, mode = 'quest', persona = null, ch
 
   return {
     observe: (msg) => { safely(() => observe(msg)); },
-    merge: () => { if (current) merging = true; },
+    mergeStop: () => { if (current) stopping = true; },
+    merge: () => { if (current) joining = true; },
+    cancelMerge: () => { stopping = false; joining = false; },
     end(reason) {
       safely(() => { if (current) close(reason); });
       over = true;

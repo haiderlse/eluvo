@@ -130,28 +130,70 @@ test('recorder: a merged turn replaces the line it joins, with no second turn', 
   feed(said('Hello.'), DONE);
   // the person's sentence went on while the guide was only thinking: the page stops the old turn and sends both clips as one
   feed(heard('I want to'), { type: 'state', state: 'thinking' });
-  rec.merge();
+  rec.mergeStop(); // the page's interrupt, why: merge
   feed(LISTENING); // the old turn's stop
-  rec.merge(); // the merged turn arrives, marked merged
+  rec.merge(); // the merged turn arrives, marked merged, and is accepted
   feed(heard('I want to change jobs'), { type: 'state', state: 'thinking' }, said('Tell me more.'), DONE);
   assert.deepEqual(lines(f.store, session.id), ['assistant: Hello.', 'user: I want to change jobs', 'assistant: Tell me more.']);
 
   // captions of the reply that the merge stopped are not kept: the person never heard them
   feed(heard('And then'), said('Mm, go'));
+  rec.mergeStop();
+  feed(LISTENING);
   rec.merge();
-  feed(LISTENING, heard('And then I froze'), said('That happens.'), DONE);
+  feed(heard('And then I froze'), said('That happens.'), DONE);
   assert.deepEqual(lines(f.store, session.id).slice(3), ['user: And then I froze', 'assistant: That happens.']);
 
   // a merge whose words did not come through leaves the first line, and does not swallow the next turn
   feed(heard('So'));
+  rec.mergeStop();
+  feed(LISTENING);
   rec.merge();
-  feed(LISTENING, DONE, heard('Anyway'), said('Yes?'), DONE);
+  feed(DONE, heard('Anyway'), said('Yes?'), DONE);
   assert.deepEqual(lines(f.store, session.id).slice(5), ['user: So', 'user: Anyway', 'assistant: Yes?']);
 
   // a "merge" after the guide has answered joins nothing: it is a turn of its own
   rec.merge();
   feed(heard('a new thought'));
   assert.deepEqual(lines(f.store, session.id).slice(8), ['user: a new thought']);
+});
+
+test('recorder: a merged turn that is refused joins nothing, and the next line is a line of its own (I-1)', () => {
+  const f = fresh();
+  const { rec, feed } = recorderFor(f);
+  const [session] = only(f.store, f.user);
+  feed(heard('Hello'), said('Hi.'), DONE, heard('I want A'), { type: 'state', state: 'thinking' });
+  rec.mergeStop(); // interrupt, why: merge
+  feed(LISTENING);
+  rec.cancelMerge(); // the merged turn was refused (rate_limited, too_long, bad_audio, bad_request, paused)
+  feed(heard('Something else'), said('Ok.'), DONE);
+  assert.deepEqual(lines(f.store, session.id), ['user: Hello', 'assistant: Hi.', 'user: I want A', 'user: Something else', 'assistant: Ok.']);
+
+  // the interrupt alone never lets a line join: only an accepted merged turn does
+  feed(heard('One'), said('Mm'));
+  rec.mergeStop();
+  feed(LISTENING, heard('Two'), said('Right.'), DONE);
+  assert.deepEqual(lines(f.store, session.id).slice(5), ['user: One', 'user: Two', 'assistant: Right.'], 'the cut reply\'s captions are dropped, the line is kept');
+
+  // an accepted merge that is then cancelled (a refusal after it) joins nothing either
+  feed(heard('Three'));
+  rec.merge();
+  rec.cancelMerge();
+  feed(heard('Four'));
+  assert.deepEqual(lines(f.store, session.id).slice(8), ['user: Three', 'user: Four']);
+});
+
+test('recorder: a turn that ends with no reply text closes its line: a later merge cannot replace an older one (I-2)', () => {
+  const f = fresh();
+  const { rec, feed } = recorderFor(f);
+  const [session] = only(f.store, f.user);
+  // Z's reply fails (no captions). A is sent and is still being transcribed when the page merges A and B.
+  feed(heard('Z line'), { type: 'state', state: 'listening', canRepeat: false });
+  rec.mergeStop();
+  feed(LISTENING);
+  rec.merge();
+  feed(heard('A B'), said('Sure.'), DONE);
+  assert.deepEqual(lines(f.store, session.id), ['user: Z line', 'user: A B', 'assistant: Sure.']);
 });
 
 test('recorder: (quiet) and (inaudible) are saved as the history shows them, and a merge never replaces one', () => {
@@ -423,6 +465,41 @@ test('ws: a merged turn is saved once, as the joined line', async () => {
   await c.next(finished);
   const [session] = stack.store.sessionsOf(stack.user.id);
   assert.deepEqual(lines(stack.store, session.id), ['user: I want to change jobs', 'assistant: Tell me more.']);
+});
+
+test('ws: a merged turn that is refused leaves the line before it alone (I-1)', async () => {
+  let calls = 0;
+  let full = false;
+  let release;
+  const waiting = new Promise((r) => { release = r; });
+  const texts = ['I want A'];
+  const brain = {
+    async *reply({ signal }) {
+      calls += 1;
+      if (calls === 1) {
+        release();
+        await new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { code: 'aborted' }))));
+      }
+      yield '@@EMO neutral\nTell me more.\n@@STATE {}';
+    },
+    close() {},
+  };
+  const stack = await recorded({ createBrain: () => brain, transcribe: async () => texts.shift(), countTurn: () => { if (full) throw new Error('full'); } });
+  const c = await begin(stack);
+  c.send({ type: 'turn', audio: AUDIO, state: {}, history: [] });
+  assert.equal((await c.next(ofType('transcript'))).text, 'I want A');
+  await waiting;
+  c.send({ type: 'interrupt', why: 'merge' });
+  full = true;
+  c.send({ type: 'turn', audio: AUDIO, state: {}, history: [], merged: true }); // refused: the daily limit
+  assert.equal((await c.next(ofType('error'))).code, 'rate_limited');
+  c.send({ type: 'turn', audio: makeWav(0.01).toString('base64'), state: {}, history: [], merged: true }); // refused: not a usable clip
+  assert.match((await c.next(ofType('error'))).code, /bad_audio|too_long/);
+  full = false;
+  c.send({ type: 'turn_text', text: 'Something else', state: {}, history: [] });
+  await c.next(finished);
+  const [session] = stack.store.sessionsOf(stack.user.id);
+  assert.deepEqual(lines(stack.store, session.id), ['user: I want A', 'user: Something else', 'assistant: Tell me more.']);
 });
 
 test('ws: a nudge is saved as (quiet) and the check-in that answers it', async () => {

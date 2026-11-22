@@ -79,9 +79,11 @@ function b64(value, { required }) {
 //   userOf?(req) -> user | null the signed-in person, asked after the origin check; null is refused with 401;
 //   canTalk?(user) -> null | { code, message }   asked in start before anything is claimed; a refusal ends the call;
 //   createBrain({ persona, mode, user })   also gets the person;
-//   record?({ user, mode, persona }) -> { observe(msg), merge?(), end(reason) }   made in start after the brain: it sees
-//     every message the session sends before the page does, is told when a turn replaces the one before it, and is
-//     ended with the reason the call closed (cap, heartbeat, ended: the page closed it, or dropped).
+//   record?({ user, mode, persona }) -> { observe(msg), mergeStop?(), merge?(), cancelMerge?(), end(reason) }   made in
+//     start after the brain: it sees every message the session sends, is told when the page stops the guide for a
+//     merge (mergeStop), when an accepted turn replaces the one before it (merge), and when a turn is refused before it
+//     reached the session (cancelMerge), and is ended with the reason the call closed (cap, heartbeat, ended: the page
+//     closed it, or dropped).
 // start: { avatarSessionId, mode: 'quest' (default) | 'free', avatar: 'ali' (default) | 'kim' }. A call keeps its persona;
 // its mode can change with { type: 'mode', value, state, history, frame }.
 // One line of counts when a call ends: numbers and reason names only.
@@ -264,6 +266,7 @@ export function attachLive(server, deps) {
     // A turn refused here never reaches the session, but the page has already set itself to thinking:
     // after the error, hand it back to listening, as the session does when a turn fails.
     function refuse(code, message) {
+      toRecorder(() => recorder?.cancelMerge?.()); // a refused turn joins nothing
       fail(code, message);
       send({ type: 'state', state: 'listening' });
     }
@@ -313,7 +316,7 @@ export function attachLive(server, deps) {
       if (!turnId) return;
       if (typeof msg.vadMs === 'number') stats.mark(turnId, 'vad_end', arrival - Math.min(MAX_VAD_MS, Math.max(0, msg.vadMs)));
       const speechMs = typeof msg.speechMs === 'number' ? Math.min(60000, Math.max(0, msg.speechMs)) : undefined;
-      if (msg.merged === true) toRecorder(() => recorder?.merge?.()); // it takes the place of the turn before it
+      if (msg.merged === true) toRecorder(() => recorder?.merge?.()); // accepted: it takes the place of the turn before it
       run(session.turn({ audio: p.audio, frame: p.frame, state: p.state, history: p.history, turnId, speechMs, merged: msg.merged === true, barge: msg.barge === true, rescued: msg.rescued === true }));
     }
 
@@ -442,7 +445,7 @@ export function attachLive(server, deps) {
         case 'turn_text': return turnText(msg);
         case 'interrupt':
           if (msg.why !== undefined && !STOP_WHYS.has(msg.why)) throw bad('why');
-          if (msg.why === 'merge') toRecorder(() => recorder?.merge?.());
+          if (msg.why === 'merge') toRecorder(() => recorder?.mergeStop?.()); // only drops the cut reply's captions
           return run(session.interrupt({ why: msg.why }));
         case 'nudge': return nudge(msg);
         case 'dropped': return dropped(msg);
