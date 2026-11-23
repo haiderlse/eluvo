@@ -562,3 +562,14 @@ test('createDial: the detector is set only when a setting changes, and only with
   dial({ redemptionMs: 700, positiveSpeechThreshold: 0.45 });
   assert.deepEqual(sets.slice(2), [{ redemptionMs: 700, positiveSpeechThreshold: 0.45 }]);
 });
+
+test('createDial: a setting the detector refuses is not remembered, so it is tried again', () => {
+  const taken = [];
+  let refuse = true;
+  const dial = M.createDial((d) => { if (refuse) throw new Error('not ready'); taken.push(d); });
+  assert.equal(dial({ redemptionMs: 700 }), false);
+  refuse = false;
+  assert.equal(dial({ redemptionMs: 700 }), true);
+  assert.equal(dial({ redemptionMs: 700 }), false);   // taken: nothing to set
+  assert.deepEqual(taken, [{ redemptionMs: 700 }]);
+});

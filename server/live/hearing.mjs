@@ -12,13 +12,15 @@ export const heard = (text) => typeof text === 'string' && WORDS.test(text);
 
 const gone = (res) => res.body?.cancel().catch(() => {});
 
-// -> { ok: true } | { ok: false, why: 'unreachable' | 'http' | 'no_words', status? }
+// -> { ok: true } | { ok: false, why: 'unreachable' | 'http' | 'no_words' | 'no_clip', status? }
 // vad_filter=false as in a call: our own voice detection gates the clips, so Whisper's must not gate them again.
 export async function checkHearing({ baseUrl, model, key = '', clip, fetch: ask = fetch, timeoutMs = 30_000 }) {
   let res;
+  let bytes = clip;
+  try { bytes ??= fs.readFileSync(CLIP); } catch { return { ok: false, why: 'no_clip' }; } // not Whisper's fault: say so
   try {
     const form = new FormData();
-    form.append('file', new Blob([clip ?? fs.readFileSync(CLIP)], { type: 'audio/mpeg' }), 'check.mp3');
+    form.append('file', new Blob([bytes], { type: 'audio/mpeg' }), 'check.mp3');
     form.append('model', model);
     form.append('vad_filter', 'false');
     res = await ask(`${baseUrl}/v1/audio/transcriptions`, { method: 'POST', headers: key ? { authorization: `Bearer ${key}` } : {}, body: form, signal: AbortSignal.timeout(timeoutMs) });
@@ -58,7 +60,11 @@ export function createHearingWatch({ check, busy = () => false, everyMs = 60_000
   return {
     state: () => ({ ...last }),
     kick() {
-      if (running || busy() || (last.at !== null && now() - last.at < everyMs)) return false;
+      if (running) return false;
+      // During a call nothing is checked, and an older "no" is forgotten rather than repeated for the whole call:
+      // Whisper may have recovered since, and the call itself is now the proof either way.
+      if (busy()) { if (last.ok === false) last = { ok: null, at: null }; return false; }
+      if (last.at !== null && now() - last.at < everyMs) return false;
       running = true;
       Promise.resolve().then(check).then(keep, () => keep(null)).finally(() => { running = false; });
       return true;

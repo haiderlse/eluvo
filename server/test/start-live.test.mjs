@@ -417,3 +417,11 @@ test('bringUpLive: hearing set to somewhere else (another Whisper address, or El
     assert.equal(asked, 0, JSON.stringify(saved));
   }
 });
+
+test('bringUpLive: the hearing check uses the model the server will use, and a trailing slash on the address still counts as this Whisper', async () => {
+  const asked = [];
+  const f = fakes({ hearing: async (o) => { asked.push(o); return { ok: true }; }, voice: async () => ({ ok: true }) });
+  await bringUpLive({ ...f.deps, saved: { OPENAI_BASE_URL: 'http://127.0.0.1:8002/', OPENAI_STT_MODEL: 'mine' } });
+  assert.deepEqual(asked, [{ baseUrl: 'http://127.0.0.1:8002', model: 'mine' }]);
+  assert.ok(f.lines.some((l) => /checking that it really writes down speech/.test(l)));
+});

@@ -86,3 +86,26 @@ test('the watch: a check that throws is a "no", and the next one still runs', as
   assert.equal(w.state().ok, false);
   t += 61_000; assert.equal(w.kick(), true);
 });
+
+test('the watch: a "no" from before a call is forgotten once a call is on, so health does not repeat it for the whole call', async () => {
+  let t = 1000, busy = false;
+  const w = createHearingWatch({ check: async () => ({ ok: false, why: 'http', status: 500 }), busy: () => busy, now: () => t });
+  w.kick(); await tick(); await tick();
+  assert.equal(w.state().ok, false);
+  busy = true; t += 5_000;
+  assert.equal(w.kick(), false);
+  assert.equal(w.state().ok, null);   // not known any more
+  busy = false;
+  assert.equal(w.kick(), true);       // and checked again as soon as the call is over
+});
+
+test('checkHearing: a missing test clip is its own reason, not blamed on Whisper', async () => {
+  const fsMod = await import('node:fs');
+  const real = fsMod.default.readFileSync;
+  fsMod.default.readFileSync = () => { throw new Error('ENOENT'); };
+  try {
+    assert.deepEqual(await checkHearing({ baseUrl: 'http://w', model: 'm', fetch: async () => { throw new Error('should not be asked'); } }), { ok: false, why: 'no_clip' });
+  } finally {
+    fsMod.default.readFileSync = real;
+  }
+});

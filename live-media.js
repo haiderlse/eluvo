@@ -136,13 +136,16 @@
   }
   // The detector's settings change with the moment, and are asked for on every frame: dial(want) passes on only the
   // ones that differ from the last time, so the detector is set when something changes and not 31 times a second.
+  // A setting is remembered only once set() has taken it: if the detector refuses one, it is tried again next time.
   function createDial(set) {
     var cur = {};
     return function (want) {
-      var diff = null;
-      for (var k in want) if (want.hasOwnProperty(k) && want[k] !== cur[k]) { diff = diff || {}; diff[k] = cur[k] = want[k]; }
-      if (diff) set(diff);
-      return !!diff;
+      var diff = null, k;
+      for (k in want) if (want.hasOwnProperty(k) && want[k] !== cur[k]) { diff = diff || {}; diff[k] = want[k]; }
+      if (!diff) return false;
+      try { set(diff); } catch (e) { return false; }
+      for (k in diff) cur[k] = diff[k];
+      return true;
     };
   }
   // The audio of the last segment, for a rescued misfire (the detector gives none): the last `seconds` of 16 kHz
@@ -456,7 +459,7 @@
       function ownRing() { return !turn || !turn.alive(); }
       function misfireClip() { return turn && turn.alive() ? turn.clip() : spare ? spare.clip() : null; }
       var expect = 'normal', smart = false;   // what Kim's last reply asked for; whether the end-of-turn check runs
-      var dial = createDial(function (d) { try { det.setOptions(d); } catch (e) {} });
+      var dial = createDial(function (d) { det.setOptions(d); });   // a refusal is caught by the dial, and tried again
       // the detector's settings for this moment (asked on every frame; set only when one changes): how long a pause
       // ends the turn, by what was asked and how much has been said in this segment
       function tune() {

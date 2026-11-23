@@ -100,11 +100,13 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
   // so a part that fails its real check is restarted once and checked again.
   const defaults = defaultsFor(port);
   const again = async (name, check) => {
+    log(`  ${LABELS[name]}: checking that it really ${name === "whisper" ? "writes down speech" : "speaks"}...`); // a cold Whisper loads its model first: this can take a minute
     const first = await check();
     if (first.ok) return first;
     log(`  ${LABELS[name]}: answers, but ${name === "whisper" ? "could not write down a test sentence" : "could not speak a test word"}. Restarting it...`);
     run(compose.cmd, [...compose.pre, "-f", COMPOSE_FILE, "restart", name], { env: composeEnv });
     await waitForParts({ [name]: PARTS[name] }, RESTART_WAIT_MS, {});
+    log(`  ${LABELS[name]}: back up, checking again...`);
     return check();
   };
   if (voice) {
@@ -113,9 +115,10 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
   }
   // Only the Whisper this file starts is checked: hearing set to another address or another service is the owner's.
   const provider = env.STT_PROVIDER || saved.STT_PROVIDER || defaults.STT_PROVIDER;
-  const base = env.OPENAI_BASE_URL || saved.OPENAI_BASE_URL || defaults.OPENAI_BASE_URL;
+  const base = String(env.OPENAI_BASE_URL || saved.OPENAI_BASE_URL || defaults.OPENAI_BASE_URL).replace(/\/+$/, "");
   if (hearing && provider === defaults.STT_PROVIDER && base === defaults.OPENAI_BASE_URL) {
-    const model = env.WHISPER_MODEL || saved.WHISPER_MODEL || defaults.WHISPER_MODEL;
+    // the model the server will ask for (server.mjs: WHISPER_MODEL, else OPENAI_STT_MODEL)
+    const model = env.WHISPER_MODEL || saved.WHISPER_MODEL || env.OPENAI_STT_MODEL || saved.OPENAI_STT_MODEL || defaults.WHISPER_MODEL;
     const h = await again("whisper", () => hearing({ baseUrl: base, model }));
     if (h.ok) log(`  ${LABELS.whisper}: wrote down a test sentence`);
     else {
