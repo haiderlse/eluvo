@@ -358,3 +358,62 @@ test('server: with a code set, the Host name is not checked', async () => {
   const port = await boot({ HOST: '127.0.0.1', ACCESS_CODE: 'sesame' });
   assert.match(await upgrade(port, { Host: 'tunnel.example' }), /101/);
 });
+
+// ---------- a hearing check that really listens (23 Nov: Whisper answered its health address and failed every call) ----------
+const heardLine = (f) => f.lines.find((l) => /Whisper \(her hearing\)/.test(l) && /test sentence/.test(l));
+
+test('bringUpLive: with Whisper writing down the test sentence, it says so and restarts nothing', async () => {
+  const asked = [];
+  const f = fakes({ hearing: async (o) => { asked.push(o); return { ok: true }; }, voice: async () => ({ ok: true }) });
+  const r = await bringUpLive(f.deps);
+  assert.deepEqual(r, { live: true });
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].baseUrl, 'http://127.0.0.1:8002');
+  assert.equal(asked[0].model, 'Systran/faster-whisper-small.en');
+  assert.ok(!f.calls.some((c) => / restart /.test(c)), f.calls.join('\n'));
+  assert.match(heardLine(f), /wrote down a test sentence/);
+});
+
+test('bringUpLive: Whisper answers but cannot transcribe: its container is restarted once, checked again, and Live goes on', async () => {
+  let n = 0;
+  const f = fakes({ hearing: async () => (++n === 1 ? { ok: false, why: 'http', status: 500 } : { ok: true }), voice: async () => ({ ok: true }) });
+  const r = await bringUpLive(f.deps);
+  assert.deepEqual(r, { live: true });
+  assert.equal(n, 2);
+  assert.equal(f.calls.filter((c) => /live\/docker-compose\.live\.yml restart whisper$/.test(c)).length, 1, f.calls.join('\n'));
+  assert.ok(f.lines.some((l) => /Restarting/.test(l)));
+  assert.match(f.lines.join('\n'), /wrote down a test sentence/);
+});
+
+test('bringUpLive: still deaf after the restart: it says so plainly, says typing still works, and Live stays on', async () => {
+  const f = fakes({ hearing: async () => ({ ok: false, why: 'http', status: 500 }), voice: async () => ({ ok: true }) });
+  const r = await bringUpLive(f.deps);
+  assert.deepEqual(r, { live: true });
+  assert.equal(f.deps.env.LIVE, '1');
+  const all = f.lines.join('\n');
+  assert.match(all, /Kim cannot hear right now/);
+  assert.match(all, /type/);
+  assert.match(all, /logs whisper/);
+  assert.equal(f.calls.filter((c) => / restart whisper$/.test(c)).length, 1);   // once, not in a loop
+});
+
+test('bringUpLive: Kokoro answers but cannot speak: restarted once; still silent means Live is off, with the reason', async () => {
+  let n = 0;
+  const back = fakes({ hearing: async () => ({ ok: true }), voice: async () => (++n === 1 ? { ok: false, why: 'http', status: 500 } : { ok: true }) });
+  assert.deepEqual(await bringUpLive(back.deps), { live: true });
+  assert.equal(back.calls.filter((c) => / restart kokoro$/.test(c)).length, 1);
+  const f = fakes({ hearing: async () => ({ ok: true }), voice: async () => ({ ok: false, why: 'no_sound' }) });
+  const r = await bringUpLive(f.deps);
+  assert.equal(r.live, false);
+  assert.match(r.why, /Kokoro \(her voice\)/);
+  assert.equal(f.deps.env.LIVE, '0');
+});
+
+test('bringUpLive: hearing set to somewhere else (another Whisper address, or ElevenLabs) is not checked here', async () => {
+  for (const saved of [{ OPENAI_BASE_URL: 'http://10.0.0.9:9000' }, { STT_PROVIDER: 'elevenlabs' }]) {
+    let asked = 0;
+    const f = fakes({ hearing: async () => { asked++; return { ok: false, why: 'http' }; }, voice: async () => ({ ok: true }) });
+    assert.deepEqual(await bringUpLive({ ...f.deps, saved }), { live: true });
+    assert.equal(asked, 0, JSON.stringify(saved));
+  }
+});

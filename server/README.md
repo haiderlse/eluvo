@@ -177,6 +177,16 @@ A `mode` switch closes the call's brain and starts one with the other rules (`ru
 
 A `turn` or `turn_text` that arrives while the call is paused gets `error` `paused` ("The call is paused."), then `listening`. It is not counted against the daily limit, and the call stays paused: only `resume_call` resumes it. The page keeps Pause, Slower and Say that again disabled until the call is up, so nothing they send is lost while it is connecting.
 
+### Checking that Kim can really hear
+
+A part that answers is not always a part that works. On 23 November 2026 Whisper's container had lost the graphics card: it answered its health address as usual, then failed every transcription, and Kim never answered anyone for a whole call. So two real checks run:
+
+- **When you start with `--live`.** After the three parts answer, Kokoro is asked to speak one word and must send back sound, and Whisper is sent a short spoken test sentence (`server/live/hearing-check.mp3`, made with Kokoro, so it is nobody's voice) and must send back at least one of its words. A part that fails is restarted once and checked again. The start-up lines then say "Whisper (her hearing): wrote down a test sentence".
+  - If Kokoro still cannot speak, Live stays off, and the lines say why.
+  - If Whisper still cannot hear, Live starts anyway, because people can type to Kim in a call. The lines say "Kim cannot hear right now" and how to see why.
+  - Only the Whisper that `--live` starts is checked. If you pointed hearing somewhere else (`OPENAI_BASE_URL`, or ElevenLabs), that is not checked here.
+- **While the server runs.** `/api/health` has a `hearing` field. It is `false` only when the last real check of the local Whisper failed, and `true` otherwise (including before the first check is in). The check runs in the background when someone asks `/api/health`, at most once a minute, and never while a call is on. `stt` still says only whether hearing is set up.
+
 ### When Kim answers
 
 The page decides when you have finished speaking, on your own computer: no extra audio is sent, and there is no extra trip to the server.

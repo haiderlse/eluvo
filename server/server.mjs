@@ -13,6 +13,7 @@ import { isLocalRequest, clientKey, hostIsLocal, createCodeGate } from "./live/a
 import { createBrain, isPersona, PERSONAS } from "./live/brain.mjs";
 import { createAvatar, parseEmoMap, parseSpeedMap, scaleSpeedMap, readAvatarsFile } from "./live/avatar.mjs";
 import { createProxy } from "./live/proxy.mjs";
+import { checkHearing, createHearingWatch } from "./live/hearing.mjs";
 import { makeThumbs } from "./live/portraits.mjs";
 import { stats } from "./live/stats.mjs";
 import { normalizeEmail } from "./auth/password.mjs";
@@ -361,6 +362,12 @@ async function stt(req) {
 const avatar = LIVE
   ? createAvatar({ baseUrl: AVATAR_URL, token: env.AVATAR_API_TOKEN || "", name: env.AVATAR_NAME || "" })
   : null;
+// Whether Kim can really hear, for /api/health: the local Whisper is sent a spoken test sentence in the background, at
+// most once a minute and never while a call is on (the call has the graphics card, and finds out for itself).
+let liveClients = () => 0;
+const hearingWatch = LIVE && hasStt && STT_PROVIDER === "openai" && LOCAL_WHISPER
+  ? createHearingWatch({ check: () => checkHearing({ baseUrl: OA_BASE, model: OA_STT_MODEL, key: OA_KEY }), busy: () => liveClients() > 0 })
+  : null;
 const proxy = LIVE ? createProxy({ avatar, iceServersEnv: env.AVATAR_ICE_SERVERS, HttpError, requireAccess, limit, readJson }) : null;
 const EMO_MAP = parseEmoMap(env.AVATAR_EMO_MAP);
 // The avatar service's own list (live/avatars.json): each guide's portrait and default speed.
@@ -480,7 +487,11 @@ const server = http.createServer(async (req, res) => {
       // needs an access code here (asked for with none set, or this visitor is not on this computer); or Live is off
       const liveWhy = live ? undefined : up ? "no_avatar" : on ? "not_ready" : LIVE || LIVE_REFUSED ? "need_code" : "off";
       const avatars = live ? list : undefined;
-      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, liveWhy, avatars, accounts: ACCOUNTS, linkedin: accounts?.linkedin ?? false });
+      // hearing: false only when the last real check of the local Whisper failed (live/hearing.mjs). The check runs
+      // in the background, so this answer never waits for it.
+      hearingWatch?.kick();
+      const hearing = hearingWatch ? hearingWatch.state().ok !== false : undefined;
+      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, hearing, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, liveWhy, avatars, accounts: ACCOUNTS, linkedin: accounts?.linkedin ?? false });
     }
     // The account routes (sign-up, sign-in, /api/me, the legal texts, profiles, stories, files, the owner's page) answer for themselves.
     if (accounts && (await accounts.route(req, res, pathname, searchParams))) return;
@@ -545,6 +556,7 @@ if (LIVE) {
     isLive: () => LIVE,
     allowed: liveAllowed,
   });
+  liveClients = liveSockets.clients;
   accounts?.setLiveSockets(liveSockets); // so a sign-out, a deleted account or withdrawn consent can end that person's call
 }
 

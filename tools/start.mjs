@@ -140,7 +140,10 @@ if (has("OWNER_EMAIL") && (major < 22 || (major === 22 && minor < 13))) stop(`Ac
 if (!process.env.HOST) process.env.HOST = "127.0.0.1";
 if (args.has("--live")) {
   const run = (cmd, cmdArgs, opts = {}) => spawnSync(cmd, cmdArgs, { cwd: root, stdio: "inherit", ...opts });
-  await bringUpLive({ run, waitForParts, exists: fs.existsSync, log: (line) => console.log(line), env: process.env, saved });
+  // the real checks: Whisper must write down a spoken sentence and Kokoro must speak (a cold Whisper loads its model first)
+  const { checkHearing, checkVoice } = await import(pathToFileURL(path.join(serverDir, "live", "hearing.mjs")).href);
+  const hearing = (o) => checkHearing({ ...o, timeoutMs: 90_000 });
+  await bringUpLive({ run, waitForParts, exists: fs.existsSync, log: (line) => console.log(line), env: process.env, saved, hearing, voice: checkVoice });
   console.log("");
 }
 const { started } = await import(pathToFileURL(path.join(serverDir, "server.mjs")).href);
