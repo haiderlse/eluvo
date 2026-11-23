@@ -1827,3 +1827,14 @@ test('the call tells the page how to listen after each reply, and goes back to u
   assert.deepEqual(seen, ['short', 'long', 'normal']);
   assert.equal(st.expect(), 'normal');   // the usual rig has no ui.expect: nothing breaks
 });
+
+test('a reply that was cut off does not leave the last question\'s wait in place: the page listens as untagged again', () => {
+  const seen = [];
+  const q = { showSupport() {}, addUser() {}, addGuide() {}, setSubtitle() {}, getState: () => ({}), getHistory: () => [] };
+  const call = createCallState({ q, send() {}, ui: { note() {}, end() {}, show() {}, expect: (m) => seen.push(m) }, openers: () => [] });
+  call.onServer({ type: 'story', state: { expect: 'long', chips: [] } });
+  call.s.ignoring = true;   // she was cut off mid-reply: the story of that reply is dropped on purpose
+  call.onServer({ type: 'story', state: { expect: 'short', chips: [] } });
+  assert.equal(call.expect(), 'normal');
+  assert.deepEqual(seen, ['long', 'normal']);
+});

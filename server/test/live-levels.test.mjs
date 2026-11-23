@@ -263,3 +263,40 @@ test('the microphone is asked for without automatic gain: it would lift a TV hea
   const src = fs.readFileSync(new URL('../../live-media.js', import.meta.url), 'utf8');
   assert.match(src, /getUserMedia\(\{ audio: \{ echoCancellation: true, noiseSuppression: true, autoGainControl: false \}/);
 });
+
+// ---------- words the detector never hears (2026-11-23) ----------
+// A word that scores under the start threshold on every frame never becomes a segment, so nothing showed it. A run
+// at the person's level that started no segment is now counted, as numbers only.
+const run = (u, frames) => frames.map(([db, bg, p, busy]) => u.frame(db, bg, p, !!busy)).filter(Boolean);
+const loud = (n, p = 0.3) => Array.from({ length: n }, () => [-25, -60, p]);
+const quietF = (n) => Array.from({ length: n }, () => [-60, -60, 0.01]);
+
+test('createUnheard: a run clearly above the room that started no segment is reported once, when it ends', () => {
+  const u = M.createUnheard({ frameMs: 32 });
+  const out = run(u, [...quietF(5), ...loud(12, 0.38), ...quietF(6)]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].lenMs, 12 * 32);
+  assert.equal(out[0].peak, 0.38);
+  assert.equal(out[0].db, -25);
+});
+
+test('createUnheard: a click, a sound near the room\'s level, and silence are not reported', () => {
+  const u = M.createUnheard({ frameMs: 32 });
+  assert.deepEqual(run(u, [...loud(4), ...quietF(6)]), []);                                    // 128 ms: a click
+  assert.deepEqual(run(u, [...Array.from({ length: 20 }, () => [-52, -60, 0.2]), ...quietF(6)]), []);   // 8 dB up: the room
+  assert.deepEqual(run(u, quietF(40)), []);
+});
+
+test('createUnheard: a short dip inside a word does not split it', () => {
+  const u = M.createUnheard({ frameMs: 32 });
+  const out = run(u, [...loud(6), ...quietF(2), ...loud(6), ...quietF(6)]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].lenMs, 14 * 32);
+});
+
+test('createUnheard: nothing is counted while a segment is open, Kim is not quiet, or the room is not known yet', () => {
+  const u = M.createUnheard({ frameMs: 32 });
+  assert.deepEqual(run(u, [...loud(6), [-25, -60, 0.5, true], ...loud(6), ...quietF(6)]), []);   // a segment started: the detector heard it
+  assert.deepEqual(run(u, [...Array.from({ length: 20 }, () => [-25, -60, 0.3, true]), ...quietF(6)]), []);
+  assert.deepEqual(run(u, [...Array.from({ length: 20 }, () => [-25, null, 0.3]), ...quietF(6)]), []);
+});

@@ -1465,3 +1465,14 @@ test('/api/health says whether hearing really works: true until a check is in, t
   assert.equal(h.hearing, false);
   assert.equal(h.stt, true);   // set up, but not working: the two are told apart
 });
+
+test('a word the detector never heard is counted as unheard, with its numbers and no words', async () => {
+  const { server } = await liveStack();
+  const { c, sid } = await openCall(server);
+  c.send({ type: 'start', avatarSessionId: sid });
+  c.send({ type: 'dropped', reason: 'unheard', diag: { path: 'no_segment', lenMs: 384, peak: 0.38, guide: 'quiet', db: -25.2, bg: -60.1 } });
+  await untilLine(server, '[live] turn no_reply=', 1);
+  assert.deepEqual(liveLines(server, '[live] turn no_reply='), ['[live] turn no_reply=unheard path=no_segment len_ms=384 peak=0.38 guide=quiet db=-25 bg=-60']);
+  const s = await (await fetch(server.http + '/api/live/stats')).json();
+  assert.deepEqual(s.noReply, { unheard: 1 });
+});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createStats, NO_REPLY } from '../live/stats.mjs';
 
 test('the reasons a turn can end with no reply are a fixed list', () => {
-  assert.deepEqual(NO_REPLY, ['empty_transcript', 'stt_failed', 'interrupted_before_stt', 'interrupted_in_brain', 'too_short', 'merged', 'paused', 'ignored_noise', 'background']);
+  assert.deepEqual(NO_REPLY, ['empty_transcript', 'stt_failed', 'interrupted_before_stt', 'interrupted_in_brain', 'too_short', 'merged', 'paused', 'ignored_noise', 'background', 'unheard']);
 });
 
 test('noReply counts each reason, and the turn line says why the turn got no reply', () => {

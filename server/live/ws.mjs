@@ -27,12 +27,12 @@ const TYPES = new Set(['auth', 'start', 'hello', 'turn', 'turn_text', 'interrupt
 // Why the page stopped the guide (interrupt): barge (the person's real speech over the guide's voice, counted), merge (a
 // sentence that goes on joins the last turn), and the rest. Why the page dropped a clip without sending it (dropped).
 const STOP_WHYS = new Set(['barge', 'speech', 'merge', 'turn', 'tap', 'pause', 'switch']);
-const DROP_REASONS = new Set(['too_short', 'ignored_noise', 'paused', 'background']);
+const DROP_REASONS = new Set(['too_short', 'ignored_noise', 'paused', 'background', 'unheard']);
 // A dropped clip's numbers from the page (never audio or text): which rule dropped it, the segment's length, its frames
 // the detector scored 0.5 or more and 0.35 or more, its peak, whether the guide was audible, owed or quiet, and the
 // segment's speech level and the room's background level (dBFS, rounded). Only known words and in-range numbers reach
 // the log line; anything else is left out.
-const DROP_PATHS = new Set(['misfire', 'short_clip', 'not_wanted', 'level']);
+const DROP_PATHS = new Set(['misfire', 'short_clip', 'not_wanted', 'level', 'no_segment']);
 const DROP_GUIDE = new Set(['audible', 'owed', 'quiet']);
 function dropDiag(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return '';

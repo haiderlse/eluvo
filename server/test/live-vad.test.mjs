@@ -79,3 +79,31 @@ test('muting or pausing half-way through a long answer puts the wait back to sho
   v.pause(); v.resetSpeech();   // as live.js applyMic does
   assert.equal(det.options().redemptionMs, 700);
 });
+
+// ---------- words the detector never hears ----------
+test('a word at the person\'s level that never reaches the start score is reported as unheard, once, with numbers only', async () => {
+  const { det, log } = await startPage({ turn: 0.1 });
+  det.feedN(150, 0.02, -60);         // the room: a few seconds, so one word does not move its level (it is the 80th centile of the last 12 s)
+  det.feedN(12, 0.38, -25);          // a clear word the detector scores under its start threshold
+  det.feedN(6, 0.02, -60);
+  assert.deepEqual(segs(log), []);   // no segment: the rules for segments never saw it
+  assert.equal(log.unheard.length, 1);
+  assert.equal(log.unheard[0].lenMs, 12 * FRAME_MS);
+  assert.equal(log.unheard[0].peak, 0.38);
+  assert.ok(log.unheard[0].level.db > -30 && log.unheard[0].level.bg < -50, JSON.stringify(log.unheard[0].level));
+  assert.deepEqual(Object.keys(log.unheard[0]).sort(), ['lenMs', 'level', 'peak']);
+});
+
+test('a word the detector did hear, and a sound while Kim is speaking, are not reported as unheard', async () => {
+  const heard = await startPage({ turn: 0.1 });
+  heard.det.feedN(45, 0.02, -60);
+  heard.det.feedN(12, 0.9, -25);     // it starts a segment
+  heard.det.feedN(30, 0.02, -60);
+  assert.equal(heard.log.unheard.length, 0);
+  let guide = 'audible';
+  const over = await startPage({ turn: 0.1, guide: () => guide });
+  over.det.feedN(45, 0.02, -60);
+  over.det.feedN(12, 0.38, -25);     // her own voice coming back, most likely
+  over.det.feedN(6, 0.02, -60);
+  assert.equal(over.log.unheard.length, 0);
+});

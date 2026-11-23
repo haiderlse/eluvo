@@ -375,6 +375,7 @@
         openTurn().sentences.push(m.text);   // the subtitle waits for her voice (utterance_start)
       } else if (t === 'story') {
         if (s.ignoring) {   // the cut turn's story is dropped on purpose: she never finished saying it
+          if (s.expect !== 'normal') { s.expect = 'normal'; if (ui.expect) ui.expect('normal'); }   // nor does its question set the wait: nothing is known now
           if (m.state && m.state.support === true) { s.support = true; if (q.showSupport) q.showSupport(); }   // but safety still shows
           return;
         }

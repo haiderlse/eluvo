@@ -256,6 +256,7 @@
         dbs[at] = db; sp[at] = p >= 0.5 ? 1 : 0; aud[at] = audible() ? 1 : 0; tag[at] = seg && !seg.ended ? seg.id : 0; pos[at] = seg && !seg.ended ? seg.pw.length : 0;
         if (seg && !seg.ended) seg.pw.push(Math.pow(10, db / 10));
         lastAt = at; at = (at + 1) % cap; if (count < cap) count++;
+        return db;   // this frame's level, for the count of words the detector never heard
       },
       start: function () {
         if (seg) settle(false);   // one that was never settled is the room's
@@ -271,6 +272,30 @@
       },
       reset: function () { if (seg) drop(seg.id); seg = null; lastAt = -1; },
       level: level
+    };
+  }
+  // Words the detector never hears. A word that scores under the start threshold on every frame is no segment at
+  // all, so no rule above ever sees it and nothing showed it happened. This counts them: a run of frames clearly
+  // above the room (UNHEARD.margin dB, more than isPerson asks, so only a close voice or a loud noise counts) that
+  // lasts UNHEARD.minMs and started no segment is reported once, when it ends (UNHEARD.gapMs of quiet), as numbers
+  // only: its length, the detector's best score in it, and its level. busy: a segment is open (the detector did hear
+  // it), or Kim is not quiet, or the microphone is off: nothing is counted, and a run in progress is dropped.
+  var UNHEARD = { margin: 12, minMs: 250, gapMs: 100 };
+  function createUnheard(o) {
+    var frameMs = o.frameMs, run = 0, gap = 0, peak = 0, top = -Infinity;
+    function reset() { run = 0; gap = 0; peak = 0; top = -Infinity; }
+    return {
+      frame: function (db, bg, p, busy) {
+        if (busy || typeof bg !== 'number') { reset(); return null; }
+        if (db >= bg + UNHEARD.margin) { run += frameMs + gap; gap = 0; if (p > peak) peak = p; if (db > top) top = db; return null; }
+        if (!run) return null;
+        gap += frameMs;
+        if (gap < UNHEARD.gapMs) return null;
+        var out = run >= UNHEARD.minMs ? { lenMs: run, peak: Math.round(peak * 100) / 100, db: round1(top) } : null;
+        reset();
+        return out;
+      },
+      reset: reset
     };
   }
   function isPerson(lv) {
@@ -347,7 +372,7 @@
   var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers,
     joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS, createBarge: createBarge, createVoiced: createVoiced, createSegStats: createSegStats, PRE_SPEECH_MS: PRE_SPEECH_MS,
     POSITIVE_P: POSITIVE_P, NEGATIVE_P: NEGATIVE_P, BARGE_P: BARGE_P, RESCUE: RESCUE, LISTEN: LISTEN, WAIT_SPEECH_MS: WAIT_SPEECH_MS, listenFor: listenFor, createDial: createDial, rescuable: rescuable, createClipRing: createClipRing,
-    LEVEL: LEVEL, frameDb: frameDb, createLevels: createLevels, isPerson: isPerson, dropReason: dropReason,
+    LEVEL: LEVEL, frameDb: frameDb, createLevels: createLevels, isPerson: isPerson, dropReason: dropReason, UNHEARD: UNHEARD, createUnheard: createUnheard,
     TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, TURN_TIMEOUT_MS: TURN_TIMEOUT_MS, MIN_SPEECH_MS: MIN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
   if (typeof window === 'undefined') return;
@@ -431,6 +456,8 @@
   }
 
   // cb: stream, ended(), onSpeechStart, onSpeechRealStart, onSpeechEnd(Float32Array, {speechMs, stats, level}),
+  // onUnheard?({lenMs, peak, level}) with guide?() ('quiet' when Kim is silent and the microphone is on): a sound at the
+  // person's level that started no segment (createUnheard), numbers only,
   // onMisfire?(stats, clip, {speechMs, level}), onPause, levels? (createLevels: fed every frame and every segment here;
   // the caller settles each ended segment), person?() (whether the segment so far counts as the person: until it does,
   // it is not real speech and stops nothing). stats: the segment's numbers (createSegStats), for the reason line of a
@@ -456,6 +483,7 @@
       var levels = cb.levels || null;
       var voiced = createVoiced({ frameMs: FRAME_MS }), stats = createSegStats({ frameMs: FRAME_MS }), lastP = 0;
       var preFrames = Math.floor(PRE_SPEECH_MS / FRAME_MS), spare = null;   // spare: the clip ring while Smart Turn is off
+      var unheard = createUnheard({ frameMs: FRAME_MS }), room = null, roomAt = 0;   // words the detector never heard
       function ownRing() { return !turn || !turn.alive(); }
       function misfireClip() { return turn && turn.alive() ? turn.clip() : spare ? spare.clip() : null; }
       var expect = 'normal', smart = false;   // what Kim's last reply asked for; whether the end-of-turn check runs
@@ -481,7 +509,7 @@
           onError: function (e) { plain((e && e.message) || 'the model failed'); }
         });
       }
-      function resetSpeech() { speaking = false; silent = 0; paused = false; barge.start(); if (turn) turn.reset(); if (spare) spare.reset(); if (levels) levels.reset(); tune(); }
+      function resetSpeech() { unheard.reset(); speaking = false; silent = 0; paused = false; barge.start(); if (turn) turn.reset(); if (spare) spare.reset(); if (levels) levels.reset(); tune(); }
       function useTurn(v) {   // the model is loaded while the call starts; until then (and without it) the plain pause
         if (!turn) return;
         if (!v.frameProcessor || typeof v.frameProcessor.endSegment !== 'function' || typeof v.handleFrameProcessorEvent !== 'function') {
@@ -523,7 +551,12 @@
         onFrameProcessed: function (p, frame) {   // a short silence inside a segment tells the server the person may be done
           if (turn && frame) turn.frame(p.isSpeech, frame);
           if (frame && ownRing()) { spare = spare || createClipRing({ seconds: 8, preFrames: preFrames }); spare.push(frame); }
-          if (frame && levels) levels.frame(frame, p.isSpeech);   // before the barge count, which asks levels about this frame
+          var db = frame && levels ? levels.frame(frame, p.isSpeech) : null;   // before the barge count, which asks levels about this frame
+          if (db !== null && cb.onUnheard) {   // a sound at the person's level that started no segment (createUnheard)
+            if (roomAt++ % 8 === 0) room = levels.level().bg;   // the room's level moves slowly: asked 4 times a second
+            var u = unheard.frame(db, room, p.isSpeech, speaking || (cb.guide ? cb.guide() !== 'quiet' : false));
+            if (u) cb.onUnheard({ lenMs: u.lenMs, peak: u.peak, level: { db: u.db, bg: room } });
+          }
           lastP = p.isSpeech;
           if (!speaking) return;
           voiced.frame(p.isSpeech); stats.frame(p.isSpeech);

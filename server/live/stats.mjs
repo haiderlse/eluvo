@@ -3,8 +3,9 @@
 export const STAGES = ['vad_end', 'ws_in', 'stt_done', 'first_token', 'first_sentence', 'utterance_start'];
 // Why a turn ended with no reply (counts only). The page reports the last four for clips it never sent (too_short:
 // under the detector's or the page's minimum; ignored_noise: a sound over the guide that was not real speech; paused;
-// background: a voice further away than the person, not clearly louder than the room).
-export const NO_REPLY = ['empty_transcript', 'stt_failed', 'interrupted_before_stt', 'interrupted_in_brain', 'too_short', 'merged', 'paused', 'ignored_noise', 'background'];
+// background: a voice further away than the person, not clearly louder than the room; unheard: a sound at the person's
+// level that the voice detector never took for speech, so it was no segment at all).
+export const NO_REPLY = ['empty_transcript', 'stt_failed', 'interrupted_before_stt', 'interrupted_in_brain', 'too_short', 'merged', 'paused', 'ignored_noise', 'background', 'unheard'];
 // Kim's own spoken lines for a turn that failed on our side, by kind (live/sorry.mjs). "missed" is counted apart, as before.
 export const SORRY = ['stt', 'brain', 'cut', 'type', 'hello'];
 const WINDOW = 50;

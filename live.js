@@ -268,6 +268,15 @@
         var bg = can && !H.isPerson(level);   // it looked like speech, but a voice further away
         if (!c.muted) send(c, { type: 'dropped', reason: bg ? 'background' : 'too_short', diag: diag(bg ? 'level' : 'misfire', stats, guide, level) });
       },
+      // a sound at the person's level that the detector never took for speech: only counted on the server (numbers,
+      // never audio), at most once every 2 s, so the log shows when words are not being heard at all
+      guide: function () { return c.muted || c.ended ? 'off' : c.st.guide(); },
+      onUnheard: function (info) {
+        var t = performance.now();
+        if (c.muted || c.ended || (c.unheardAt && t - c.unheardAt < 2000)) return;
+        c.unheardAt = t;
+        send(c, { type: 'dropped', reason: 'unheard', diag: diag('no_segment', { lenMs: info.lenMs, peak: info.peak }, 'quiet', info.level) });
+      },
       onPause: function () { if (!c.muted) send(c, { type: 'pause' }); },
       onSpeechEnd: function (samples, info) { segmentEnded(samples, info, false); }
     }).then(function (v) {
