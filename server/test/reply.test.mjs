@@ -125,3 +125,41 @@ test('onSpokenEnd never fires twice, and is optional', () => {
   assert.equal(ev.filter((e) => e[0] === 'spoken_end').length, 1);
   assert.deepEqual(run(['Fine.@@STATE {"a":1}']), [['emo', 'neutral'], ['s', 'Fine.'], ['st', { a: 1 }]]);
 });
+
+// ---------- the markers on a line of their own (seen from the real model, 2026-11-23) ----------
+// Claude wrote "@@EMO" and the mood on two lines, and "@@STATE" and its JSON on two lines. Read strictly, the mood
+// word would have been spoken aloud.
+const SPLIT = '@@EMO\nhappy\nOoh, fun choice to have. What pulls you more?\n@@STATE\n{"emo": "happy", "chips": ["On my feet"], "expect": "short"}';
+
+test('the mood on the line after a bare @@EMO is the mood, and is never spoken', () => {
+  const ev = run([SPLIT]);
+  assert.deepEqual(emos(ev), ['happy']);
+  assert.deepEqual(sentences(ev), ['Ooh, fun choice to have.', 'What pulls you more?']);
+  assert.deepEqual(state(ev), { emo: 'happy', chips: ['On my feet'], expect: 'short' });
+});
+
+test('the same, arriving a few characters at a time', () => {
+  const chunks = SPLIT.match(/[\s\S]{1,3}/g);
+  const ev = run(chunks);
+  assert.deepEqual(emos(ev), ['happy']);
+  assert.deepEqual(sentences(ev), ['Ooh, fun choice to have.', 'What pulls you more?']);
+  assert.deepEqual(state(ev), { emo: 'happy', chips: ['On my feet'], expect: 'short' });
+});
+
+test('a bare @@EMO followed by her message, not a mood: neutral, the marker is not spoken and her words are', () => {
+  const ev = run(['@@EMO\nHello there, nice day.\n@@STATE {}']);
+  assert.deepEqual(emos(ev), ['neutral']);
+  assert.deepEqual(sentences(ev), ['Hello there, nice day.']);
+});
+
+test('a bare @@EMO and nothing else', () => {
+  const ev = run(['@@EMO\n']);
+  assert.deepEqual(emos(ev), ['neutral']);
+  assert.deepEqual(sentences(ev), []);
+});
+
+test('spokenText drops a mood on the line after a bare @@EMO too', () => {
+  assert.equal(spokenText(SPLIT), 'Ooh, fun choice to have. What pulls you more?');
+  assert.equal(spokenText('@@EMO\nHello there.\n@@STATE {}'), 'Hello there.');
+  assert.equal(spokenText('@@EMO warm\nhappy days are here.\n@@STATE {}'), 'happy days are here.');   // a mood word that starts her message stays
+});

@@ -9,6 +9,7 @@ const EMO_MARKER = '@@EMO';
 const STATE_MARKER = '@@STATE';
 const HEAD_LIMIT = 40;
 const ABBREVIATIONS = new Set(['mr', 'mrs', 'ms', 'dr']);
+const BARE_EMO = /^@@EMO[ \t\r]*$/;
 
 // Index just past the end of the first complete sentence in text, or -1.
 function sentenceEnd(text) {
@@ -92,6 +93,17 @@ export function createReplyParser({ onEmo, onSentence, onState, onSpokenEnd }) {
       if (m) {
         if (EMOS.includes(m[1])) emo = m[1];
         rest = head.slice(nl + 1);
+      } else if (BARE_EMO.test(head.slice(0, nl))) {
+        // The marker alone on its line (the real model does this now and then): the mood is the next line, if that
+        // line is one of the moods and nothing else. Either way the marker is dropped, and never spoken.
+        const after = head.slice(nl + 1);
+        const nl2 = after.indexOf('\n');
+        const next = (nl2 === -1 ? after : after.slice(0, nl2)).trim();
+        if (nl2 === -1 && !force && after.length < HEAD_LIMIT && EMOS.some((e) => e.startsWith(next))) return; // the mood may still be arriving
+        if ((nl2 !== -1 || force) && EMOS.includes(next)) {
+          emo = next;
+          rest = nl2 === -1 ? '' : after.slice(nl2 + 1);
+        } else rest = after;
       }
     } else if (!force) {
       const couldBeMarker = head.startsWith(EMO_MARKER) || EMO_MARKER.startsWith(head);
@@ -147,7 +159,8 @@ export function createReplyParser({ onEmo, onSentence, onState, onSpokenEnd }) {
 }
 
 export function spokenText(full) {
-  let text = String(full ?? '').replace(/^\s*@@EMO[^\n]*(\n|$)/, '');
+  // the mood line; or the marker alone and the mood on the next line (see decideHead)
+  let text = String(full ?? '').replace(/^\s*@@EMO[ \t\r]*\n[ \t]*(?:neutral|warm|happy|concerned|surprised)[ \t\r]*(\n|$)/, '').replace(/^\s*@@EMO[^\n]*(\n|$)/, '');
   const at = text.indexOf(STATE_MARKER);
   if (at !== -1) text = text.slice(0, at);
   return text.trim();
