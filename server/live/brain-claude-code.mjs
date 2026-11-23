@@ -5,6 +5,10 @@
 // answers at most one reply that carried a camera picture. Then it is stopped, and a fresh one is
 // started at once and waits idle, so the next turn does not wait for it. The fresh process gets the
 // earlier conversation as text. LLM_KEEP_PROCESS=1 keeps one process instead (owner testing only).
+// Starting the CLI takes most of a second before it can ask Claude anything (measured 2026-11-23: the first
+// answer from Claude came 1.7 s after a message sent as the process started, 1.0 s after one sent to a process
+// that had been waiting). So a process is also started when the brain is made, and the moment a turn is stopped
+// or times out. A waiting process is sent nothing, so it asks Claude nothing; close() stops it with the rest.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -66,20 +70,24 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn, rulesPath = RULE
   function kill(p = proc) {
     if (!p) return;
     if (proc === p) proc = null;
-    if (p.child.exitCode !== null || p.child.signalCode) return;
+    // Once only: a second SIGTERM could cut short the CLI's own tidying up after the first.
+    if (p.stopping || p.child.exitCode !== null || p.child.signalCode) return;
+    p.stopping = true;
     p.child.kill('SIGTERM');
     const timer = setTimeout(() => p.child.kill('SIGKILL'), KILL_GRACE_MS);
     timer.unref();
     p.child.once('exit', () => clearTimeout(timer));
   }
 
-  // End a turn at once: drop buffered deltas, kill its process, free the brain for the next reply.
+  // End a turn at once: drop buffered deltas, kill its process, free the brain for the next reply, and start
+  // the process that reply will use, so it is ready by the time the person has spoken again.
   function failTurn(t, err) {
     if (t.error) return;
     t.error = err;
     t.queue.length = 0;
     if (turn === t) turn = null;
     kill(t.proc);
+    prestart();
     t.wake?.();
   }
 
@@ -172,11 +180,16 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn, rulesPath = RULE
     }
   }
 
+  // Start a process now, unless one is waiting or the brain is closed. It is sent nothing until a reply uses it.
+  function prestart() {
+    if (closed || proc) return;
+    try { start(); } catch { /* the next reply starts one */ }
+  }
+
   // This process has seen a picture: stop it, and start the next one now so it is ready for the next turn.
   function renew(p) {
     kill(p);
-    if (closed || proc) return;
-    try { start(); } catch { /* the next reply starts one */ }
+    prestart();
   }
 
   function close() {
@@ -187,5 +200,6 @@ export function createClaudeCodeBrain(env, { spawn = nodeSpawn, rulesPath = RULE
     cwd = null;
   }
 
+  prestart(); // ready for the greeting, or for whatever this brain is asked first
   return { reply, close };
 }

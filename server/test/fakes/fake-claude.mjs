@@ -6,6 +6,8 @@
 // echo (replies with the text of the received message), flood (200 deltas at once, never finishes),
 // stubborn (like hang, but ignores SIGTERM), env (replies with its environment's variable names), unset (fixed reply),
 // rules (the fixed reply, naming the file it was given as --system-prompt-file, so a test can tell which rules it got).
+// FAKE_CLAUDE_MODE_FILE: a file that holds the mode instead, read again for every message. The brain starts its next
+// process before the next reply asks for it, so a test changes what an already running stand-in does through this file.
 
 import fs from 'node:fs';
 import readline from 'node:readline';
@@ -13,8 +15,10 @@ import path from 'node:path';
 
 // FAKE_CLAUDE_MARK_FILE: a file that gets one line each time this stand-in is started, so a test can tell it ever ran.
 if (process.env.FAKE_CLAUDE_MARK_FILE) fs.appendFileSync(process.env.FAKE_CLAUDE_MARK_FILE, 'started\n');
-const mode = process.env.FAKE_CLAUDE_MODE || '';
-if (mode === 'stubborn') process.on('SIGTERM', () => {});
+const modeNow = () => (process.env.FAKE_CLAUDE_MODE_FILE
+  ? fs.readFileSync(process.env.FAKE_CLAUDE_MODE_FILE, 'utf8').trim()
+  : process.env.FAKE_CLAUDE_MODE || '');
+if (modeNow() === 'stubborn') process.on('SIGTERM', () => {});
 const FIXED = '@@EMO warm\nHello there. Nice to see you.\n@@STATE {"step":1}';
 
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\n');
@@ -26,6 +30,7 @@ send({ type: 'system', subtype: 'init', tools: [], mcp_servers: [], plugins: [] 
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', (line) => {
   if (!line.trim()) return;
+  const mode = modeNow();
   if (mode === 'hang' || mode === 'stubborn') return;
   const msg = JSON.parse(line);
   if (mode === 'flood') {

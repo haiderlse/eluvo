@@ -221,6 +221,7 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 | `LLM_EFFORT` | `low` | How long Claude thinks before replying. |
 | `LLM_TIMEOUT_MS` | `20000` | How long to wait for a reply before giving up. |
 | `LLM_KEEP_PROCESS` | off | `1` keeps one Claude Code process for the whole call, which sends earlier pictures again; owner testing only (for comparing the timing). |
+| (no setting) | always | With the Claude Code brain, a process is started as soon as a call's brain is made, and again the moment a turn is stopped or times out, so the greeting and the turn after an interruption do not wait for it to start (measured: the first answer came 1.0 s after a message to a waiting process, 1.7 s after one sent as the process started). A waiting process is sent nothing, so it asks Claude nothing, and it is stopped when the call ends. |
 | `AVATAR_BASE_URL` | `http://127.0.0.1:4040` with `--live` | Where the avatar service is. |
 | `AVATAR_API_TOKEN` | a random one for each `--live` run | A password for the avatar service. `--live` passes it to the avatar and makes one up if you set none. It never reaches the browser. |
 | `AVATAR_NAME` | `kim` with `--live` | Which portrait to use (`live/models/avatars/<name>.png`). |
