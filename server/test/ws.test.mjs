@@ -329,11 +329,14 @@ test('local whisper works with no OPENAI_API_KEY', async () => {
   c.send({ type: 'start', avatarSessionId: sid });
   c.send(turnMsg());
   assert.equal((await c.next(ofType('transcript'))).text, 'hello there');
-  assert.equal(stub.seen.auth.length, 1);
-  assert.equal(stub.seen.auth[0], undefined);
-  assert.match(stub.seen.bodies[0], /name="model"\r\n\r\nsmall\r\n/);
+  // /api/health also starts the background hearing check (live/hearing.mjs), which sends Whisper its own test clip:
+  // only the turn's request is counted here
+  const turns = stub.seen.bodies.map((body, i) => ({ body, auth: stub.seen.auth[i] })).filter((r) => !/filename="check\.mp3"/.test(r.body));
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0].auth, undefined);
+  assert.match(turns[0].body, /name="model"\r\n\r\nsmall\r\n/);
   // our own voice detection already gated the clip: the local Whisper is told not to drop any of it again
-  assert.match(stub.seen.bodies[0], /name="vad_filter"\r\n\r\nfalse\r\n/);
+  assert.match(turns[0].body, /name="vad_filter"\r\n\r\nfalse\r\n/);
   // the HTTP route uses the same path
   const r = await fetch(server.http + '/api/stt', { method: 'POST', headers: { 'content-type': 'audio/wav', 'x-eluvo-code': CODE }, body: makeWav(1) });
   assert.deepEqual(await r.json(), { text: 'hello there' });
@@ -1448,4 +1451,17 @@ test('a nudge that the session would refuse is not counted against the daily lim
   assert.equal(stack.counts.turns, 1);
   assert.equal(stats.summary().count, marks, 'no latency marks for a nudge');
   assert.deepEqual(stack.lines, []);   // no turn line for it either
+});
+
+test('/api/health says whether hearing really works: true until a check is in, then false when Whisper did not write down the test sentence', async () => {
+  const { server } = await liveStack();   // this stack's stand-in Whisper answers "hello there" to everything
+  const first = await (await fetch(server.http + '/api/health')).json();
+  assert.equal(first.hearing, true);   // nothing known yet: not reported as broken
+  let h = first;
+  for (let i = 0; i < 40 && h.hearing !== false; i++) {
+    await new Promise((r) => setTimeout(r, 50));
+    h = await (await fetch(server.http + '/api/health')).json();
+  }
+  assert.equal(h.hearing, false);
+  assert.equal(h.stt, true);   // set up, but not working: the two are told apart
 });

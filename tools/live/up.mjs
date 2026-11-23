@@ -29,6 +29,7 @@ export const defaultsFor = (port) => ({
   AVATAR_EMO_MAP: "neutral:4,warm:7,happy:7,concerned:4,surprised:3",
 });
 const WAIT_MS = 900_000;
+const RESTART_WAIT_MS = 180_000; // a restarted Whisper or Kokoro answers again well inside this
 const PROGRESS_MS = 30_000;
 const LABELS = { kokoro: "Kokoro (her voice)", whisper: "Whisper (her hearing)", avatar: "the avatar (her face)" };
 
@@ -41,7 +42,9 @@ function detectCompose(run) {
 
 // run(cmd, args) -> { status }, waitForParts(parts, ms, opts), exists(path) -> bool, log(line), env: where LIVE and
 // the defaults are set. saved: the values already in server/.env, which the defaults must not override.
-export async function bringUpLive({ run, waitForParts, exists, log, env, saved = {} }) {
+// hearing({ baseUrl, model }) and voice({ baseUrl }) -> { ok } (server/live/hearing.mjs): the checks that Whisper
+// really writes down speech and Kokoro really speaks. Left out (tests of the other decisions), nothing is checked.
+export async function bringUpLive({ run, waitForParts, exists, log, env, saved = {}, hearing = null, voice = null }) {
   const off = (why) => {
     log(why);
     log("Starting without Live. Kim cannot take video calls until it is on.");
@@ -92,7 +95,36 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
   const missing = Object.keys(PARTS).filter((name) => !ready[name]);
   if (missing.length) return off(`Live is not ready: ${missing.map((n) => LABELS[n]).join(", ")} did not answer in time. Check with \`${shown} -f ${COMPOSE_FILE} logs\`.`);
 
-  for (const [key, value] of Object.entries(defaultsFor(port))) {
+  // Answering is not working. On 2026-11-23 Whisper's container had lost the graphics card: it answered its health
+  // address, then failed every transcription, and Kim never answered anyone. A restart of the container fixed it,
+  // so a part that fails its real check is restarted once and checked again.
+  const defaults = defaultsFor(port);
+  const again = async (name, check) => {
+    const first = await check();
+    if (first.ok) return first;
+    log(`  ${LABELS[name]}: answers, but ${name === "whisper" ? "could not write down a test sentence" : "could not speak a test word"}. Restarting it...`);
+    run(compose.cmd, [...compose.pre, "-f", COMPOSE_FILE, "restart", name], { env: composeEnv });
+    await waitForParts({ [name]: PARTS[name] }, RESTART_WAIT_MS, {});
+    return check();
+  };
+  if (voice) {
+    const v = await again("kokoro", () => voice({ baseUrl: new URL(PARTS.kokoro).origin }));
+    if (!v.ok) return off(`Live is not ready: ${LABELS.kokoro} is running but could not speak a test word, even after a restart. Check with \`${shown} -f ${COMPOSE_FILE} logs kokoro\`.`);
+  }
+  // Only the Whisper this file starts is checked: hearing set to another address or another service is the owner's.
+  const provider = env.STT_PROVIDER || saved.STT_PROVIDER || defaults.STT_PROVIDER;
+  const base = env.OPENAI_BASE_URL || saved.OPENAI_BASE_URL || defaults.OPENAI_BASE_URL;
+  if (hearing && provider === defaults.STT_PROVIDER && base === defaults.OPENAI_BASE_URL) {
+    const model = env.WHISPER_MODEL || saved.WHISPER_MODEL || defaults.WHISPER_MODEL;
+    const h = await again("whisper", () => hearing({ baseUrl: base, model }));
+    if (h.ok) log(`  ${LABELS.whisper}: wrote down a test sentence`);
+    else {
+      log("Kim cannot hear right now: Whisper is running but did not write down a test sentence, even after a restart.");
+      log(`Calls still start, and she can read what people type to her. To see why, run \`${shown} -f ${COMPOSE_FILE} logs whisper\`.`);
+    }
+  }
+
+  for (const [key, value] of Object.entries(defaults)) {
     if (!env[key] && !saved[key]) env[key] = value;
   }
   env.LIVE = "1";

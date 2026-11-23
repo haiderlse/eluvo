@@ -177,6 +177,16 @@ A `mode` switch closes the call's brain and starts one with the other rules (`ru
 
 A `turn` or `turn_text` that arrives while the call is paused gets `error` `paused` ("The call is paused."), then `listening`. It is not counted against the daily limit, and the call stays paused: only `resume_call` resumes it. The page keeps Pause, Slower and Say that again disabled until the call is up, so nothing they send is lost while it is connecting.
 
+### Checking that Kim can really hear
+
+A part that answers is not always a part that works. On 23 November 2026 Whisper's container had lost the graphics card: it answered its health address as usual, then failed every transcription, and Kim never answered anyone for a whole call. So two real checks run:
+
+- **When you start with `--live`.** After the three parts answer, Kokoro is asked to speak one word and must send back sound, and Whisper is sent a short spoken test sentence (`server/live/hearing-check.mp3`, made with Kokoro, so it is nobody's voice) and must send back at least one of its words. A part that fails is restarted once and checked again. The start-up lines then say "Whisper (her hearing): wrote down a test sentence".
+  - If Kokoro still cannot speak, Live stays off, and the lines say why.
+  - If Whisper still cannot hear, Live starts anyway, because people can type to Kim in a call. The lines say "Kim cannot hear right now" and how to see why.
+  - Only the Whisper that `--live` starts is checked. If you pointed hearing somewhere else (`OPENAI_BASE_URL`, or ElevenLabs), that is not checked here.
+- **While the server runs.** `/api/health` has a `hearing` field. It is `false` only when the last real check of the local Whisper failed, and `true` otherwise (including before the first check is in). The check runs in the background when someone asks `/api/health`, at most once a minute, and never while a call is on. `stt` still says only whether hearing is set up.
+
 ### When Kim answers
 
 The page decides when you have finished speaking, on your own computer: no extra audio is sent, and there is no extra trip to the server.
@@ -223,6 +233,7 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 | `LLM_EFFORT` | `low` | How long Claude thinks before replying. |
 | `LLM_TIMEOUT_MS` | `20000` | How long to wait for a reply before giving up. |
 | `LLM_KEEP_PROCESS` | off | `1` keeps one Claude Code process for the whole call, which sends earlier pictures again; owner testing only (for comparing the timing). |
+| (no setting) | always | With the Claude Code brain, a process is started as soon as a call's brain is made, and again the moment a turn is stopped or times out, so the greeting and the turn after an interruption do not wait for it to start (measured: the first answer came 1.0 s after a message to a waiting process, 1.7 s after one sent as the process started). A waiting process is sent nothing, so it asks Claude nothing, and it is stopped when the call ends. |
 | `AVATAR_BASE_URL` | `http://127.0.0.1:4040` with `--live` | Where the avatar service is. |
 | `AVATAR_API_TOKEN` | a random one for each `--live` run | A password for the avatar service. `--live` passes it to the avatar and makes one up if you set none. It never reaches the browser. |
 | `AVATAR_NAME` | `kim` with `--live` | Which portrait to use (`live/models/avatars/<name>.png`). |
