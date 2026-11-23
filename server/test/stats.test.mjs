@@ -40,7 +40,7 @@ test('barge-ins, and barge-ins whose turn had no words, are counted', () => {
 });
 
 test('the summary of a fresh stats has zero counts', () => {
-  assert.deepEqual(createStats().summary(), { count: 0, p50: {}, p95: {}, noReply: {}, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, rescued: 0 });
+  assert.deepEqual(createStats().summary(), { count: 0, p50: {}, p95: {}, noReply: {}, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, rescued: 0, sorry: {} });
 });
 
 test('nudges and missed-line repeats are counted', () => {

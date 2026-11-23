@@ -348,7 +348,10 @@
           if (!s.ignoring) restoreAside(m);
           if (s.newReply) unthink();   // no reply came for the turn asked for
           if (own) settled();   // a spoken turn that ended with no transcript: nothing more to wait for
-          if (own) rearmNudge();   // and if it came to nothing, the check-in wait starts again
+          // and if it came to nothing, the check-in wait starts again. Not when the server says the turn failed on its
+          // side (hearing or the brain): the person did speak, so "are you still there?" would be wrong. Kim says her
+          // own line then, and a check-in can follow that line if it goes unanswered.
+          if (own && m.failed !== true) rearmNudge();
         }
       } else if (t === 'reply_delta') {
         if (s.ignoring && m.replay === true && s.repeatAsked && s.stopSeen) { s.ignoring = false; s.repeatAsked = false; }

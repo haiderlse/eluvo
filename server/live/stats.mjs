@@ -5,6 +5,8 @@ export const STAGES = ['vad_end', 'ws_in', 'stt_done', 'first_token', 'first_sen
 // under the detector's or the page's minimum; ignored_noise: a sound over the guide that was not real speech; paused;
 // background: a voice further away than the person, not clearly louder than the room).
 export const NO_REPLY = ['empty_transcript', 'stt_failed', 'interrupted_before_stt', 'interrupted_in_brain', 'too_short', 'merged', 'paused', 'ignored_noise', 'background'];
+// Kim's own spoken lines for a turn that failed on our side, by kind (live/sorry.mjs). "missed" is counted apart, as before.
+export const SORRY = ['stt', 'brain', 'cut', 'type', 'hello'];
 const WINDOW = 50;
 
 function pct(sorted, p) {
@@ -23,6 +25,7 @@ export function createStats() {
   let nudges = 0; // check-ins after a silence
   let missed = 0; // "sorry, I missed that" lines
   let rescued = 0; // spoken turns the page rescued from a detector misfire (it heard a real answer only faintly)
+  const sorry = {}; // kind -> how many times she said one of her own lines for a failure on our side
 
   function mark(turnId, stage, at = Date.now()) {
     let t = turns.get(turnId);
@@ -66,7 +69,7 @@ export function createStats() {
       p50[stage] = pct(sorted, 50);
       p95[stage] = pct(sorted, 95);
     }
-    return { count: turns.size, p50, p95, noReply: { ...noReplies }, bargeIns, bargeEmpty, bargeEcho, turnOverVoice: { ...turnOverVoice }, nudges, missed, rescued };
+    return { count: turns.size, p50, p95, noReply: { ...noReplies }, bargeIns, bargeEmpty, bargeEcho, turnOverVoice: { ...turnOverVoice }, nudges, missed, rescued, sorry: { ...sorry } };
   }
 
   // One line per turn for the console: milliseconds from the end of speech, stage names only, never text.
@@ -89,6 +92,7 @@ export function createStats() {
     nudge: () => { nudges += 1; },
     missed: () => { missed += 1; },
     rescued: () => { rescued += 1; },
+    sorry: (kind) => { if (SORRY.includes(kind)) sorry[kind] = (sorry[kind] || 0) + 1; },
   };
 }
 

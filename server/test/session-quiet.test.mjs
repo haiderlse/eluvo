@@ -144,7 +144,7 @@ test('counts() gives this call\'s turns, barge-ins and no-reply reasons, numbers
   t.session.dropped('ignored_noise');
   t.session.dropped('background');
   t.session.dropped('bogus');
-  assert.deepEqual(t.session.counts(), { turns: 2, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, rescued: 0, noReply: { empty_transcript: 1, too_short: 1, ignored_noise: 1, background: 1 } });
+  assert.deepEqual(t.session.counts(), { turns: 2, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, rescued: 0, sorry: {}, noReply: { empty_transcript: 1, too_short: 1, ignored_noise: 1, background: 1 } });
   assert.deepEqual(t.st.summary().noReply, { empty_transcript: 1, too_short: 1, ignored_noise: 1, background: 1 });
 });
 

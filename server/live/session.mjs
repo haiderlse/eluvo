@@ -5,6 +5,10 @@ import { createReplyParser } from './reply.mjs';
 import { createSpeechChunker } from './speech-chunks.mjs';
 import { parseSpeedMap } from './avatar.mjs';
 import { stats as sharedStats, NO_REPLY } from './stats.mjs';
+import { createSorry, MISSED_LINES } from './sorry.mjs';
+import { watchedReply, BRAIN_WAIT_MS } from './brain-watch.mjs';
+
+export { MISSED_LINES };
 
 // What the brain is told when a call starts, or when it switches to the other mode (a greeting, not a turn).
 export const HELLO_TEXTS = Object.freeze({
@@ -16,21 +20,18 @@ export const HELLO_TEXTS = Object.freeze({
 export const NUDGE_TEXT = '[The person has been quiet for a few seconds.]';
 export const QUIET_MARK = '(quiet)';
 // A real speech segment (MISSED_SPEECH_MS or more, as the page measured it) that came back with no words: the guide
-// asks again with one of these, through the avatar and not the brain, at most once every MISSED_GAP_MS. The person's
+// asks again with one of MISSED_LINES (live/sorry.mjs), through the avatar and not the brain, at most once every MISSED_GAP_MS. The person's
 // line in the history is MISSED_MARK, so it is honest about what was heard. Not after a turn that stopped the guide's
 // voice without a barge-in: that was most likely a noise or her own voice heard back (see run).
-export const MISSED_LINES = Object.freeze([
-  'Sorry, I missed that. Say it again?',
-  'Sorry, I didn\'t catch that. Could you say it again?',
-  'Hmm, I didn\'t quite hear you. One more time?',
-  'Sorry, that didn\'t come through. Say it again?',
-]);
 export const MISSED_MARK = '(inaudible)';
 const MISSED_SPEECH_MS = 400; // the page's barge-in threshold: a cough or an "mm" is shorter
 const MISSED_GAP_MS = 20000;
 const BACKCHANNEL_GAP_MS = 4000;
 const WRAP_UP_EMOS = new Set(['warm', 'happy']);
 const DONE_SPEAKING_MS = 20000; // with no done_speaking from the page, a reply counts as spoken after this
+// After a first try at a reply that failed or went quiet before any text, the brain gets one more, shorter, try
+// before Kim says that she lost her thread: 8 s and then 5 s is the longest anyone waits for her to speak.
+const BRAIN_RETRY_MS = 5000;
 const HOLD_MS = 600; // a first sentence under 4 words waits this long for the next one
 const REPEAT_GAP_MS = 3000; // "say that again" at most once in this long
 const SLOW = 0.9; // "slower": every speed times this, kept inside what the avatar accepts
@@ -81,6 +82,7 @@ const MSG = {
 export function createLiveSession({
   brain, mode = 'quest', avatar, avatarSessionId: id, emoMap, speedMap = parseSpeedMap(process.env.AVATAR_SPEED_MAP), transcribe, send,
   stats = sharedStats, now = Date.now, doneSpeakingMs = DONE_SPEAKING_MS, holdMs = HOLD_MS,
+  brainWaitMs = BRAIN_WAIT_MS, brainRetryMs = BRAIN_RETRY_MS, random = Math.random,
   frameEvery = parseFrameEvery(process.env.LIVE_FRAME_EVERY), frameHello = parseFrameHello(process.env.LIVE_FRAME_HELLO),
   missedGapMs = MISSED_GAP_MS,
 }) {
@@ -103,7 +105,7 @@ export function createLiveSession({
   let paused = false; // the person paused the call: no listening gestures until they resume
   let generation = 0; // bumped by a mode switch: a turn still waiting to start belongs to the mode that was left
   let lastMissed = -Infinity;
-  let missedAt = Math.floor(Math.random() * MISSED_LINES.length); // the next missed line, so they vary
+  const sorry = createSorry({ random, now, gapMs: missedGapMs }); // her own lines for a turn that came to nothing
   let nudged = false; // a check-in was asked for since the person's last turn
   // the sentences posted to the avatar since the last turn (or replay) began, and the words of those a barge-in stopped,
   // kept for the barge-in's own turn (barge_echo); in memory only
@@ -111,7 +113,7 @@ export function createLiveSession({
   let bargeWords = null;
   // this call's counts, numbers only: the ws layer prints them when the call ends. turnOverVoice: spoken turns that
   // stopped her voice without a barge-in (not merged), by whether their transcript was empty.
-  const calls = { turns: 0, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, rescued: 0, noReply: {} };
+  const calls = { turns: 0, bargeIns: 0, bargeEmpty: 0, bargeEcho: 0, turnOverVoice: { empty: 0, words: 0 }, nudges: 0, missed: 0, rescued: 0, sorry: {}, noReply: {} };
 
   const emit = (msg) => { try { send(msg); } catch { /* socket gone */ } };
   const gesture = (state) => avatar.state(id, state).catch(() => {});
@@ -248,18 +250,26 @@ export function createLiveSession({
     // after a probe head tilt has been sent (if any), without holding up the brain; not once the turn is cut (a pause)
     (t.probe ?? Promise.resolve()).then(() => { if (!cancelled(t)) gesture('silent_thinking'); });
     let first = true;
-    try {
-      for await (const delta of brain.reply({ ...args, signal: t.controller.signal })) {
-        if (cancelled(t)) break;
-        if (first) { first = false; if (!t.nudge) stats.mark(t.turnId, 'first_token'); }
-        parser.push(delta);
+    // Every wait for the brain's next text has a limit (live/brain-watch.mjs). A try that fails or goes quiet before
+    // any text gets one more try: nothing has been said, so nothing is said twice. Once she has started there is no
+    // second try; she finishes what arrived and says she lost the rest (run).
+    for (let tries = 1; ; tries += 1) {
+      try {
+        for await (const delta of watchedReply(brain, args, { signal: t.controller.signal, waitMs: tries === 1 ? brainWaitMs : brainRetryMs })) {
+          if (cancelled(t)) break;
+          if (first) { first = false; if (!t.nudge) stats.mark(t.turnId, 'first_token'); }
+          parser.push(delta);
+        }
+        if (!cancelled(t)) parser.end(); // also ends the chunker, if the marker never came
+        break;
+      } catch (e) {
+        if (first && tries === 1 && !cancelled(t)) continue;
+        if (!cancelled(t)) chunker.end(); // the sentences that did arrive are still spoken, as before
+        await t.chain;
+        if (cancelled(t)) return { story: null, ok: false };
+        emit({ type: 'error', code: e?.code || 'brain_failed', message: MSG.brain });
+        return { story: null, ok: false, ours: t.hello ? 'hello' : t.sayCount > 0 ? 'cut' : 'brain' };
       }
-      if (!cancelled(t)) parser.end(); // also ends the chunker, if the marker never came
-    } catch (e) {
-      if (!cancelled(t)) chunker.end(); // the sentences that did arrive are still spoken, as before
-      await t.chain;
-      if (!cancelled(t)) emit({ type: 'error', code: e?.code || 'brain_failed', message: MSG.brain });
-      return { story: null, ok: false };
     }
     await t.chain;
     return { story, ok: true };
@@ -267,12 +277,15 @@ export function createLiveSession({
 
   // The reply is complete. The page hears listening now; the avatar's end gestures wait until
   // Kim has actually finished speaking (doneSpeaking, or the fallback timer).
-  async function finish(t, { story, ok }) {
+  // failed: the turn came to nothing through a fault on our side (hearing or the brain). The page is told, so it does
+  // not ask the person 5 s later whether they are still there, as it would after a sound with no words.
+  async function finish(t, { story, ok, failed = false }) {
     if (active !== t || t.interrupted) return;
     const good = ok && !t.failed;
     if (good && story) emit({ type: 'story', state: story });
     if (good && t.sayCount > 0 && !t.canned) lastReply = t.pieces; // a missed line is not a reply to say again
-    emit({ type: 'state', state: 'listening', canRepeat: !!lastReply }); // the page enables "say that again" from this
+    // the page enables "say that again" from this
+    emit(failed ? { type: 'state', state: 'listening', canRepeat: !!lastReply, failed: true } : { type: 'state', state: 'listening', canRepeat: !!lastReply });
     active = null;
     if (t.sayCount === 0) {
       await gesture('listening');
@@ -299,23 +312,29 @@ export function createLiveSession({
     await gesture('listening');
   }
 
-  // A real speech segment came back with no words. One short canned line, asking again,
-  // through the avatar only; the person's line is MISSED_MARK. The line is not a reply, so the reply before it (before:
-  // what "say that again" had) is kept to repeat.
-  async function sayMissed(t, before) {
+  // One of her own lines (live/sorry.mjs), through the avatar only. p: what sorry.pick() gave. It is not a reply, so
+  // the reply before it (before: what "say that again" had) is kept to repeat. mark: the person's line was not shown
+  // yet, and is MISSED_MARK (speech with no words, or hearing failed). failed: the fault was ours (see finish).
+  function countOwn(kind) {
+    if (kind === 'missed') {
+      calls.missed += 1;
+      stats.missed();
+      return;
+    }
+    calls.sorry[kind] = (calls.sorry[kind] || 0) + 1;
+    stats.sorry(kind);
+  }
+  async function sayOwn(t, before, p, { mark = true, failed = false } = {}) {
     lastReply = before;
-    lastMissed = now();
-    calls.missed += 1;
-    stats.missed();
-    const line = MISSED_LINES[missedAt % MISSED_LINES.length];
-    missedAt += 1;
+    if (p.kind === 'missed' || p.kind === 'type') lastMissed = now();
+    countOwn(p.kind);
     t.canned = true;
     t.emo = 'warm';
-    emit({ type: 'transcript', text: MISSED_MARK });
+    if (mark) emit({ type: 'transcript', text: MISSED_MARK });
     emit({ type: 'state', state: 'thinking' });
-    queueSay(t, [line]);
+    queueSay(t, [p.line]);
     await t.chain;
-    return finish(t, { story: null, ok: true });
+    return finish(t, { story: null, ok: true, failed });
   }
 
   // A turn is spoken (transcribeAudio), typed or tapped (typed: text from the page), the greeting (hello), or the
@@ -357,7 +376,11 @@ export function createLiveSession({
         if (t.interrupted) return;
         noReply(t, 'stt_failed');
         emit({ type: 'error', code: 'stt_failed', message: MSG.stt });
-        return finish(t, { story: null, ok: false });
+        // the fault is ours and her voice runs on this machine: she says so, rather than leaving a note and silence
+        sorry.nothing();
+        const own = overVoice ? null : sorry.pick('stt');
+        if (own) return sayOwn(t, before, own, { failed: true });
+        return finish(t, { story: null, ok: false, failed: true });
       }
       if (t.interrupted) {
         // The call ended while this line was being turned into text. It is still the last thing the person said, so it
@@ -389,9 +412,14 @@ export function createLiveSession({
           emit({ type: 'transcript', text: MISSED_MARK }); // she was stopped by something with no words: say so
           return finish(t, { story: null, ok: false });
         }
-        if (transcribeAudio && !rescued && speechMs >= MISSED_SPEECH_MS && now() - lastMissed >= missedGapMs) return sayMissed(t, before);
+        if (transcribeAudio && !rescued && speechMs >= MISSED_SPEECH_MS) {
+          sorry.nothing(); // real speech that came to nothing: the third in a row points to the text box
+          const own = now() - lastMissed >= missedGapMs ? sorry.pick('missed') : null;
+          if (own) return sayOwn(t, before, own);
+        }
         return finish(t, { story: null, ok: false });
       }
+      sorry.heard(); // their words got through: a run of turns that came to nothing ends here
       emit({ type: 'transcript', text }); // the page shows the person's line from this, for both paths
       if (text.endsWith('?')) t.probe = gesture('probe'); // a head tilt while Kim thinks about the question
     }
@@ -408,7 +436,19 @@ export function createLiveSession({
       send = (frameEvery > 0 && counted % frameEvery === 0) || wantsLook(text);
     }
     emit({ type: 'state', state: 'thinking' });
-    return finish(t, await streamReply(t, { state, history, text, frame: send ? frame : undefined }));
+    const r = await streamReply(t, { state, history, text, frame: send ? frame : undefined });
+    if (r.ours && active === t && !cancelled(t)) {
+      // the brain failed and nothing more is coming: she says so in her own words (after what she had already said)
+      sorry.nothing();
+      const own = sorry.pick(r.ours);
+      if (own) {
+        countOwn(own.kind);
+        t.emo = 'warm';
+        queueSay(t, [own.line]);
+        await t.chain;
+      }
+    }
+    return finish(t, { ...r, failed: Boolean(r.ours) });
   }
 
   // "Say that again": only when no turn is active, at most once every REPEAT_GAP_MS, and never while paused.
@@ -487,7 +527,7 @@ export function createLiveSession({
     dropped: guard((reason) => {
       if (['too_short', 'ignored_noise', 'paused', 'background'].includes(reason)) noReply(null, reason);
     }),
-    counts: () => ({ ...calls, turnOverVoice: { ...calls.turnOverVoice }, noReply: { ...calls.noReply } }),
+    counts: () => ({ ...calls, turnOverVoice: { ...calls.turnOverVoice }, sorry: { ...calls.sorry }, noReply: { ...calls.noReply } }),
     // whether a nudge now would go to the brain (else nudge() refuses it): the ws layer counts only those
     canNudge: () => !closed && !paused && !active && !nudged,
     isPaused: () => paused,

@@ -170,6 +170,16 @@ test('a spoken turn that Whisper heard nothing in starts the wait again; a turn 
   assert.equal(r.of('nudge').length, 1);
 });
 
+test('a turn that failed on the server\'s side starts no check-in wait: the person did speak', () => {
+  const r = rig();
+  upWithGreeting(r);
+  r.st.onSpeechStart(); r.st.speechEnded();
+  r.st.turnSent(false);
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  r.st.onServer({ type: 'state', state: 'listening', canRepeat: true, failed: true });   // hearing or the brain failed
+  assert.deepEqual(r.pending(), []);
+});
+
 test('no second check-in: a sound that came to nothing after the check-in itself starts no new wait', () => {
   const r = rig();
   upWithGreeting(r);

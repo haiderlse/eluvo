@@ -346,7 +346,7 @@ test('stats route answers a plain local request and refuses one that carries pro
   const { server } = await liveStack();
   const plain = await fetch(server.http + '/api/live/stats');
   assert.equal(plain.status, 200);
-  assert.deepEqual(Object.keys(await plain.json()).sort(), ['bargeEcho', 'bargeEmpty', 'bargeIns', 'count', 'missed', 'noReply', 'nudges', 'p50', 'p95', 'rescued', 'turnOverVoice']);
+  assert.deepEqual(Object.keys(await plain.json()).sort(), ['bargeEcho', 'bargeEmpty', 'bargeIns', 'count', 'missed', 'noReply', 'nudges', 'p50', 'p95', 'rescued', 'sorry', 'turnOverVoice']);
   for (const h of [{ 'x-forwarded-for': '8.8.8.8' }, { 'cf-connecting-ip': '8.8.8.8' }, { forwarded: 'for=8.8.8.8' }]) {
     const r = await fetch(server.http + '/api/live/stats', { headers: h });
     assert.equal(r.status, 404, JSON.stringify(h));

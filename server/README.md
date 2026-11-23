@@ -177,6 +177,20 @@ A `mode` switch closes the call's brain and starts one with the other rules (`ru
 
 A `turn` or `turn_text` that arrives while the call is paused gets `error` `paused` ("The call is paused."), then `listening`. It is not counted against the daily limit, and the call stays paused: only `resume_call` resumes it. The page keeps Pause, Slower and Say that again disabled until the call is up, so nothing they send is lost while it is connecting.
 
+### When something fails on our side
+
+Kim's face and voice run on this computer; only her brain needs the internet. So when a turn fails through no fault of the person, she says one short line of her own through the avatar instead of leaving a note and silence. The note above the video still appears as well.
+
+| What failed | What she does |
+|---|---|
+| Hearing (Whisper answers with an error) | Says it was her end and asks them to say it again, for example "Sorry, that was a glitch on my end. Could you say that again?" |
+| The brain fails, or sends nothing for 8 s (`BRAIN_WAIT_MS`), before she has said anything | The brain gets one more try, with a 5 s limit. If that fails too she says "Sorry, I lost my thread for a second. Could you say that again?" The longest anyone waits for her to speak is about 13 s, where it used to be 20 s of silence and a note. |
+| The brain fails after she has started | No second try (she would say the start twice). She finishes the sentences that arrived, then says "Sorry, I lost the rest of that thought. Where were we?" |
+| The third turn in a row that came to nothing in hearing | She points to the text box: "Sorry, I still can't hear you properly. You can also type it below." From then on she speaks at most once every 20 s until words get through. |
+| The greeting fails | "Hi, I'm here. Give me a moment, then tell me what's on your mind." |
+
+The wordings are in `server/live/sorry.mjs` and rotate, so the same one is never said twice in a row. These lines are not replies: "Say that again" does not repeat them. They are counted in the call stats under `sorry` by kind (`stt`, `brain`, `cut`, `type`, `hello`). The `listening` message after such a turn carries `failed: true`, and the page then does not start its "are you still there?" wait, because the person did speak. If hearing fails while Kim is still speaking, she is not made to talk over herself.
+
 ### Checking that Kim can really hear
 
 A part that answers is not always a part that works. On 23 November 2026 Whisper's container had lost the graphics card: it answered its health address as usual, then failed every transcription, and Kim never answered anyone for a whole call. So two real checks run:

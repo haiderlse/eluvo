@@ -316,20 +316,23 @@ test('empty transcript ends the turn quietly', async () => {
 test('transcribe failure sends stt_failed and returns to listening', async () => {
   const t = await setup({ transcribe: async () => { throw new Error('x'); } });
   await t.session.turn(turnArg());
-  assert.deepEqual(t.sent, [
-    { type: 'error', code: 'stt_failed', message: 'I could not hear that. Try again.' },
-    { type: 'state', state: 'listening', canRepeat: false },
-  ]);
+  // 2026-11-23: the note still comes first, and she now also says it was her end (live/sorry.mjs; session-sorry.test.mjs).
+  // The listening that follows tells the page the failure was ours.
+  assert.deepEqual(t.sent[0], { type: 'error', code: 'stt_failed', message: 'I could not hear that. Try again.' });
+  assert.deepEqual(t.sent.at(-1), { type: 'state', state: 'listening', canRepeat: false, failed: true });
+  assert.equal(t.says().length, 1);
+  assert.match(t.says()[0].body.text, /my (end|side)/);
 });
 
 test('brain error sends error and returns to listening', async () => {
   const t = await setup({ items: [{ throw: 'brain_failed' }] });
   await t.session.turn(turnArg());
-  assert.deepEqual(t.sent.slice(-2), [
-    { type: 'error', code: 'brain_failed', message: 'Kim could not answer just then. Try again.' },
-    { type: 'state', state: 'listening', canRepeat: false },
-  ]);
-  assert.equal(t.says().length, 0);
+  // 2026-11-23: the brain gets one more try; when that fails too the note shows, and she says she lost her thread
+  assert.equal(t.brain.calls.length, 2);
+  assert.ok(t.sent.some((m) => m.type === 'error' && m.code === 'brain_failed' && m.message === 'Kim could not answer just then. Try again.'));
+  assert.deepEqual(t.sent.at(-1), { type: 'state', state: 'listening', canRepeat: false, failed: true });
+  assert.equal(t.says().length, 1);
+  assert.match(t.says()[0].body.text, /lost my (thread|train of thought)/);
 });
 
 test('history passed to brain is text only and only the current turn has a frame', async () => {
@@ -752,7 +755,7 @@ test('the listening after a reply says whether a reply is stored for "say that a
   assert.deepEqual(t.sent.at(-1), { type: 'state', state: 'listening', canRepeat: true }); // still stored after a replay
   const f = await setup({ items: [{ throw: 'brain_failed' }] });
   await f.session.turn(turnArg());
-  assert.deepEqual(f.sent.at(-1), { type: 'state', state: 'listening', canRepeat: false });
+  assert.deepEqual(f.sent.at(-1), { type: 'state', state: 'listening', canRepeat: false, failed: true }); // her own line is not a reply to say again
 });
 
 test('silent_thinking is not sent once the turn was cut while the probe tilt was still on its way', async () => {

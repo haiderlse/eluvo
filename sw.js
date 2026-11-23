@@ -7,7 +7,7 @@
 // and anything on another origin. Those requests are left alone, so they always go to the network. WebSockets and
 // WebRTC never pass through a service worker at all.
 // VERSION is a hash of the shell's files, stamped by tools/build-site.mjs: a release replaces the old cache.
-const VERSION = 'f7427d987d66';
+const VERSION = '54396831ff7d';
 const SHELL = ['index.html', 'quest.html', 'coaches.html', 'providers.html', 'more.html', 'offline.html', 'app.css', 'app.js', 'manifest.webmanifest', 'favicon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'kim-avatar.jpg'];
 const PREFIX = 'eluvo-shell-', CACHE = PREFIX + VERSION;
 const NEVER = /(^|\/)(api|account|avatar|live|vendor|server|tools)(\/|$)/;   // whole folders the worker stays out of
