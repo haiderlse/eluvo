@@ -112,6 +112,11 @@
   // The bar for a rescue is the same low one in every mode: people answer an open question in one word too ("What do
   // you enjoy doing?" "Retail."), Kim tags such questions long, and a higher bar there would drop that answer again.
   // redemptionMs applies only while the end-of-turn check runs (listenFor); without it the plain pause stays.
+  // A short burst always gets the short wait: every segment starts on it, and gets its mode's wait only once it holds
+  // WAIT_SPEECH_MS of speech (createVoiced's count). A bare "Yeah", or a faint "Retail" after a question tagged long,
+  // used to wait the whole 2 s before it was even rescued, about 3.7 s to Kim's first word. The cost: an "Um…" on its
+  // own can now go as a turn after the short wait; what follows while Kim thinks joins it (the merge, joinClips).
+  var WAIT_SPEECH_MS = 600;
   var LISTEN = {
     short: { redemptionMs: 700, rescue: { lenMs: 450, n35: 2, peak: 0.45 } },
     normal: { redemptionMs: REDEMPTION_MS, rescue: { lenMs: 450, n35: 2, peak: 0.45 } },
@@ -123,8 +128,23 @@
     var r = listenMode(expect).rescue;
     return guide === 'quiet' && !!st && st.lenMs >= r.lenMs && st.n35 >= r.n35 && st.peak >= r.peak;
   }
-  // the silence the detector waits before it ends a turn itself. smart: the end-of-turn check is running.
-  function listenFor(expect, smart) { return smart ? listenMode(expect).redemptionMs : PLAIN_REDEMPTION_MS; }
+  // the silence the detector waits before it ends a turn itself. smart: the end-of-turn check is running. speechMs: the
+  // speech in the segment so far (0 between segments, so the next one starts short).
+  function listenFor(expect, smart, speechMs) {
+    if (!smart) return PLAIN_REDEMPTION_MS;
+    return speechMs >= WAIT_SPEECH_MS ? listenMode(expect).redemptionMs : LISTEN.short.redemptionMs;
+  }
+  // The detector's settings change with the moment, and are asked for on every frame: dial(want) passes on only the
+  // ones that differ from the last time, so the detector is set when something changes and not 31 times a second.
+  function createDial(set) {
+    var cur = {};
+    return function (want) {
+      var diff = null;
+      for (var k in want) if (want.hasOwnProperty(k) && want[k] !== cur[k]) { diff = diff || {}; diff[k] = cur[k] = want[k]; }
+      if (diff) set(diff);
+      return !!diff;
+    };
+  }
   // The audio of the last segment, for a rescued misfire (the detector gives none): the last `seconds` of 16 kHz
   // microphone audio, in memory only, overwritten as the call goes on. start(): a segment starts on the frame just
   // pushed, with preFrames of pad before it (as the detector's own pad). clip(): from there to now, or null.
@@ -323,7 +343,7 @@
   }
   var helpers = { FRAME_MAX: FRAME_MAX, FRAME_QUALITY: FRAME_QUALITY, BARGE_MS: BARGE_MS, floatTo16kWav: floatTo16kWav, scaleSize: scaleSize, toBase64: toBase64, normalizeIceServers: normalizeIceServers,
     joinClips: joinClips, MAX_CLIP_S: MAX_CLIP_S, JOIN_GAP_MS: JOIN_GAP_MS, createBarge: createBarge, createVoiced: createVoiced, createSegStats: createSegStats, PRE_SPEECH_MS: PRE_SPEECH_MS,
-    POSITIVE_P: POSITIVE_P, NEGATIVE_P: NEGATIVE_P, BARGE_P: BARGE_P, RESCUE: RESCUE, LISTEN: LISTEN, listenFor: listenFor, rescuable: rescuable, createClipRing: createClipRing,
+    POSITIVE_P: POSITIVE_P, NEGATIVE_P: NEGATIVE_P, BARGE_P: BARGE_P, RESCUE: RESCUE, LISTEN: LISTEN, WAIT_SPEECH_MS: WAIT_SPEECH_MS, listenFor: listenFor, createDial: createDial, rescuable: rescuable, createClipRing: createClipRing,
     LEVEL: LEVEL, frameDb: frameDb, createLevels: createLevels, isPerson: isPerson, dropReason: dropReason,
     TURN_CHECK_MS: TURN_CHECK_MS, TURN_DONE_P: TURN_DONE_P, TURN_TIMEOUT_MS: TURN_TIMEOUT_MS, MIN_SPEECH_MS: MIN_SPEECH_MS, REDEMPTION_MS: REDEMPTION_MS, PLAIN_REDEMPTION_MS: PLAIN_REDEMPTION_MS, turnOn: turnOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = helpers;
@@ -436,10 +456,15 @@
       function ownRing() { return !turn || !turn.alive(); }
       function misfireClip() { return turn && turn.alive() ? turn.clip() : spare ? spare.clip() : null; }
       var expect = 'normal', smart = false;   // what Kim's last reply asked for; whether the end-of-turn check runs
-      function wait() { try { if (det) det.setOptions({ redemptionMs: listenFor(expect, smart) }); } catch (e) {} }
+      var dial = createDial(function (d) { try { det.setOptions(d); } catch (e) {} });
+      // the detector's settings for this moment (asked on every frame; set only when one changes): how long a pause
+      // ends the turn, by what was asked and how much has been said in this segment
+      function tune() {
+        if (det) dial({ redemptionMs: listenFor(expect, smart, speaking ? voiced.ms() : 0) });
+      }
       function plain(why) {   // back to the plain pause, for the rest of this call
         if (turn) turn.off();
-        smart = false; wait();
+        smart = false; tune();
         console.warn('Live: end-of-turn check off for this call (' + why + ')');
       }
       if (root.LiveTurn) {
@@ -453,7 +478,7 @@
           onError: function (e) { plain((e && e.message) || 'the model failed'); }
         });
       }
-      function resetSpeech() { speaking = false; silent = 0; paused = false; barge.start(); if (turn) turn.reset(); if (spare) spare.reset(); if (levels) levels.reset(); }
+      function resetSpeech() { speaking = false; silent = 0; paused = false; barge.start(); if (turn) turn.reset(); if (spare) spare.reset(); if (levels) levels.reset(); tune(); }
       function useTurn(v) {   // the model is loaded while the call starts; until then (and without it) the plain pause
         if (!turn) return;
         if (!v.frameProcessor || typeof v.frameProcessor.endSegment !== 'function' || typeof v.handleFrameProcessorEvent !== 'function') {
@@ -461,7 +486,7 @@
         }
         loadTurn().then(function (sess) {
           if (!sess || cb.ended()) { turn.off(); return; }
-          smart = true; wait();
+          smart = true; tune();
           turn.setModel(predictor(sess));
         });
       }
@@ -477,17 +502,18 @@
           if (levels) levels.start();
           if (turn) turn.speechStart();
           if (spare) spare.start();
+          tune();
           cb.onSpeechStart();
         },
         onVADMisfire: function () {   // rescued clips skip Smart Turn: the segment has already ended
-          speaking = false;
+          speaking = false; tune();   // the next segment starts on the short wait again
           if (turn) turn.misfire();
           var level = levels ? levels.end() : null;
           if (cb.onMisfire) cb.onMisfire(stats.info(), misfireClip, { speechMs: voiced.ms(), level: level });
           else if (levels) levels.settle(false);
         },
         onSpeechEnd: function (audio) {
-          speaking = false;
+          speaking = false; tune();
           if (turn && !turn.speechEnd()) return;   // the end-of-turn check already ended this segment
           cb.onSpeechEnd(audio, { speechMs: voiced.ms(), stats: stats.info(), level: levels ? levels.end() : null });
         },
@@ -498,6 +524,7 @@
           lastP = p.isSpeech;
           if (!speaking) return;
           voiced.frame(p.isSpeech); stats.frame(p.isSpeech);
+          tune();   // enough speech in this segment for the mode's own wait?
           if (barge.frame(p.isSpeech) && cb.onSpeechRealStart) cb.onSpeechRealStart();
           if (p.isSpeech >= 0.5) { silent = 0; paused = false; }
           else if (p.isSpeech < 0.35) { silent += FRAME_MS; if (silent >= PAUSE_MS && !paused) { paused = true; cb.onPause(); } }
@@ -505,8 +532,8 @@
       }).then(function (v) {
         v.resetSpeech = resetSpeech; v.turn = turn; det = v;
         // how to listen for the next answer (short, long or normal): the page calls it after each of Kim's replies
-        v.setExpect = function (mode) { expect = mode; wait(); };
-        useTurn(v); return v;
+        v.setExpect = function (mode) { expect = mode; tune(); };
+        tune(); useTurn(v); return v;
       });
     }).then(function (v) {
       if (cb.ended()) return gone(v, false);   // End was pressed while it was loading

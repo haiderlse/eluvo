@@ -530,10 +530,35 @@ test('rescuable: a one-word answer is rescued whatever Kim asked (an open questi
   assert.equal(M.rescuable(word, 'owed', 'short'), false);      // never over her voice
 });
 
-test('listenFor: the pause the detector waits, by mode, only while the end-of-turn check runs', () => {
-  assert.equal(M.listenFor('short', true), M.LISTEN.short.redemptionMs);
-  assert.equal(M.listenFor('long', true), M.LISTEN.long.redemptionMs);
-  assert.equal(M.listenFor('normal', true), M.REDEMPTION_MS);
-  assert.equal(M.listenFor(undefined, true), M.REDEMPTION_MS);
-  for (const m of ['short', 'long', 'normal']) assert.equal(M.listenFor(m, false), M.PLAIN_REDEMPTION_MS, m);   // without it, the plain pause
+// 23 Nov 2026: the mode's wait now needs about 0.6 s of speech in the segment first (the third argument). Before, a
+// bare "Yeah" after a question tagged long waited the whole 2 s.
+test('listenFor: the pause the detector waits, by mode, once the segment holds about 0.6 s of speech, and only while the end-of-turn check runs', () => {
+  assert.equal(M.WAIT_SPEECH_MS, 600);
+  assert.equal(M.listenFor('short', true, 608), M.LISTEN.short.redemptionMs);
+  assert.equal(M.listenFor('long', true, 608), M.LISTEN.long.redemptionMs);
+  assert.equal(M.listenFor('normal', true, 608), M.REDEMPTION_MS);
+  assert.equal(M.listenFor(undefined, true, 608), M.REDEMPTION_MS);
+  assert.equal(M.listenFor('long', true, 9000), M.LISTEN.long.redemptionMs);
+  for (const m of ['short', 'long', 'normal']) for (const ms of [0, 608, 9000]) assert.equal(M.listenFor(m, false, ms), M.PLAIN_REDEMPTION_MS, m);   // without it, the plain pause
+});
+
+test('listenFor: every segment starts on the short wait, whatever Kim asked (a bare "Yeah", a faint "Retail")', () => {
+  const short = M.LISTEN.short.redemptionMs;
+  for (const m of ['short', 'long', 'normal', undefined]) {
+    assert.equal(M.listenFor(m, true, 0), short, String(m));
+    assert.equal(M.listenFor(m, true, 576), short, String(m));   // 18 frames of speech: not yet
+    assert.equal(M.listenFor(m, true), short, String(m));        // no count known: the short wait
+  }
+});
+
+test('createDial: the detector is set only when a setting changes, and only with what changed', () => {
+  const sets = [];
+  const dial = M.createDial((d) => sets.push(d));
+  for (let i = 0; i < 100; i++) dial({ redemptionMs: 700, positiveSpeechThreshold: 0.3 });
+  assert.deepEqual(sets, [{ redemptionMs: 700, positiveSpeechThreshold: 0.3 }]);
+  dial({ redemptionMs: 2000, positiveSpeechThreshold: 0.3 });
+  dial({ redemptionMs: 2000, positiveSpeechThreshold: 0.3 });
+  assert.deepEqual(sets.slice(1), [{ redemptionMs: 2000 }]);
+  dial({ redemptionMs: 700, positiveSpeechThreshold: 0.45 });
+  assert.deepEqual(sets.slice(2), [{ redemptionMs: 700, positiveSpeechThreshold: 0.45 }]);
 });
