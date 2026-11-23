@@ -184,3 +184,10 @@ test('hearing fails while she is still speaking: she is not made to talk over he
   assert.deepEqual(t.says(), ['Hello there, nice day.']);
   assert.equal(t.lastListening().failed, true);
 });
+
+test('the helplines reach her voice written out, while the caption and the reply keep the digits', async () => {
+  const t = await setup({ scripts: [['@@EMO concerned\nPlease call Lifeline on 13 11 14, or 000 if you are in danger.\n@@STATE {"support":true}']] });
+  await t.session.turn(turn());
+  assert.deepEqual(t.says(), ['Please call Lifeline on thirteen, eleven, fourteen, or triple zero if you are in danger.']);
+  assert.deepEqual(t.sent.filter((m) => m.type === 'reply_delta').map((m) => m.text), ['Please call Lifeline on 13 11 14, or 000 if you are in danger.']);
+});

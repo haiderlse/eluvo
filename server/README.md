@@ -191,6 +191,10 @@ Kim's face and voice run on this computer; only her brain needs the internet. So
 
 The wordings are in `server/live/sorry.mjs` and rotate, so the same one is never said twice in a row. These lines are not replies: "Say that again" does not repeat them. They are counted in the call stats under `sorry` by kind (`stt`, `brain`, `cut`, `type`, `hello`). The `listening` message after such a turn carries `failed: true`, and the page then does not start its "are you still there?" wait, because the person did speak. If hearing fails while Kim is still speaking, she is not made to talk over herself.
 
+### What reaches her voice
+
+The text sent to Kokoro has phone numbers and a few signs written out (`server/live/speakable.mjs`); captions and the saved story keep what Kim wrote. Checked on 23 November 2026 by having Kokoro read the crisis line and Whisper write down what it said: "000" was read as a single "zero", "1800 55 1800" as "eighteen oh, fifty-five, eighteen oh", and "1800 650 890" came out garbled. Written out, they are read correctly: "thirteen, eleven, fourteen", "one eight hundred, five five, one eight hundred", "one eight hundred, six five oh, eight nine oh" and "triple zero". Listen to the crisis line yourself once; a machine check is not the same as your ear.
+
 ### Checking that Kim can really hear
 
 A part that answers is not always a part that works. On 23 November 2026 Whisper's container had lost the graphics card: it answered its health address as usual, then failed every transcription, and Kim never answered anyone for a whole call. So two real checks run:

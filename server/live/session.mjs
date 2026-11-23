@@ -7,6 +7,7 @@ import { parseSpeedMap } from './avatar.mjs';
 import { stats as sharedStats, NO_REPLY } from './stats.mjs';
 import { createSorry, MISSED_LINES } from './sorry.mjs';
 import { watchedReply, BRAIN_WAIT_MS } from './brain-watch.mjs';
+import { speakable } from './speakable.mjs';
 
 export { MISSED_LINES };
 
@@ -228,7 +229,8 @@ export function createLiveSession({
       pieceSeq += 1;
       posted.push(...sentences);
       for (const text of sentences) emit(t.replay ? { type: 'reply_delta', text, piece: pieceSeq, replay: true } : { type: 'reply_delta', text, piece: pieceSeq });
-      t.inflight = avatar.say(id, sentences.join(' '), emoMap[mood], { speed: speedOf(mood) }).then(
+      // her voice gets the numbers written out (speakable); the captions above keep what she wrote
+      t.inflight = avatar.say(id, speakable(sentences.join(' ')), emoMap[mood], { speed: speedOf(mood) }).then(
         () => { if (!cancelled(t)) speaking = true; return true; },
         (e) => { fail(t, e?.code || 'error'); return false; },
       );
