@@ -412,3 +412,42 @@ test('an answer after her whole reply has ended is a normal turn, not a barge-in
   assert.equal(r.st.barged(), false);
   assert.equal(r.st.shouldSendClip(), true);
 });
+
+// ---------- a goodbye is not followed by "are you still there?" (2026-11-23) ----------
+test('no check-in after a reply Kim marked as the end of the conversation', () => {
+  const r = rig();
+  r.st.helloSent(); r.st.listenReady(); r.st.setNudgeMs(5000);
+  reply(r.st, 'It was lovely talking with you. Good luck on Friday.', { end: true });
+  assert.deepEqual(r.pending(), []);
+  r.fire();
+  assert.equal(r.of('nudge').length, 0);
+});
+
+test('no check-in after a goodbye in her own words, even when the mark is missing', () => {
+  for (const line of ['Bye for now, and good luck.', 'Take care, talk soon.', 'Goodbye, and well done today.', 'See you next time.']) {
+    const r = rig();
+    r.st.helloSent(); r.st.listenReady(); r.st.setNudgeMs(5000);
+    reply(r.st, line);
+    assert.deepEqual(r.pending(), [], line);
+  }
+});
+
+test('words that only look like a goodbye still get the check-in', () => {
+  for (const line of ['What did the buyer say?', 'Take care of the small things first. What comes to mind?', 'Did you see your manager about it?']) {
+    const r = rig();
+    r.st.helloSent(); r.st.listenReady(); r.st.setNudgeMs(5000);
+    reply(r.st, line);
+    assert.deepEqual(r.pending(), [5000], line);
+  }
+});
+
+test('the end mark belongs to its reply: the next reply gets its check-in again', () => {
+  const r = rig();
+  r.st.helloSent(); r.st.listenReady(); r.st.setNudgeMs(5000);
+  reply(r.st, 'Lovely talking with you.', { end: true });
+  assert.deepEqual(r.pending(), []);
+  r.st.onSpeechStart(); r.st.speechEnded(); r.st.turnSent(false);   // they came back with one more thing
+  r.st.onServer({ type: 'state', state: 'thinking' });
+  reply(r.st, 'Of course. What is on your mind?');
+  assert.deepEqual(r.pending(), [5000]);
+});

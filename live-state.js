@@ -107,7 +107,7 @@
       replay: null, paused: false, slow: false, busyAtStart: null, ready: false, canRepeat: false, aside: null,
       repeatAsked: false, stopSeen: false, ctl: '', thinkingCap: false, userLine: null, mergeable: false, merging: false,
       pending: false, olderEnd: false, stopSent: false, mode: MODES[o.mode] ? o.mode : 'quest', switching: null, uiMode: '', uiType: null,
-      barged: false, expect: 'normal', nudgeMs: 0, nudgeTimer: null, nudgeRec: null, nudged: false, muted: false, support: false, awaitTranscript: false, heldTyped: null };
+      barged: false, expect: 'normal', farewell: false, nudgeMs: 0, nudgeTimer: null, nudgeRec: null, nudged: false, muted: false, support: false, awaitTranscript: false, heldTyped: null };
     // tail: the turn was already saved, but the avatar may still be speaking its queued sentences
     // recs: per reply, pieces received and utterances ended, for the current reply and the tail before it. A piece is one
     // /say on the avatar, so one utterance: its sentences arrive as reply_deltas sharing a piece number (one with no
@@ -381,6 +381,8 @@
         }
         s.support = !!(m.state && m.state.support === true);
         s.expect = expectOf(m.state); if (ui.expect) ui.expect(s.expect);   // how to listen for the answer to this reply
+        s.farewell = !!(m.state && m.state.end === true);   // her goodbye: no check-in after it
+        if (s.farewell) unNudge();   // the story can arrive after she has finished speaking
         if (s.reply && s.reply.asked && !s.reply.offered) s.reply.chips = chipsOf(m.state && m.state.chips);
         commit(m.state || null);
       }
@@ -466,7 +468,7 @@
       // one: it now counts as begun while she was busy, so it is dropped unless she has finished. Real speech is still sent.
       if (typed && s.talking && !s.realTalking) s.busyAtStart = true;
       closeMerge();   // a tap is a turn of its own: the last line is recorded before its history is read
-      unNudge(); s.nudged = false;
+      unNudge(); s.nudged = false; s.farewell = false;
       var had = s.chips;
       clearChips();
       if (moreToSay()) cut('tap');   // as when the person talks over her: she stops, and only what was heard is kept
@@ -598,11 +600,14 @@
     }
     // she told them to take their time, or (fail safe, even with no support flag) gave the helpline numbers
     var NO_NUDGE = /\b(?:take\s+your\s+time|take\s+a\s+moment|no\s+rush|have\s+a\s+think)\b|\b13\s*11\s*14\b|\b1800\s*55\s*1800\b|\b1800\s*650\s*890\b|\b000\b/i;
+    // she said goodbye: asking "are you still there?" five seconds later is the least human thing she could do. The
+    // rules ask her to mark it ("end": true in the story); her own words are the fail safe when the mark is missing.
+    var GOODBYE = /\b(?:bye|goodbye|good\s+bye|see\s+you|talk\s+soon|take\s+care(?!\s+of))\b/i;
     function armNudge(r) {
       unNudge();
-      if (!(s.nudgeMs > 0) || s.nudged || s.support || !quiet()) return;
+      if (!(s.nudgeMs > 0) || s.nudged || s.support || s.farewell || !quiet()) return;
       var said = r.texts.map(function (t) { return t.join(' '); }).join(' ');
-      if (NO_NUDGE.test(said)) return;
+      if (NO_NUDGE.test(said) || GOODBYE.test(said)) return;
       s.nudgeTimer = setT(nudgeNow, s.nudgeMs);
     }
     // A sound that came to nothing (a cough, a word the detector or Whisper missed, a voice further away) cancelled the
@@ -647,7 +652,7 @@
         // A merge always gets a stop of its own, once: none if one was already sent for the turn it joins (a barge-in),
         // so the old turn's transcript that may cross it is told apart from the merged one.
         if (merged ? !s.stopSent : s.srv === 'thinking' && !guideTalking() && !s.ignoring) cut(merged ? 'merge' : 'turn');
-        unNudge(); s.nudged = false;   // the person has had a turn: the next silence may get its check-in
+        unNudge(); s.nudged = false; s.farewell = false;   // the person has had a turn: the next silence may get its check-in
         s.olderEnd = s.pending;   // the reply before has not ended yet: its listening comes first
         sent(false, s.chips.length ? s.chips : s.aside); s.srv = 'thinking'; s.mergeable = true; show();
         s.awaitTranscript = true;   // until its words are back, a typed message waits (see typed)

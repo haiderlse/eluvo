@@ -208,18 +208,20 @@ const INAUDIBLE_LINE = 'In the conversation so far, (inaudible) means their word
 //    file by a byte; rules.txt, which was Ali's C-Quest set, is Kim's now. Change these pins only on purpose.
 //    Changed on purpose on 2026-11-23 (asked for by the owner): the state line gained the "expect" key ("short" or
 //    "long"), so the page can listen for a one-word answer differently from a long one. Nothing else in the rules moved.
+//    Changed again on purpose the same day: the state line gained the "end" key (true on her goodbye), so the page
+//    does not ask "are you still there?" after it. Again nothing else in the rules moved.
 const frame = (r) => {
   const l = r.split('\n'), a = l.indexOf('HOW YOU TALK'), b = l.findIndex((x) => x.startsWith('Sometimes a camera picture comes with their message.'));
   assert.ok(a > 0 && b > a + 1);
   return l.filter((x, i) => !(i > a && i < b) && !x.startsWith('This is a free chat, not the C-Quest story.')).join('\n');
 };
 const FRAME_SHA = {
-  'kim-quest': '9da2ceb8bf473cc34cce2f5499394c514c831adbb91bdeedd4717254c6ac4830',
-  'kim-free': '2aa3c849349500c4c4dcf36f2a674807407b3c07918f834f0b66d2487806d0e4',
+  'kim-quest': '1b4081173ab5432e92050c75765f3e2fabd0ed1bf096397086378a4713564af6',
+  'kim-free': '4c81d2e47d8a979fba969deda7cf806633196f456a7eeed8315e8b6e26599230',
 };
 const RULES_SHA = {   // the whole files
-  'kim-quest': 'bf043f65167ce9d1ec9e933bc82de99a615afd7862ad46e32ba6c7a2a9ab8f3e',
-  'kim-free': '5f10dad1f9089c0a218a7ca61eef17e419d878c56672be41683a5cbe45bff5c8',
+  'kim-quest': 'b3cf14b1c23e9ba254acf7b22daf4741d0f0d9e0428c88dd883e881f6b623ace',
+  'kim-free': 'ed6fc3f5833ba9a7d4ada781452d71aaa3471b5d56ce8612eff904ce75e08815',
 };
 
 test('outside the speaking-style lines, every rules file is byte for byte what it was before the Task 4.1 rewrite', () => {
@@ -280,6 +282,7 @@ test('every rules file keeps the crisis rule word for word, the AI disclosure, h
     assert.ok(r.includes('Carry forward everything already known.'), at + ': carry the state forward');
     assert.ok(r.includes('"chips": an array of up to 3 short replies the person might tap, each under 7 words, written in their voice'), at + ': chip rules');
     assert.ok(r.includes('"expect": "short" when your message ends with a question'), at + ': how long an answer she expects');
+    assert.ok(r.includes('"end": true only when the person has said goodbye'), at + ': the end of the conversation');
   }
 });
 
