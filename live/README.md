@@ -346,7 +346,10 @@ The largest difference was 2.4e-5 over eight speech clips, and the model's answe
   `turn:user:pass@host:3478` and dropping a TURN entry without them (the browser would refuse the whole list).
   The avatar's own aiortc cannot take credentials that way, so for a TURN server also set the Node server's
   `AVATAR_ICE_SERVERS` in `server/.env` as JSON (objects with `urls`, `username`, `credential`); it takes precedence
-  over the service's list for the browser.
+  over the service's list for the browser. `node tools/start.mjs --live` hands the service no list when the value
+  is JSON (`avatarIceServers` in `tools/live/up.mjs`): given the JSON text, aiortc refuses every session with
+  "malformed uri: invalid scheme" (measured 2026-11-24). The service then offers its own addresses only (IPv4 and
+  IPv6), and the browser's relay does the rest.
 
 ## AVATAR_EMO_MAP
 

@@ -217,12 +217,38 @@ test('server: LIVE=1 on an open address with no ACCESS_CODE stays off', async ()
   assert.ok(out.includes('Live needs an access code when other computers can reach this server. Set ACCESS_CODE in server/.env.'));
 });
 
+// 2026-11-24: this test used '[]' as its relay list. A JSON list is the Node server's own form and no longer reaches
+// the avatar service (the next test), so the example is now a plain address, the form the service reads.
 test('bringUpLive: a token saved in server/.env reaches the compose environment', async () => {
   const f = fakes();
-  await bringUpLive({ ...f.deps, saved: { AVATAR_API_TOKEN: 'from-env-file', AVATAR_ICE_SERVERS: '[]' } });
+  await bringUpLive({ ...f.deps, saved: { AVATAR_API_TOKEN: 'from-env-file', AVATAR_ICE_SERVERS: 'stun:stun.example.test:3478' } });
   assert.equal(f.composeEnv.length, 1);
   assert.equal(f.composeEnv[0].AVATAR_API_TOKEN, 'from-env-file');
-  assert.equal(f.composeEnv[0].AVATAR_ICE_SERVERS, '[]');
+  assert.equal(f.composeEnv[0].AVATAR_ICE_SERVERS, 'stun:stun.example.test:3478');
+});
+
+// Measured 2026-11-24 inside the avatar container: handed the JSON form, it fails every video session with
+// "malformed uri: invalid scheme". The JSON form is the one live/README.md tells the owner to put in server/.env for
+// a relay with a password, so starting with --live then left Kim with no face.
+test('bringUpLive: a JSON relay list is the server\'s own, so the avatar service gets none of it', async () => {
+  const json = '[{"urls":["turn:relay.example.test:3478"],"username":"u","credential":"p"}]';
+  const saved = fakes();
+  await bringUpLive({ ...saved.deps, saved: { AVATAR_ICE_SERVERS: json } });
+  assert.equal(saved.composeEnv[0].AVATAR_ICE_SERVERS, '');
+  assert.equal(saved.deps.env.AVATAR_ICE_SERVERS, undefined); // the server still reads the owner's list from server/.env
+
+  const own = fakes({ env: { AVATAR_ICE_SERVERS: ' ' + json } });
+  await bringUpLive(own.deps);
+  assert.equal(own.composeEnv[0].AVATAR_ICE_SERVERS, '');
+  assert.equal(own.deps.env.AVATAR_ICE_SERVERS, ' ' + json); // and the server's own copy is left as it was
+
+  const plain = fakes({ env: { AVATAR_ICE_SERVERS: 'stun:a.example.test:3478,stun:b.example.test:3478' } });
+  await bringUpLive(plain.deps);
+  assert.equal(plain.composeEnv[0].AVATAR_ICE_SERVERS, 'stun:a.example.test:3478,stun:b.example.test:3478');
+
+  const none = fakes();
+  await bringUpLive(none.deps);
+  assert.equal(none.composeEnv[0].AVATAR_ICE_SERVERS, ''); // the same as the compose file's own default
 });
 
 test('bringUpLive: with no token anywhere one is generated, shared with the server, and never printed', async () => {

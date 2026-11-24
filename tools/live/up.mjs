@@ -33,6 +33,12 @@ const RESTART_WAIT_MS = 180_000; // a restarted Whisper or Kokoro answers again 
 const PROGRESS_MS = 30_000;
 const LABELS = { kokoro: "Kokoro (her voice)", whisper: "Whisper (her hearing)", avatar: "the avatar (her face)" };
 
+// AVATAR_ICE_SERVERS has two readers. The avatar service reads plain addresses separated by commas. The Node server
+// also reads a JSON list (the only form that can carry a relay's user name and password) and hands it to the browser.
+// The JSON form given to the avatar service fails every video session ("malformed uri: invalid scheme", measured
+// 2026-11-24), so the service gets a plain list or none.
+export const avatarIceServers = (value) => (typeof value !== "string" || /^\s*\[/.test(value) ? "" : value);
+
 // Which Compose is installed: the plugin (`docker compose`) or the standalone `docker-compose` program.
 function detectCompose(run) {
   if (run("docker", ["compose", "version"]).status === 0) return { cmd: "docker", pre: ["compose"] };
@@ -76,7 +82,8 @@ export async function bringUpLive({ run, waitForParts, exists, log, env, saved =
   // The avatar container shares the computer's network, so it always gets a password: a random one for this run if none is set.
   const token = env.AVATAR_API_TOKEN || saved.AVATAR_API_TOKEN || crypto.randomBytes(24).toString("hex");
   if (!env.AVATAR_API_TOKEN) env.AVATAR_API_TOKEN = token; // the server must use the same one
-  const composeEnv = { ...saved, ...env, AVATAR_API_TOKEN: token };
+  const merged = { ...saved, ...env };
+  const composeEnv = { ...merged, AVATAR_API_TOKEN: token, AVATAR_ICE_SERVERS: avatarIceServers(merged.AVATAR_ICE_SERVERS) };
   const compose = detectCompose(run);
   if (!compose) return off("Docker Compose is not installed. Install the Docker Compose plugin, or the docker-compose program.");
   const shown = [compose.cmd, ...compose.pre].join(" ");

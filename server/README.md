@@ -257,7 +257,7 @@ Put these in `server/.env`. Anything you set there is never overwritten by `--li
 | `AVATAR_NAME` | `kim` with `--live` | Which portrait to use (`live/models/avatars/<name>.png`). |
 | `AVATAR_EMO_MAP` | none | Which expression each mood uses. The values are to be chosen from test renders (not measured yet). |
 | `AVATAR_SPEED_MAP` | `neutral:1.08,warm:1.08,happy:1.12,concerned:1.02,surprised:1.12` | How fast Kim speaks in each mood, sent with every sentence group she says. Same `mood:number` form as `AVATAR_EMO_MAP`; each number must be 0.8 to 1.3, and a mood left out (or out of range) keeps its default. The defaults are tuned for a voice whose own speed is 1.08: every speed is scaled by the guide's `speed` in `live/avatars.json` over 1.08 (Kim, 1.05: about 0.99 to 1.09). |
-| `AVATAR_ICE_SERVERS` | the avatar service's own | A list that replaces the connection helpers (STUN and TURN servers). Needed for stage 2. |
+| `AVATAR_ICE_SERVERS` | the avatar service's own | A list that replaces the connection helpers (STUN and TURN servers). Needed for stage 2. Written as JSON (`[{"urls":["stun:stun.cloudflare.com:3478"]}]`, with `username` and `credential` for a TURN server) it goes to the browser only, and `--live` gives the avatar service no list. Written as plain addresses separated by commas it goes to both. |
 | `WHISPER_MODEL` | `Systran/faster-whisper-small.en` with `--live`, otherwise `whisper-1` | The model name sent to Whisper. With `--live` it is the model the local Whisper loads. |
 | `WHISPER_PORT` | `8002` | The host port the local Whisper listens on, read by `live/docker-compose.live.yml` and by `--live` (which sets `OPENAI_BASE_URL` to match unless you set it). 8002 is used because 8001 is often taken by other tools; change `WHISPER_PORT` (it moves the container and `OPENAI_BASE_URL` together). |
 | `TRUST_PROXY` | unset (`X-Forwarded-For`) | `cloudflare` when a Cloudflare Tunnel is in front of the server. See "Keeping costs under control". `--live` never sets it. |
@@ -294,7 +294,7 @@ Live runs on your computer, so someone else needs a way in. Do all of these:
 
 1. Set `LLM_BACKEND=anthropic` and your API key.
 2. Run a Cloudflare Tunnel to `localhost:8787`, and set `TRUST_PROXY=cloudflare`.
-3. Add a TURN server to `AVATAR_ICE_SERVERS` (Cloudflare's TURN service works). The tunnel does not carry the video, so without TURN the face may not appear.
+3. Add a TURN server to `AVATAR_ICE_SERVERS`, as JSON (Cloudflare's TURN service works). The tunnel does not carry the video, so without TURN the face may not appear: Kim's face and voice travel straight from this computer to the visitor's browser, and many home routers and mobile networks block that. Without TURN it still connects when both ends have IPv6, or when the visitor's router is an open kind and the list has a STUN server.
 4. Set `ACCESS_CODE`. Without a code, Live only answers this computer itself. Anyone arriving through a tunnel or proxy needs the code.
 5. Set `ALLOWED_ORIGINS` to the tunnel address.
 6. With accounts on (`OWNER_EMAIL`), set `PUBLIC_HOST` to the tunnel's name, such as `quest.example.com`. Without it people can only sign in on this computer.
