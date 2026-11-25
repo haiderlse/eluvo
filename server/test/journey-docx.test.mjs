@@ -53,7 +53,7 @@ test('xmlText escapes &, < and >, drops the characters XML forbids, and keeps a 
 });
 
 test('docx: three parts; document.xml holds each line once, in order, with her run and paragraph settings', () => {
-  const lines = [['name', 'SAM LEE'], ['contact', 'Sydney, NSW 2000  |  0400 000 000'], ['head', 'CORE SKILLS'], ['p', 'Customer service  •  Teamwork'], ['role', 'Barista  |  Bean There  |  2025'], ['bul', 'Kept the queue moving']];
+  const lines = [['name', 'SAM LEE'], ['contact', 'Sydney, NSW 2000  |  0491 570 006'], ['head', 'CORE SKILLS'], ['p', 'Customer service  •  Teamwork'], ['role', 'Barista  |  Bean There  |  2025'], ['bul', 'Kept the queue moving']];
   const parts = unzip(docx(lines));
   assert.deepEqual(parts.map((p) => p.name), ['[Content_Types].xml', '_rels/.rels', 'word/document.xml']);
   assert.match(parts[0].text, /PartName="\/word\/document\.xml" ContentType="application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document\.main\+xml"/);
@@ -64,7 +64,7 @@ test('docx: three parts; document.xml holds each line once, in order, with her r
   const paras = xml.match(/<w:p>.*?<\/w:p>/g);
   assert.equal(paras.length, 6);
   const shown = paras.map((p) => /<w:t xml:space="preserve">(.*?)<\/w:t>/.exec(p)[1]);
-  assert.deepEqual(shown, ['SAM LEE', 'Sydney, NSW 2000  |  0400 000 000', 'CORE SKILLS', 'Customer service  •  Teamwork', 'Barista  |  Bean There  |  2025', '•  Kept the queue moving']);
+  assert.deepEqual(shown, ['SAM LEE', 'Sydney, NSW 2000  |  0491 570 006', 'CORE SKILLS', 'Customer service  •  Teamwork', 'Barista  |  Bean There  |  2025', '•  Kept the queue moving']);
   assert.match(paras[0], /<w:b\/><w:sz w:val="32"\/>/, 'the name: bold, 16 pt');
   assert.match(paras[0], /w:ascii="Calibri"/);
   assert.match(paras[2], /<w:spacing w:before="220" w:after="80"\/><w:keepNext\/>.*<w:b\/><w:sz w:val="21"\/>/, 'a heading: bold, space above, kept with what follows');
