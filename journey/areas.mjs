@@ -1,5 +1,6 @@
 // The eight areas of the map, in the trial's order and wording. group 'f' is a foundation, 'r' is on the Roadmap.
 // built: whether the area's steps are in this version yet; DEFS holds the definitions of the built ones.
+import { statusOf } from './engine.mjs';
 import { purpose } from './content/purpose.mjs';
 import { values } from './content/values.mjs';
 import { goals } from './content/goals.mjs';
@@ -18,4 +19,6 @@ export const AREAS = Object.freeze([
 ].map(Object.freeze));
 
 export const FOUNDATIONS = AREAS.filter((a) => a.group === 'f').map((a) => a.id);
+// All five foundations are finished (a Stretches answered "Not now" counts, as it does on her map).
+export const allLit = (journey) => FOUNDATIONS.every((id) => statusOf(journey, id) === 'done');
 export const DEFS = Object.freeze({ pp: purpose, vl: values, gl: goals, st: strengths, sx: stretches });

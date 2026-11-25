@@ -487,3 +487,47 @@ test('a text box that is not gentle never opens the sheet, whatever is typed', (
   fire(box, 'blur');
   assert.equal(h1(env), 'Your first step');
 });
+
+const lit = (answers, doneAt = 5) => ({ step: 0, hist: [], started: true, done: true, doneAt, answers });
+const FOUR = { pp: lit({ sentence: 'To help.' }), vl: lit({}), st: lit({ cs: ['Calm'] }), sx: lit({ consent: 'Not now', skipped: true }) };
+const GOALS_DONE = { count: 1, gi: 0, g0text: 'Get a casual job', g0first: 'Ask', g0when: 'Today', checkin: 'In a week' };
+
+test('the check-in card: "Later" moves the reminder seven days on and the card goes; "See my goals" opens the goals\' keep card', () => {
+  const env = page({ storage: memory({ [KEY]: saved({ gl: lit({ ...GOALS_DONE, checkinAt: 500 }) }) }) });
+  env.clock.hold = true; env.clock.t = new Date(2026, 11, 2, 12).getTime();
+  env.page.render();
+  assert.match(env.main.textContent, /Time to check in on your goals\./);
+  assert.equal(link(env.main, 'See my goals').getAttribute('href'), '#/gl/done');
+  tap(env, 'Later');
+  assert.ok(!/Time to check in on your goals\./.test(env.main.textContent));
+  const at = new Date(JSON.parse(env.storage.data.get(KEY)).areas.gl.answers.checkinAt);
+  assert.deepEqual([at.getFullYear(), at.getMonth(), at.getDate(), at.getHours()], [2026, 11, 9, 12]);
+  env.clock.t = new Date(2026, 11, 9, 12).getTime();
+  env.page.render();
+  assert.match(env.main.textContent, /Time to check in on your goals\./, 'and it is back a week later');
+});
+
+test('#/certificate before all five are done lands on the map; after, it shows the certificate, and Print or save prints', () => {
+  const four = page({ hash: '#/certificate', storage: memory({ [KEY]: saved(FOUR) }) });
+  assert.equal(four.hash, '#/');
+  assert.equal(h1(four), 'Hi Sam. 4 of 5 foundations done.');
+  const env = page({ hash: '#/certificate', storage: memory({ [KEY]: saved({ ...FOUR, gl: lit(GOALS_DONE, new Date(2026, 11, 9, 12).getTime()) }) }) });
+  env.printed = 0;
+  assert.equal(h1(env), 'Foundations certificate');
+  assert.equal(env.titles.at(-1), 'Certificate');
+  assert.match(env.main.textContent, /Sam.*has lit up all five foundations of their Eluvo map:.*9 December 2026/);
+  assert.ok(!env.main.textContent.includes('To help.'), 'none of their answers');
+  let printed = 0;
+  env.print = () => { printed += 1; };
+  tap(env, 'Print or save');
+  assert.equal(printed, 1);
+  env.go('#/');
+  assert.equal(link(env.main, 'See your certificate').getAttribute('href'), '#/certificate');
+});
+
+test('the finished screen of an area goes on to the next foundation not yet done', () => {
+  const env = page({ hash: '#/pp/done', storage: memory({ [KEY]: saved({ pp: lit({ sentence: 'To help.' }) }) }) });
+  assert.equal(link(env.main, 'Next: Values').getAttribute('href'), '#/vl');
+  const last = page({ hash: '#/sx/done', storage: memory({ [KEY]: saved({ ...FOUR, gl: lit(GOALS_DONE) }) }) });
+  assert.equal(byTag(last.main, 'a').some((a) => a.textContent.startsWith('Next:')), false);
+});

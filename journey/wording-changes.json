@@ -134,5 +134,29 @@
     "reason": "New. A later screen of Stretches opened by its address before the yes is given (after \"Not now\") shows only this link back to her first screen, so nothing in the area is reached without consent.",
     "date": "2026-11-25",
     "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "done.next",
+    "was": "",
+    "now": "Next: (the next foundation's name)",
+    "reason": "New. After a foundation is finished, a button goes straight on to the first foundation not yet done; her trial returns to the map each time.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "map.checkin",
+    "was": "",
+    "now": "Check-in / Time to check in on your goals. / See my goals / Later",
+    "reason": "New. Her Goals area says \"I’ll check in in a week\" and her trial never does. The map shows this card from the day they chose; \"Later\" puts it off a week.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "certificate.all",
+    "was": "",
+    "now": "Foundations certificate / (name) / has lit up all five foundations of their Eluvo map: / (the five area names) / (the date the last was finished) / Kept on this phone. Eluvo has not checked it. / Print or save / Back to my map; and on the map: Certificate / Your foundations are lit up. / See your certificate",
+    "reason": "New. Her document names a Foundations certificate and her trial has none. It shows none of the person's answers, because it is made to be shown to an employer. The \"not checked\" line stays until the server records the certificate (a later plan).",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
   }
 ]

@@ -78,3 +78,22 @@ test('settle: the finished screen of a finished area stays, and any of its steps
   assert.deepEqual(settle({ name: 'done', area: 'pp' }, j, DEFS), { name: 'done', area: 'pp' });
   assert.deepEqual(settle({ name: 'step', area: 'pp', step: 8 }, j, DEFS), { name: 'step', area: 'pp', step: 8 });
 });
+
+// ---------- plan 2 ----------
+const litArea = { step: 0, hist: [], started: true, done: true, doneAt: 5, answers: {} };
+const allFive = () => ({ ...sam(), areas: { pp: litArea, vl: litArea, gl: litArea, st: litArea, sx: litArea } });
+
+test('#/certificate is an address of its own', () => {
+  assert.deepEqual(parseRoute('#/certificate'), { name: 'certificate' });
+  assert.equal(formatRoute({ name: 'certificate' }), '#/certificate');
+  assert.deepEqual(parseRoute('#/certificate/pp'), { name: 'home' });
+  assert.deepEqual(parseRoute('#/certificates'), { name: 'home' });
+});
+
+test('settle: #/certificate before all five are done lands on the map; after, it stays; never before the welcome', () => {
+  assert.deepEqual(settle({ name: 'certificate' }, sam(), DEFS), { name: 'home' });
+  const four = allFive(); delete four.areas.sx;
+  assert.deepEqual(settle({ name: 'certificate' }, four, DEFS), { name: 'home' });
+  assert.deepEqual(settle({ name: 'certificate' }, allFive(), DEFS), { name: 'certificate' });
+  assert.deepEqual(settle({ name: 'certificate' }, { ...allFive(), profile: { name: '', age: '' } }, DEFS), { name: 'welcome' });
+});

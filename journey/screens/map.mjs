@@ -3,7 +3,7 @@
 // layout, from the trial; areas whose steps are not in this version yet say "Coming next".
 import { el, svg } from '../dom.mjs';
 import { areaOf, statusOf } from '../engine.mjs';
-import { AREAS, DEFS, FOUNDATIONS } from '../areas.mjs';
+import { AREAS, DEFS, FOUNDATIONS, allLit } from '../areas.mjs';
 
 export const UNSAVED = 'Your answers can’t be saved on this phone right now.';
 const TAGS = { none: 'Not started', partial: 'In progress', done: 'Done', soon: 'Coming next' };
@@ -43,7 +43,7 @@ function picture(doc, journey, go) {
 
 function row(doc, journey, area) {
   const state = stateOf(journey, area);
-  const summary = area.built ? DEFS[area.id].summary(areaOf(journey, area.id).answers) : '';
+  const summary = area.built ? DEFS[area.id].summary(areaOf(journey, area.id).answers, state === 'done') : '';
   const kids = [
     el(doc, 'span', { class: 'jr-dot' + (state === 'partial' || state === 'done' ? ' jr-dot-' + state : ''), attrs: { 'aria-hidden': 'true' } }, state === 'done' ? '✓' : ''),
     el(doc, 'span', { class: 'jr-keeptext' }, el(doc, 'b', { text: area.name }), el(doc, 'span', { class: 'jr-sum', text: summary || area.blurb })),
@@ -66,7 +66,29 @@ function nextStep(doc, journey) {
       : el(doc, 'span', { class: 'jr-tag', text: TAGS.soon })));
 }
 
+// The goals check-in they asked for: shown from the day it falls due. A time that is not a number (they chose to come
+// back when ready), or one still ahead, shows nothing.
+function checkin(doc, journey, opts) {
+  const goals = areaOf(journey, 'gl'), due = goals.answers.checkinAt;
+  if (!goals.done || typeof due !== 'number' || !Number.isFinite(due) || typeof opts.now !== 'number' || due > opts.now) return null;
+  return el(doc, 'div', { class: 'jr-card' },
+    el(doc, 'p', { class: 'jr-eyebrow', text: 'Check-in' }),
+    el(doc, 'h2', { class: 'app-h2', text: 'Time to check in on your goals.' }),
+    el(doc, 'div', { class: 'jr-row' },
+      el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href: '#/gl/done' } }, 'See my goals'),
+      el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: () => { if (opts.later) opts.later(); } } }, 'Later')));
+}
+
+function certificate(doc, journey) {
+  if (!allLit(journey)) return null;
+  return el(doc, 'div', { class: 'jr-card' },
+    el(doc, 'p', { class: 'jr-eyebrow', text: 'Certificate' }),
+    el(doc, 'h2', { class: 'app-h2', text: 'Your foundations are lit up.' }),
+    el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href: '#/certificate' } }, 'See your certificate')));
+}
+
 // opts.saving: false when the browser is not keeping the answers. opts.go(address): a tap on the picture.
+// opts.now: the time, for the goals check-in. opts.later(): put the check-in off.
 export function drawMap(doc, journey, opts = {}) {
   const done = FOUNDATIONS.filter((id) => statusOf(journey, id) === 'done').length;
   const greeting = done === FOUNDATIONS.length ? 'Your foundations are lit up.' : done ? done + ' of 5 foundations done.' : 'Let’s light up your map.';
@@ -77,6 +99,8 @@ export function drawMap(doc, journey, opts = {}) {
       el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'Hi ' + journey.profile.name + '. ' + greeting }),
       el(doc, 'p', { class: 'jr-lede', text: 'Each area lights up when you finish it. Changing an answer later is growth, not lost progress.' })),
     el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go)),
+    checkin(doc, journey, opts),
+    certificate(doc, journey),
     nextStep(doc, journey),
     el(doc, 'ul', { class: 'jr-keep' }, AREAS.map((a) => row(doc, journey, a))));
 }

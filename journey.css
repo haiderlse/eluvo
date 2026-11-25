@@ -113,3 +113,15 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-num[aria-pressed="true"]{border-color:var(--app-plum);background:var(--app-plum);color:#fff}
 .jr-ends{display:flex;justify-content:space-between;gap:12px;font-size:14.5px;color:var(--app-slate)}
 .jr-copytext{margin:0;padding:12px 14px;border:1px dashed var(--app-lilac);border-radius:14px;background:#fff;font-size:15.5px;overflow-wrap:anywhere}
+
+/* ---------- the finished screen's bold lines, and the certificate ---------- */
+.jr-strong{margin:0;font-weight:700;font-size:17px;overflow-wrap:anywhere}
+.jr-cert{display:grid;gap:12px;justify-items:center;text-align:center;padding:28px 18px;border:3px double var(--app-gold);border-radius:18px;background:#fff}
+.jr-certname{margin:0;font:800 30px/1.15 var(--app-display);letter-spacing:-.02em;overflow-wrap:anywhere}
+.jr-certlist{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-weight:700;font-size:17px}
+.jr-certdate{margin:0;font-size:17px}
+@media print{
+  .app-top,.app-tabs,.jr-top,.jr-noprint,.jr-hint,.jr-warn{display:none !important}
+  body.app{height:auto;max-width:none;box-shadow:none;border-radius:0;background:#fff}
+  .app-main{overflow:visible;height:auto}
+}

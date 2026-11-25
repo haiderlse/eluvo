@@ -10,6 +10,11 @@ import { drawWelcome } from '../../journey/screens/welcome.mjs';
 import { drawStep } from '../../journey/screens/step.mjs';
 import { drawMap } from '../../journey/screens/map.mjs';
 import { drawDone } from '../../journey/screens/done.mjs';
+import { drawCertificate, allLit } from '../../journey/screens/certificate.mjs';
+import { goals } from '../../journey/content/goals.mjs';
+import { values } from '../../journey/content/values.mjs';
+import { contextOf } from '../../journey/engine.mjs';
+import fs from 'node:fs';
 
 const run = (j, ...actions) => actions.reduce((acc, a) => reduce(acc, a, DEFS, 9), j);
 const sam = () => run(newJourney(0), { type: 'profile', name: 'Sam', age: '18 to 25' });
@@ -319,4 +324,150 @@ test('step: the second half of a double tap does not answer the choice that has 
   t = 2500;
   fire(button(step.node, 'Love'), 'click');
   assert.equal(a.log.length, 2);
+});
+
+// ---------- plan 2: five live foundations, a way on from each, the goals check-in and the certificate ----------
+const DAY = 24 * 60 * 60 * 1000;
+const at = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
+const lit = (answers, doneAt = at(2026, 11, 20)) => ({ step: 0, hist: [], started: true, done: true, doneAt, answers });
+const THREE = ['Love', 'Honesty', 'Loyalty'];
+const ANSWERS = {
+  pp: { sentence: 'To help customers in a busy cafe, so that I can pay my own way.' },
+  vl: { coll: THREE, short: THREE, pairsFor: THREE.join('\n'), picks: ['Love', 'Love', 'Honesty'], top: THREE, phr: { Love: 'to show up', Honesty: 'to tell the truth', Loyalty: 'to stay' } },
+  gl: { count: 1, gi: 0, g0text: 'Get a casual job by 25 February 2027', g0first: 'Ask at the cafe', g0when: 'Today', g0ifthen: 'If I stall, then I start.', checkin: 'In a week', checkinAt: at(2026, 12, 2) },
+  st: { cs: ['Calm'], skPeople: ['Listening'], conf: { Listening: 'On my own' }, ser0skill: 'Listening', ser0ex: 'I listened.', ser0res: 'It helped.' },
+  sx: { consent: 'Not now', skipped: true },
+};
+// Sam with these foundations finished (all five when none are named).
+const samWith = (ids = Object.keys(ANSWERS), stamp = {}) => ({ ...sam(), areas: Object.fromEntries(ids.map((id) => [id, lit(ANSWERS[id], stamp[id])])) });
+const doneScreen = (j, id, a = actions()) => {
+  const next = AREAS.find((x) => x.group === 'f' && x.built && !(j.areas[x.id] && j.areas[x.id].done));
+  return drawDone(fakeDocument(), DEFS[id], areaOf(j, id), contextOf(j, 9), { ...a, next: next ? { id: next.id, name: next.name } : null });
+};
+const anchors = (node) => byTag(node, 'a').map((x) => [x.textContent, x.getAttribute('href')]);
+
+test('the finished screen offers the next foundation not yet done, and none after the fifth', () => {
+  assert.deepEqual(anchors(doneScreen(samWith(['pp']), 'pp')), [['Next: Values', '#/vl'], ['Back to my map', '#/']]);
+  assert.deepEqual(anchors(doneScreen(samWith(['pp', 'gl']), 'gl')), [['Next: Values', '#/vl'], ['Back to my map', '#/']], 'the first one not done, not the one after this');
+  assert.deepEqual(anchors(doneScreen(samWith(['pp', 'vl', 'gl', 'st']), 'st')), [['Next: Stretches', '#/sx'], ['Back to my map', '#/']]);
+  assert.deepEqual(anchors(doneScreen(samWith(), 'sx')), [['Back to my map', '#/']]);
+});
+
+test('a strong keep line is drawn bold and is in the copied text', () => {
+  const a = actions(), node = doneScreen(samWith(), 'vl', a);
+  assert.deepEqual(byClass(node, 'jr-strong').map(text), ['1. Love', '2. Honesty', '3. Loyalty']);
+  assert.deepEqual(byClass(node, 'jr-card')[0].children.filter((c) => c.tagName === 'p').map((c) => c.className), ['jr-eyebrow', 'jr-strong', 'jr-small', 'jr-strong', 'jr-small', 'jr-strong', 'jr-small']);
+  fire(button(node, 'Copy'), 'click');
+  assert.deepEqual(a.log, [['copy', '1. Love\nto show up\n2. Honesty\nto tell the truth\n3. Loyalty\nto stay']]);
+  assert.equal(byTag(node, 'h1')[0].textContent, 'Your top three values.');
+});
+
+test('a skipped Stretches has her kind closing lines and no keep card', () => {
+  const node = doneScreen(samWith(), 'sx');
+  assert.equal(byTag(node, 'h1')[0].textContent, 'That’s completely fine.');
+  assert.equal(byClass(node, 'jr-card').length, 0);
+  assert.ok(button(node, 'Go through it again'));
+});
+
+test('the goals\' finished line is given the check-in they chose', () => {
+  assert.match(text(doneScreen(samWith(), 'gl')), /I’ll check in in a week\. Your goals become your Roadmap later\./);
+});
+
+test('the map\'s rows for all five foundations are links, and a finished one reads its summary', () => {
+  const fresh = byClass(drawMap(fakeDocument(), sam(), { saving: true, now: 9 }), 'jr-keeprow');
+  assert.deepEqual(fresh.slice(0, 5).map((r) => [r.tagName, r.getAttribute('href')]), [['a', '#/pp'], ['a', '#/vl'], ['a', '#/gl'], ['a', '#/st'], ['a', '#/sx']]);
+  const rows = byClass(drawMap(fakeDocument(), samWith(), { saving: true, now: 9 }), 'jr-keeprow');
+  assert.deepEqual(rows.slice(0, 5).map((r) => [r.getAttribute('href'), byClass(r, 'jr-sum')[0].textContent, byClass(r, 'jr-tag')[0].textContent]), [
+    ['#/pp/done', 'To help customers in a busy cafe, so that I can pay my own way.', 'Done'],
+    ['#/vl/done', 'Love • Honesty • Loyalty', 'Done'],
+    ['#/gl/done', 'Get a casual job by 25 February 2027', 'Done'],
+    ['#/st/done', 'Calm • 1 SER examples', 'Done'],
+    ['#/sx/done', 'Not now. You can come back any time.', 'Done']]);
+  // begun, not finished: the area's own line, not half an answer
+  const begun = { ...sam(), areas: { vl: { ...lit(ANSWERS.vl), done: false } } };
+  assert.equal(byClass(byClass(drawMap(fakeDocument(), begun, { saving: true, now: 9 }), 'jr-keeprow')[1], 'jr-sum')[0].textContent, 'What matters to you, your top three');
+  assert.equal(values.summary(ANSWERS.vl, true), 'Love • Honesty • Loyalty');
+});
+
+// Review focus 5.
+test('the check-in card shows on the day and after, not before; "Later" moves it seven days; a time far ahead or not a number shows nothing', () => {
+  const due = at(2026, 12, 2);
+  const card = (now, j = samWith()) => {
+    const log = [];
+    const node = drawMap(fakeDocument(), j, { saving: true, now, later: () => log.push('later') });
+    const found = byClass(node, 'jr-card').find((c) => /Time to check in on your goals\./.test(text(c)));
+    return { node, found, log };
+  };
+  assert.equal(card(due - DAY).found, undefined, 'the day before');
+  assert.ok(card(due).found, 'on the day');
+  assert.ok(card(due + 40 * DAY).found, 'and after');
+  const shown = card(due);
+  assert.deepEqual(anchors(shown.found), [['See my goals', '#/gl/done']]);
+  fire(button(shown.found, 'Later'), 'click');
+  assert.deepEqual(shown.log, ['later']);
+  const cards = byClass(shown.node, 'jr-card').map((c) => byClass(c, 'jr-eyebrow').map(text).join(''));
+  assert.ok(cards.indexOf('Check-in') >= 0 && cards.indexOf('Check-in') < cards.indexOf('Next step'), 'above Next step');
+  const withAt = (value) => { const j = samWith(); return { ...j, areas: { ...j.areas, gl: lit({ ...ANSWERS.gl, checkinAt: value }) } }; };
+  for (const odd of [null, undefined, 'tomorrow', NaN, due + 500 * DAY, {}, [due]]) assert.equal(card(due + DAY, withAt(odd)).found, undefined, String(odd));
+  assert.equal(card(due - 400 * DAY).found, undefined, 'a phone whose clock was set back shows nothing');
+  const notDone = samWith(); notDone.areas.gl = { ...notDone.areas.gl, done: false };
+  assert.equal(card(due + DAY, notDone).found, undefined, 'only once Goals is finished');
+  assert.equal(card(due + DAY, samWith()).log.length, 0);
+});
+
+test('the map offers the certificate once all five are done, and not before', () => {
+  const all = drawMap(fakeDocument(), samWith(), { saving: true, now: 9 });
+  assert.deepEqual(anchors(all).find(([t]) => t === 'See your certificate'), ['See your certificate', '#/certificate']);
+  assert.equal(byTag(all, 'h1')[0].textContent, 'Hi Sam. Your foundations are lit up.');
+  assert.equal(anchors(drawMap(fakeDocument(), samWith(['pp', 'vl', 'gl', 'st']), { saving: true, now: 9 })).some(([t]) => t === 'See your certificate'), false);
+  assert.equal(allLit(samWith()), true);
+  assert.equal(allLit(samWith(['pp', 'vl', 'gl', 'st'])), false);
+  assert.equal(allLit(sam()), false);
+});
+
+test('the certificate shows the name, the five areas and the date the last was finished, and none of the person\'s answers', () => {
+  const j = samWith(undefined, { st: at(2026, 12, 9), sx: at(2026, 12, 4) });
+  const node = drawCertificate(fakeDocument(), j, { print() {} });
+  assert.equal(byTag(node, 'h1')[0].textContent, 'Foundations certificate');
+  assert.equal(byClass(node, 'jr-certname')[0].textContent, 'Sam');
+  assert.match(text(node), /has lit up all five foundations of their Eluvo map:/);
+  assert.deepEqual(byTag(node, 'li').map(text), ['Purpose', 'Values', 'Goals', 'Strengths and skills', 'Stretches']);
+  assert.match(text(node), /9 December 2026/);
+  assert.match(text(node), /Kept on this phone\. Eluvo has not checked it\./);
+  const shown = text(node);
+  for (const theirs of ['busy cafe', 'Love', 'Honesty', 'casual job', 'Calm', 'Listening', 'Not now', 'Doubter']) assert.ok(!shown.includes(theirs), theirs);
+  assert.deepEqual(anchors(node), [['Back to my map', '#/']]);
+  const marked = { ...j, profile: { ...j.profile, name: '<b>Sam</b>' } };
+  const again = drawCertificate(fakeDocument(), marked, { print() {} });
+  assert.equal(byClass(again, 'jr-certname')[0].textContent, '<b>Sam</b>');
+  assert.equal(all(byClass(again, 'jr-certname')[0], (e) => e.tagName === 'b').length, 0);
+});
+
+test('a skipped Stretches counts for the certificate', () => {
+  const j = samWith();
+  assert.equal(j.areas.sx.answers.skipped, true);
+  assert.equal(allLit(j), true);
+  assert.ok(byTag(drawCertificate(fakeDocument(), j, { print() {} }), 'li').map(text).includes('Stretches'));
+});
+
+test('"Print or save" calls print once', () => {
+  let printed = 0;
+  const node = drawCertificate(fakeDocument(), samWith(), { print: () => { printed += 1; } });
+  fire(button(node, 'Print or save'), 'click');
+  assert.equal(printed, 1);
+});
+
+test('journey.css has a print rule that hides everything but the certificate', () => {
+  const css = fs.readFileSync(new URL('../../journey.css', import.meta.url), 'utf8');
+  const print = /@media print\s*\{((?:[^{}]*\{[^{}]*\})+)\s*\}/.exec(css);
+  assert.ok(print, 'a print block');
+  for (const hidden of ['.app-top', '.app-tabs', '.jr-top', '.jr-noprint']) assert.match(print[1], new RegExp(hidden.replace('.', '\\.') + '[^{]*\\{[^}]*display:\\s*none'), hidden);
+  assert.match(print[1], /\.app-main[^{]*\{[^}]*overflow:\s*visible/);
+  const node = drawCertificate(fakeDocument(), samWith(), { print() {} });
+  assert.equal(byClass(node, 'jr-noprint').length, 1, 'the buttons are not printed');
+  assert.equal(byClass(byClass(node, 'jr-cert')[0], 'jr-noprint').length, 0);
+});
+
+test('goals.keep and summary are handed what the finished screen and the map give them', () => {
+  assert.deepEqual(goals.keep(ANSWERS.gl, contextOf(samWith(), 9)).map((k) => k.kind), ['strong', 'small', 'small']);
 });

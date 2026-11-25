@@ -18,6 +18,7 @@ const page = createPage({
   // the shell's <main> is what scrolls (app.css); the window too, for a browser where it is the page
   scrollTop: () => { mainEl.scrollTop = 0; win.scrollTo(0, 0); },
   copy: (text) => win.navigator.clipboard.writeText(text),
+  print: () => win.print(),
   fetchJson: (path) => (base === null ? Promise.resolve(null)
     : win.fetch(base + path, { cache: 'no-store', credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
   now: () => Date.now(),

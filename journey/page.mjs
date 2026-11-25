@@ -6,10 +6,11 @@
 //   env.setTitle(text)           the top bar's title
 //   env.scrollTop()              back to the top of the page, on a new screen
 //   env.copy(text) -> Promise    the clipboard
+//   env.print()                  the browser's print sheet (the certificate)
 //   env.fetchJson(path) -> Promise<object|null>   the server's answer, or null when there is none
 //   env.now()
 import { el, fill, firstTag } from './dom.mjs';
-import { areaOf, viewStep, tooYoung, contextOf } from './engine.mjs';
+import { areaOf, viewStep, tooYoung, contextOf, statusOf } from './engine.mjs';
 import { AREAS, DEFS } from './areas.mjs';
 import { createStore } from './store.mjs';
 import { parseRoute, formatRoute, settle } from './route.mjs';
@@ -18,8 +19,10 @@ import { drawStep } from './screens/step.mjs';
 import { drawMap, UNSAVED } from './screens/map.mjs';
 import { drawDone } from './screens/done.mjs';
 import { drawSupport, kimState, soundsStuck, soundsHeavy } from './screens/support.mjs';
+import { drawCertificate } from './screens/certificate.mjs';
+import { daysOn } from './dates.mjs';
 
-const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support' };
+const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate' };
 
 export function createPage(env) {
   const { doc, main } = env;
@@ -104,11 +107,17 @@ export function createPage(env) {
 
   function showDone(route) {
     const def = DEFS[route.area];
+    const onward = AREAS.find((a) => a.group === 'f' && a.built && statusOf(store.get(), a.id) !== 'done');
     frame('done:' + route.area, route.area, drawDone(doc, def, areaOf(store.get(), route.area), ctx(), {
       copy: copied,
+      next: onward ? { id: onward.id, name: onward.name } : null,
       restart() { moving(() => store.dispatch({ type: 'restart', area: route.area })); go({ name: 'step', area: route.area, step: 0 }); },
     }));
   }
+
+  // What the map needs besides the journey: the time, for the goals check-in, and what "Later" does (a week on).
+  const mapOpts = () => ({ saving: store.saving(), go, now: env.now(),
+    later: () => store.dispatch({ type: 'answer', area: 'gl', key: 'checkinAt', value: daysOn(env.now(), 7) }) });
 
   function render() {
     if (busy) return;
@@ -123,7 +132,7 @@ export function createPage(env) {
     env.replace('#/');
     env.setTitle(TITLES.home);
     try {
-      frame('home', null, drawMap(doc, store.get(), { saving: store.saving(), go }));
+      frame('home', null, drawMap(doc, store.get(), mapOpts()));
       said.textContent = 'That step could not be opened. Your other answers are still here.';
     } catch (e) {
       frame('stuck', null, [el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'Your map could not be opened' }),
@@ -148,7 +157,8 @@ export function createPage(env) {
         start: (name, age) => store.dispatch({ type: 'profile', name, age }),
         wrongAge: () => store.dispatch({ type: 'profile', name: journey.profile.name, age: '' }),
       }));
-    } else frame('home', null, drawMap(doc, journey, { saving: store.saving(), go }));
+    } else if (route.name === 'certificate') frame('certificate', null, drawCertificate(doc, journey, { print: () => { if (env.print) env.print(); } }));
+    else frame('home', null, drawMap(doc, journey, mapOpts()));
   }
 
   store.subscribe(() => render());
