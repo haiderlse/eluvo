@@ -252,7 +252,8 @@ rate limit numbers; how the step address is written; the fixed example people fo
 
 ## 12. Open decisions
 
-1. **One release or two.** The owner chose all eight at once. Codex's view: that conflicts with quality first;
+1. **One release or two.** **Decided 2026-11-25, with the five foundations built and seen working: one release.**
+   Nothing goes to people outside until all eight areas pass stage 7. (As first written:) The owner chose all eight at once. Codex's view: that conflicts with quality first;
    release the five foundations with support and saving, and show the Roadmap areas as "coming next" until they pass
    the same checks. Proposed: build in the order of section 9 either way, and decide at the end of stage 2, when the
    foundations can be seen working.
