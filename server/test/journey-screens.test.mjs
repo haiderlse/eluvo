@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDocument, all, byClass, byTag, fire } from './helpers/fake-dom.mjs';
 import { newJourney, reduce, areaOf, viewStep } from '../../journey/engine.mjs';
-import { DEFS } from '../../journey/areas.mjs';
+import { AREAS, DEFS } from '../../journey/areas.mjs';
 import { purpose } from '../../journey/content/purpose.mjs';
 import { drawWelcome } from '../../journey/screens/welcome.mjs';
 import { drawStep } from '../../journey/screens/step.mjs';
@@ -179,13 +179,15 @@ test('step: tapping a verb fills the box and puts focus in it', () => {
 });
 
 // ---------- the map ----------
-test('map: eight areas in the trial’s order; Purpose opens; the other seven say Coming next and are not links', () => {
+// Changed on purpose 2026-11-25 (plan 2): the areas that are built are links; the rest say Coming next.
+test('map: eight areas in the trial’s order; a built area opens; one not built yet says Coming next and is not a link', () => {
   const node = drawMap(fakeDocument(), sam(), { saving: true });
   const rows = byClass(node, 'jr-keeprow');
   assert.deepEqual(rows.map((r) => byTag(r, 'b')[0].textContent), ['Purpose', 'Values', 'Goals', 'Strengths and skills', 'Stretches', 'Roadmap', 'Interview Ready', 'Confidence Builder']);
-  assert.deepEqual(rows.map((r) => r.tagName), ['a', 'div', 'div', 'div', 'div', 'div', 'div', 'div']);
+  assert.deepEqual(rows.map((r) => r.tagName), AREAS.map((a) => (a.built ? 'a' : 'div')));
   assert.equal(rows[0].getAttribute('href'), '#/pp');
-  assert.deepEqual(rows.map((r) => byClass(r, 'jr-tag')[0].textContent), ['Not started', ...Array(7).fill('Coming next')]);
+  assert.deepEqual(rows.map((r) => byClass(r, 'jr-tag')[0].textContent), AREAS.map((a) => (a.built ? 'Not started' : 'Coming next')));
+  assert.deepEqual(rows.slice(5).map((r) => r.tagName), ['div', 'div', 'div'], 'the Roadmap\'s three are not built in this version');
   assert.equal(byClass(rows[0], 'jr-sum')[0].textContent, 'Why you want to work right now');
 });
 
@@ -208,14 +210,17 @@ test('map: a finished Purpose row shows the sentence and Done, and the heading s
   assert.equal(byClass(row, 'jr-tag')[0].textContent, 'Done');
   assert.equal(row.getAttribute('href'), '#/pp/done');
   assert.match(text(node), /Next step\s*Values/);
-  assert.equal(byTag(node, 'a').some((x) => x.textContent === 'Start'), false, 'nothing to start until the next area is built');
+  // Changed on purpose 2026-11-25 (plan 2): Values is built, so it can be started from here.
+  assert.equal(byTag(node, 'a').find((x) => x.textContent === 'Start').getAttribute('href'), '#/vl');
 });
 
 test('map: the picture is one labelled image that says the progress, and is never the only way in', () => {
   const node = drawMap(fakeDocument(), finished(), { saving: true });
   const pic = byTag(node, 'svg')[0];
   assert.equal(pic.getAttribute('role'), 'img');
-  assert.equal(pic.getAttribute('aria-label'), 'Your Eluvo map. Areas light up as you finish them. Purpose: done. Values: coming next. Goals: coming next. Strengths and skills: coming next. Stretches: coming next. Roadmap: coming next. Interview Ready: coming next. Confidence Builder: coming next.');
+  // Changed on purpose 2026-11-25 (plan 2): a built area that is not begun says "not started"; one not built says "coming next".
+  assert.equal(pic.getAttribute('aria-label'), 'Your Eluvo map. Areas light up as you finish them. ' + AREAS.map((a) => a.name + ': ' + (a.id === 'pp' ? 'done' : a.built ? 'not started' : 'coming next') + '.').join(' '));
+  assert.match(pic.getAttribute('aria-label'), /Purpose: done\. Values: not started\..* Roadmap: coming next\. Interview Ready: coming next\. Confidence Builder: coming next\.$/);
   assert.equal(all(pic, (e) => e.hasAttribute('tabindex')).length, 0, 'no tab stops inside the picture: the list has them');
   assert.equal(byClass(pic, 'jr-spot-done').length, 1);
 });

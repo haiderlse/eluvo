@@ -1,10 +1,11 @@
 // The eight areas of the map, in the trial's order and wording. group 'f' is a foundation, 'r' is on the Roadmap.
 // built: whether the area's steps are in this version yet; DEFS holds the definitions of the built ones.
 import { purpose } from './content/purpose.mjs';
+import { values } from './content/values.mjs';
 
 export const AREAS = Object.freeze([
   { id: 'pp', name: 'Purpose', group: 'f', blurb: 'Why you want to work right now', built: true },
-  { id: 'vl', name: 'Values', group: 'f', blurb: 'What matters to you, your top three', built: false },
+  { id: 'vl', name: 'Values', group: 'f', blurb: 'What matters to you, your top three', built: true },
   { id: 'gl', name: 'Goals', group: 'f', blurb: 'One to three career goals for three months', built: false },
   { id: 'st', name: 'Strengths and skills', group: 'f', blurb: 'The doing and the being', built: false },
   { id: 'sx', name: 'Stretches', group: 'f', blurb: 'Your loudest voice, and how to lead it', built: false },
@@ -14,4 +15,4 @@ export const AREAS = Object.freeze([
 ].map(Object.freeze));
 
 export const FOUNDATIONS = AREAS.filter((a) => a.group === 'f').map((a) => a.id);
-export const DEFS = Object.freeze({ pp: purpose });
+export const DEFS = Object.freeze({ pp: purpose, vl: values });

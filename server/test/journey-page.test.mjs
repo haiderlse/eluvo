@@ -393,3 +393,39 @@ test('a second tap that lands on the next step’s Next button within a moment d
   tap(env, 'Next');
   assert.equal(env.hash, '#/pp/3');
 });
+
+// ---------- plan 2 ----------
+// A saved journey for Sam with one area part-way through: the quick way to a step deep inside an area.
+const saved = (areas) => JSON.stringify({ v: 1, created: 1, profile: { name: 'Sam', age: '18 to 25' }, areas });
+const partWay = (step, answers) => ({ step, hist: Array.from({ length: step }, (_, i) => i), started: true, done: false, doneAt: null, answers });
+const THREE = ['Love', 'Honesty', 'Loyalty'];
+const VALUES_AT_YOURS = partWay(8, { know: 'Not yet', coll: THREE, short: THREE, pairsFor: THREE.join('\n'), picks: ['Love', 'Love', 'Honesty'], top: THREE });
+
+test('an answer for one entry of a record reaches the store: typing what a value means, and tapping an idea for it', () => {
+  const env = page({ hash: '#/vl/9', storage: memory({ [KEY]: saved({ vl: VALUES_AT_YOURS }) }) });
+  assert.equal(h1(env), 'Make them yours');
+  const boxes = byTag(env.main, 'input');
+  assert.equal(boxes.length, 3);
+  boxes[1].value = 'to tell the truth';
+  fire(boxes[1], 'input');
+  assert.deepEqual(JSON.parse(env.storage.data.get(KEY)).areas.vl.answers.phr, { Honesty: 'to tell the truth' });
+  const idea = byClass(env.main, 'jr-chip')[0];
+  fire(idea, 'click');
+  assert.equal(JSON.parse(env.storage.data.get(KEY)).areas.vl.answers.phr.Love, idea.textContent);
+  assert.deepEqual(byTag(env.main, 'input'), boxes, 'the boxes are the same nodes');
+  assert.equal(boxes[0].value, idea.textContent);
+  assert.equal(env.doc.activeElement, boxes[0], 'focus is in the box the idea went into');
+});
+
+test('a pair answered through the page shows the next pair, with focus on it', () => {
+  const env = page({ hash: '#/vl/7', storage: memory({ [KEY]: saved({ vl: partWay(6, { coll: THREE, short: THREE, pairsFor: THREE.join('\n'), picks: [] }) }) }) });
+  assert.equal(h1(env), 'Compare them');
+  const first = byClass(env.main, 'jr-opt')[0];
+  first.focus();
+  fire(first, 'click');
+  assert.deepEqual(JSON.parse(env.storage.data.get(KEY)).areas.vl.answers.picks, ['Love']);
+  assert.match(env.main.textContent, /Pair 2 of 3/);
+  assert.equal(env.doc.activeElement, byClass(env.main, 'jr-opt')[0]);
+  assert.notEqual(env.doc.activeElement, first);
+  assert.equal(h1(env), 'Compare them', 'the same screen: the heading was not drawn again');
+});

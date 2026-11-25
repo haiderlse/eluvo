@@ -78,5 +78,13 @@
     "reason": "Testing aids; the owner and admins get them in a later plan. \"Clear my answers from this phone\" is under More.",
     "date": "2026-11-25",
     "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "vl.all.open",
+    "was": "Tap to open",
+    "now": "",
+    "reason": "Each group of values is a native disclosure, which shows its own open marker and is named for screen readers; the guide's line above already says \"Tap a group to open it\". Each group's heading shows how many are picked in it instead.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
   }
 ]

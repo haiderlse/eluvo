@@ -49,8 +49,9 @@ test('settle: nobody without a name and an age of 18 or more sees anything but t
 
 test('settle: an unknown area, or one not built yet, is home', () => {
   assert.deepEqual(settle({ name: 'step', area: 'zz', step: 0 }, sam(), DEFS), { name: 'home' });
-  assert.deepEqual(settle({ name: 'step', area: 'vl', step: 0 }, sam(), DEFS), { name: 'home' });
-  assert.deepEqual(settle({ name: 'done', area: 'vl' }, sam(), DEFS), { name: 'home' });
+  // Changed on purpose 2026-11-25 (plan 2): Values is built now; the Roadmap is the area not built yet.
+  assert.deepEqual(settle({ name: 'step', area: 'rm', step: 0 }, sam(), DEFS), { name: 'home' });
+  assert.deepEqual(settle({ name: 'done', area: 'rm' }, sam(), DEFS), { name: 'home' });
   assert.deepEqual(settle({ name: 'home' }, sam(), DEFS), { name: 'home' });
 });
 

@@ -9,7 +9,7 @@
 //   env.fetchJson(path) -> Promise<object|null>   the server's answer, or null when there is none
 //   env.now()
 import { el, fill, firstTag } from './dom.mjs';
-import { areaOf, viewStep, tooYoung } from './engine.mjs';
+import { areaOf, viewStep, tooYoung, contextOf } from './engine.mjs';
 import { AREAS, DEFS } from './areas.mjs';
 import { createStore } from './store.mjs';
 import { parseRoute, formatRoute, settle } from './route.mjs';
@@ -30,7 +30,8 @@ export function createPage(env) {
   let shown = null;      // { key, step? }: what is on screen, so the same step is updated and not redrawn
   const said = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'status' } });
 
-  const ctx = () => ({ name: store.get().profile.name, guide: false });
+  const ctx = () => contextOf(store.get(), env.now());
+  const copied = (text) => env.copy(text).then(() => { said.textContent = 'Copied'; }, () => { said.textContent = 'Select the text and copy it yourself.'; });
   const go = (route) => env.go(typeof route === 'string' ? route : formatRoute(route));
   const supportHref = (area) => formatRoute({ name: 'support', area: area || null });
 
@@ -58,7 +59,12 @@ export function createPage(env) {
   function stepActions(areaId) {
     const act = (type, extra = {}) => store.dispatch({ type, area: areaId, ...extra });
     return {
-      answer: (key, value) => act('answer', { key, value }),
+      answer: (key, value, at) => act('answer', at === undefined ? { key, value } : { key, value, at }),
+      jump(to) {
+        const before = store.get();
+        const now = areaOf(moving(() => act('jump', { to })), areaId);
+        if (store.get() !== before) go({ name: 'step', area: areaId, step: now.step });
+      },
       next() {
         const before = store.get(), was = areaOf(before, areaId);
         const now = areaOf(moving(() => act('next')), areaId);
@@ -80,7 +86,7 @@ export function createPage(env) {
     const view = viewStep(def, areaOf(store.get(), route.area), ctx());
     const key = 'step:' + view.stepId;
     if (shown && shown.key === key && shown.step) { shown.step.update(view); return; }
-    const step = drawStep(doc, view, stepActions(route.area), { stuck: soundsStuck, support: () => go(supportHref(route.area)), now: env.now });
+    const step = drawStep(doc, view, stepActions(route.area), { stuck: soundsStuck, support: () => go(supportHref(route.area)), copy: copied, now: env.now });
     const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });
     frame(key, route.area, [warn, step.node]);
     shown.step = step;
@@ -90,7 +96,7 @@ export function createPage(env) {
   function showDone(route) {
     const def = DEFS[route.area];
     frame('done:' + route.area, route.area, drawDone(doc, def, areaOf(store.get(), route.area), ctx(), {
-      copy: (text) => env.copy(text).then(() => { said.textContent = 'Copied'; }, () => { said.textContent = 'Select the text and copy it yourself.'; }),
+      copy: copied,
       restart() { moving(() => store.dispatch({ type: 'restart', area: route.area })); go({ name: 'step', area: route.area, step: 0 }); },
     }));
   }
