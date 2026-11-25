@@ -182,5 +182,29 @@
     "reason": "New. Design section 5: the Roadmap's weekly check-in is what brings a person back, shown on the map as \"This week\", with no streaks, points or guilt. While it shows, the goals check-in card does not: one reminder at a time.",
     "date": "2026-11-25",
     "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "rm.resume.summary",
+    "was": "Motivated and reliable young person with experience in , looking for casual or part-time work as a team member.",
+    "now": "Motivated and reliable young person, looking for casual or part-time work as a team member.",
+    "reason": "With no skills ticked yet her starting summary names an empty list. \"with experience in …\" is left out until there is a skill to name; with skills it reads as she wrote it.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "rm.resume.contact",
+    "was": "",
+    "now": "These details stay on this phone.",
+    "reason": "New, beside the resume's contact fields (design section 7, open decision 9): a signed-out person may type their name, phone, email and suburb, and is told where they are kept.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "rm.resume.labels",
+    "was": "(the skills and strengths chips, and the referees choice, had no label of their own)",
+    "now": "Core skills / Professional strengths / Referees (heard by a screen reader, not shown)",
+    "reason": "Each group of buttons needs a name for a screen reader; her own section titles are used.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
   }
 ]

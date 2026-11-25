@@ -1,0 +1,25 @@
+name: SAM LEE
+contact: Parramatta, NSW 2150  |  0491 570 006  |  sam@example.com
+contact: Driver Licence  |  RSA
+head: PROFESSIONAL SUMMARY
+p: Calm and curious young person with experience in customer service and turning up reliably, looking for casual work as a barista.
+head: CORE SKILLS
+p: Customer service  •  Turning up reliably
+head: PROFESSIONAL EXPERIENCE
+role: Barista  |  Bean There, Parramatta  |  Mar 2025 – Present
+bul: Kept the queue moving on busy Saturdays
+bul: Trained two new staff
+head: EDUCATION
+bul: Year 12 Certificate  |  Parramatta High  |  2025
+head: LICENCES, CHECKS & CERTIFICATIONS
+bul: Driver Licence
+bul: RSA
+head: PROFESSIONAL STRENGTHS
+bul: Stays calm in busy situations
+bul: Eager to learn
+bul: Honest and trustworthy
+head: ADDITIONAL INFORMATION
+bul: Learner licence
+bul: Prefer a text first
+head: REFEREES
+bul: Jo Tan  |  Manager, Bean There  |  jo@example.com

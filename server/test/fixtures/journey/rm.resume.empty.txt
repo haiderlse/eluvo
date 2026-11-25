@@ -1,0 +1,6 @@
+name: [YOUR NAME]
+contact: [Suburb, State Postcode]  |  [Phone]  |  [Email]
+head: PROFESSIONAL SUMMARY
+p: Motivated and reliable young person, looking for casual or part-time work as a team member.
+head: REFEREES
+p: Available upon request

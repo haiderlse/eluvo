@@ -25,7 +25,8 @@ export function field(doc, o, actions) {
   return { node, input, set(value) { if (input.value !== shown(value)) input.value = shown(value); } };
 }
 
-// One of several, as big buttons in a named group.
+// One of several, as big buttons in a named group. quiet: the label names the group for a screen reader but is not
+// shown (it sits under a heading that already says it).
 export function pick(doc, o, actions) {
   let value = o.value;
   const buttons = o.options.map((option) => {
@@ -36,7 +37,7 @@ export function pick(doc, o, actions) {
   });
   const sync = () => { for (const b of buttons) b.setAttribute('aria-pressed', String(value === b.answers)); };
   sync();
-  const node = el(doc, 'div', { class: 'jr-stack' }, o.label ? el(doc, 'p', { class: 'jr-q', text: o.label }) : null,
+  const node = el(doc, 'div', { class: 'jr-stack' }, o.label && !o.quiet ? el(doc, 'p', { class: 'jr-q', text: o.label }) : null,
     el(doc, 'div', { class: 'jr-opts', attrs: { role: 'group', 'aria-label': o.label || 'Choose one' } }, buttons));
   return { node, set(next) { value = next; sync(); } };
 }
@@ -61,7 +62,7 @@ export function ticks(doc, o, actions) {
     if (names.join('\n') !== listed) { listed = names.join('\n'); fill(doc, group, names.map(chip)); }
   };
   sync();
-  const node = el(doc, 'div', { class: 'jr-stack' }, o.label ? el(doc, 'p', { class: 'jr-q', text: o.label }) : null, group);
+  const node = el(doc, 'div', { class: 'jr-stack' }, o.label && !o.quiet ? el(doc, 'p', { class: 'jr-q', text: o.label }) : null, group);
   if (o.other) {
     const input = el(doc, 'input', { class: 'jr-input', attrs: { type: 'text', maxlength: 200, placeholder: OTHER_HINT, 'aria-label': 'Something else' } });
     const addOwn = () => { const own = String(input.value || '').trim(); if (!own) return; input.value = ''; if (!asList(block.value).includes(own)) tap(own); };
@@ -82,3 +83,38 @@ export function copyBox(doc, text, label, actions) {
 // Her guide's line, as on a step.
 export const guide = (doc, line) => el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'),
   el(doc, 'div', { class: 'jr-bubbles' }, el(doc, 'p', { class: 'jr-bubble', text: line })));
+
+// A labelled checkbox.
+export function toggle(doc, o, actions) {
+  const id = newId(o.path);
+  const input = el(doc, 'input', { class: 'jr-check', attrs: { id, type: 'checkbox' }, on: { change: () => actions.put(o.path, Boolean(input.checked)) } });
+  input.checked = Boolean(o.value);
+  return { node: el(doc, 'div', { class: 'jr-switch' }, input, el(doc, 'label', { attrs: { for: id }, text: o.label })), input, set(value) { input.checked = Boolean(value); } };
+}
+
+// A native disclosure, as her sections are.
+export const section = (doc, title, open, ...kids) => el(doc, 'details', { class: 'jr-acc', attrs: { open: Boolean(open) } }, el(doc, 'summary', { text: title }), el(doc, 'div', { class: 'jr-stack' }, kids));
+
+// A list of rows, each a few boxes, that can grow to `max` and shrink to `min`. A row is rebuilt only when the number
+// of rows changes; otherwise each box is given its newer value.
+//   o: { path, fields: [{ key, label, placeholder, max }], blank(), add, remove, max, min, extra(row, i) -> { node, set(row) } }
+export function rowsPart(doc, o, actions) {
+  const listNode = el(doc, 'div', { class: 'jr-stack' });
+  const more = button(doc, 'jr-add', o.add, () => actions.add(o.path, o.blank()));
+  let drawn = [];
+  function build(rows) {
+    drawn = rows.map((row, i) => {
+      const boxes = o.fields.map((f) => ({ key: f.key, ...field(doc, { ...f, path: [...o.path, i, f.key], value: row[f.key] }, actions) }));
+      const extra = o.extra ? o.extra(row, i) : null;
+      const out = rows.length > (o.min || 0) && o.remove ? button(doc, 'jr-link', o.remove, () => { actions.drop(o.path, i); if (!more.hidden) more.focus(); }) : null;
+      return { boxes, extra, node: el(doc, 'div', { class: 'jr-entry' }, boxes.map((b) => b.node), extra ? extra.node : null, out) };
+    });
+    fill(doc, listNode, drawn.map((d) => d.node));
+  }
+  function set(rows) {
+    if (rows.length !== drawn.length) build(rows);
+    else rows.forEach((row, i) => { for (const b of drawn[i].boxes) b.set(row[b.key]); if (drawn[i].extra) drawn[i].extra.set(row); });
+    more.hidden = rows.length >= o.max;
+  }
+  return { node: el(doc, 'div', { class: 'jr-stack' }, listNode, el(doc, 'div', { class: 'jr-row' }, more)), set };
+}

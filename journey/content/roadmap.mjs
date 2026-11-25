@@ -4,6 +4,9 @@
 import { text, long, number, flag, choice, list, record, rows, table } from '../schema.mjs';
 import { dayKey, monthKey, weekStart } from '../dates.mjs';
 import { STATUSES, FIT, CHECKLIST, TIME_RANGE } from './roadmap-data.mjs';
+import { RESUME, shortTicket } from './resume.mjs';
+
+export { shortTicket };
 
 export const TABS = Object.freeze([['kit', 'Job-ready kit'], ['month', 'This month'], ['tracker', 'Tracker'], ['checkin', 'Check-in'], ['review', 'Monthly review']]);
 export const SECTIONS = Object.freeze([['aim', 'What you’re aiming for'], ['resume', 'Your resume'], ['linkedin', 'LinkedIn (optional)'], ['cover', 'Cover letter starter']]);
@@ -20,7 +23,7 @@ const PLAN = record({ time: choice(Object.keys(TIME_RANGE)), searches: number(0,
 const JOB = { id: text(24), title: text(), employer: text(), link: text(500), status: choice(STATUSES), dates: record(Object.fromEntries(STATUSES.map((s) => [s, day()]))),
   fit: list(choice(FIT), 3), ad: long(4000), check: list(choice(CHECKLIST), 4), accepted: flag() };
 
-// What the document may hold. Every field is optional. `resume` is filled in by journey/content/resume.mjs.
+// What the document may hold. Every field is optional. The resume's own fields are in journey/content/resume.mjs.
 export const fieldsOf = (resume) => ({
   sec: choice(SECTIONS.map((s) => s[0])),
   industries: list(text(60), 2), roles: list(text(), 3), workType: choice(WORK_TYPES), travel: choice(TRAVEL),
@@ -37,8 +40,6 @@ export const fieldsOf = (resume) => ({
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const dated = (job, status) => (job && job.dates && typeof job.dates[status] === 'string' ? job.dates[status] : '');
-// Her two cuts to a ticket's name for a resume line.
-export const shortTicket = (t) => t.replace(/ \(.*\)/, '').replace('Driver’s licence', 'Driver Licence');
 
 // Which kit pieces are ready. LinkedIn is optional: it is ticked, and never one of the three.
 export function kitStatus(a) {
@@ -74,7 +75,7 @@ export function monthCounts(a, key, moments = arr(a.moments)) {
   };
 }
 
-export const makeRoadmap = (resume) => ({
+const makeRoadmap = (resume) => ({
   id: 'rm',
   title: 'Roadmap',
   sheet: true,
@@ -87,5 +88,4 @@ export const makeRoadmap = (resume) => ({
   seed: () => ({}),
   summary: (a) => { const k = kitStatus(a), jobs = arr(a.tracker).length; return k.done ? k.done + ' of ' + k.total + ' kit pieces ready' + (jobs ? ' • ' + jobs + ' jobs tracked' : '') : ''; },
 });
-// Until the resume's own schema is written (journey/content/resume.mjs), the resume holds only whether it is ready.
-export const roadmap = makeRoadmap(record({ ready: flag() }));
+export const roadmap = makeRoadmap(RESUME);
