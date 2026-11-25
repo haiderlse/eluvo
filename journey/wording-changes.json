@@ -102,5 +102,13 @@
     "reason": "No wording changed. A ruling on how her date is worked out, recorded here so she can see it.",
     "date": "2026-11-25",
     "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "st.cs.hint",
+    "was": "Hover or long-press for what each C means: Calm (staying steady when things get busy); Curiosity (wanting to learn and asking questions); …",
+    "now": "",
+    "reason": "A phone has no hover, and a long press does something else. Each C's meaning is shown under its name instead, in her own words for it.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
   }
 ]

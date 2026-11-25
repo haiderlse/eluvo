@@ -441,3 +441,12 @@ test('"Make it smaller" on the goals scale opens the goal\'s wording at its own 
   tap(env, 'Back');
   assert.equal(h1(env), 'How sure are you?');
 });
+
+test('"Copy message" in What others see copies her message and says so', async () => {
+  const env = page({ hash: '#/st/9', storage: memory({ [KEY]: saved({ st: partWay(8, { know: 'Not yet', areas: ['Volunteering'], skPeople: ['Listening'], conf: { Listening: 'Still learning' }, tickets: ['None yet'], cs: ['Calm'] }) }) }) });
+  assert.equal(h1(env), 'What others see');
+  tap(env, 'Copy message');
+  await tick();
+  assert.deepEqual(env.copied, ['Hi! I’m doing an exercise about my strengths. Could you tell me about a time you saw me at my best? A sentence or two is plenty. Thanks!']);
+  assert.equal(all(env.main, (e) => e.getAttribute('role') === 'status').at(-1).textContent, 'Copied');
+});
