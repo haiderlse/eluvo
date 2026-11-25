@@ -75,3 +75,38 @@ export function areaText(def, person) {
   ].join('\n') + '\n';
   return [...steps, done].join('---\n');
 }
+
+// ---------- a drawn screen as plain text (the Roadmap's tabs, which are not made of blocks) ----------
+// One line per thing a person can read, in reading order: "[x] " and "[ ] " for buttons that are pressed or not,
+// "[label]" for other buttons and links, "label: value" for a box, "> summary" for a disclosure. Hidden parts are left out.
+const BREAKS = new Set(['div', 'p', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'section', 'details', 'summary', 'button', 'a', 'label', 'input', 'textarea', 'select']);
+const isElement = (n) => n && typeof n.tagName === 'string';
+const tagOf = (n) => n.tagName.toLowerCase();
+const holdsBreak = (n) => Array.from(n.childNodes || []).some((k) => isElement(k) && (BREAKS.has(tagOf(k)) || holdsBreak(k)));
+function findById(root, id) {
+  if (!isElement(root)) return null;
+  if (root.getAttribute('id') === id) return root;
+  for (const kid of Array.from(root.childNodes || [])) { const found = findById(kid, id); if (found) return found; }
+  return null;
+}
+function linesOf(node, root, out) {
+  if (!isElement(node)) { const t = String(node.textContent || '').trim(); if (t) out.push(t); return; }
+  if (node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true') return;   // not shown, or decoration
+  const tag = tagOf(node), words = String(node.textContent || '').trim();
+  if (tag === 'button' || tag === 'a') {
+    const pressed = node.getAttribute('aria-pressed') ?? node.getAttribute('aria-selected');
+    out.push(pressed === null ? '[' + words + ']' : (pressed === 'true' ? '[x] ' : '[ ] ') + words);
+  } else if (tag === 'label') {
+    const box = findById(root, node.getAttribute('for'));
+    out.push(words + ': ' + (box ? String(box.value ?? '') : ''));
+  } else if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+    if (node.getAttribute('aria-label')) out.push(node.getAttribute('aria-label') + ': ' + String(node.value ?? ''));
+  } else if (tag === 'summary') out.push('> ' + words);
+  else if (holdsBreak(node)) for (const kid of Array.from(node.childNodes || [])) linesOf(kid, root, out);
+  else if (words) out.push(words);
+}
+export function nodeText(node) {
+  const out = [];
+  linesOf(node, node, out);
+  return out.join('\n') + '\n';
+}

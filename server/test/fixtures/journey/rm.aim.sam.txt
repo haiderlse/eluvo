@@ -1,0 +1,45 @@
+[x] ✓ What you’re aiming for
+[ ] Your resume
+[ ] LinkedIn (optional)
+[ ] Cover letter starter
+Let’s get clear on what you’re aiming for. Which industry would you like to work in? Pick one or two. Your industry and role shape your resume, your LinkedIn headline, your search words and your cover letter.
+Industry
+[x] Hospitality and food
+[x] Retail and customer service
+[ ] Health, aged care and disability support
+[ ] Early childhood and education
+[ ] Construction, trades and labouring
+[ ] Warehousing, logistics and driving
+[ ] Office and administration
+[ ] Animal care, outdoor and land work
+[ ] Creative, media and events
+[ ] Technology and IT
+[ ] I’m not sure
+Something else: 
+[Add]
+Which roles interest you? Up to three. One is fine.
+[x] Barista
+[ ] Kitchen hand
+[ ] Front of house
+[ ] Bar staff
+[ ] Retail assistant
+[ ] Checkout operator
+[ ] Customer service
+Something else: 
+[Add]
+How it fits you
+A quick look, not a verdict. You decide.
+Your why: To help customers in a busy cafe, so that I can pay my own way.
+Your values: Love, Honesty, Loyalty
+Your strengths: Calm, Curiosity
+What kind of work suits you right now?
+[x] Casual
+[ ] Part-time
+[ ] Full-time
+[ ] Any
+How far could you travel to work?
+[ ] Close to home
+[ ] Up to 30 minutes
+[ ] Up to an hour
+[ ] Anywhere
+[Next: your resume]

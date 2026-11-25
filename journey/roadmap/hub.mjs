@@ -6,8 +6,9 @@
 //   hooks.drawers: other tab drawers, for the tests
 import { el, fill } from '../dom.mjs';
 import { TABS, SECTIONS, kitStatus } from '../content/roadmap.mjs';
+import { drawKit } from './kit.mjs';
 
-const DRAWERS = {};
+const DRAWERS = { kit: drawKit };
 const LINE = 'Everything you’ve done so far goes into this. Your SER examples become your resume, your why and values help you choose jobs, and your voice gets a plan for application day.';
 export const UNLOCKED = 'Best after your foundations. You can start here, and it gets better as you finish them.';
 const KIT = SECTIONS.map((s) => s[0]);
@@ -67,5 +68,5 @@ export function drawHub(doc, first, actions, hooks = {}) {
   return { node, update(next) { view = next; head(); body(); }, focus() { title.focus(); } };
 }
 
-// Each tab's file adds itself here.
+// The other tabs add themselves here (journey/roadmap/month.mjs and the rest).
 export const addTab = (group, draw) => { DRAWERS[group] = draw; };
