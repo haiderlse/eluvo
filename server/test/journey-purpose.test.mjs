@@ -169,6 +169,13 @@ test('the map has the trial’s eight areas in order, and only Purpose is built 
   assert.equal(DEFS.pp, purpose);
 });
 
-test('nothing has been reworded yet: the list of wording changes is empty', () => {
-  assert.deepEqual(JSON.parse(fs.readFileSync(new URL('../../journey/wording-changes.json', import.meta.url), 'utf8')), []);
+test('every change to her wording is written down with what it was, what it is, why, when and who agreed', () => {
+  const changes = JSON.parse(fs.readFileSync(new URL('../../journey/wording-changes.json', import.meta.url), 'utf8'));
+  assert.ok(changes.length >= 1);
+  for (const c of changes) {
+    assert.deepEqual(Object.keys(c), ['id', 'was', 'now', 'reason', 'date', 'agreedBy'], c.id);
+    assert.match(c.date, /^\d{4}-\d{2}-\d{2}$/, c.id);
+    assert.ok(c.id && c.reason && c.agreedBy && (c.was || c.now), c.id);
+  }
+  assert.equal(new Set(changes.map((c) => c.id)).size, changes.length, 'one entry per line');
 });

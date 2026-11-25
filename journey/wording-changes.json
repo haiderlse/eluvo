@@ -1,1 +1,82 @@
-[]
+[
+  {
+    "id": "welcome.eyebrow",
+    "was": "Trial version",
+    "now": "",
+    "reason": "The app is not the trial.",
+    "date": "2026-11-25",
+    "agreedBy": "owner, by approving the design on 2026-11-25; the author has not seen it yet"
+  },
+  {
+    "id": "welcome.saved",
+    "was": "This is a trial. Your answers are saved privately for you. If you’re signed in to Claude they follow you between devices; otherwise they stay in this browser.",
+    "now": "Your answers stay on this phone until you sign in.",
+    "reason": "Answers are kept in this browser, not by Claude; says so in one line (design section 5).",
+    "date": "2026-11-25",
+    "agreedBy": "owner, by approving the design on 2026-11-25; the author has not seen it yet"
+  },
+  {
+    "id": "welcome.kim",
+    "was": "",
+    "now": "Talk to Kim",
+    "reason": "The welcome offers two ways in (design section 5).",
+    "date": "2026-11-25",
+    "agreedBy": "owner, by approving the design on 2026-11-25; the author has not seen it yet"
+  },
+  {
+    "id": "welcome.ages",
+    "was": "40 and over",
+    "now": "41 and over",
+    "reason": "The trial's ages overlap (\"26 to 40\", \"40 and over\"); the data dictionary's are used (design open decision 10).",
+    "date": "2026-11-25",
+    "agreedBy": "owner, by approving the design on 2026-11-25; the author has not seen it yet"
+  },
+  {
+    "id": "welcome.notyet.call",
+    "was": "",
+    "now": "Call Kids Helpline 1800 55 1800",
+    "reason": "A tap-to-call link under her sentence, which already gives the number.",
+    "date": "2026-11-25",
+    "agreedBy": "owner, by approving the design on 2026-11-25; the author has not seen it yet"
+  },
+  {
+    "id": "map.tag.soon",
+    "was": "Locked",
+    "now": "Coming next",
+    "reason": "The Roadmap areas are not locked (design section 5); areas not built yet say so.",
+    "date": "2026-11-25",
+    "agreedBy": "owner, by approving the design on 2026-11-25; the author has not seen it yet"
+  },
+  {
+    "id": "map.unsaved",
+    "was": "",
+    "now": "Your answers can’t be saved on this phone right now.",
+    "reason": "Shown only when the browser refuses to save.",
+    "date": "2026-11-25",
+    "agreedBy": "owner, by approving the design on 2026-11-25; the author has not seen it yet"
+  },
+  {
+    "id": "pp.noticing.say",
+    "was": "(an empty line when every answer was \"I’m not sure\")",
+    "now": "(no line)",
+    "reason": "An empty speech bubble is a visible fault.",
+    "date": "2026-11-25",
+    "agreedBy": "owner, by approving the design on 2026-11-25; the author has not seen it yet"
+  },
+  {
+    "id": "done.copy",
+    "was": "",
+    "now": "Copy",
+    "reason": "Her document says every keep card can be copied.",
+    "date": "2026-11-25",
+    "agreedBy": "owner, by approving the design on 2026-11-25; the author has not seen it yet"
+  },
+  {
+    "id": "trial.tools",
+    "was": "Trial tools / Trial mode / Fill in example answers (Sam) / Start again",
+    "now": "(not shown)",
+    "reason": "Testing aids; the owner and admins get them in a later plan. \"Clear my answers from this phone\" is under More.",
+    "date": "2026-11-25",
+    "agreedBy": "owner, by approving the design on 2026-11-25; the author has not seen it yet"
+  }
+]

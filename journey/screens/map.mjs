@@ -1,0 +1,82 @@
+// The map: the picture that lights up, the next step, and the same progress as a plain list. The list is the way in
+// (real links, in order); the picture is one labelled image that says the same thing. Her wording and her picture's
+// layout, from the trial; areas whose steps are not in this version yet say "Coming next".
+import { el, svg } from '../dom.mjs';
+import { areaOf, statusOf } from '../engine.mjs';
+import { AREAS, DEFS, FOUNDATIONS } from '../areas.mjs';
+
+export const UNSAVED = 'Your answers can’t be saved on this phone right now.';
+const TAGS = { none: 'Not started', partial: 'In progress', done: 'Done', soon: 'Coming next' };
+const SAID = { none: 'not started', partial: 'in progress', done: 'done', soon: 'coming next' };
+const SHORT = { pp: 'Why', vl: 'Values', gl: 'Goals', st: 'Skills', sx: 'Voice', rm: 'Kit', iv: 'Interview', cf: 'Confidence' };
+const SPOT = { pp: [110, 92], vl: [205, 70], gl: [300, 100], st: [150, 170], sx: [262, 175], rm: [112, 318], iv: [215, 372], cf: [292, 404] };
+const ROAD = 'M205 228 C205 270 120 280 110 320 C100 360 200 360 230 380 C260 400 300 410 330 430';
+
+const stateOf = (journey, area) => (area.built ? statusOf(journey, area.id) : 'soon');
+const hrefOf = (journey, area) => '#/' + area.id + (statusOf(journey, area.id) === 'done' ? '/done' : '');
+const mapName = (area) => area.name.replace(' and skills', '').replace(' Builder', '');
+
+function picture(doc, journey, go) {
+  const label = 'Your Eluvo map. Areas light up as you finish them. ' + AREAS.map((a) => a.name + ': ' + SAID[stateOf(journey, a)] + '.').join(' ');
+  const text = (x, y, cls, words) => svg(doc, 'text', { x, y, 'text-anchor': 'middle', class: cls }, words);
+  const spots = AREAS.map((a) => {
+    const [x, y] = SPOT[a.id], state = stateOf(journey, a);
+    const g = svg(doc, 'g', { 'aria-hidden': 'true' },
+      state === 'done' ? svg(doc, 'circle', { cx: x, cy: y, r: 31, class: 'jr-glow' }) : null,
+      svg(doc, 'circle', { cx: x, cy: y, r: 24, class: 'jr-spot' + (state === 'none' ? '' : ' jr-spot-' + state) }),
+      text(x, y + 4, 'jr-spotname', SHORT[a.id]),
+      text(x, y + 40, 'jr-mapname', mapName(a)));
+    if (a.built && go) g.addEventListener('click', () => go(hrefOf(journey, a)));
+    return g;
+  });
+  return svg(doc, 'svg', { viewBox: '0 0 400 470', class: 'jr-mapsvg', role: 'img', 'aria-label': label },
+    svg(doc, 'path', { d: 'M40 120 C40 40 150 20 205 30 C290 40 365 60 360 140 C356 215 290 230 205 228 C120 226 40 205 40 120 Z', class: 'jr-land' }),
+    text(200, 20, 'jr-maplabel', 'FOUNDATIONS'),
+    svg(doc, 'path', { d: ROAD, class: 'jr-road' }),
+    svg(doc, 'path', { d: ROAD, class: 'jr-roadline' }),
+    text(300, 262, 'jr-maplabel', 'ROADMAP'),
+    svg(doc, 'line', { x1: 345, y1: 400, x2: 345, y2: 445, class: 'jr-pole' }),
+    svg(doc, 'path', { d: 'M345 400 L375 410 L345 420 Z', class: 'jr-flag' }),
+    text(352, 462, 'jr-mapname', 'Your job'),
+    spots);
+}
+
+function row(doc, journey, area) {
+  const state = stateOf(journey, area);
+  const summary = area.built ? DEFS[area.id].summary(areaOf(journey, area.id).answers) : '';
+  const kids = [
+    el(doc, 'span', { class: 'jr-dot' + (state === 'partial' || state === 'done' ? ' jr-dot-' + state : ''), attrs: { 'aria-hidden': 'true' } }, state === 'done' ? '✓' : ''),
+    el(doc, 'span', { class: 'jr-keeptext' }, el(doc, 'b', { text: area.name }), el(doc, 'span', { class: 'jr-sum', text: summary || area.blurb })),
+    el(doc, 'span', { class: 'jr-tag' + (state === 'done' ? ' jr-tag-done' : ''), text: TAGS[state] }),
+  ];
+  return el(doc, 'li', null, area.built
+    ? el(doc, 'a', { class: 'jr-keeprow', attrs: { href: hrefOf(journey, area) } }, kids)
+    : el(doc, 'div', { class: 'jr-keeprow' }, kids));
+}
+
+function nextStep(doc, journey) {
+  const area = AREAS.find((a) => a.group === 'f' && statusOf(journey, a.id) !== 'done') || AREAS.find((a) => a.group === 'r');
+  const begun = area.built && statusOf(journey, area.id) === 'partial';
+  return el(doc, 'div', { class: 'jr-card' },
+    el(doc, 'p', { class: 'jr-eyebrow', text: 'Next step' }),
+    el(doc, 'h2', { class: 'app-h2', text: area.name }),
+    el(doc, 'p', { class: 'jr-small', text: area.blurb }),
+    el(doc, 'div', { class: 'jr-row' }, area.built
+      ? el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href: '#/' + area.id } }, begun ? 'Carry on' : 'Start')
+      : el(doc, 'span', { class: 'jr-tag', text: TAGS.soon })));
+}
+
+// opts.saving: false when the browser is not keeping the answers. opts.go(address): a tap on the picture.
+export function drawMap(doc, journey, opts = {}) {
+  const done = FOUNDATIONS.filter((id) => statusOf(journey, id) === 'done').length;
+  const greeting = done === FOUNDATIONS.length ? 'Your foundations are lit up.' : done ? done + ' of 5 foundations done.' : 'Let’s light up your map.';
+  return el(doc, 'div', { class: 'jr-page' },
+    opts.saving === false ? el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED }) : null,
+    el(doc, 'div', { class: 'jr-stack' },
+      el(doc, 'p', { class: 'jr-eyebrow', text: 'Your map' }),
+      el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'Hi ' + journey.profile.name + '. ' + greeting }),
+      el(doc, 'p', { class: 'jr-lede', text: 'Each area lights up when you finish it. Changing an answer later is growth, not lost progress.' })),
+    el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go)),
+    nextStep(doc, journey),
+    el(doc, 'ul', { class: 'jr-keep' }, AREAS.map((a) => row(doc, journey, a))));
+}

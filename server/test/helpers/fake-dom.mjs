@@ -18,6 +18,8 @@ class Element {
   // Added 2026-11-25 for the journey's screens: what they use beyond the account pages.
   append(...nodes) { for (const n of nodes) this.childNodes.push(typeof n === 'string' ? new Text(n) : n); }
   replaceChildren(...nodes) { this.childNodes = []; this.append(...nodes); }
+  insertBefore(node, before) { const i = before ? this.childNodes.indexOf(before) : -1; if (i < 0) this.childNodes.push(node); else this.childNodes.splice(i, 0, node); return node; }
+  removeChild(node) { this.childNodes = this.childNodes.filter((n) => n !== node); return node; }
   focus() { if (this.ownerDocument) this.ownerDocument.activeElement = this; }
   get disabled() { return this.hasAttribute('disabled'); }
   set disabled(on) { if (on) this.setAttribute('disabled', ''); else this.removeAttribute('disabled'); }

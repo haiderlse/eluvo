@@ -198,7 +198,10 @@ test('journey.css and every journey module: no style attribute, no innerHTML, no
 
 test('every jr- class a module uses is defined in journey.css', () => {
   const css = read('journey.css');
-  const used = new Set(modules().flatMap((f) => read(f).match(/\bjr-[a-z0-9-]+/g) || []));
+  // not class names: ids (id, for, aria-labelledby), and the start of a name that is finished in code ('jr-spot-' + state)
+  const classes = (f) => read(f).replace(/(\bid|\bfor|'aria-labelledby'): 'jr-[a-zA-Z]+'/g, '').match(/\bjr-[a-z0-9-]*[a-z0-9]\b(?!-)/g) || [];
+  const used = new Set(modules().flatMap(classes));
+  for (const variant of ['jr-spot-partial', 'jr-spot-done', 'jr-spot-soon', 'jr-dot-partial', 'jr-dot-done']) used.add(variant);
   // ids are made as 'jr-' + key, which this pattern does not pick up: these are class names only
   const missing = [...used].filter((c) => !new RegExp('\\.' + c + '(?![a-z0-9-])').test(css));
   assert.deepEqual(missing, []);
