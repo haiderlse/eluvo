@@ -4,10 +4,20 @@
 //
 // A journey:  { v: 1, created, profile: { name, age }, areas: { [areaId]: Area } }
 // An area:    { step, hist, started, done, doneAt, answers }
-// An area's definition (journey/content/*.mjs) is described in docs/superpowers/plans/2026-11-25-journey-1-*.md.
+// An area's definition (journey/content/*.mjs): { id, title, steps, doneTitle, doneLine, keep, summary }.
+// A step:     { id, title, time, say, why, blocks, complete, and optionally enter, leave, next, skip, after, returned,
+//               nextLabel }. Every function in a step or a block is given (answers, ctx): ctx is contextOf() below.
+//   blocks     a list, or a function giving one          skip       true: Next passes over this step
+//   enter      a patch when the step opens               leave      a patch when Next leaves it
+//   after(answers, key, ctx)   a patch straight after an answer to key on this step
+//   returned   a patch when Back lands on this step      next(answers, index, ctx)   a step number, a step id, or DONE
+// A block:    { kind, key, at, when, ... }: at names one entry of a record (text) or one place of a list (a number).
+import { MOST, at, has, isPlace, safeName, withEntry, withPlace } from './records.mjs';
 
+export { at, has };
 export const AGES = Object.freeze(['17 and under', '18 to 25', '26 to 40', '41 and over']);
-export const LIMITS = Object.freeze({ name: 40, text: 200, long: 600, items: 12 });
+export const LIMITS = Object.freeze({ name: 40, text: 200, long: 600, items: 12, most: MOST });
+export const DONE = 'done';   // what a step's next() gives to finish the area early
 
 const UNDER_18 = AGES[0];
 const KEY = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/;   // an answer's name: never __proto__ or the like
@@ -39,25 +49,44 @@ export function furthest(def, area) {
 
 const withArea = (journey, id, area) => ({ ...journey, areas: { ...journey.areas, [id]: area } });
 const patched = (answers, patch) => (patch && typeof patch === 'object' ? { ...answers, ...patch } : answers);
-// The defaults a step fills in when it opens.
-const entered = (def, index, answers) => (def.steps[index].enter ? patched(answers, def.steps[index].enter(answers)) : answers);
+const called = (value, answers, ctx) => (typeof value === 'function' ? value(answers, ctx) : value);
+const hook = (step, name, answers, ctx, extra) => (step[name] ? patched(answers, extra === undefined ? step[name](answers, ctx) : step[name](answers, extra, ctx)) : answers);
 
-function blockFor(def, area, key) {
-  const here = def.steps[area.step].blocks.find((b) => b.key === key);
+// Who the person is and what every area holds: handed, last, to every function in a step or a block.
+export function contextOf(journey, now) {
+  const areas = Object.fromEntries(Object.entries(journey.areas || {}).map(([id, area]) => [id, area.answers]));
+  return { name: journey.profile.name, now, created: journey.created, guide: false, areas };
+}
+// Another area's answers, from a context; an empty table when there are none.
+export const answersOf = (ctx, id) => (ctx && has(ctx.areas, id) && ctx.areas[id] ? ctx.areas[id] : {});
+
+// The blocks a step shows for these answers, with key and at worked out.
+function shownBlocks(step, answers, ctx) {
+  return (called(step.blocks, answers, ctx) || [])
+    .filter((b) => b && (b.kind !== 'ai' || ctx.guide) && (!b.when || b.when(answers, ctx)))
+    .map((b) => (typeof b.key === 'function' || typeof b.at === 'function' ? { ...b, key: called(b.key, answers, ctx), at: called(b.at, answers, ctx) } : b));
+}
+
+// The block that owns a key: on this step first, a text box before any other kind, then on any other step.
+function blockFor(def, area, key, ctx) {
+  const pick = (blocks) => blocks.find((b) => b.key === key && b.kind === 'text') || blocks.find((b) => b.key === key);
+  const here = pick(shownBlocks(def.steps[area.step], area.answers, ctx));
   if (here) return here;
   for (const step of def.steps) {
-    const found = step.blocks.find((b) => b.key === key);
+    const found = pick(shownBlocks(step, area.answers, ctx));
     if (found) return found;
   }
   return null;
 }
 
-// What is kept of an answer: text cut to its limit, a list cut to LIMITS.items, and nothing that is not plain data.
+const textLimit = (block) => (block && block.kind === 'text' && !block.multi ? LIMITS.text : LIMITS.long);
+const listLimit = (block) => (block && Number.isInteger(block.most) && block.most > 0 ? Math.min(block.most, LIMITS.most) : LIMITS.items);
+const number = (v) => typeof v === 'number' && Number.isFinite(v);
+// What is kept of an answer: text cut to its limit, a list cut to its length, and nothing that is not plain data.
 function kept(value, block) {
-  const limit = block && block.kind === 'text' && !block.multi ? LIMITS.text : LIMITS.long;
-  if (typeof value === 'string') return value.slice(0, limit);
-  if (Array.isArray(value)) return value.filter((v) => typeof v === 'string').slice(0, LIMITS.items).map((v) => v.slice(0, LIMITS.text));
-  if (value === null || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) return value;
+  if (typeof value === 'string') return value.slice(0, textLimit(block));
+  if (Array.isArray(value)) return value.filter((v) => typeof v === 'string').slice(0, listLimit(block)).map((v) => v.slice(0, LIMITS.text));
+  if (value === null || typeof value === 'boolean' || number(value)) return value;
   return undefined;
 }
 
@@ -69,32 +98,67 @@ function setProfile(journey, action) {
   return { ...journey, profile: { name, age } };
 }
 
-function answer(journey, def, area, action) {
+// The new value of answers[key] for an answer that names one entry or place; undefined when it is refused.
+function placed(old, action, block) {
+  const value = kept(action.value, block);
+  if (isPlace(action.at)) return typeof value === 'string' ? withPlace(old, action.at, value) : undefined;
+  if (!safeName(action.at) || value === undefined || typeof value === 'boolean') return undefined;
+  return withEntry(old, action.at, value);
+}
+
+function answer(journey, def, area, action, ctx) {
   if (typeof action.key !== 'string' || !KEY.test(action.key)) return journey;
-  const value = kept(action.value, blockFor(def, area, action.key));
-  if (value === undefined) return journey;
-  return withArea(journey, def.id, { ...area, answers: { ...area.answers, [action.key]: value } });
-}
-
-function next(journey, def, area, now) {
   const step = def.steps[area.step];
-  if (!step.complete(area.answers)) return journey;
-  const answers = step.leave ? patched(area.answers, step.leave(area.answers)) : area.answers;
-  const to = step.next ? step.next(answers, area.step) : area.step + 1;
-  if (!Number.isInteger(to) || to < 0) return journey;
-  if (to >= def.steps.length) return withArea(journey, def.id, { ...area, answers, started: true, done: true, doneAt: area.doneAt ?? now });
-  return withArea(journey, def.id, { ...area, started: true, hist: [...area.hist, area.step], step: to, answers: entered(def, to, answers) });
+  let value;
+  if (action.at === undefined) value = kept(action.value, blockFor(def, area, action.key, ctx));
+  else {
+    // one entry of a record, or one place of a list: only where a block of this step asks for exactly that
+    const block = shownBlocks(step, area.answers, ctx).find((b) => b.key === action.key && b.at === action.at);
+    value = block ? placed(area.answers[action.key], action, block) : undefined;
+  }
+  if (value === undefined) return journey;
+  const answers = hook(step, 'after', { ...area.answers, [action.key]: value }, ctx, action.key);
+  return withArea(journey, def.id, { ...area, answers });
 }
 
-function back(journey, def, area) {
+// Where a step's next() points: a step number, or the length of the list for "finished"; -1 when it points nowhere.
+function target(def, to) {
+  if (to === DONE) return def.steps.length;
+  if (typeof to === 'string') return def.steps.findIndex((s) => s.id === to);
+  return Number.isInteger(to) ? to : -1;
+}
+
+// Open step `to`, from where they are: history kept, the step's defaults filled in.
+const opened = (journey, def, area, to, answers, ctx) => withArea(journey, def.id,
+  { ...area, started: true, hist: [...area.hist, area.step], step: to, answers: hook(def.steps[to], 'enter', answers, ctx) });
+
+function next(journey, def, area, now, ctx) {
+  const step = def.steps[area.step];
+  if (!step.complete(area.answers, ctx)) return journey;
+  const answers = hook(step, 'leave', area.answers, ctx);
+  let to = target(def, step.next ? step.next(answers, area.step, ctx) : area.step + 1);
+  if (to < 0) return journey;
+  while (to < def.steps.length && called(def.steps[to].skip, answers, ctx)) to += 1;   // steps that do not apply
+  if (to >= def.steps.length) return withArea(journey, def.id, { ...area, answers, started: true, done: true, doneAt: area.doneAt ?? now });
+  return opened(journey, def, area, to, answers, ctx);
+}
+
+function back(journey, def, area, ctx) {
   if (!area.hist.length) return journey;
   const to = area.hist[area.hist.length - 1];
-  return withArea(journey, def.id, { ...area, hist: area.hist.slice(0, -1), step: to });
+  return withArea(journey, def.id, { ...area, hist: area.hist.slice(0, -1), step: to, answers: hook(def.steps[to], 'returned', area.answers, ctx) });
 }
 
-function goto(journey, def, area, step) {
+function goto(journey, def, area, step, ctx) {
   if (!Number.isInteger(step) || step < 0 || step > furthest(def, area) || step === area.step) return journey;
-  return withArea(journey, def.id, { ...area, step, hist: area.hist.filter((h) => h < step), answers: entered(def, step, area.answers) });
+  return withArea(journey, def.id, { ...area, step, hist: area.hist.filter((h) => h < step), answers: hook(def.steps[step], 'enter', area.answers, ctx) });
+}
+
+// A link inside a step ("Make it smaller"): only to where a block now shown says, and without asking complete.
+function jump(journey, def, area, to, ctx) {
+  const index = typeof to === 'string' ? def.steps.findIndex((s) => s.id === to) : -1;
+  if (index < 0 || index === area.step || !shownBlocks(def.steps[area.step], area.answers, ctx).some((b) => b.jump === to)) return journey;
+  return opened(journey, def, area, index, area.answers, ctx);
 }
 
 export function reduce(journey, action, defs, now) {
@@ -103,37 +167,37 @@ export function reduce(journey, action, defs, now) {
   if (action.type === 'profile') return setProfile(journey, action);
   const def = typeof action.area === 'string' && Object.hasOwn(defs, action.area) ? defs[action.area] : null;
   if (!def) return journey;
-  const area = areaOf(journey, def.id);
-  if (action.type === 'start') return area.started ? journey : withArea(journey, def.id, { ...area, started: true, answers: entered(def, area.step, area.answers) });
-  if (action.type === 'answer') return answer(journey, def, area, action);
-  if (action.type === 'next') return next(journey, def, area, now);
-  if (action.type === 'back') return back(journey, def, area);
-  if (action.type === 'goto') return goto(journey, def, area, action.step);
-  if (action.type === 'restart') return withArea(journey, def.id, { ...area, step: 0, hist: [], answers: entered(def, 0, area.answers) });
+  const area = areaOf(journey, def.id), ctx = contextOf(journey, now);
+  const first = () => hook(def.steps[0], 'enter', area.answers, ctx);
+  if (action.type === 'start') return area.started ? journey : withArea(journey, def.id, { ...area, started: true, answers: hook(def.steps[area.step], 'enter', area.answers, ctx) });
+  if (action.type === 'answer') return answer(journey, def, area, action, ctx);
+  if (action.type === 'next') return next(journey, def, area, now, ctx);
+  if (action.type === 'back') return back(journey, def, area, ctx);
+  if (action.type === 'goto') return goto(journey, def, area, action.step, ctx);
+  if (action.type === 'jump') return jump(journey, def, area, action.to, ctx);
+  if (action.type === 'restart') return withArea(journey, def.id, { ...area, step: 0, hist: [], answers: first() });
   return journey;
 }
 
-const called = (value, answers, ctx) => (typeof value === 'function' ? value(answers, ctx) : value);
-
-// One block as the screen needs it: shown or not already decided, its text and options worked out, its value set.
-function shownBlock(block, answers, ctx) {
+const RESOLVED = ['text', 'options', 'label', 'summary', 'empty', 'heading', 'hint', 'desc'];
+// One block as the screen needs it: its text and options worked out, its value set.
+function viewBlock(block, answers, ctx) {
   const { when, ...rest } = block;
   const out = { ...rest };
-  for (const name of ['text', 'options', 'label', 'summary', 'empty']) if (name in out) out[name] = called(out[name], answers, ctx);
-  if (block.key) out.value = answers[block.key];
+  for (const name of RESOLVED) if (name in out) out[name] = called(out[name], answers, ctx);
+  if (block.key) out.value = block.at === undefined ? answers[block.key] : at(answers[block.key], block.at);
   return out;
 }
 
 export function viewStep(def, area, ctx) {
   const step = def.steps[area.step], answers = area.answers;
-  const blocks = step.blocks
-    .filter((b) => (b.kind !== 'ai' || ctx.guide) && (!b.when || b.when(answers)))
-    .map((b) => shownBlock(b, answers, ctx));
+  const last = area.step === def.steps.length - 1;
   return {
     areaId: def.id, areaTitle: def.title, stepId: step.id, index: area.step, total: def.steps.length,
     title: step.title, time: step.time, say: called(step.say, answers, ctx) || [], why: step.why,
-    blocks, canNext: Boolean(step.complete(answers)),
-    nextLabel: area.step === def.steps.length - 1 ? 'Finish' : 'Next',
+    blocks: shownBlocks(step, answers, ctx).map((b) => viewBlock(b, answers, ctx)),
+    canNext: Boolean(step.complete(answers, ctx)),
+    nextLabel: called(step.nextLabel, answers, ctx) || (last ? 'Finish' : 'Next'),
     backLabel: area.step === 0 ? 'Back to map' : 'Back',
   };
 }

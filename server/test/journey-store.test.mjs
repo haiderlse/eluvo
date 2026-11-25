@@ -138,7 +138,9 @@ test('unsubscribe stops the telling, and one subscriber throwing does not stop t
 // From the branch review, 2026-11-25.
 test('a saved answer of the wrong kind (an object, a list holding anything but text) makes the saved journey unusable, not a broken screen', () => {
   const withAnswer = (value) => JSON.stringify({ v: 1, created: 1, profile: { name: 'Sam', age: '18 to 25' }, areas: { pp: { step: 0, hist: [], started: true, done: false, doneAt: null, answers: { reasons: value } } } });
-  for (const bad of [{ a: 1 }, [1, 2], [['x']], [null]]) {
+  // Changed on purpose 2026-11-25 (plan 2): an object holding text, numbers or lists of text is now a record, so the
+  // object that is refused here holds another object.
+  for (const bad of [{ a: { b: 1 } }, [1, 2], [['x']], [null]]) {
     const storage = memory({ [KEY]: withAnswer(bad) });
     assert.deepEqual(make(storage).get(), newJourney(7), JSON.stringify(bad));
     assert.ok(storage.data.has(KEY + '.bad'));
@@ -162,4 +164,35 @@ test('reload() reads the storage again: answers cleared elsewhere are gone here 
   assert.equal(told, 1);
   s.reload();
   assert.equal(told, 1, 'nothing changed, nobody told');
+});
+
+// ---------- plan 2 ----------
+const withAnswers = (answers) => JSON.stringify({ v: 1, created: 1, profile: { name: 'Sam', age: '18 to 25' }, areas: { pp: { step: 0, hist: [], started: true, done: false, doneAt: null, answers } } });
+
+test('a saved record answer is usable; one with a refused key, an object inside, or more than 150 entries is not', () => {
+  const big = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => ['k' + i, 'v']));
+  for (const good of [{}, { 'Customer service': 'On my own', n: 3, list: ['a', 'b'] }, big(150)]) {
+    assert.deepEqual(make(memory({ [KEY]: withAnswers({ r: good }) })).get().areas.pp.answers.r, good, JSON.stringify(good).slice(0, 60));
+  }
+  const proto = '{"v":1,"created":1,"profile":{"name":"Sam","age":"18 to 25"},"areas":{"pp":{"step":0,"hist":[],"started":true,"done":false,"doneAt":null,"answers":{"r":{"__proto__":"x"}}}}}';
+  for (const bad of [proto, withAnswers({ r: { constructor: 'x' } }), withAnswers({ r: { prototype: 'x' } }), withAnswers({ r: { a: { b: 1 } } }), withAnswers({ r: { a: [1] } }), withAnswers({ r: { a: true } }),
+    withAnswers({ r: big(151) }), withAnswers({ r: { ['k'.repeat(201)]: 'x' } }), withAnswers({ r: { a: Array.from({ length: 151 }, () => 'x') } })]) {
+    const storage = memory({ [KEY]: bad });
+    assert.deepEqual(make(storage).get(), newJourney(7), bad.slice(0, 200));
+    assert.ok(storage.data.has(KEY + '.bad'));
+  }
+});
+
+test('a saved list may hold up to 150 items, and no more', () => {
+  const list = (n) => Array.from({ length: n }, (_, i) => 'v' + i);
+  assert.equal(make(memory({ [KEY]: withAnswers({ coll: list(150) }) })).get().areas.pp.answers.coll.length, 150);
+  assert.deepEqual(make(memory({ [KEY]: withAnswers({ coll: list(151) }) })).get(), newJourney(7));
+});
+
+test('a journey saved by plan 1 loads unchanged', () => {
+  const answers = { know: 'I have a rough idea', reasons: ['My own money, paying my own way', 'Helping my family'], top: 'My own money, paying my own way', energy: ['Helping someone with a problem'], drains: [],
+    help: ['Customers and the public'], comefor: ['Cheering them up'], noticing: 'Yes, that’s me', doWhat: 'help customers in a busy cafe', whom: '', why: 'I can pay my own way', tests: 'Yes',
+    spoke: 'None, it felt fine', test: 'Not right now', sentence: 'To help customers in a busy cafe, so that I can pay my own way.', status: 'Drafted', useCustom: false };
+  const saved = { v: 1, created: 1, profile: { name: 'Sam', age: '18 to 25' }, areas: { pp: { step: 8, hist: [0, 1, 2, 3, 4, 5, 6, 7], started: true, done: true, doneAt: 5, answers } } };
+  assert.deepEqual(make(memory({ [KEY]: JSON.stringify(saved) })).get(), saved);
 });

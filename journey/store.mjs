@@ -2,16 +2,13 @@
 // is blocked, full or holds something broken never stops the person: the journey carries on in memory, and saving()
 // says whether the last write worked so the page can tell them.
 import { newJourney, reduce, AGES, LIMITS } from './engine.mjs';
+import { validAnswer } from './records.mjs';
 
 export const KEY = 'eluvo-journey-v1';
 const BAD = KEY + '.bad';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStep = (n) => Number.isInteger(n) && n >= 0;
-
-// What an answer may be: text, yes/no, nothing, a number, or a list of text. Anything else was not written by this page.
-const validAnswer = (v) => v === null || typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))
-  || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
 
 function validArea(area, def) {
   if (!isObject(area) || !isStep(area.step) || !Array.isArray(area.hist) || !area.hist.every(isStep) || !isObject(area.answers)) return false;

@@ -2,7 +2,7 @@
 // new journey comes out, and nothing is ever changed in place.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AGES, LIMITS, newJourney, areaOf, statusOf, tooYoung, ready, reduce, viewStep, furthest } from '../../journey/engine.mjs';
+import { AGES, LIMITS, DONE, newJourney, areaOf, statusOf, tooYoung, ready, reduce, viewStep, furthest, contextOf, answersOf, has, at } from '../../journey/engine.mjs';
 
 // A toy area: step A asks a choice (and a note when the choice is x), step B can loop back to A, step C ends it.
 const T = {
@@ -32,7 +32,8 @@ const NEXT = { type: 'next', area: 'T' }, BACK = { type: 'back', area: 'T' };
 
 test('the ages are the data dictionary\'s four', () => {
   assert.deepEqual(AGES, ['17 and under', '18 to 25', '26 to 40', '41 and over']);
-  assert.deepEqual(LIMITS, { name: 40, text: 200, long: 600, items: 12 });
+  // Changed on purpose 2026-11-25 (plan 2): `most` is the longest list or record an answer may be, for her 134 values.
+  assert.deepEqual(LIMITS, { name: 40, text: 200, long: 600, items: 12, most: 150 });
 });
 
 test('a new journey is empty and not ready', () => {
@@ -166,4 +167,176 @@ test('an unknown action or area returns the same journey', () => {
   assert.equal(reduce(j, ans('pick', () => 1), DEFS, 1), j, 'a value that is not plain data is refused');
   assert.equal(reduce(j, null, DEFS, 1), j);
   assert.equal(reduce(j, { type: 'answer', area: 'T', key: '__proto__', value: 1 }, DEFS, 1), j, 'a key that is not a plain name is refused');
+});
+
+// ---------- plan 2: records, loops, steps that are passed over, and a view of the other areas ----------
+// A second toy area. A: everything an answer can be. B: passed over when go is 'skip'. C: counts each time Back lands
+// on it. D: the last step, which notes who opened it and when.
+const U = {
+  id: 'U', title: 'Toy two',
+  steps: [
+    { id: 'U.a', title: 'A', say: [], nextLabel: (a) => (a.go ? 'Go on' : 'Pick first'),
+      blocks: (a) => [
+        { kind: 'choice', key: 'go', options: ['skip', 'end', 'on', 'far'] },
+        { kind: 'chips', key: 'rec', at: 'one', options: ['p', 'q'] },
+        { kind: 'chips', key: 'rec', at: 'two', single: true, options: ['p', 'q'] },
+        { kind: 'text', key: 'words', at: (x) => x.go || 'none', label: (x, ctx) => 'For ' + ctx.name },
+        { kind: 'select', key: 'list', at: 2, label: 'Third', options: ['x', 'y'] },
+        { kind: 'chips', key: (x) => 'k' + (x.n || 0), options: ['a'] },
+        { kind: 'chips', key: 'big', options: [], most: 20 },
+        { kind: 'chips', key: 'huge', options: [], most: 9999 },
+        { kind: 'link', label: 'Far', jump: 'U.d' },
+        { kind: 'starters', key: 'both', options: ['V'] }, { kind: 'text', key: 'both', label: 'Both' },
+        ...(a.extra ? [{ kind: 'info', text: 'extra' }] : []),
+      ],
+      after: (a, key) => (key === 'go' ? { went: (a.went || 0) + 1 } : {}),
+      next: (a, index) => (a.go === 'end' ? DONE : a.go === 'far' ? 'U.d' : a.go === 'lost' ? 'U.nowhere' : index + 1),
+      complete: (a) => Boolean(a.go) },
+    { id: 'U.b', title: 'B', say: [], skip: (a) => a.go === 'skip', blocks: [{ kind: 'choice', key: 'go', options: ['skip', 'on'] }], complete: () => true,
+      after: () => ({ wrong: true }) },
+    { id: 'U.c', title: 'C', say: [], blocks: [], complete: () => true, returned: (a) => ({ back: (a.back || 0) + 1 }) },
+    { id: 'U.d', title: 'D', say: (a, ctx) => [ctx.name + ' ' + ctx.now], blocks: [], complete: () => true, enter: (a, ctx) => ({ seen: ctx.name + '@' + ctx.now + '/' + ctx.created + '/' + (answersOf(ctx, 'T').pick || '-') }) },
+  ],
+};
+const D2 = { T, U };
+const run2 = (j, ...actions) => actions.reduce((acc, a, i) => reduce(freeze(acc), a, D2, 100 + i), j);
+const u = (key, value, where) => ({ type: 'answer', area: 'U', key, value, ...(where === undefined ? {} : { at: where }) });
+const UN = { type: 'next', area: 'U' }, UB = { type: 'back', area: 'U' };
+const ua = (j) => areaOf(j, 'U');
+
+test('a step marked skip is passed over by Next, and Back returns to the step before it', () => {
+  const j = run2(signedUp(), u('go', 'skip'), UN);
+  assert.equal(ua(j).step, 2);
+  assert.deepEqual(ua(j).hist, [0]);
+  assert.equal(ua(run2(j, UB)).step, 0);
+  assert.equal(ua(run2(signedUp(), u('go', 'on'), UN)).step, 1, 'not passed over when skip says no');
+});
+
+test('next may name a step by id, or finish early with DONE', () => {
+  const far = run2(signedUp(), u('go', 'far'), UN);
+  assert.equal(ua(far).step, 3);
+  assert.deepEqual(ua(far).hist, [0]);
+  const end = run2(signedUp(), u('go', 'end'), UN);
+  assert.deepEqual([ua(end).done, ua(end).step, ua(end).doneAt], [true, 0, 101]);
+  const j = run2(signedUp(), u('go', 'lost'));
+  assert.equal(reduce(j, UN, D2, 1), j, 'a step id that does not exist goes nowhere');
+});
+
+test('after() patches the answers straight after an answer, and only for this step', () => {
+  const j = run2(signedUp(), u('go', 'on'), u('go', 'on'), u('big', ['a']));
+  assert.equal(ua(j).answers.went, 2);
+  assert.ok(!('wrong' in ua(j).answers), 'another step\'s after() is not run');
+});
+
+test('returned() patches the answers when Back lands on its step', () => {
+  const j = run2(signedUp(), u('go', 'on'), UN, UN, UN);
+  assert.equal(ua(j).step, 3);
+  assert.equal(ua(j).answers.back, undefined);
+  const back = run2(j, UB);
+  assert.deepEqual([ua(back).step, ua(back).answers.back], [2, 1]);
+});
+
+test('an answer with a text at sets one entry of a record and null removes it', () => {
+  const j1 = freeze(run2(signedUp(), u('rec', ['p'], 'one')));
+  assert.deepEqual(ua(j1).answers.rec, { one: ['p'] });
+  const j2 = run2(j1, u('rec', 'q', 'two'));
+  assert.deepEqual(ua(j2).answers.rec, { one: ['p'], two: 'q' });
+  assert.deepEqual(ua(j1).answers.rec, { one: ['p'] }, 'the old record is untouched');
+  assert.deepEqual(ua(run2(j2, u('rec', null, 'one'))).answers.rec, { two: 'q' });
+  assert.deepEqual(ua(run2(signedUp(), u('words', 'w'.repeat(900), 'none'))).answers.words, { none: 'w'.repeat(200) }, 'a text block\'s entry is cut to 200');
+  assert.equal(reduce(j2, u('rec', { a: 1 }, 'one'), D2, 1), j2, 'an entry is never an object');
+  assert.equal(reduce(j2, u('rec', true, 'one'), D2, 1), j2);
+  assert.equal(has(ua(j2).answers.rec, 'two'), true);
+  assert.equal(has(ua(j2).answers.rec, 'toString'), false);
+  assert.equal(has(null, 'x'), false);
+  assert.equal(has(['a'], 0), false);
+  assert.deepEqual([at(ua(j2).answers.rec, 'two'), at(ua(j2).answers.rec, 'toString'), at(['a', 'b'], 1), at(['a'], 5), at(undefined, 'x'), at('text', 0)], ['q', undefined, 'b', undefined, undefined, undefined]);
+});
+
+test('an answer with a number at sets one place in a list', () => {
+  const j = run2(signedUp(), u('list', 'y', 2));
+  assert.deepEqual(ua(j).answers.list, ['', '', 'y']);
+  assert.equal(reduce(j, u('list', ['y'], 2), D2, 1), j, 'a place holds text');
+  assert.deepEqual(ua(run2(run2(signedUp(), u('list', ['a', 'b', 'c', 'd'])), u('list', 'y', 2))).answers.list, ['a', 'b', 'y', 'd']);
+});
+
+test('an at answer is refused when no block of the current step has that key and at', () => {
+  const j = signedUp();
+  assert.equal(reduce(j, u('rec', 'q', 'three'), D2, 1), j);
+  assert.equal(reduce(j, u('nope', 'q', 'one'), D2, 1), j);
+  assert.equal(reduce(j, u('list', 'y', 1), D2, 1), j);
+  assert.equal(reduce(j, u('list', 'y', '2'), D2, 1), j, 'the text "2" is not the place 2');
+  assert.equal(reduce(j, u('words', 'w', 'on'), D2, 1), j, 'the at this block has now is "none"');
+  const on = run2(j, u('go', 'on'));
+  assert.deepEqual(ua(run2(on, u('words', 'w', 'on'))).answers.words, { on: 'w' });
+  const moved = run2(on, UN);
+  assert.equal(reduce(moved, u('rec', 'q', 'two'), D2, 1), moved, 'not from another step');
+});
+
+test('the keys __proto__, constructor and prototype are refused as at, and a record stops at 150 entries', () => {
+  const V = { id: 'V', title: 'V', steps: [{ id: 'V.a', title: 'A', say: [], complete: () => true,
+    blocks: (a) => [...['__proto__', 'constructor', 'prototype', '', 'x'.repeat(201)], ...Array.from({ length: 160 }, (_, i) => 'e' + i)].map((name) => ({ kind: 'text', key: 'r', at: name, label: name })) }] };
+  const defs = { V };
+  const v = (where, value = 'x') => ({ type: 'answer', area: 'V', key: 'r', at: where, value });
+  let j = signedUp();
+  for (const bad of ['__proto__', 'constructor', 'prototype', '', 'x'.repeat(201), 1.5, -1, 150, null, {}]) assert.equal(reduce(j, v(bad), defs, 1), j, String(bad));
+  for (let i = 0; i < 160; i += 1) j = reduce(j, v('e' + i), defs, 1);
+  const r = areaOf(j, 'V').answers.r;
+  assert.equal(Object.keys(r).length, 150);
+  assert.equal(Object.getPrototypeOf(r), Object.prototype);
+  assert.deepEqual(areaOf(reduce(j, v('e0', 'again'), defs, 1), 'V').answers.r.e0, 'again', 'an entry already there can still change');
+});
+
+test('a block\'s most lets a list keep more than 12, never more than 150', () => {
+  const many = Array.from({ length: 400 }, (_, i) => 'v' + i);
+  const j = run2(signedUp(), u('big', many), u('huge', many), u('other', many));
+  assert.deepEqual([ua(j).answers.big.length, ua(j).answers.huge.length, ua(j).answers.other.length], [20, 150, 12]);
+});
+
+test('jump goes only where a shown block says, keeps history and runs enter', () => {
+  const j = signedUp();
+  assert.equal(reduce(j, { type: 'jump', area: 'U', to: 'U.c' }, D2, 1), j);
+  assert.equal(reduce(j, { type: 'jump', area: 'U', to: 3 }, D2, 1), j);
+  const far = reduce(j, { type: 'jump', area: 'U', to: 'U.d' }, D2, 55);
+  assert.deepEqual([ua(far).step, ua(far).hist, ua(far).started], [3, [0], true], 'without asking complete');
+  assert.equal(ua(far).answers.seen, 'Sam@55/0/-');
+  assert.equal(ua(run2(far, UB)).step, 0);
+});
+
+test('blocks, key and at may be functions of the answers', () => {
+  const j = run2(signedUp(), u('n', 4), u('k4', ['a']), u('extra', true));
+  assert.deepEqual(ua(j).answers.k4, ['a']);
+  const v = viewStep(U, ua(j), contextOf(j, 9));
+  const keyed = v.blocks.find((b) => b.key === 'k4');
+  assert.deepEqual(keyed.value, ['a']);
+  assert.equal(v.blocks.find((b) => b.key === 'words').at, 'none');
+  assert.equal(v.blocks.find((b) => b.key === 'words').label, 'For Sam');
+  assert.equal(v.blocks.at(-1).text, 'extra');
+  const w = viewStep(U, ua(run2(j, u('rec', ['p'], 'one'), u('list', 'y', 2))), contextOf(j, 9));
+  assert.deepEqual(w.blocks.filter((b) => b.key === 'rec').map((b) => b.value), [['p'], undefined]);
+  assert.equal(w.blocks.find((b) => b.key === 'list').value, 'y');
+});
+
+test('contextOf gives the name, the time, created and every area\'s answers, and content functions receive it', () => {
+  const j = run2(signedUp(), ans('pick', 'y'), u('go', 'far'), UN);
+  const ctx = contextOf(j, 77);
+  assert.deepEqual(ctx, { name: 'Sam', now: 77, created: 0, guide: false, areas: { T: { pick: 'y' }, U: ua(j).answers } });
+  assert.equal(ua(j).answers.seen, 'Sam@102/0/y', 'enter() saw the other area\'s answer');
+  assert.deepEqual(viewStep(U, ua(j), ctx).say, ['Sam 77']);
+  assert.deepEqual(answersOf(ctx, 'nope'), {});
+  assert.deepEqual(answersOf({ name: 'Sam' }, 'T'), {}, 'a context with no areas in it');
+  assert.deepEqual(answersOf(ctx, '__proto__'), {});
+});
+
+test('nextLabel comes from the step when it has one', () => {
+  const j = signedUp();
+  assert.equal(viewStep(U, ua(j), contextOf(j, 1)).nextLabel, 'Pick first');
+  assert.equal(viewStep(U, ua(run2(j, u('go', 'on'))), contextOf(j, 1)).nextLabel, 'Go on');
+  assert.equal(viewStep(U, ua(run2(j, u('go', 'on'), UN)), contextOf(j, 1)).nextLabel, 'Next');
+  assert.equal(viewStep(U, ua(run2(j, u('go', 'far'), UN)), contextOf(j, 1)).nextLabel, 'Finish');
+});
+
+// From the review of plan 1: "Do what?" was cut at 600, not 200, because the verbs block has the same key.
+test('a text block\'s limit wins over a starters block with the same key', () => {
+  assert.equal(ua(run2(signedUp(), u('both', 'b'.repeat(900)))).answers.both.length, 200);
 });
