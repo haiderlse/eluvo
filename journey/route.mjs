@@ -1,0 +1,42 @@
+// The journey's addresses. The part of the page's address after # says where the person is:
+//   #/            the map (or the welcome, for someone who has not started)
+//   #/pp/3        step 3 of the area pp (steps are counted from 1 in the address, from 0 everywhere else)
+//   #/pp          wherever they are in that area
+//   #/pp/done     the area's finished screen
+//   #/support     Ask for support (#/support/pp: opened from that area)
+// parseRoute never trusts the address, and settle() turns any route into one this person may see.
+import { areaOf, furthest, ready } from './engine.mjs';
+
+const HOME = Object.freeze({ name: 'home' });
+const AREA = /^[a-z]{2}$/;
+const STEP = /^[1-9][0-9]{0,3}$/;
+
+export function parseRoute(hash) {
+  if (typeof hash !== 'string' || !hash.startsWith('#/') || hash.length > 40) return { ...HOME };
+  const parts = hash.slice(2).split('/');
+  const [first, second] = parts;
+  if (parts.length > 2 || first === '') return { ...HOME };
+  if (first === 'support') return second === undefined || AREA.test(second) ? { name: 'support', area: second ?? null } : { ...HOME };
+  if (!AREA.test(first)) return { ...HOME };
+  if (second === undefined) return { name: 'step', area: first, step: null };
+  if (second === 'done') return { name: 'done', area: first };
+  return STEP.test(second) ? { name: 'step', area: first, step: Number(second) - 1 } : { ...HOME };
+}
+
+export function formatRoute(route) {
+  if (route.name === 'support') return route.area ? '#/support/' + route.area : '#/support';
+  if (route.name === 'done') return '#/' + route.area + '/done';
+  if (route.name === 'step') return '#/' + route.area + (route.step == null ? '' : '/' + (route.step + 1));
+  return '#/';
+}
+
+export function settle(route, journey, defs) {
+  const built = (id) => typeof id === 'string' && Object.hasOwn(defs, id);
+  if (route.name === 'support') return { name: 'support', area: built(route.area) ? route.area : null };
+  if (!ready(journey)) return { name: 'welcome' };
+  if ((route.name !== 'step' && route.name !== 'done') || !built(route.area)) return { ...HOME };
+  const def = defs[route.area], area = areaOf(journey, route.area);
+  if (route.name === 'done') return area.done ? { name: 'done', area: route.area } : { name: 'step', area: route.area, step: area.step };
+  const step = route.step == null ? area.step : Math.min(route.step, furthest(def, area));
+  return { name: 'step', area: route.area, step };
+}

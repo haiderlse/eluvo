@@ -1,0 +1,79 @@
+// The journey's addresses (journey/route.mjs): each step has one, so the phone's Back button steps back and a reload
+// stays put. A wrong, old or shared address always lands somewhere the person may be.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseRoute, formatRoute, settle } from '../../journey/route.mjs';
+import { newJourney, reduce } from '../../journey/engine.mjs';
+import { DEFS } from '../../journey/areas.mjs';
+
+const run = (j, ...actions) => actions.reduce((acc, a) => reduce(acc, a, DEFS, 9), j);
+const sam = () => run(newJourney(0), { type: 'profile', name: 'Sam', age: '18 to 25' });
+const ans = (key, value) => ({ type: 'answer', area: 'pp', key, value });
+const NEXT = { type: 'next', area: 'pp' };
+const atStep2 = () => run(sam(), ans('know', 'Not yet'), NEXT, ans('reasons', ['Helping my family']), NEXT);
+
+test('parseRoute reads the four kinds of address', () => {
+  assert.deepEqual(parseRoute(''), { name: 'home' });
+  assert.deepEqual(parseRoute('#/'), { name: 'home' });
+  assert.deepEqual(parseRoute('#/pp/3'), { name: 'step', area: 'pp', step: 2 });
+  assert.deepEqual(parseRoute('#/pp/done'), { name: 'done', area: 'pp' });
+  assert.deepEqual(parseRoute('#/pp'), { name: 'step', area: 'pp', step: null }, 'an area with no step: wherever they are in it');
+  assert.deepEqual(parseRoute('#/support'), { name: 'support', area: null });
+  assert.deepEqual(parseRoute('#/support/pp'), { name: 'support', area: 'pp' });
+});
+
+test('anything else is home', () => {
+  for (const hash of ['#/pp/abc', '#/pp/0', '#/pp/-1', '#/pp/1.5', '#/pp/3/4', '#/<script>', '#/__proto__/1', '#pp/3', '#/PP/3', '#/' + 'a'.repeat(500), null, undefined, 42]) {
+    assert.deepEqual(parseRoute(hash), { name: 'home' }, String(hash));
+  }
+  assert.deepEqual(parseRoute('#/pp/999'), { name: 'step', area: 'pp', step: 998 }, 'a big number is a number: settle() brings it back');
+});
+
+test('formatRoute is the reverse, with steps counted from 1', () => {
+  const routes = [{ name: 'home' }, { name: 'step', area: 'pp', step: 0 }, { name: 'step', area: 'pp', step: 8 }, { name: 'done', area: 'pp' }, { name: 'support', area: null }, { name: 'support', area: 'pp' }];
+  assert.deepEqual(routes.map(formatRoute), ['#/', '#/pp/1', '#/pp/9', '#/pp/done', '#/support', '#/support/pp']);
+  for (const r of routes) assert.deepEqual(parseRoute(formatRoute(r)), r);
+  assert.equal(formatRoute({ name: 'welcome' }), '#/');
+  assert.equal(formatRoute({ name: 'step', area: 'pp', step: null }), '#/pp');
+});
+
+test('settle: nobody without a name and an age of 18 or more sees anything but the welcome, except support', () => {
+  const fresh = newJourney(0);
+  assert.deepEqual(settle({ name: 'home' }, fresh, DEFS), { name: 'welcome' });
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 8 }, fresh, DEFS), { name: 'welcome' });
+  const young = run(fresh, { type: 'profile', name: 'Sam', age: '17 and under' });
+  assert.deepEqual(settle({ name: 'done', area: 'pp' }, young, DEFS), { name: 'welcome' });
+  assert.deepEqual(settle({ name: 'support', area: 'pp' }, fresh, DEFS), { name: 'support', area: 'pp' }, 'support is for everyone');
+  assert.deepEqual(settle({ name: 'support', area: 'nope' }, young, DEFS), { name: 'support', area: null });
+});
+
+test('settle: an unknown area, or one not built yet, is home', () => {
+  assert.deepEqual(settle({ name: 'step', area: 'zz', step: 0 }, sam(), DEFS), { name: 'home' });
+  assert.deepEqual(settle({ name: 'step', area: 'vl', step: 0 }, sam(), DEFS), { name: 'home' });
+  assert.deepEqual(settle({ name: 'done', area: 'vl' }, sam(), DEFS), { name: 'home' });
+  assert.deepEqual(settle({ name: 'home' }, sam(), DEFS), { name: 'home' });
+});
+
+test('settle: a step past the furthest they have reached becomes the furthest', () => {
+  const j = atStep2();
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 8 }, j, DEFS), { name: 'step', area: 'pp', step: 2 });
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 998 }, j, DEFS), { name: 'step', area: 'pp', step: 2 });
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 1 }, j, DEFS), { name: 'step', area: 'pp', step: 1 }, 'an earlier step is theirs to open');
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: null }, j, DEFS), { name: 'step', area: 'pp', step: 2 });
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 5 }, sam(), DEFS), { name: 'step', area: 'pp', step: 0 });
+});
+
+test('settle: the finished screen of an area that is not finished is its current step', () => {
+  assert.deepEqual(settle({ name: 'done', area: 'pp' }, atStep2(), DEFS), { name: 'step', area: 'pp', step: 2 });
+});
+
+test('settle: the finished screen of a finished area stays, and any of its steps may be opened', () => {
+  const answers = { know: 'Not yet', reasons: ['Helping my family'], energy: ['Being active or outdoors'], help: ['Kids'], comefor: ['Ideas'], noticing: 'Yes, that’s me', doWhat: 'help kids', why: 'I can help my family', tests: 'Yes', spoke: 'None, it felt fine', test: 'Not right now' };
+  let j = sam();
+  for (let i = 0; i < 9; i += 1) {
+    for (const [key, value] of Object.entries(answers)) j = reduce(j, ans(key, value), DEFS, 9);
+    j = reduce(j, NEXT, DEFS, 9);
+  }
+  assert.deepEqual(settle({ name: 'done', area: 'pp' }, j, DEFS), { name: 'done', area: 'pp' });
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 8 }, j, DEFS), { name: 'step', area: 'pp', step: 8 });
+});
