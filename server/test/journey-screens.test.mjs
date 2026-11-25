@@ -192,7 +192,8 @@ test('map: eight areas in the trial’s order; a built area opens; one not built
   assert.deepEqual(rows.map((r) => r.tagName), AREAS.map((a) => (a.built ? 'a' : 'div')));
   assert.equal(rows[0].getAttribute('href'), '#/pp');
   assert.deepEqual(rows.map((r) => byClass(r, 'jr-tag')[0].textContent), AREAS.map((a) => (a.built ? 'Not started' : 'Coming next')));
-  assert.deepEqual(rows.slice(5).map((r) => r.tagName), ['div', 'div', 'div'], 'the Roadmap\'s three are not built in this version');
+  // Changed on purpose 2026-11-25 (plan 3): the Roadmap is built and opens at #/rm.
+  assert.deepEqual(rows.slice(5).map((r) => [r.tagName, r.getAttribute('href')]), [['a', '#/rm'], ['div', null], ['div', null]]);
   assert.equal(byClass(rows[0], 'jr-sum')[0].textContent, 'Why you want to work right now');
 });
 
@@ -225,7 +226,8 @@ test('map: the picture is one labelled image that says the progress, and is neve
   assert.equal(pic.getAttribute('role'), 'img');
   // Changed on purpose 2026-11-25 (plan 2): a built area that is not begun says "not started"; one not built says "coming next".
   assert.equal(pic.getAttribute('aria-label'), 'Your Eluvo map. Areas light up as you finish them. ' + AREAS.map((a) => a.name + ': ' + (a.id === 'pp' ? 'done' : a.built ? 'not started' : 'coming next') + '.').join(' '));
-  assert.match(pic.getAttribute('aria-label'), /Purpose: done\. Values: not started\..* Roadmap: coming next\. Interview Ready: coming next\. Confidence Builder: coming next\.$/);
+  // Changed on purpose 2026-11-25 (plan 3): the Roadmap is built.
+  assert.match(pic.getAttribute('aria-label'), /Purpose: done\. Values: not started\..* Roadmap: not started\. Interview Ready: coming next\. Confidence Builder: coming next\.$/);
   assert.equal(all(pic, (e) => e.hasAttribute('tabindex')).length, 0, 'no tab stops inside the picture: the list has them');
   assert.equal(byClass(pic, 'jr-spot-done').length, 1);
 });
@@ -516,4 +518,35 @@ test('the finished screen has Download beside Copy, and it hands over the card\'
   fire(button(doneScreen(samWith(), 'st', { ...actions(), download: (name) => st.push(name) }), 'Download'), 'click');
   assert.deepEqual(st, ['Eluvo-Strengths-and-skills.txt']);
   assert.equal(button(doneScreen(samWith(), 'sx'), 'Download'), undefined, 'no card, nothing to save');
+});
+
+// ---------- plan 3: the Roadmap on the map, and "This week" ----------
+const withRoadmap = (answers, base = samWith()) => ({ ...base, areas: { ...base.areas, rm: { step: 0, hist: [], started: true, done: false, doneAt: null, answers } } });
+const PLAN = { plans: { '2026-12': { searches: 2, apps: 3, set: true } }, searches: ['2026-11-30', '2026-12-01'], tracker: [{ id: 'j1', title: 'Barista', status: 'Applied', dates: { Applied: '2026-12-02' } }] };
+
+test('the map\'s Roadmap row is a link to the Roadmap, in progress once opened, and reads her summary once a kit piece is ready', () => {
+  const row = (j) => byClass(drawMap(fakeDocument(), j, { saving: true, now: at(2026, 12, 3) }), 'jr-keeprow')[5];
+  assert.deepEqual([row(sam()).getAttribute('href'), byClass(row(sam()), 'jr-tag')[0].textContent, byClass(row(sam()), 'jr-sum')[0].textContent], ['#/rm', 'Not started', 'Your job-ready kit and monthly plan']);
+  const opened = withRoadmap({});
+  assert.deepEqual([byClass(row(opened), 'jr-tag')[0].textContent, byClass(row(opened), 'jr-sum')[0].textContent], ['In progress', 'Your job-ready kit and monthly plan']);
+  const ready = withRoadmap({ cover: { ready: true }, tracker: PLAN.tracker });
+  assert.equal(byClass(row(ready), 'jr-sum')[0].textContent, '1 of 3 kit pieces ready • 1 jobs tracked');
+  const lit = { ...ready, areas: { ...ready.areas, rm: { ...ready.areas.rm, done: true, doneAt: 5 } } };
+  assert.deepEqual([row(lit).getAttribute('href'), byClass(row(lit), 'jr-tag')[0].textContent], ['#/rm', 'Done'], 'a finished Roadmap still opens the Roadmap: it has no finished screen');
+  assert.equal(anchors(drawMap(fakeDocument(), samWith(), { saving: true, now: 9 })).find(([t]) => t === 'Start')[1], '#/rm', 'and it is the next step once the foundations are done');
+});
+
+test('"This week" shows this week\'s counts against the plan once the month\'s plan is saved, not before, and hides the goals check-in', () => {
+  const card = (j, now = at(2026, 12, 3)) => byClass(drawMap(fakeDocument(), j, { saving: true, now, later() {} }), 'jr-card').find((c) => byClass(c, 'jr-eyebrow').some((e) => e.textContent === 'This week'));
+  assert.equal(card(samWith()), undefined);
+  assert.equal(card(withRoadmap({ ...PLAN, plans: { '2026-12': { searches: 2, apps: 3 } } })), undefined, 'a plan not saved yet');
+  const shown = card(withRoadmap(PLAN));
+  assert.match(text(shown), /2 of 2 searches • 1 of 3 applications/, 'Monday 30 November and Tuesday 1 December are both this week');
+  assert.deepEqual(anchors(shown), [['Open my tracker', '#/rm/tracker'], ['Check in', '#/rm/checkin']]);
+  assert.ok(!/streak|missed|behind/i.test(text(shown)));
+  assert.match(text(card(withRoadmap({ ...PLAN, plans: { '2026-12': { set: true } } }))), /2 searches • 1 applications/, 'no targets: the counts alone');
+  assert.equal(card(withRoadmap(PLAN), at(2027, 1, 4)), undefined, 'a new month: no plan yet');
+  const both = drawMap(fakeDocument(), withRoadmap(PLAN), { saving: true, now: at(2026, 12, 3), later() {} });
+  assert.ok(!/Time to check in on your goals/.test(text(both)), 'one reminder at a time');
+  assert.match(text(drawMap(fakeDocument(), samWith(), { saving: true, now: at(2026, 12, 3), later() {} })), /Time to check in on your goals/);
 });

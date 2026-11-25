@@ -12,7 +12,7 @@
 //   env.now()
 import { el, fill, firstTag } from './dom.mjs';
 import { areaOf, viewStep, tooYoung, contextOf, statusOf } from './engine.mjs';
-import { AREAS, DEFS } from './areas.mjs';
+import { AREAS, DEFS, allLit } from './areas.mjs';
 import { createStore } from './store.mjs';
 import { parseRoute, formatRoute, settle } from './route.mjs';
 import { drawWelcome } from './screens/welcome.mjs';
@@ -21,6 +21,7 @@ import { drawMap, UNSAVED } from './screens/map.mjs';
 import { drawDone } from './screens/done.mjs';
 import { drawSupport, kimState, soundsStuck, soundsHeavy } from './screens/support.mjs';
 import { drawCertificate } from './screens/certificate.mjs';
+import { drawHub } from './roadmap/hub.mjs';
 import { daysOn } from './dates.mjs';
 
 const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate' };
@@ -124,6 +125,24 @@ export function createPage(env) {
     step.focus();
   }
 
+  // A sheet (the Roadmap): one page with tabs. It is drawn once; a change, or another tab, updates it in place.
+  function showSheet(route) {
+    const def = DEFS[route.area], id = route.area;
+    store.dispatch({ type: 'start', area: id });
+    if (def.opens(areaOf(store.get(), id).answers) !== route.tab && def.tabs.indexOf(route.tab) < 4) store.dispatch({ type: 'put', area: id, path: ['sec'], value: route.tab });
+    const journey = store.get();
+    const view = { tab: route.tab, answers: areaOf(journey, id).answers, ctx: ctx(), lit: allLit(journey), built: { iv: Object.hasOwn(DEFS, 'iv'), cf: Object.hasOwn(DEFS, 'cf') }, now: env.now() };
+    const key = 'sheet:' + id;
+    if (shown && shown.key === key && shown.hub) { shown.hub.update(view); return; }
+    const act = (type, extra) => store.dispatch({ type, area: id, ...extra });
+    const hub = drawHub(doc, view, {
+      put: (path, value) => act('put', { path, value }), add: (path, row, first) => act('add', { path, row, first }), drop: (path, index) => act('drop', { path, index }),
+      go: (tab) => go({ name: 'sheet', area: id, tab }), copy: copied, save: saveFile, say: (text) => { said.textContent = text; },
+    });
+    frame(key, id, hub.node);
+    shown.hub = hub;
+  }
+
   function showDone(route) {
     const def = DEFS[route.area];
     const onward = AREAS.find((a) => a.group === 'f' && a.built && statusOf(store.get(), a.id) !== 'done');
@@ -170,6 +189,7 @@ export function createPage(env) {
     if (route.name !== 'support') gentle = null;
     if (env.getHash() !== address) env.replace(address);
     if (route.name === 'step') { env.setTitle(DEFS[route.area].title); showStep(route); return; }
+    if (route.name === 'sheet') { env.setTitle(DEFS[route.area].title); showSheet(route); return; }
     env.setTitle(route.name === 'done' ? DEFS[route.area].title : TITLES[route.name]);
     if (route.name === 'done') showDone(route);
     else if (route.name === 'support') {

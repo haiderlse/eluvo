@@ -166,5 +166,21 @@
     "reason": "New. Every keep card can be saved as a text file as well as copied (design section 5). When it cannot be saved the page uses her own line: \"That file couldn’t be saved here. Use Copy instead.\"",
     "date": "2026-11-25",
     "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "rm.unlocked",
+    "was": "Trial mode: in the real version, the Roadmap opens once all five foundations are done.",
+    "now": "Best after your foundations. You can start here, and it gets better as you finish them.",
+    "reason": "The Roadmap is not locked (design section 5, open decision 4): her testers never met the lock, and a locked door the day before an interview is the worst moment to fail someone. Shown only while a foundation is still to do.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "map.thisweek",
+    "was": "",
+    "now": "This week / (n) of (x) searches • (m) of (y) applications / Open my tracker / Check in",
+    "reason": "New. Design section 5: the Roadmap's weekly check-in is what brings a person back, shown on the map as \"This week\", with no streaks, points or guilt. While it shows, the goals check-in card does not: one reminder at a time.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
   }
 ]

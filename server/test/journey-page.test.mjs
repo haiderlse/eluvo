@@ -611,3 +611,26 @@ test('Download on a keep card saves a text file and says so; when the file canno
   assert.equal(status(), 'That file couldn’t be saved here. Use Copy instead.', 'a browser with no way to save a file');
   assert.equal(JSON.parse(env.storage.data.get(KEY)).areas.pp.answers.sentence, 'To help.');
 });
+
+test('opening #/rm starts the Roadmap, puts the address right and titles the page "Roadmap"; a reload on a tab opens that tab', () => {
+  const storage = memory({ [KEY]: saved({ pp: lit({ sentence: 'To help.' }) }) });
+  const env = page({ hash: '#/rm', storage });
+  assert.equal(env.hash, '#/rm/aim');
+  assert.equal(env.titles.at(-1), 'Roadmap');
+  assert.equal(h1(env), 'Your job-ready kit');
+  assert.match(env.main.textContent, /Best after your foundations/);
+  assert.equal(JSON.parse(storage.data.get(KEY)).areas.rm.started, true);
+  assert.ok(link(env.main, 'Ask for support'));
+  const heading = byTag(env.main, 'h1')[0];
+  fire(all(env.main, (e) => e.getAttribute('role') === 'tab')[2], 'click');
+  assert.deepEqual([env.hash, h1(env)], ['#/rm/tracker', 'Tracker']);
+  assert.equal(byTag(env.main, 'h1')[0], heading, 'the same page: only the tab changed');
+  const again = page({ hash: '#/rm/tracker', storage });
+  assert.equal(h1(again), 'Tracker');
+  again.go('#/rm/cover');
+  assert.equal(JSON.parse(storage.data.get(KEY)).areas.rm.answers.sec, 'cover');
+  again.go('#/rm/kit');
+  assert.equal(again.hash, '#/rm/cover', 'the kit reopens at the section last open');
+  again.go('#/');
+  assert.equal(h1(again), 'Hi Sam. 1 of 5 foundations done.');
+});

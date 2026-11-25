@@ -6,6 +6,7 @@ import { values } from './content/values.mjs';
 import { goals } from './content/goals.mjs';
 import { strengths } from './content/strengths.mjs';
 import { stretches } from './content/stretches.mjs';
+import { roadmap } from './content/roadmap.mjs';
 
 export const AREAS = Object.freeze([
   { id: 'pp', name: 'Purpose', group: 'f', blurb: 'Why you want to work right now', built: true },
@@ -13,7 +14,7 @@ export const AREAS = Object.freeze([
   { id: 'gl', name: 'Goals', group: 'f', blurb: 'One to three career goals for three months', built: true },
   { id: 'st', name: 'Strengths and skills', group: 'f', blurb: 'The doing and the being', built: true },
   { id: 'sx', name: 'Stretches', group: 'f', blurb: 'Your loudest voice, and how to lead it', built: true },
-  { id: 'rm', name: 'Roadmap', group: 'r', blurb: 'Your job-ready kit and monthly plan', built: false },
+  { id: 'rm', name: 'Roadmap', group: 'r', blurb: 'Your job-ready kit and monthly plan', built: true },
   { id: 'iv', name: 'Interview Ready', group: 'r', blurb: 'Practise, then a plan for the day', built: false },
   { id: 'cf', name: 'Confidence Builder', group: 'r', blurb: 'Grow your confidence one rung at a time', built: false },
 ].map(Object.freeze));
@@ -21,4 +22,4 @@ export const AREAS = Object.freeze([
 export const FOUNDATIONS = AREAS.filter((a) => a.group === 'f').map((a) => a.id);
 // All five foundations are finished (a Stretches answered "Not now" counts, as it does on her map).
 export const allLit = (journey) => FOUNDATIONS.every((id) => statusOf(journey, id) === 'done');
-export const DEFS = Object.freeze({ pp: purpose, vl: values, gl: goals, st: strengths, sx: stretches });
+export const DEFS = Object.freeze({ pp: purpose, vl: values, gl: goals, st: strengths, sx: stretches, rm: roadmap });

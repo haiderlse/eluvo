@@ -78,6 +78,9 @@ export const makeRoadmap = (resume) => ({
   id: 'rm',
   title: 'Roadmap',
   sheet: true,
+  // its addresses: the kit's four sections and the four other tabs; `kit` (or nothing) opens the section last open
+  tabs: Object.freeze([...SECTIONS.map((s) => s[0]), ...TABS.slice(1).map((t) => t[0])]),
+  opens: (a) => (SECTIONS.some((s) => s[0] === a.sec) ? a.sec : 'aim'),
   schema: record(fieldsOf(resume)),
   // her rule: lit when all three kit pieces are ready, in progress once opened
   lit: (a) => (kitStatus(a).done === 3 ? 'done' : 'partial'),

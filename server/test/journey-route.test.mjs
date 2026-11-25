@@ -23,7 +23,11 @@ test('parseRoute reads the four kinds of address', () => {
 });
 
 test('anything else is home', () => {
-  for (const hash of ['#/pp/abc', '#/pp/0', '#/pp/-1', '#/pp/1.5', '#/pp/3/4', '#/<script>', '#/__proto__/1', '#pp/3', '#/PP/3', '#/' + 'a'.repeat(500), null, undefined, 42]) {
+  // Changed on purpose 2026-11-25 (plan 3): a word after an area is now read as a tab (the Roadmap's); for an area with
+  // steps, settle() sends it home.
+  assert.deepEqual(parseRoute('#/pp/abc'), { name: 'sheet', area: 'pp', tab: 'abc' });
+  assert.deepEqual(settle(parseRoute('#/pp/abc'), sam(), DEFS), { name: 'home' });
+  for (const hash of ['#/pp/ab', '#/pp/abcdefghi', '#/pp/a-b', '#/pp/0', '#/pp/-1', '#/pp/1.5', '#/pp/3/4', '#/<script>', '#/__proto__/1', '#pp/3', '#/PP/3', '#/' + 'a'.repeat(500), null, undefined, 42]) {
     assert.deepEqual(parseRoute(hash), { name: 'home' }, String(hash));
   }
   assert.deepEqual(parseRoute('#/pp/999'), { name: 'step', area: 'pp', step: 998 }, 'a big number is a number: settle() brings it back');
@@ -50,8 +54,9 @@ test('settle: nobody without a name and an age of 18 or more sees anything but t
 test('settle: an unknown area, or one not built yet, is home', () => {
   assert.deepEqual(settle({ name: 'step', area: 'zz', step: 0 }, sam(), DEFS), { name: 'home' });
   // Changed on purpose 2026-11-25 (plan 2): Values is built now; the Roadmap is the area not built yet.
-  assert.deepEqual(settle({ name: 'step', area: 'rm', step: 0 }, sam(), DEFS), { name: 'home' });
-  assert.deepEqual(settle({ name: 'done', area: 'rm' }, sam(), DEFS), { name: 'home' });
+  // Changed on purpose 2026-11-25 (plan 3): the Roadmap is built now; Interview Ready is the area not built yet.
+  assert.deepEqual(settle({ name: 'step', area: 'iv', step: 0 }, sam(), DEFS), { name: 'home' });
+  assert.deepEqual(settle({ name: 'done', area: 'iv' }, sam(), DEFS), { name: 'home' });
   assert.deepEqual(settle({ name: 'home' }, sam(), DEFS), { name: 'home' });
 });
 
@@ -96,4 +101,24 @@ test('settle: #/certificate before all five are done lands on the map; after, it
   assert.deepEqual(settle({ name: 'certificate' }, four, DEFS), { name: 'home' });
   assert.deepEqual(settle({ name: 'certificate' }, allFive(), DEFS), { name: 'certificate' });
   assert.deepEqual(settle({ name: 'certificate' }, { ...allFive(), profile: { name: '', age: '' } }, DEFS), { name: 'welcome' });
+});
+
+// ---------- plan 3: the Roadmap is one page with tabs ----------
+test('the Roadmap\'s addresses parse and format; a tab that does not exist is home', () => {
+  for (const tab of ['aim', 'resume', 'linkedin', 'cover', 'month', 'tracker', 'checkin', 'review']) {
+    assert.deepEqual(parseRoute('#/rm/' + tab), { name: 'sheet', area: 'rm', tab });
+    assert.equal(formatRoute({ name: 'sheet', area: 'rm', tab }), '#/rm/' + tab);
+    assert.deepEqual(settle({ name: 'sheet', area: 'rm', tab }, sam(), DEFS), { name: 'sheet', area: 'rm', tab });
+  }
+  assert.deepEqual(settle(parseRoute('#/rm/nonsense'), sam(), DEFS), { name: 'home' });
+  assert.deepEqual(settle(parseRoute('#/pp/tracker'), sam(), DEFS), { name: 'home' }, 'a tab of an area that has steps');
+  assert.deepEqual(parseRoute('#/rm/Tracker'), { name: 'home' });
+  assert.deepEqual(parseRoute('#/rm/tracker/x'), { name: 'home' });
+});
+
+test('settle: #/rm, #/rm/kit, #/rm/done and #/rm/3 open the kit section last open (the aim at first); nobody without a name and an age sees it', () => {
+  for (const hash of ['#/rm', '#/rm/kit', '#/rm/done', '#/rm/3']) assert.deepEqual(settle(parseRoute(hash), sam(), DEFS), { name: 'sheet', area: 'rm', tab: 'aim' }, hash);
+  const later = run(sam(), { type: 'put', area: 'rm', path: ['sec'], value: 'cover' });
+  assert.deepEqual(settle(parseRoute('#/rm'), later, DEFS), { name: 'sheet', area: 'rm', tab: 'cover' });
+  assert.deepEqual(settle(parseRoute('#/rm/tracker'), newJourney(0), DEFS), { name: 'welcome' });
 });

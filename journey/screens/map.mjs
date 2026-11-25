@@ -3,6 +3,7 @@
 // layout, from the trial; areas whose steps are not in this version yet say "Coming next".
 import { el, svg } from '../dom.mjs';
 import { areaOf, statusOf } from '../engine.mjs';
+import { planOf, weekCounts } from '../content/roadmap.mjs';
 import { AREAS, DEFS, FOUNDATIONS, allLit } from '../areas.mjs';
 
 export const UNSAVED = 'Your answers can’t be saved on this phone right now.';
@@ -13,7 +14,8 @@ const SPOT = { pp: [110, 92], vl: [205, 70], gl: [300, 100], st: [150, 170], sx:
 const ROAD = 'M205 228 C205 270 120 280 110 320 C100 360 200 360 230 380 C260 400 300 410 330 430';
 
 const stateOf = (journey, area) => (area.built ? statusOf(journey, area.id) : 'soon');
-const hrefOf = (journey, area) => '#/' + area.id + (statusOf(journey, area.id) === 'done' ? '/done' : '');
+// a finished area opens its finished screen; a sheet (the Roadmap) has none, and always opens itself
+const hrefOf = (journey, area) => '#/' + area.id + (statusOf(journey, area.id) === 'done' && !DEFS[area.id].sheet ? '/done' : '');
 const mapName = (area) => area.name.replace(' and skills', '').replace(' Builder', '');
 
 function picture(doc, journey, go) {
@@ -80,6 +82,22 @@ function checkin(doc, journey, opts) {
       el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: () => { if (opts.later) opts.later(); } } }, 'Later')));
 }
 
+// "This week": once this month's Roadmap plan is saved, this week's searches and applications against what they chose.
+// No streaks, no weeks missed, as her document says.
+function thisWeek(doc, journey, opts) {
+  const rm = areaOf(journey, 'rm').answers;
+  if (typeof opts.now !== 'number') return null;
+  const plan = planOf(rm, opts.now), week = weekCounts(rm, opts.now);
+  if (!plan.set) return null;
+  const of = (n, target, what) => n + (target ? ' of ' + target : '') + ' ' + what;
+  return el(doc, 'div', { class: 'jr-card' },
+    el(doc, 'p', { class: 'jr-eyebrow', text: 'This week' }),
+    el(doc, 'h2', { class: 'app-h2', text: of(week.searches, plan.searches, 'searches') + ' • ' + of(week.apps, plan.apps, 'applications') }),
+    el(doc, 'div', { class: 'jr-row' },
+      el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href: '#/rm/tracker' } }, 'Open my tracker'),
+      el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/rm/checkin' } }, 'Check in')));
+}
+
 function certificate(doc, journey) {
   if (!allLit(journey)) return null;
   return el(doc, 'div', { class: 'jr-card' },
@@ -92,6 +110,7 @@ function certificate(doc, journey) {
 // opts.now: the time, for the goals check-in. opts.later(): put the check-in off. opts.seen(): they went to look.
 export function drawMap(doc, journey, opts = {}) {
   const done = FOUNDATIONS.filter((id) => statusOf(journey, id) === 'done').length;
+  const week = thisWeek(doc, journey, opts);
   const greeting = done === FOUNDATIONS.length ? 'Your foundations are lit up.' : done ? done + ' of 5 foundations done.' : 'Let’s light up your map.';
   return el(doc, 'div', { class: 'jr-page' },
     opts.saving === false ? el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED }) : null,
@@ -100,7 +119,7 @@ export function drawMap(doc, journey, opts = {}) {
       el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'Hi ' + journey.profile.name + '. ' + greeting }),
       el(doc, 'p', { class: 'jr-lede', text: 'Each area lights up when you finish it. Changing an answer later is growth, not lost progress.' })),
     el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go)),
-    checkin(doc, journey, opts),
+    week || checkin(doc, journey, opts),   // one reminder at a time: the Roadmap's week takes the place of the goals check-in
     certificate(doc, journey),
     nextStep(doc, journey),
     el(doc, 'ul', { class: 'jr-keep' }, AREAS.map((a) => row(doc, journey, a))));
