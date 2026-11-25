@@ -502,3 +502,18 @@ test('journey.css: every place a person\'s own words are shown can break a long 
   }
   assert.match(css, /\.jr-step\s*>\s*\*[^{]*\{[^}]*min-width:\s*0/);
 });
+
+// ---------- plan 3: every keep card can be saved as a file ----------
+test('the finished screen has Download beside Copy, and it hands over the card\'s lines as a text file named for the area', () => {
+  const log = [];
+  const a = { ...actions(), download: (name, body) => log.push([name, body]) };
+  const node = doneScreen(samWith(), 'vl', a);
+  const row = byClass(node, 'jr-card')[0].children.at(-1);
+  assert.deepEqual(byTag(row, 'button').map(text), ['Copy', 'Download']);
+  fire(button(node, 'Download'), 'click');
+  assert.deepEqual(log, [['Eluvo-Values.txt', '1. Love\nto show up\n2. Honesty\nto tell the truth\n3. Loyalty\nto stay\n']]);
+  const st = [];
+  fire(button(doneScreen(samWith(), 'st', { ...actions(), download: (name) => st.push(name) }), 'Download'), 'click');
+  assert.deepEqual(st, ['Eluvo-Strengths-and-skills.txt']);
+  assert.equal(button(doneScreen(samWith(), 'sx'), 'Download'), undefined, 'no card, nothing to save');
+});

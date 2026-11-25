@@ -158,5 +158,13 @@
     "reason": "New. Her document names a Foundations certificate and her trial has none. It shows none of the person's answers, because it is made to be shown to an employer. The \"not checked\" line stays until the server records the certificate (a later plan).",
     "date": "2026-11-25",
     "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "done.download",
+    "was": "",
+    "now": "Download / Saved to your downloads.",
+    "reason": "New. Every keep card can be saved as a text file as well as copied (design section 5). When it cannot be saved the page uses her own line: \"That file couldn’t be saved here. Use Copy instead.\"",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
   }
 ]

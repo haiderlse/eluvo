@@ -19,6 +19,21 @@ const page = createPage({
   scrollTop: () => { mainEl.scrollTop = 0; win.scrollTo(0, 0); },
   copy: (text) => win.navigator.clipboard.writeText(text),
   print: () => win.print(),
+  // a file handed to the browser's own downloads, through a link that is pressed for the person and then taken away
+  saveFile: (name, data, type) => new Promise((resolve) => {
+    try {
+      const url = win.URL.createObjectURL(new win.Blob([data], { type }));
+      const link = doc.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', name);
+      link.hidden = true;
+      doc.body.appendChild(link);
+      link.click();
+      doc.body.removeChild(link);
+      win.setTimeout(() => win.URL.revokeObjectURL(url), 60000);
+      resolve(true);
+    } catch (e) { resolve(false); }
+  }),
   fetchJson: (path) => (base === null ? Promise.resolve(null)
     : win.fetch(base + path, { cache: 'no-store', credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
   now: () => Date.now(),

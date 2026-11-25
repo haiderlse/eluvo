@@ -7,6 +7,7 @@
 //   env.scrollTop()              back to the top of the page, on a new screen
 //   env.copy(text) -> Promise    the clipboard
 //   env.print()                  the browser's print sheet (the certificate)
+//   env.saveFile(name, data, type) -> Promise<boolean>   save a file to the person's downloads; false when it cannot
 //   env.fetchJson(path) -> Promise<object|null>   the server's answer, or null when there is none
 //   env.now()
 import { el, fill, firstTag } from './dom.mjs';
@@ -37,6 +38,12 @@ export function createPage(env) {
 
   const ctx = () => contextOf(store.get(), env.now());
   const copied = (text) => env.copy(text).then(() => { said.textContent = 'Copied'; }, () => { said.textContent = 'Select the text and copy it yourself.'; });
+  // Save a file, and say what happened. Gives true when it was saved.
+  const CANNOT_SAVE = 'That file couldn’t be saved here. Use Copy instead.';
+  function saveFile(name, data, type, cannot = CANNOT_SAVE) {
+    const saving = env.saveFile ? Promise.resolve().then(() => env.saveFile(name, data, type)) : Promise.resolve(false);
+    return saving.then((ok) => Boolean(ok), () => false).then((ok) => { said.textContent = ok ? 'Saved to your downloads.' : cannot; return ok; });
+  }
   const go = (route) => env.go(typeof route === 'string' ? route : formatRoute(route));
   const supportHref = (area) => formatRoute({ name: 'support', area: area || null });
 
@@ -122,6 +129,7 @@ export function createPage(env) {
     const onward = AREAS.find((a) => a.group === 'f' && a.built && statusOf(store.get(), a.id) !== 'done');
     frame('done:' + route.area, route.area, drawDone(doc, def, areaOf(store.get(), route.area), ctx(), {
       copy: copied,
+      download: (name, text) => saveFile(name, text, 'text/plain;charset=utf-8'),
       next: onward ? { id: onward.id, name: onward.name } : null,
       restart() { moving(() => store.dispatch({ type: 'restart', area: route.area })); go({ name: 'step', area: route.area, step: 0 }); },
     }));

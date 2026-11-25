@@ -590,3 +590,24 @@ test('"See my goals" on the check-in card is the check-in: the card does not com
   env.page.render();
   assert.ok(!/Time to check in on your goals\./.test(env.main.textContent));
 });
+
+// ---------- plan 3 ----------
+test('Download on a keep card saves a text file and says so; when the file cannot be saved the page says so and nothing is lost', async () => {
+  const env = page({ hash: '#/pp/done', storage: memory({ [KEY]: saved({ pp: lit({ sentence: 'To help.' }) }) }) });
+  env.files = [];
+  env.saveFile = async (name, data, type) => { env.files.push([name, data, type]); return true; };
+  tap(env, 'Download');
+  await tick();
+  assert.deepEqual(env.files, [['Eluvo-Purpose.txt', 'To help.\n', 'text/plain;charset=utf-8']]);
+  const status = () => all(env.main, (e) => e.getAttribute('role') === 'status').at(-1).textContent;
+  assert.equal(status(), 'Saved to your downloads.');
+  env.saveFile = async () => false;
+  tap(env, 'Download');
+  await tick();
+  assert.equal(status(), 'That file couldn’t be saved here. Use Copy instead.');
+  delete env.saveFile;
+  tap(env, 'Download');
+  await tick();
+  assert.equal(status(), 'That file couldn’t be saved here. Use Copy instead.', 'a browser with no way to save a file');
+  assert.equal(JSON.parse(env.storage.data.get(KEY)).areas.pp.answers.sentence, 'To help.');
+});
