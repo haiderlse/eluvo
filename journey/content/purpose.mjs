@@ -1,0 +1,130 @@
+// Purpose: why you want to work right now. Her nine steps as data, in the wording of the trial (version
+// 1794966428-ef0b, lines 634 to 711). Change no wording here without an entry in journey/wording-changes.json.
+import { lc, listJoin } from '../text.mjs';
+import { VOICES, VOICE_ORDER, voiceName } from './voices.mjs';
+
+const REASONS = ['My own money, paying my own way', 'Helping my family', 'Saving for something, like a car or moving out', 'Proving to myself I can do it', 'Being around people, somewhere to be each day', 'Learning skills for my future', 'Doing something useful', 'Routine and structure', 'Getting out of a rut'];
+const SO_THAT = { 'My own money, paying my own way': 'I can pay my own way', 'Helping my family': 'I can help my family', 'Saving for something, like a car or moving out': 'I can save for something that matters to me', 'Proving to myself I can do it': 'I can prove to myself I can do it', 'Being around people, somewhere to be each day': 'I’m around people every day', 'Learning skills for my future': 'I learn skills for my future', 'Doing something useful': 'I’m doing something useful', 'Routine and structure': 'I have routine and structure in my week', 'Getting out of a rut': 'I can get out of a rut' };
+const ENERGY = ['Making or building things', 'Helping someone with a problem', 'Working out puzzles or how things work', 'Organising, planning, sorting things out', 'Being active or outdoors', 'Creating art, music or content', 'Explaining or showing someone how to do something', 'Looking after people or animals', 'Fixing things that are broken', 'Talking with people and hearing their stories', 'Competing or chasing a goal', 'Researching something I’m curious about'];
+const HELP = ['Kids', 'Young people my age', 'Older people', 'People with disability', 'People new to Australia', 'Customers and the public', 'My local community', 'My family', 'Animals', 'The environment', 'Workmates or small businesses', 'People going through a hard time', 'Myself, for now'];
+const COMEFOR = ['Advice, or someone to talk to', 'Cheering them up', 'Fixing or building things', 'Tech help', 'Organising or planning', 'Explaining things clearly', 'An honest opinion', 'Getting things done', 'Making things look good', 'Staying calm in a crisis', 'Ideas', 'Standing up for them'];
+const VERBS = ['Help', 'Support', 'Create', 'Teach', 'Protect', 'Fix', 'Connect', 'Build', 'Care for', 'Lead', 'Make'];
+
+const NOT_SURE = 'I’m not sure';
+const real = (list) => (list || []).filter((x) => x !== NOT_SURE);
+const custom = (a) => (a.useCustom && a.custom ? a.custom : '');
+
+export function purposeSentence(a) {
+  const doWhat = (a.doWhat || '').trim();
+  if (!doWhat) return '';
+  const whom = (a.whom || '').trim();
+  return 'To ' + lc(doWhat).replace(/^to /, '') + (whom ? ' for ' + whom : '') + ', so that ' + (a.why || '').trim().replace(/\.$/, '') + '.';
+}
+
+function noticing(a, ctx) {
+  const clean = (list) => real(list).map(lc);
+  const seen = [
+    a.top ? 'Right now, you want work for ' + lc(a.top) + '.' : '',
+    clean(a.energy).length ? 'You light up when you’re ' + listJoin(clean(a.energy)) + '.' : '',
+    clean(a.help).length ? 'You’d like to help ' + listJoin(clean(a.help)) + '.' : '',
+    clean(a.comefor).length ? 'People come to you for ' + listJoin(clean(a.comefor)) + '.' : '',
+  ].filter(Boolean).join(' ');
+  return ['Here’s what I’m noticing, ' + ctx.name + '.', seen, 'Does that sound like you?'].filter(Boolean);
+}
+
+const NO_VOICE = 'None, it felt fine';
+const voiceKey = (name) => VOICE_ORDER.find((k) => voiceName(k) === name);
+
+const steps = [
+  { id: 'pp.know', title: 'Your why', time: 'about 2 minutes',
+    say: ['Today we’re working on your purpose: why you want to work right now. It comes first, because your why is what keeps you going when things get hard.', 'Lots of people your age don’t know theirs yet, and that’s completely normal. Four short questions, then we’ll put it into one sentence.', 'Do you already know why you want to work?'],
+    blocks: [
+      { kind: 'choice', key: 'know', options: ['Yes, I know it', 'I have a rough idea', 'Not yet', 'What does that mean?'] },
+      { kind: 'info', when: (a) => a.know === 'What does that mean?', text: 'It’s the reason behind wanting a job. For example: “I want my own money so I can help my family.” There’s no wrong answer.' },
+      { kind: 'text', key: 'ownWords', multi: true, when: (a) => a.know === 'Yes, I know it', label: 'Write it in your own words. We’ll still go through the questions as a check.' },
+    ],
+    complete: (a) => Boolean(a.know) },
+  { id: 'pp.reasons', title: 'Your why right now', time: 'about 2 minutes',
+    say: ['What are your reasons for wanting work right now? Pick as many as are true. Then tell me which matters most.'],
+    why: 'Your reasons for working today are real and they matter. They’re the heart of your purpose for now.',
+    blocks: [
+      { kind: 'chips', key: 'reasons', options: REASONS, notSure: true },
+      { kind: 'label', when: (a) => real(a.reasons).length > 1, text: 'Which matters most right now?' },
+      { kind: 'chips', key: 'top', single: true, other: false, when: (a) => real(a.reasons).length > 1, options: (a) => real(a.reasons) },
+    ],
+    leave: (a) => (real(a.reasons).length === 1 ? { top: real(a.reasons)[0] } : {}),
+    complete: (a) => (a.reasons || []).length > 0 && (real(a.reasons).length <= 1 || Boolean(a.top)) },
+  { id: 'pp.energy', title: 'What gives you energy', time: 'about 2 minutes',
+    say: ['Think about times you lost track of time because you were into something. What were you doing? Pick up to three. One is fine.'],
+    why: 'Work that fits what energises you is easier to keep going with. If something drains you every time, it’s worth knowing before you apply.',
+    blocks: [
+      { kind: 'chips', key: 'energy', options: ENERGY, max: 3, notSure: true },
+      { kind: 'label', text: 'Anything that drains you every time? (optional)' },
+      { kind: 'chips', key: 'drains', options: ENERGY, max: 3, other: false },
+    ],
+    complete: (a) => (a.energy || []).length > 0 },
+  { id: 'pp.help', title: 'Who you’d like to help', time: 'about 2 minutes',
+    say: ['Most work helps someone. If you could make things a bit better for someone, who would it be? Up to three.'],
+    why: 'Knowing who narrows down the kind of work that would feel worth doing.',
+    blocks: [{ kind: 'chips', key: 'help', options: HELP, max: 3, notSure: true }],
+    complete: (a) => (a.help || []).length > 0 },
+  { id: 'pp.comefor', title: 'What people come to you for', time: 'about 2 minutes',
+    say: ['What do friends or family come to you for? Up to three.'],
+    why: 'What people already rely on you for is often a clue to what you’d be good at, and it links to your strengths later.',
+    blocks: [{ kind: 'chips', key: 'comefor', options: COMEFOR, max: 3, notSure: true }],
+    complete: (a) => (a.comefor || []).length > 0 },
+  { id: 'pp.noticing', title: 'What I’m noticing', time: 'about 1 minute',
+    say: noticing,
+    blocks: [{ kind: 'choice', key: 'noticing', options: ['Yes, that’s me', 'Mostly, let me change one thing', 'Not really'] }],
+    next: (a, index) => (a.noticing === 'Not really' ? 1 : index + 1),
+    complete: (a) => Boolean(a.noticing) },
+  { id: 'pp.sentence', title: 'Your purpose in a sentence', time: 'about 3 minutes',
+    say: ['Now let’s put it into one sentence about why you want to work right now. A simple shape works well: To [do what] for [whom], so that [your why]. It’s a draft, not a promise.'],
+    enter: (a) => {
+      const whom = real(a.help).filter((x) => x !== 'Myself, for now');
+      return {
+        ...(a.why == null && a.top ? { why: SO_THAT[a.top] || '' } : {}),
+        ...(a.whom == null ? { whom: whom[0] ? lc(whom[0]) : '' } : {}),
+      };
+    },
+    blocks: [
+      { kind: 'label', small: true, text: 'Tap a verb to start' },
+      { kind: 'starters', key: 'doWhat', options: VERBS },
+      { kind: 'text', key: 'doWhat', label: 'Do what? Start with a verb, like “help customers in a busy shop”' },
+      { kind: 'text', key: 'whom', label: 'For whom? (optional)' },
+      { kind: 'text', key: 'why', label: 'So that… (your why, from your top reason)' },
+      { kind: 'label', small: true, text: 'Your sentence' },
+      { kind: 'sentence', text: (a) => custom(a) || purposeSentence(a), empty: 'Your sentence will appear here.' },
+      { kind: 'details', summary: 'Examples', text: '“To help customers in a busy shop, so that I can pay my own way.” • “To fix and build things for people in my area, so that I can save for my first car.” • “To look after older people, so that I can help my family.”' },
+      { kind: 'ai', task: 'purpose_sentences', label: 'Suggest two sentences' },
+      { kind: 'label', text: 'Read it back. Is it yours? Does it give you energy? Would it help you choose between two jobs?' },
+      { kind: 'choice', key: 'tests', options: ['Yes', 'Mostly', 'No, let me change it'] },
+    ],
+    leave: (a) => ({ sentence: custom(a) || purposeSentence(a), status: a.tests === 'Yes' ? 'Drafted' : 'Exploring' }),
+    complete: (a) => Boolean(custom(a) || (a.doWhat && a.why)) && Boolean(a.tests) },
+  { id: 'pp.spoke', title: 'What spoke up', time: 'about 1 minute',
+    say: ['Writing something like that can stir up a voice in your head. Did one speak up just now?'],
+    why: 'Noticing which voice shows up now helps with the stretches part later.',
+    blocks: [
+      { kind: 'choice', key: 'spoke', options: VOICE_ORDER.map((k) => [voiceName(k), '“' + VOICES.V[k].says + '”']).concat([[NO_VOICE]]) },
+      { kind: 'info', when: (a) => Boolean(voiceKey(a.spoke)), text: (a) => 'Thanks for noticing. That voice is trying to help. A reply you can use: “' + VOICES.V[voiceKey(a.spoke)].reply + '”' },
+    ],
+    complete: (a) => Boolean(a.spoke) },
+  { id: 'pp.test', title: 'Test it in real life', time: 'optional',
+    say: ['Your why gets clearer from doing, not only thinking. Want to try one small thing in the next week? It’s optional.'],
+    blocks: [{ kind: 'chips', key: 'test', single: true, options: ['Talk to someone who does work connected to it', 'Volunteer for a morning or a shift', 'Watch a “day in the life” video for a related job', 'Do one small thing for the people you’d like to help', 'Tell someone you trust your sentence and ask what they think', 'Not right now'] }],
+    complete: (a) => Boolean(a.test) },
+];
+
+export const purpose = {
+  id: 'pp',
+  title: 'Purpose',
+  steps,
+  doneTitle: () => 'That’s your why, in your own words.',
+  doneLine: () => 'It’s yours to keep, and you can change it any time. Next up: your values.',
+  keep: (a) => [
+    { kind: 'sentence', text: a.sentence || '' },
+    ...(a.test && a.test !== 'Not right now' ? [{ kind: 'small', text: 'Your test this week: ' + a.test }] : []),
+  ],
+  summary: (a) => a.sentence || '',
+};
