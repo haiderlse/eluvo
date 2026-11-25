@@ -85,7 +85,16 @@ export function drawStep(doc, first, actions, hooks = {}) {
       if (!old.has(next[i].id)) body.insertBefore(next[i].node, i + 1 < next.length ? next[i + 1].node : null);
     }
     drawn = next;
-    if (lost) ((focused < drawn.length && !old.has(drawn[focused].id) && firstControl(drawn[focused].node)) || title).focus();
+    if (lost) (takesOver(old, Math.min(focused, drawn.length - 1)) || title).focus();
+  }
+
+  // Where focus goes when its block was taken out: the new block now in its place, or the nearest new one before it.
+  function takesOver(old, from) {
+    for (let i = from; i >= 0; i -= 1) {
+      const control = old.has(drawn[i].id) ? null : firstControl(drawn[i].node);
+      if (control) return control;
+    }
+    return null;
   }
 
   head();

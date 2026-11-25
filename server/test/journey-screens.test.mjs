@@ -471,3 +471,15 @@ test('journey.css has a print rule that hides everything but the certificate', (
 test('goals.keep and summary are handed what the finished screen and the map give them', () => {
   assert.deepEqual(goals.keep(ANSWERS.gl, contextOf(samWith(), 9)).map((k) => k.kind), ['strong', 'small', 'small']);
 });
+
+// Found in the browser walk, 2026-11-25: "Previous moment" is not on the first moment, so nothing took the link's
+// place and focus went to the top of the page instead of the moment now on screen.
+test('step: when the focused block is taken out and nothing takes its place, focus goes to the nearest new block before it', () => {
+  const doc = fakeDocument();
+  const moment = (n) => [{ kind: 'info', id: 'count', live: true, text: 'Moment ' + (n + 1) + ' of 7' }, { kind: 'label', id: 'question', text: 'Q' + n },
+    { kind: 'choice', id: 'q' + n, key: 'q' + n, options: ['a' + n, 'b' + n] }, ...(n > 0 ? [{ kind: 'link', id: 'previous' + n, label: 'Previous moment', key: 'qi', value: n - 1 }] : [])];
+  const step = drawStep(doc, stepView(moment(1)), actions());
+  button(step.node, 'Previous moment').focus();
+  step.update(stepView(moment(0)));
+  assert.equal(doc.activeElement, button(step.node, 'a0'), 'the first thought of the moment now shown');
+});
