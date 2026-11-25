@@ -4,10 +4,12 @@
 //   onAnswer(key, value)   the person changed this block's answer
 //   hooks.focusKey(key)    put focus in the text box for this key
 //   hooks.ai(task)         the AI button was pressed
+//   hooks.stuck(text)      does this text sound like "I don't know"?  hooks.support(): open Ask for support
 import { el, fill } from './dom.mjs';
 import { LIMITS } from './engine.mjs';
 import { NOT_SURE, OTHER_HINT, chipOptions } from './text.mjs';
 
+export const STUCK_LINE = 'That’s okay. You can skip this one, pick “I’m not sure”, or ask for support.';
 const asList = (value) => (Array.isArray(value) ? value : value == null || value === '' ? [] : [value]);
 const button = (doc, cls, label, onClick, attrs = {}) => el(doc, 'button', { class: cls, attrs: { type: 'button', ...attrs }, on: { click: onClick } }, label);
 
@@ -67,7 +69,7 @@ function chips(doc, first, onAnswer) {
   return { node, update(next) { block = next; sync(); } };
 }
 
-function text(doc, first, onAnswer) {
+function text(doc, first, onAnswer, hooks) {
   const id = 'jr-' + first.key;
   const input = el(doc, first.multi ? 'textarea' : 'input', {
     class: 'jr-input',
@@ -76,6 +78,19 @@ function text(doc, first, onAnswer) {
   input.value = first.value || '';
   input.addEventListener('input', () => onAnswer(first.key, input.value));
   const node = el(doc, 'div', { class: 'jr-field' }, el(doc, 'label', { attrs: { for: id }, text: first.label }), input);
+  // "I don't know" in the box: when they leave it, quietly offer the easier ways and support (hooks.stuck, hooks.support).
+  let stuck = null;
+  input.addEventListener('blur', () => {
+    const is = Boolean(hooks.stuck && hooks.support && hooks.stuck(input.value));
+    if (is && !stuck) {
+      stuck = el(doc, 'p', { class: 'jr-stuck', attrs: { role: 'status' } }, STUCK_LINE + ' ',
+        button(doc, 'jr-link', 'Ask for support', () => hooks.support()));
+      node.appendChild(stuck);
+    } else if (!is && stuck) {
+      node.removeChild(stuck);
+      stuck = null;
+    }
+  });
   return { node, input, update(next) { const value = next.value || ''; if (input.value !== value) input.value = value; } };
 }
 
