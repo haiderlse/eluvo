@@ -15,6 +15,12 @@ class Element {
   removeAttribute(name) { this.attrs.delete(name); }
   hasAttribute(name) { return this.attrs.has(name); }
   appendChild(node) { this.childNodes.push(node); return node; }
+  // Added 2026-11-25 for the journey's screens: what they use beyond the account pages.
+  append(...nodes) { for (const n of nodes) this.childNodes.push(typeof n === 'string' ? new Text(n) : n); }
+  replaceChildren(...nodes) { this.childNodes = []; this.append(...nodes); }
+  focus() { if (this.ownerDocument) this.ownerDocument.activeElement = this; }
+  get disabled() { return this.hasAttribute('disabled'); }
+  set disabled(on) { if (on) this.setAttribute('disabled', ''); else this.removeAttribute('disabled'); }
   addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
   get children() { return this.childNodes.filter((n) => n instanceof Element); }
   get textContent() { return this.childNodes.map((n) => n.textContent).join(''); }
@@ -28,7 +34,24 @@ class Element {
 }
 
 export function fakeDocument() {
-  return { createElement: (tag) => new Element(tag), createTextNode: (text) => new Text(text) };
+  const doc = { activeElement: null, createTextNode: (text) => new Text(text) };
+  const make = (tag, ns) => { const e = new Element(tag); e.ownerDocument = doc; e.value = ''; if (ns) e.namespaceURI = ns; return e; };
+  doc.createElement = (tag) => make(tag);
+  doc.createElementNS = (ns, tag) => make(tag, ns);
+  return doc;
+}
+// Every element under a node (the node included) that passes the test, in document order.
+export function all(node, pass = () => true) {
+  if (!(node instanceof Element)) return [];
+  return [...(pass(node) ? [node] : []), ...node.childNodes.flatMap((n) => all(n, pass))];
+}
+export const byClass = (node, name) => all(node, (e) => e.className.split(' ').includes(name));
+export const byTag = (node, tag) => all(node, (e) => e.tagName === tag);
+// Run an element's listeners for an event, as the browser would on a click or a key.
+export function fire(element, type, event = {}) {
+  const ev = { type, target: element, preventDefault() { ev.defaultPrevented = true; }, ...event };
+  for (const fn of element.listeners[type] ?? []) fn(ev);
+  return ev;
 }
 export function toHtml(node) {
   if (Array.isArray(node)) return node.map(toHtml).join('');

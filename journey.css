@@ -1,0 +1,97 @@
+/* The journey: the map, a step, the keep card and the support sheet. Everything sits inside the app shell's column
+   (app.css) and uses its colours and type. Every class starts with jr-. Nothing is styled inline. */
+
+/* ---------- layout pieces ---------- */
+.jr-page{display:grid;gap:20px}
+.jr-stack{display:grid;gap:10px}
+.jr-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.jr-eyebrow{margin:0;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--app-amber)}
+.jr-title{margin:0;font-family:var(--app-display);font-weight:800;font-size:26px;line-height:1.15;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
+.jr-title:focus{outline:none}
+.jr-lede{margin:0;color:var(--app-slate);font-size:17px}
+.jr-small{margin:0;font-size:14.5px;color:var(--app-slate)}
+.jr-q{margin:6px 0 0;font-weight:700;font-size:17px}
+.jr-card{background:#fff;border:1px solid var(--app-line);border-radius:18px;padding:18px;display:grid;gap:12px}
+.jr-warn{margin:0;padding:10px 12px;border-radius:12px;background:var(--app-tint);border:1px solid var(--app-lilac);font-size:14.5px}
+
+/* ---------- inputs ---------- */
+.jr-opts{display:grid;gap:8px}
+.jr-opt{display:block;width:100%;min-height:52px;padding:12px 14px;border:2px solid var(--app-line);border-radius:14px;background:#fff;color:var(--app-ink);font:600 17px/1.3 var(--app-text);text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.jr-opt small{display:block;margin-top:2px;font-size:14.5px;font-weight:400;color:var(--app-slate)}
+.jr-opt[aria-pressed="true"]{border-color:var(--app-plum);background:var(--app-tint)}
+.jr-chips{display:flex;flex-wrap:wrap;gap:8px}
+.jr-chip{min-height:44px;max-width:100%;padding:8px 14px;border:2px solid var(--app-line);border-radius:999px;background:#fff;color:var(--app-ink);font:600 15.5px/1.25 var(--app-text);text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.jr-chip[aria-pressed="true"]{border-color:var(--app-plum);background:var(--app-plum);color:#fff}
+.jr-quiet{border-style:dashed;color:var(--app-slate)}
+.jr-hint{margin:0;min-height:0;font-size:14.5px;color:var(--app-amber);font-weight:600}
+.jr-hint:empty{display:none}
+.jr-field{display:grid;gap:6px}
+.jr-field label{font-weight:700;font-size:15.5px}
+.jr-input{width:100%;min-height:48px;padding:10px 12px;border:2px solid var(--app-line);border-radius:12px;background:#fff;color:var(--app-ink);font:400 17px/1.4 var(--app-text)}
+.jr-input:focus-visible{border-color:var(--app-plum)}
+textarea.jr-input{resize:vertical}
+.jr-row>.jr-input{flex:1 1 160px;min-width:0}
+.jr-add{min-height:48px;padding:10px 16px;border:2px solid var(--app-line);border-radius:12px;background:#fff;color:var(--app-ink);font:700 15.5px/1.2 var(--app-text);cursor:pointer}
+.jr-ai{min-height:44px;padding:8px 14px;border:2px solid var(--app-lilac);border-radius:12px;background:var(--app-tint);color:var(--app-plum);font:700 15.5px/1.2 var(--app-text);cursor:pointer}
+.jr-note{margin:0;padding:12px 14px;border-radius:14px;background:var(--app-tint);font-size:15.5px}
+.jr-sentence{margin:0;padding:14px 16px;border-left:4px solid var(--app-gold);border-radius:0 14px 14px 0;background:#fff;font:600 19px/1.35 var(--app-display);overflow-wrap:anywhere}
+.jr-why{font-size:15.5px}
+.jr-why summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--app-plum);cursor:pointer}
+.jr-why p{margin:0 0 6px;color:var(--app-slate)}
+
+/* ---------- a step ---------- */
+.jr-step{display:grid;gap:16px}
+.jr-head{display:grid;gap:8px}
+.jr-headrow{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.jr-progress{appearance:none;-webkit-appearance:none;display:block;width:100%;height:8px;border:0;border-radius:999px;background:var(--app-line);overflow:hidden}
+.jr-progress::-webkit-progress-bar{background:var(--app-line)}
+.jr-progress::-webkit-progress-value{background:var(--app-gold)}
+.jr-progress::-moz-progress-bar{background:var(--app-gold)}
+.jr-guide{display:grid;grid-template-columns:40px 1fr;gap:10px;align-items:start}
+.jr-avatar{width:40px;height:40px;border-radius:50%;background:var(--app-plum);color:var(--app-gold);display:grid;place-items:center;font:800 18px var(--app-display)}
+.jr-bubbles{display:grid;gap:8px;min-width:0}
+.jr-bubble{margin:0;padding:12px 14px;border-radius:4px 16px 16px 16px;background:#fff;border:1px solid var(--app-line);font-size:17px;overflow-wrap:anywhere}
+.jr-body{display:grid;gap:12px}
+.jr-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:6px}
+.jr-foot .jr-grow{margin-left:auto;display:flex;flex-wrap:wrap;gap:10px}
+.jr-link{min-height:44px;padding:8px 6px;border:0;background:none;color:var(--app-plum);font:700 15.5px/1.2 var(--app-text);text-decoration:underline;cursor:pointer}
+
+/* ---------- the map ---------- */
+.jr-mapcard{padding:10px}
+.jr-mapsvg{display:block;width:100%;height:auto;max-height:52vh}
+.jr-land{fill:var(--app-tint);stroke:var(--app-line);stroke-width:1.5}
+.jr-road{fill:none;stroke:var(--app-line);stroke-width:14;stroke-linecap:round}
+.jr-roadline{fill:none;stroke:#fff;stroke-width:2;stroke-dasharray:8 8}
+.jr-maplabel{fill:var(--app-slate);font:700 11px var(--app-text);letter-spacing:.12em}
+.jr-mapname{fill:var(--app-slate);font:400 11px var(--app-text)}
+.jr-pole{stroke:var(--app-ink);stroke-width:2}
+.jr-flag{fill:var(--app-line)}
+.jr-spot{fill:#fff;stroke:var(--app-line);stroke-width:2;stroke-dasharray:5 4}
+.jr-spot-partial{stroke:var(--app-gold);stroke-width:4;stroke-dasharray:38 113}
+.jr-spot-done{fill:var(--app-gold);stroke:var(--app-gold);stroke-dasharray:none}
+.jr-spot-soon{stroke-dasharray:2 5}
+.jr-glow{fill:var(--app-gold);opacity:.25}
+.jr-spotname{fill:var(--app-ink);font:700 10.5px var(--app-text)}
+.jr-keep{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.jr-keeprow{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;width:100%;min-height:60px;padding:12px 14px;border:1px solid var(--app-line);border-radius:16px;background:#fff;color:var(--app-ink);font:400 17px/1.3 var(--app-text);text-align:left;text-decoration:none}
+a.jr-keeprow:hover{border-color:var(--app-plum)}
+.jr-keeprow b{display:block;font-weight:700}
+.jr-keeprow .jr-sum{display:block;font-size:14.5px;color:var(--app-slate);overflow-wrap:anywhere}
+.jr-keeptext{min-width:0}
+.jr-dot{width:28px;height:28px;border-radius:50%;border:2px dashed var(--app-line);display:grid;place-items:center;font-weight:800;font-size:14.5px}
+.jr-dot-partial{border-style:solid;border-color:var(--app-gold)}
+.jr-dot-done{border-style:solid;border-color:var(--app-gold);background:var(--app-gold);color:var(--app-ink)}
+.jr-tag{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:var(--app-tint);color:var(--app-plum);white-space:nowrap}
+.jr-tag-done{background:var(--app-gold);color:var(--app-ink)}
+
+/* ---------- the welcome, the keep card, support ---------- */
+.jr-ages{display:flex;flex-wrap:wrap;gap:8px}
+.jr-lit{width:56px;height:56px;border-radius:50%;background:var(--app-gold);color:var(--app-ink);display:grid;place-items:center;font-weight:800;font-size:24px;animation:jr-pop .6s ease-out}
+.jr-donehead{display:grid;grid-template-columns:56px 1fr;gap:14px;align-items:center}
+.jr-lines{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.jr-tel{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:10px 14px;border:2px solid var(--app-line);border-radius:14px;background:#fff;color:var(--app-ink);font:600 17px/1.3 var(--app-text);text-decoration:none}
+.jr-tel b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.jr-stuck{margin:0;font-size:14.5px;color:var(--app-slate)}
+@keyframes jr-pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){.jr-lit{animation:none}}
+@media (max-width:340px){.jr-title{font-size:23px}.jr-guide{grid-template-columns:1fr}.jr-avatar{display:none}}
