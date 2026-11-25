@@ -17,7 +17,7 @@ import { drawWelcome } from './screens/welcome.mjs';
 import { drawStep } from './screens/step.mjs';
 import { drawMap, UNSAVED } from './screens/map.mjs';
 import { drawDone } from './screens/done.mjs';
-import { drawSupport, kimState, soundsStuck } from './screens/support.mjs';
+import { drawSupport, kimState, soundsStuck, soundsHeavy } from './screens/support.mjs';
 
 const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support' };
 
@@ -28,6 +28,8 @@ export function createPage(env) {
   let busy = false;      // a change is being made or drawn: the store's own notice must not draw again
   let visited = false;   // has a screen been drawn yet in this visit
   let shown = null;      // { key, step? }: what is on screen, so the same step is updated and not redrawn
+  let gentle = false;    // the support sheet is being opened by the page itself, from words typed in Stretches
+  const offered = new Set();   // the words it was opened for, so it opens once for them and not each time the box is left
   const said = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'status' } });
 
   const ctx = () => contextOf(store.get(), env.now());
@@ -86,7 +88,14 @@ export function createPage(env) {
     const view = viewStep(def, areaOf(store.get(), route.area), ctx());
     const key = 'step:' + view.stepId;
     if (shown && shown.key === key && shown.step) { shown.step.update(view); return; }
-    const step = drawStep(doc, view, stepActions(route.area), { stuck: soundsStuck, support: () => go(supportHref(route.area)), copy: copied, now: env.now });
+    const step = drawStep(doc, view, stepActions(route.area), { stuck: soundsStuck, support: () => go(supportHref(route.area)), copy: copied, now: env.now,
+      heavy: soundsHeavy,
+      gentle(key, text) {
+        if (offered.has(key + '\n' + text)) return;
+        offered.add(key + '\n' + text);
+        gentle = true;
+        go(supportHref(route.area));
+      } });
     const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });
     frame(key, route.area, [warn, step.node]);
     shown.step = step;
@@ -128,11 +137,12 @@ export function createPage(env) {
     const asked = parseRoute(env.getHash());
     const route = settle(asked, journey, DEFS);
     const address = formatRoute(route);
+    if (route.name !== 'support') gentle = false;
     if (env.getHash() !== address) env.replace(address);
     if (route.name === 'step') { env.setTitle(DEFS[route.area].title); showStep(route); return; }
     env.setTitle(route.name === 'done' ? DEFS[route.area].title : TITLES[route.name]);
     if (route.name === 'done') showDone(route);
-    else if (route.name === 'support') frame('support', route.area, drawSupport(doc, { area: route.area, kim: { state: kim }, young: tooYoung(journey) }), false);
+    else if (route.name === 'support') frame('support', route.area, drawSupport(doc, { area: route.area, kim: { state: kim }, young: tooYoung(journey), gentle }), false);
     else if (route.name === 'welcome') {
       frame('welcome', null, drawWelcome(doc, journey, {
         start: (name, age) => store.dispatch({ type: 'profile', name, age }),

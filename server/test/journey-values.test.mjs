@@ -114,6 +114,8 @@ test('one pair on screen: its count as a status line, the two values with what t
     ['i: Pair 1 of 15', '( ) Compassion — Caring when others are struggling, and wanting to help', '( ) Service — ' + VALUE_DESC.Service, '[Too hard to choose, skip this one]'].join('\n'));
   assert.equal(see(j).blocks[0].live, true);
   assert.equal(see(j).canNext, false);
+  assert.deepEqual([see(j).blocks[2].key, see(j).blocks[2].value], ['pick', ''], 'the skip link answers with nothing, which counts for neither');
+  assert.deepEqual(va(A(j, see(j).blocks[2].key, see(j).blocks[2].value)).answers.picks, ['']);
 });
 
 test('a value ticked in one moment shows as ticked in the full list, and the count is the same on both', () => {

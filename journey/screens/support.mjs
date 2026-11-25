@@ -16,6 +16,14 @@ export function kimState(health, signedIn) {
 const STUCK = /^(i\s*(do\s*n[o'’]?t|dont)\s*know|idk|dunno|(i\s*['’]?\s*a?m\s+)?not\s+sure|no\s+idea)[\s.!?]*$/i;
 export const soundsStuck = (text) => typeof text === 'string' && STUCK.test(text.trim());
 
+// Words that say a text box in Stretches has gone past work and study. Whole words only, in any case. When one is
+// typed, the page opens this sheet by itself with GENTLE_LINE first; nothing typed is changed, sent or noted, and
+// nobody is told (design section 6). The list and the line are new wording: wording change sx.support.gentle.
+export const GENTLE_LINE = 'Thanks for telling us. That sounds like a lot to carry. This part stays with work and study, so here are people who can help with the rest.';
+const HEAVY = ['abuse', 'abused', 'assault', 'assaulted', 'rape', 'raped', 'trauma', 'self-harm', 'self harm', 'cutting myself', 'hurt myself', 'kill myself', 'suicide', 'suicidal', 'overdose', 'bingeing', 'binge', 'numb', 'numbing'];
+const HEAVY_WORD = new RegExp('(?<![\\p{L}\\p{N}])(' + HEAVY.map((w) => w.replace(/[ -]/g, '[ -]')).join('|') + ')(?![\\p{L}\\p{N}])', 'iu');
+export const soundsHeavy = (text) => typeof text === 'string' && HEAVY_WORD.test(text);
+
 function kim(doc, state) {
   // The call page does not yet open in Free chat or know where the person came from (plan 6): the link promises neither.
   const action = state === 'ready' ? el(doc, 'a', { class: 'app-btn app-btn-plum', attrs: { href: 'quest.html' } }, 'Call Kim')
@@ -29,9 +37,11 @@ function kim(doc, state) {
 
 // opts.area: the area they came from (or null). opts.kim.state: 'ready' | 'signin' | 'off'.
 // opts.young: they said 17 and under. Eluvo is not for them yet, so they get the helplines and no call or booking.
+// opts.gentle: the sheet opened by itself, from something typed in Stretches: GENTLE_LINE comes first.
 export function drawSupport(doc, opts) {
   return el(doc, 'div', { class: 'jr-page' },
     el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'You don’t have to do this alone' }),
+    opts.gentle ? el(doc, 'p', { class: 'jr-note', text: GENTLE_LINE }) : null,
     el(doc, 'section', { class: 'jr-card' },
       el(doc, 'h2', { class: 'app-h2', text: 'If you’re not safe or need to talk now' }),
       el(doc, 'ul', { class: 'jr-lines' }, HELPLINES.map(([name, number]) =>

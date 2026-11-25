@@ -340,3 +340,12 @@ test('nextLabel comes from the step when it has one', () => {
 test('a text block\'s limit wins over a starters block with the same key', () => {
   assert.equal(ua(run2(signedUp(), u('both', 'b'.repeat(900)))).answers.both.length, 200);
 });
+
+// Found while building Stretches, 2026-11-25: "Previous moment" and "skip this one" answered with the key's present
+// answer, because the view wrote that answer over the value the link is there to give.
+test('a link keeps the value it answers with: the view does not write the present answer over it', () => {
+  const L = { id: 'L', title: 'L', steps: [{ id: 'L.a', title: 'A', say: [], complete: () => true,
+    blocks: [{ kind: 'link', label: 'Skip', key: 'pick', value: '' }, { kind: 'link', label: 'Back one', key: 'qi', value: 0 }, { kind: 'choice', key: 'pick', options: ['a'] }] }] };
+  const area = { step: 0, hist: [], started: true, done: false, doneAt: null, answers: { pick: 'a', qi: 3 } };
+  assert.deepEqual(viewStep(L, area, CTX).blocks.map((b) => b.value), ['', 0, 'a']);
+});

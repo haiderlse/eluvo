@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fakeDocument, all, byClass, byTag, fire } from './helpers/fake-dom.mjs';
-import { HELPLINES, drawSupport, kimState, soundsStuck } from '../../journey/screens/support.mjs';
+import { HELPLINES, GENTLE_LINE, drawSupport, kimState, soundsStuck, soundsHeavy } from '../../journey/screens/support.mjs';
 import { drawBlock } from '../../journey/kinds.mjs';
 
 const read = (f) => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
@@ -115,4 +115,49 @@ test('for someone aged 17 or under the sheet is the helplines and nothing else t
   assert.equal(byClass(node, 'jr-tel').length, 4);
   assert.deepEqual(byTag(node, 'h2').map((h) => h.textContent), ['If you’re not safe or need to talk now']);
   assert.deepEqual(links(node).filter(([, href]) => !href.startsWith('tel:')), [['Back to where I was', '#/']]);
+});
+
+// ---------- plan 2: Stretches' two text boxes ----------
+// The word list and the gentle line are new (wording change sx.support.gentle): they need her and the person who
+// reviews Stretches before release.
+test('soundsHeavy is true for each listed word as a whole word in any case, and false for "numbers", "cutting hair", "therapist" and ordinary answers', () => {
+  const words = ['abuse', 'abused', 'assault', 'assaulted', 'rape', 'raped', 'trauma', 'self-harm', 'self harm', 'cutting myself', 'hurt myself', 'kill myself', 'suicide', 'suicidal', 'overdose', 'bingeing', 'binge', 'numb', 'numbing'];
+  for (const w of words) {
+    assert.equal(soundsHeavy(w), true, w);
+    assert.equal(soundsHeavy('Sometimes ' + w.toUpperCase() + ', and then I stop.'), true, w + ' in a sentence, in capitals');
+  }
+  for (const no of ['numbers', 'I like cutting hair', 'my therapist said so', 'Thanks for being careful. Let’s take one step.', 'Nervous Ned', 'the critic', 'drapes', 'traumatised by maths' /* not on the list */, 'selfharmless', '', '   ', null, undefined, 42, ['abuse']]) {
+    assert.equal(soundsHeavy(no), false, String(no));
+  }
+});
+
+test('the sheet shows GENTLE_LINE first only when it opened by itself', () => {
+  assert.equal(GENTLE_LINE, 'Thanks for telling us. That sounds like a lot to carry. This part stays with work and study, so here are people who can help with the rest.');
+  const opened = drawSupport(fakeDocument(), { area: 'sx', kim: { state: 'off' }, gentle: true });
+  const t = opened.textContent;
+  assert.ok(t.includes(GENTLE_LINE));
+  assert.ok(t.indexOf(GENTLE_LINE) < t.indexOf('If you’re not safe or need to talk now'), 'before the helplines');
+  assert.ok(t.indexOf('You don’t have to do this alone') < t.indexOf(GENTLE_LINE), 'after the heading');
+  assert.equal(all(opened, (e) => e.textContent === GENTLE_LINE && e.tagName === 'p')[0].className, 'jr-note');
+  assert.ok(!sheet('off', 'sx').textContent.includes(GENTLE_LINE));
+  assert.ok(!drawSupport(fakeDocument(), { area: 'sx', kim: { state: 'off' }, gentle: true, young: true }).textContent.includes('Call Kim'));
+  assert.deepEqual(links(opened).at(-1), ['Back to where I was', '#/sx']);
+});
+
+test('a gentle text box tells the page when it is left holding a listed word, and only a gentle one does', () => {
+  const doc = fakeDocument(), told = [];
+  const hooks = { heavy: soundsHeavy, gentle: (key, text) => told.push([key, text]) };
+  const d = drawBlock(doc, { kind: 'text', key: 'reply', label: 'Your kind reply', multi: true, gentle: true }, () => {}, hooks);
+  const box = byTag(d.node, 'textarea')[0];
+  box.value = 'Thanks. One step.';
+  fire(box, 'blur');
+  assert.deepEqual(told, []);
+  box.value = 'After the abuse I stopped trying';
+  fire(box, 'blur');
+  assert.deepEqual(told, [['reply', 'After the abuse I stopped trying']]);
+  assert.equal(box.value, 'After the abuse I stopped trying', 'what they typed is left as it is');
+  const plain = drawBlock(doc, { kind: 'text', key: 'first', label: 'First step' }, () => {}, hooks);
+  byTag(plain.node, 'input')[0].value = 'suicide';
+  fire(byTag(plain.node, 'input')[0], 'blur');
+  assert.equal(told.length, 1, 'a box that is not marked gentle tells nobody');
 });

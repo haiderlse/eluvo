@@ -63,10 +63,10 @@ export function screenText(view) {
 }
 
 // Every screen of an area for one fixed person: each step with their final answers, then the finished screen.
-// person: { name, answers, and optionally areas (the other areas' answers), now, created }.
+// person: { name, answers, and optionally areas (the other areas' answers), now, created, only (the steps to write) }.
 export function areaText(def, person) {
   const ctx = { name: person.name, guide: false, now: person.now, created: person.created, areas: { ...(person.areas || {}), [def.id]: person.answers } };
-  const steps = def.steps.map((_, index) => screenText(viewStep(def, { step: index, hist: [], started: true, done: false, doneAt: null, answers: person.answers }, ctx)));
+  const steps = def.steps.map((_, index) => index).filter((index) => !person.only || person.only.includes(index)).map((index) => screenText(viewStep(def, { step: index, hist: [], started: true, done: false, doneAt: null, answers: person.answers }, ctx)));
   const done = [
     '# ' + def.title + ' is lit up',
     def.doneTitle(person.answers, ctx),

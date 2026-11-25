@@ -185,7 +185,8 @@ function viewBlock(block, answers, ctx) {
   const { when, ...rest } = block;
   const out = { ...rest };
   for (const name of RESOLVED) if (name in out) out[name] = called(out[name], answers, ctx);
-  if (block.key) out.value = block.at === undefined ? answers[block.key] : at(answers[block.key], block.at);
+  // a link's value is what it answers with, not what is answered
+  if (block.key && block.kind !== 'link') out.value = block.at === undefined ? answers[block.key] : at(answers[block.key], block.at);
   return out;
 }
 

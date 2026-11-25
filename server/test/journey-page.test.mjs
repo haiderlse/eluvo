@@ -450,3 +450,40 @@ test('"Copy message" in What others see copies her message and says so', async (
   assert.deepEqual(env.copied, ['Hi! I’m doing an exercise about my strengths. Could you tell me about a time you saw me at my best? A sentence or two is plenty. Thanks!']);
   assert.equal(all(env.main, (e) => e.getAttribute('role') === 'status').at(-1).textContent, 'Copied');
 });
+
+const QUIZ = Object.fromEntries(['db', 'db', 'leader', 'db', 'leader', 'db', 'leader'].map((v, i) => ['q' + i, v]));
+const STRETCHES_AT_REPLY = partWay(7, { consent: 'I’m okay to look at what holds me back', skipped: false, qi: 6, ...QUIZ, voice: 'db', when: ['Interviews'], job: 'I’m not sure', fear: 'I’m not sure' });
+
+test('leaving a gentle box with a listed word opens Ask for support for Stretches; the text is still in the box on return', () => {
+  const env = page({ hash: '#/sx/8', storage: memory({ [KEY]: saved({ sx: STRETCHES_AT_REPLY }) }) });
+  assert.equal(h1(env), 'Your kind reply');
+  const box = byTag(env.main, 'textarea')[0];
+  box.value = 'It started after the assault.';
+  fire(box, 'input');
+  fire(box, 'blur');
+  assert.equal(env.hash, '#/support/sx');
+  assert.equal(h1(env), 'You don’t have to do this alone');
+  assert.match(env.main.textContent, /Thanks for telling us\. That sounds like a lot to carry\./);
+  assert.equal(JSON.parse(env.storage.data.get(KEY)).areas.sx.answers.reply, 'It started after the assault.', 'nothing is taken out or changed');
+  fire(link(env.main, 'Back to where I was'), 'click');
+  env.go('#/sx');
+  assert.equal(h1(env), 'Your kind reply');
+  const again = byTag(env.main, 'textarea')[0];
+  assert.equal(again.value, 'It started after the assault.');
+  fire(again, 'blur');
+  assert.equal(h1(env), 'Your kind reply', 'the sheet opens by itself once for the same words, not every time they leave the box');
+  // opened by the link at the top instead: no gentle line
+  env.go('#/support/sx');
+  assert.ok(!/Thanks for telling us/.test(env.main.textContent));
+});
+
+test('a text box that is not gentle never opens the sheet, whatever is typed', () => {
+  const answers = { know: 'Not yet', areas: ['Getting work'], count: 1, gi: 0, g0area: 'Getting work', g0pic: 'I got a job', g0text: 'x', g0hands: 'Yes', g0why: ['It’ll make my life easier'], g0voice: 'Doubter' };
+  const env = page({ hash: '#/gl/7', storage: memory({ [KEY]: saved({ gl: partWay(6, answers) }) }) });
+  assert.equal(h1(env), 'Your first step');
+  const box = byTag(env.main, 'input')[0];
+  box.value = 'numb';
+  fire(box, 'input');
+  fire(box, 'blur');
+  assert.equal(h1(env), 'Your first step');
+});

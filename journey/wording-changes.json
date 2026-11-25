@@ -110,5 +110,29 @@
     "reason": "A phone has no hover, and a long press does something else. Each C's meaning is shown under its name instead, in her own words for it.",
     "date": "2026-11-25",
     "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "sx.voice.others",
+    "was": "Your other voices: . We’ll work with one at a time, starting with this one.",
+    "now": "We’ll work with one at a time, starting with this one.",
+    "reason": "With no other voices her line prints an empty list. With other voices it reads as she wrote it.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "sx.support.gentle",
+    "was": "",
+    "now": "Thanks for telling us. That sounds like a lot to carry. This part stays with work and study, so here are people who can help with the rest.",
+    "reason": "New. When a listed word (abuse, assault, rape, trauma, self-harm, suicide, overdose, bingeing, numb and their forms) is typed in one of Stretches' two text boxes, Ask for support opens by itself with this line first (design section 6). The line and the word list are not hers: both need her and the person who reviews Stretches (design open decision 7) before release.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "sx.consent.gate",
+    "was": "",
+    "now": "This part needs your yes first. Go to the question.",
+    "reason": "New. A later screen of Stretches opened by its address before the yes is given (after \"Not now\") shows only this link back to her first screen, so nothing in the area is reached without consent.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
   }
 ]

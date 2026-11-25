@@ -5,6 +5,7 @@
 //   hooks.focusKey(key)    put focus in the text box for this key
 //   hooks.ai(task)         the AI button was pressed
 //   hooks.stuck(text)      does this text sound like "I don't know"?  hooks.support(): open Ask for support
+//   hooks.heavy(text)      does this text go past work and study?   hooks.gentle(key, text): the page's answer to that
 import { el, fill } from './dom.mjs';
 import { LIMITS } from './engine.mjs';
 import { NOT_SURE, OTHER_HINT, chipOptions } from './text.mjs';
@@ -88,6 +89,8 @@ function text(doc, first, onAnswer, hooks) {
   // "I don't know" in the box: when they leave it, quietly offer the easier ways and support (hooks.stuck, hooks.support).
   let stuck = null;
   input.addEventListener('blur', () => {
+    // a box marked gentle (Stretches): words that go past work and study are for the page to answer, kindly
+    if (first.gentle && hooks.heavy && hooks.gentle && hooks.heavy(input.value)) { hooks.gentle(first.key, input.value); return; }
     const is = Boolean(hooks.stuck && hooks.support && hooks.stuck(input.value));
     if (is && !stuck) {
       stuck = el(doc, 'p', { class: 'jr-stuck', attrs: { role: 'status' } }, STUCK_LINE + ' ',
