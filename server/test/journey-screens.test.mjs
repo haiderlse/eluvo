@@ -147,7 +147,8 @@ test('step: the guide’s lines follow the answers', () => {
 });
 
 test('step: two activations of Next in a row hand over one next', () => {
-  const a = actions(), s = drawStep(fakeDocument(), view(run(sam(), ans('know', 'Not yet'))), a);
+  let t = 0;
+  const a = actions(), s = drawStep(fakeDocument(), view(run(sam(), ans('know', 'Not yet'))), a, { now: () => (t += 1000) });
   fire(button(s.node, 'Next'), 'click');
   fire(button(s.node, 'Next'), 'click');
   assert.deepEqual(a.log, [['next']]);
@@ -240,4 +241,15 @@ test('done: the area is lit up, her closing lines, the keep card, and the ways o
   fire(button(node, 'Copy'), 'click');
   fire(button(node, 'Go through it again'), 'click');
   assert.deepEqual(a.log, [['copy', 'To help customers in a busy cafe, so that I can pay my own way.'], ['restart']]);
+});
+
+// From the branch review, 2026-11-25: the first guard reset before a real second tap could arrive.
+test('step: Next is ignored for a moment after the step is drawn, so a double tap cannot run through two steps', () => {
+  let t = 1000;
+  const a = actions(), s = drawStep(fakeDocument(), view(run(sam(), ans('know', 'Not yet'))), a, { now: () => t });
+  fire(button(s.node, 'Next'), 'click');
+  assert.deepEqual(a.log, [], 'too soon after drawing');
+  t += 400;
+  fire(button(s.node, 'Next'), 'click');
+  assert.deepEqual(a.log, [['next']]);
 });

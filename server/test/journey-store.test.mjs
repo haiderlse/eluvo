@@ -134,3 +134,32 @@ test('unsubscribe stops the telling, and one subscriber throwing does not stop t
   s.dispatch({ type: 'answer', area: 'pp', key: 'know', value: 'Not yet' });
   assert.deepEqual(seen, ['a', 'c', 'c']);
 });
+
+// From the branch review, 2026-11-25.
+test('a saved answer of the wrong kind (an object, a list holding anything but text) makes the saved journey unusable, not a broken screen', () => {
+  const withAnswer = (value) => JSON.stringify({ v: 1, created: 1, profile: { name: 'Sam', age: '18 to 25' }, areas: { pp: { step: 0, hist: [], started: true, done: false, doneAt: null, answers: { reasons: value } } } });
+  for (const bad of [{ a: 1 }, [1, 2], [['x']], [null]]) {
+    const storage = memory({ [KEY]: withAnswer(bad) });
+    assert.deepEqual(make(storage).get(), newJourney(7), JSON.stringify(bad));
+    assert.ok(storage.data.has(KEY + '.bad'));
+  }
+  for (const good of ['text', true, null, 3, ['a', 'b'], []]) assert.equal(make(memory({ [KEY]: withAnswer(good) })).get().profile.name, 'Sam', JSON.stringify(good));
+});
+
+test('a saved name longer than 40 characters is cut on the way in', () => {
+  const saved = JSON.stringify({ v: 1, created: 1, profile: { name: 'x'.repeat(5000), age: '18 to 25' }, areas: {} });
+  assert.equal(make(memory({ [KEY]: saved })).get().profile.name.length, 40);
+});
+
+test('reload() reads the storage again: answers cleared elsewhere are gone here too, and subscribers are told', () => {
+  const storage = memory(), s = make(storage);
+  s.dispatch(PROFILE);
+  let told = 0;
+  s.subscribe(() => { told += 1; });
+  storage.data.delete(KEY);   // what the More page's button, or another tab, does
+  s.reload();
+  assert.deepEqual(s.get(), newJourney(7));
+  assert.equal(told, 1);
+  s.reload();
+  assert.equal(told, 1, 'nothing changed, nobody told');
+});

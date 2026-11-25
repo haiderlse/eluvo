@@ -23,3 +23,6 @@ const page = createPage({
   now: () => Date.now(),
 });
 win.addEventListener('hashchange', () => page.render());
+// Answers cleared on the More page, or changed in another tab: a page brought back by Back must not show or re-save the old ones.
+win.addEventListener('pageshow', (e) => { if (e.persisted) page.reload(); });
+win.addEventListener('storage', () => page.reload());

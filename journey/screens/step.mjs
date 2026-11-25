@@ -7,9 +7,12 @@
 import { el, fill } from '../dom.mjs';
 import { drawBlock } from '../kinds.mjs';
 
+const SETTLE_MS = 400;
 const idOf = (b) => b.kind + ':' + (b.key ?? b.task ?? b.text ?? b.summary ?? '');
 
 export function drawStep(doc, first, actions, hooks = {}) {
+  const now = hooks.now || Date.now;
+  const drawnAt = now();            // Next is ignored for a moment after this: the second half of a double tap
   let view = first, sent = false;   // sent: Next was pressed and the page has not answered yet
   let drawn = [];                   // [{ id, node, update, input? }] in the order shown
 
@@ -24,9 +27,8 @@ export function drawStep(doc, first, actions, hooks = {}) {
   const next = el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: pressNext } });
 
   function pressNext() {
-    if (sent || !view.canNext) return;
+    if (sent || !view.canNext || now() - drawnAt < SETTLE_MS) return;
     sent = true;
-    Promise.resolve().then(() => { sent = false; });
     actions.next();
   }
 

@@ -9,7 +9,7 @@
 //   env.fetchJson(path) -> Promise<object|null>   the server's answer, or null when there is none
 //   env.now()
 import { el, fill, firstTag } from './dom.mjs';
-import { areaOf, viewStep } from './engine.mjs';
+import { areaOf, viewStep, tooYoung } from './engine.mjs';
 import { AREAS, DEFS } from './areas.mjs';
 import { createStore } from './store.mjs';
 import { parseRoute, formatRoute, settle } from './route.mjs';
@@ -80,7 +80,7 @@ export function createPage(env) {
     const view = viewStep(def, areaOf(store.get(), route.area), ctx());
     const key = 'step:' + view.stepId;
     if (shown && shown.key === key && shown.step) { shown.step.update(view); return; }
-    const step = drawStep(doc, view, stepActions(route.area), { stuck: soundsStuck, support: () => go(supportHref(route.area)) });
+    const step = drawStep(doc, view, stepActions(route.area), { stuck: soundsStuck, support: () => go(supportHref(route.area)), now: env.now });
     const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });
     frame(key, route.area, [warn, step.node]);
     shown.step = step;
@@ -98,7 +98,23 @@ export function createPage(env) {
   function render() {
     if (busy) return;
     busy = true;
-    try { draw(); } finally { busy = false; }
+    try { draw(); } catch (e) { rescue(); } finally { busy = false; }
+  }
+
+  // A screen could not be drawn (a saved answer this version cannot show). Never a blank page: the map, with a line
+  // saying so; and if even the map cannot be drawn, the way to support and to More, where the phone can be cleared.
+  function rescue() {
+    shown = null;
+    env.replace('#/');
+    env.setTitle(TITLES.home);
+    try {
+      frame('home', null, drawMap(doc, store.get(), { saving: store.saving(), go }));
+      said.textContent = 'That step could not be opened. Your other answers are still here.';
+    } catch (e) {
+      frame('stuck', null, [el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'Your map could not be opened' }),
+        el(doc, 'p', { class: 'jr-lede', text: 'Something saved on this phone could not be read. You can clear this phone’s answers under More and start again.' }),
+        el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: 'more.html#phone' } }, 'Open More'))]);
+    }
   }
 
   function draw() {
@@ -110,7 +126,7 @@ export function createPage(env) {
     if (route.name === 'step') { env.setTitle(DEFS[route.area].title); showStep(route); return; }
     env.setTitle(route.name === 'done' ? DEFS[route.area].title : TITLES[route.name]);
     if (route.name === 'done') showDone(route);
-    else if (route.name === 'support') frame('support', route.area, drawSupport(doc, { area: route.area, kim: { state: kim } }), false);
+    else if (route.name === 'support') frame('support', route.area, drawSupport(doc, { area: route.area, kim: { state: kim }, young: tooYoung(journey) }), false);
     else if (route.name === 'welcome') {
       frame('welcome', null, drawWelcome(doc, journey, {
         start: (name, age) => store.dispatch({ type: 'profile', name, age }),
@@ -129,5 +145,8 @@ export function createPage(env) {
     .then(([health, me]) => { kim = kimState(health, Boolean(me)); if (shown && shown.key === 'support') render(); })
     .catch(() => {});
 
-  return { render, store, areas: AREAS };
+  // The storage may have changed behind the page (cleared on More, another tab): read it again and draw.
+  const reload = () => { store.reload(); render(); };
+
+  return { render, reload, store, areas: AREAS };
 }

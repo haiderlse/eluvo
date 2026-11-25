@@ -11,7 +11,7 @@ const COMEFOR = ['Advice, or someone to talk to', 'Cheering them up', 'Fixing or
 const VERBS = ['Help', 'Support', 'Create', 'Teach', 'Protect', 'Fix', 'Connect', 'Build', 'Care for', 'Lead', 'Make'];
 
 const NOT_SURE = 'I’m not sure';
-const real = (list) => (list || []).filter((x) => x !== NOT_SURE);
+const real = (list) => (Array.isArray(list) ? list : []).filter((x) => x !== NOT_SURE);
 const custom = (a) => (a.useCustom && a.custom ? a.custom : '');
 
 export function purposeSentence(a) {

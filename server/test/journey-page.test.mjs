@@ -24,7 +24,7 @@ function memory(initial = {}) {
 function page({ hash = '', storage = memory(), health = null, me = false } = {}) {
   const doc = fakeDocument(), main = doc.createElement('main');
   const env = {
-    doc, main, storage, titles: [], copied: [], replaced: [], scrolled: 0, hash,
+    doc, main, storage, titles: [], copied: [], replaced: [], scrolled: 0, hash, clock: { t: 0, hold: false },
     getHash: () => env.hash,
     go(next) { env.hash = next; env.onHash(); },
     replace(next) { env.hash = next; env.replaced.push(next); },
@@ -32,7 +32,7 @@ function page({ hash = '', storage = memory(), health = null, me = false } = {})
     scrollTop: () => { env.scrolled += 1; },
     copy: async (t) => { env.copied.push(t); },
     fetchJson: async (url) => (url === '/api/health' ? health : url === '/api/me' ? (me ? { ok: true } : null) : null),
-    now: () => 5,
+    now: () => (env.clock.hold ? env.clock.t : (env.clock.t += 1000)),   // a second passes between any two things, unless held
   };
   env.page = createPage(env);
   env.onHash = () => env.page.render();
@@ -188,7 +188,7 @@ test('every screen but support itself has the Ask for support link, which rememb
   assert.equal(env.titles.at(-1), 'Support');
 });
 
-test('support is there for someone who has not started, and for someone aged 17 or under', () => {
+test('support is there for someone who has not started', () => {
   const env = page({ hash: '#/support' });
   assert.equal(h1(env), 'You don’t have to do this alone');
   assert.equal(byClass(env.main, 'jr-tel').length, 4);
@@ -344,4 +344,52 @@ test('a new screen puts focus on its heading, except the first one of a visit', 
   assert.equal(env.doc.activeElement.textContent, 'You don’t have to do this alone');
   env.go('#/');
   assert.equal(env.doc.activeElement.textContent, 'Hi Sam. Let’s light up your map.');
+});
+
+// From the branch review, 2026-11-25.
+test('answers cleared on the More page (or in another tab) are gone when the map is shown again: nothing is written back', () => {
+  const env = page();
+  begin(env);
+  env.go('#/pp/1');
+  tap(env, 'Not yet');
+  env.storage.data.delete(KEY);
+  env.page.reload();   // what main.mjs does when the page comes back from the browser's memory, or storage changes
+  assert.equal(h1(env), 'Hi, I’m your Eluvo guide.');
+  assert.equal(env.storage.data.has(KEY), false, 'the cleared answers were not saved again');
+});
+
+test('a saved answer the step cannot draw does not leave a blank page: the map opens and says so', () => {
+  const saved = { v: 1, created: 1, profile: { name: 'Sam', age: '18 to 25' }, areas: { pp: { step: 5, hist: [0, 1, 2, 3, 4], started: true, done: false, doneAt: null, answers: { know: 'Not yet', reasons: 'not a list', energy: 'x', help: 'y', comefor: 'z' } } } };
+  const env = page({ storage: memory({ [KEY]: JSON.stringify(saved) }), hash: '#/pp/2' });
+  assert.ok(byTag(env.main, 'h1')[0], 'something is on the page');
+  assert.doesNotThrow(() => env.go('#/pp/6'));
+  assert.doesNotThrow(() => env.go('#/'));
+  assert.equal(h1(env), 'Hi Sam. Let’s light up your map.');
+});
+
+test('someone who said 17 and under gets the helplines from Ask for support, and is not offered Kim or a booking', () => {
+  const env = page();
+  byTag(env.main, 'input')[0].value = 'Sam';
+  fire(byClass(env.main, 'jr-chip')[0], 'click');
+  fire(button(env.main, 'Let’s start'), 'click');
+  env.go('#/support');
+  assert.equal(byClass(env.main, 'jr-tel').length, 4);
+  assert.equal(byTag(env.main, 'a').some((a) => /quest\.html|person\.html|account/.test(a.getAttribute('href'))), false);
+  assert.ok(!/Talk to Kim now|Talk to a person/.test(env.main.textContent));
+});
+
+test('a second tap that lands on the next step’s Next button within a moment does not skip that step', () => {
+  const env = page();
+  begin(env);
+  env.go('#/pp/1');
+  tap(env, 'Not yet');
+  tap(env, 'Next');
+  env.clock.hold = true;   // no time passes: the same double tap
+  // step 2 is made complete already, as on a second walk through
+  env.page.store.dispatch({ type: 'answer', area: 'pp', key: 'reasons', value: ['Helping my family'] });
+  tap(env, 'Next');
+  assert.equal(env.hash, '#/pp/2', 'still on step 2');
+  env.clock.hold = false;
+  tap(env, 'Next');
+  assert.equal(env.hash, '#/pp/3');
 });

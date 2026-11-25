@@ -30,11 +30,12 @@ test('each helpline is a tap-to-call link with the spaces taken out of the numbe
   assert.deepEqual(tel.map((a) => a.textContent), ['Emergency000', 'Lifeline (24/7)13 11 14', 'Kids Helpline (up to age 25)1800 55 1800', 'headspace1800 650 890']);
 });
 
-test('Kim is said to be an AI, and the call link carries where the person was', () => {
+// Changed after the branch review, 2026-11-25: the call page does not read ?mode or ?from yet (plan 6), so the link
+// promises neither.
+test('Kim is said to be an AI, and the call link opens the call page', () => {
   const node = sheet('ready', 'pp');
   assert.match(node.textContent, /Kim is an AI\. She can listen and help you think\. She is not a counsellor or an emergency service\. She is modelled on Kim Ali’s coaching approach, and is not Kim herself\./);
-  assert.deepEqual(links(node).find(([t]) => t === 'Call Kim'), ['Call Kim', 'quest.html?mode=free&from=pp']);
-  assert.deepEqual(links(sheet('ready', null)).find(([t]) => t === 'Call Kim'), ['Call Kim', 'quest.html?mode=free']);
+  assert.deepEqual(links(node).find(([t]) => t === 'Call Kim'), ['Call Kim', 'quest.html']);
 });
 
 test('with accounts on and nobody signed in, the button says to sign in first', () => {
@@ -107,4 +108,11 @@ test('person.html: a page for young people under the People tab, with the bookin
   assert.ok(!/<script(?![^>]*src="app\.js")/.test(h), 'no script of its own');
   assert.ok(!/ style="/.test(h), 'no inline style');
   assert.ok(!/train|your method|playbook|waitlist/i.test(h), 'nothing aimed at coaches');
+});
+
+test('for someone aged 17 or under the sheet is the helplines and nothing else to tap but the way back', () => {
+  const node = drawSupport(fakeDocument(), { area: null, kim: { state: 'ready' }, young: true });
+  assert.equal(byClass(node, 'jr-tel').length, 4);
+  assert.deepEqual(byTag(node, 'h2').map((h) => h.textContent), ['If you’re not safe or need to talk now']);
+  assert.deepEqual(links(node).filter(([, href]) => !href.startsWith('tel:')), [['Back to where I was', '#/']]);
 });
