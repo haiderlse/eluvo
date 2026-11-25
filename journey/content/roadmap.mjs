@@ -4,7 +4,11 @@
 import { text, long, number, flag, choice, list, record, rows, table } from '../schema.mjs';
 import { dayKey, monthKey, weekStart } from '../dates.mjs';
 import { STATUSES, FIT, CHECKLIST, TIME_RANGE } from './roadmap-data.mjs';
-import { RESUME, shortTicket } from './resume.mjs';
+import { RESUME, shortTicket, resumeOf } from './resume.mjs';
+import { C_PLAIN } from './roadmap-data.mjs';
+import { answersOf } from '../engine.mjs';
+import { lc, listJoin, NOT_SURE } from '../text.mjs';
+import { topValues } from './values.mjs';
 
 export { shortTicket };
 
@@ -74,6 +78,43 @@ export function monthCounts(a, key, moments = arr(a.moments)) {
     moments: moments.filter((m) => monthKey(m.at) === key).length,
   };
 }
+
+// ---------- her starting wording for LinkedIn and the cover letter (trial lines 1124, 1125 and 1146) ----------
+const strings = (v) => arr(v).filter((x) => typeof x === 'string');
+const serExamples = (st) => [0, 1, 2].map((i) => ({ skill: st['ser' + i + 'skill'], ex: st['ser' + i + 'ex'], res: st['ser' + i + 'res'] })).filter((x) => typeof x.ex === 'string' && x.ex.trim());
+
+export function draftHeadline(rm, ctx) {
+  const st = answersOf(ctx, 'st'), R = resumeOf(rm, ctx);
+  // the industry up to its first comma, as she cuts it; none when there is none to name (wording change rm.linkedin.headline)
+  const industry = strings(rm.industries).filter((i) => i !== NOT_SURE).map((i) => lc(i).split(',')[0])[0];
+  const looking = ['Looking for', lc(rm.workType && rm.workType !== 'Any' ? rm.workType : 'casual'), industry, 'work'].filter(Boolean).join(' ') + (R.suburb ? ' in ' + R.suburb : '');
+  return [strings(rm.roles)[0] || 'Customer service', ...strings(st.tickets).filter((t) => t !== 'None yet').slice(0, 2).map(shortTicket), looking].join(' | ');
+}
+
+export function draftAbout(rm, ctx) {
+  const st = answersOf(ctx, 'st'), why = answersOf(ctx, 'pp').sentence, top = topValues(answersOf(ctx, 'vl')), R = resumeOf(rm, ctx);
+  const cs = strings(st.cs).filter((c) => c !== NOT_SURE);
+  return [
+    why ? 'What drives me: ' + why.replace(/^To /, 'I want to ') : '',
+    cs.length ? 'People know me as someone who ' + listJoin(cs.map((c) => lc(Object.hasOwn(C_PLAIN, c) ? C_PLAIN[c][0] : c))) + '.' : '',
+    R.skills.length ? 'My skills include ' + listJoin(R.skills.slice(0, 4).map(lc)) + '.' : '',
+    top.length ? 'I care about ' + listJoin(top.map(lc)) + '.' : '',
+    'I’m looking for ' + lc(strings(rm.roles)[0] || 'entry-level') + ' roles where I can learn and grow.',
+  ].filter(Boolean).join(' ');
+}
+
+export function draftCover(rm, ctx) {
+  const st = answersOf(ctx, 'st'), why = answersOf(ctx, 'pp').sentence, R = resumeOf(rm, ctx);
+  const examples = serExamples(st).slice(0, 2).map((x) => 'I have experience in ' + lc(x.skill || '') + '. ' + x.ex.trim() + (typeof x.res === 'string' && x.res.trim() ? ' ' + x.res.trim() : '')).join(' ');
+  return ['Dear Hiring Manager,', '',
+    'I’m writing to apply for the [role] position at [employer]. ' + (why ? 'I’m looking for work ' + lc(why.replace(/^To /, 'where I can ')) : 'I’m keen to start my working life with a team like yours.'), '',
+    examples || 'I bring [two examples of your skills].', '',
+    'I’m available to start [when] and would welcome the chance to talk with you. Thank you for considering my application.', '',
+    'Kind regards,', R.name || (ctx && ctx.name) || ''].join('\n');
+}
+// What LinkedIn and the cover letter hold as they stand: what is saved, over her starting wording.
+export const linkedinOf = (rm, ctx) => { const L = rm.linkedin || {}; return { ...L, headline: Object.hasOwn(L, 'headline') ? L.headline : draftHeadline(rm, ctx), about: Object.hasOwn(L, 'about') ? L.about : draftAbout(rm, ctx) }; };
+export const coverOf = (rm, ctx) => { const C = rm.cover || {}; return { ...C, text: Object.hasOwn(C, 'text') ? C.text : draftCover(rm, ctx) }; };
 
 const makeRoadmap = (resume) => ({
   id: 'rm',

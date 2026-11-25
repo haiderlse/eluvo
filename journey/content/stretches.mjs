@@ -166,6 +166,9 @@ const behindYes = (step) => ({
   complete: (a, ctx) => agreed(a) && step.complete(a, ctx),
 });
 
+// The voice they met, for the Roadmap: its name, what they call it, and their reply. null when none was met.
+export const metVoice = (a) => (met(a) ? { name: V(a).n, called: named(a), reply: a.reply || '' } : null);
+
 const title = (a) => V(a).n + (said(a.vname) ? ' (“' + a.vname.trim() + '”)' : '');
 
 export const stretches = {

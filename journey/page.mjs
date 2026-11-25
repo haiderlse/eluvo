@@ -21,7 +21,7 @@ import { drawMap, UNSAVED } from './screens/map.mjs';
 import { drawDone } from './screens/done.mjs';
 import { drawSupport, kimState, soundsStuck, soundsHeavy } from './screens/support.mjs';
 import { drawCertificate } from './screens/certificate.mjs';
-import { drawHub } from './roadmap/hub.mjs';
+import { drawHub } from './roadmap/all.mjs';
 import { daysOn } from './dates.mjs';
 
 const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate' };

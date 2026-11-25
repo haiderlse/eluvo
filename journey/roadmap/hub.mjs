@@ -68,5 +68,5 @@ export function drawHub(doc, first, actions, hooks = {}) {
   return { node, update(next) { view = next; head(); body(); }, focus() { title.focus(); } };
 }
 
-// The other tabs add themselves here (journey/roadmap/month.mjs and the rest).
+// The other tabs add themselves here (journey/roadmap/month.mjs and the rest); journey/roadmap/all.mjs loads them.
 export const addTab = (group, draw) => { DRAWERS[group] = draw; };

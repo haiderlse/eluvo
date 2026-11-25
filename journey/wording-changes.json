@@ -206,5 +206,21 @@
     "reason": "Each group of buttons needs a name for a screen reader; her own section titles are used.",
     "date": "2026-11-25",
     "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "rm.linkedin.headline",
+    "was": "Customer service | Looking for casual  work  /  … | Looking for casual i’m not sure work",
+    "now": "Customer service | Looking for casual work",
+    "reason": "With no industry picked her headline has a double space, and with \"I’m not sure\" it prints those words as the industry. The industry is left out when there is none to name. With an industry it reads as she wrote it.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "rm.linkedin.about",
+    "was": "What drives me: i want to help customers… / I’m looking for undefined roles where I can learn and grow.",
+    "now": "What drives me: I want to help customers… / I’m looking for entry-level roles where I can learn and grow.",
+    "reason": "Her code lower-cases the first letter of \"I want to\", and with no role picked prints \"undefined\" (an empty list is not missing, so her \"entry-level\" is never reached). Both are fixed; nothing else in the About changes.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
   }
 ]
