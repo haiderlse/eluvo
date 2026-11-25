@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { fakeDocument, all, byClass, byTag, fire, toHtml } from './helpers/fake-dom.mjs';
 import { el, svg } from '../../journey/dom.mjs';
 import { drawBlock } from '../../journey/kinds.mjs';
+import { screenText } from '../../journey/text.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -16,7 +17,7 @@ const modules = (dir = 'journey') => fs.readdirSync(path.join(ROOT, dir), { with
 
 function draw(block, hooks = {}) {
   const doc = fakeDocument(), answers = [];
-  const drawn = drawBlock(doc, block, (key, value) => answers.push([key, value]), hooks);
+  const drawn = drawBlock(doc, block, (key, value, at) => answers.push(at === undefined ? [key, value] : [key, value, at]), hooks);
   return { doc, answers, ...drawn };
 }
 const pressed = (node) => byTag(node, 'button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
@@ -233,4 +234,198 @@ test('chips: a tap never replaces the chips: the same buttons stay, and one a pe
   assert.deepEqual(after.map((b) => b.textContent), ['a', 'b', 'mine', 'I’m not sure']);
   assert.equal(after[0], before[0]);
   assert.equal(after[3], before[2], 'the ones already there are kept');
+});
+
+// ---------- plan 2: six more kinds, and what the first ones gained ----------
+const tapOn = (d, label) => fire(byTag(d.node, 'button').find((b) => b.textContent.startsWith(label)), 'click');
+
+test('picks: big buttons, each a name with what it means under it, any number pressed', () => {
+  const block = { kind: 'picks', key: 'coll', options: ['Love', 'Loyalty'], desc: { Love: 'Deep care', Loyalty: 'Sticking by people' }, value: ['Loyalty', 'Honesty'] };
+  const d = draw(block);
+  const buttons = byTag(d.node, 'button');
+  assert.deepEqual(buttons.map((b) => [b.className, b.getAttribute('aria-pressed'), byTag(b, 'small')[0].textContent]), [['jr-opt', 'false', 'Deep care'], ['jr-opt', 'true', 'Sticking by people']]);
+  tapOn(d, 'Love');
+  assert.deepEqual(d.answers.pop(), ['coll', ['Loyalty', 'Honesty', 'Love']], 'the rest of the list, picked elsewhere, is kept');
+  tapOn(d, 'Loyalty');
+  assert.deepEqual(d.answers.pop(), ['coll', ['Honesty']]);
+  d.update({ ...block, value: ['Love'] });
+  assert.deepEqual(byTag(d.node, 'button'), buttons, 'the same buttons');
+  assert.deepEqual(pressed(d.node).map((t) => t.slice(0, 4)), ['Love']);
+});
+
+test('picks at its max says so and sends nothing', () => {
+  const block = { kind: 'picks', key: 'short', options: ['a', 'b', 'c'], max: 2, value: ['a', 'b'] };
+  const d = draw(block);
+  tapOn(d, 'c');
+  assert.equal(d.answers.length, 0);
+  const hint = byClass(d.node, 'jr-hint')[0];
+  assert.deepEqual([hint.textContent, hint.getAttribute('role')], ['Up to 2. Unpick one first.', 'status']);
+  tapOn(d, 'a');
+  assert.deepEqual(d.answers.pop(), ['short', ['b']]);
+  assert.equal(hint.textContent, '');
+});
+
+test('picks: "I’m not sure" clears the others, and options that change keep the buttons already there', () => {
+  const block = { kind: 'picks', key: 'cs', options: ['Calm', 'Courage'], notSure: true, value: ['Calm'] };
+  const d = draw(block);
+  const calm = byTag(d.node, 'button')[0];
+  tapOn(d, 'I’m not sure');
+  assert.deepEqual(d.answers.pop(), ['cs', ['I’m not sure']]);
+  d.update({ ...block, options: ['Calm', 'Clarity'], value: ['Calm'] });
+  assert.deepEqual(byTag(d.node, 'button').map((b) => b.textContent), ['Calm', 'Clarity', 'I’m not sure']);
+  assert.equal(byTag(d.node, 'button')[0], calm);
+});
+
+test('picks under a summary counts what is picked in it', () => {
+  const block = { kind: 'picks', key: 'coll', summary: 'People and belonging', options: ['Love', 'Loyalty'], value: ['Loyalty', 'Honesty'] };
+  const d = draw(block);
+  assert.equal(d.node.tagName, 'details');
+  assert.equal(d.node.hasAttribute('open'), false);
+  const summary = byTag(d.node, 'summary')[0];
+  assert.equal(summary.textContent, 'People and belonging (1)');
+  d.update({ ...block, value: ['Loyalty', 'Love'] });
+  assert.equal(byTag(d.node, 'summary')[0], summary);
+  assert.equal(summary.textContent, 'People and belonging (2)');
+  d.update({ ...block, value: [] });
+  assert.equal(summary.textContent, 'People and belonging');
+});
+
+test('a chips block with other: false shows no chip for another block\'s answer; with a heading it is named by it; with at it says where', () => {
+  const block = { kind: 'chips', key: 'coll', at: 'Paid work', heading: 'Paid work, any kind', options: ['a', 'b'], other: false, value: ['b', 'zzz'] };
+  const d = draw(block);
+  assert.deepEqual(byClass(d.node, 'jr-chip').map((b) => b.textContent), ['a', 'b']);
+  assert.equal(byClass(d.node, 'jr-heading')[0].textContent, 'Paid work, any kind');
+  assert.equal(all(d.node, (e) => e.getAttribute('role') === 'group')[0].getAttribute('aria-label'), 'Paid work, any kind');
+  tapOn(d, 'a');
+  assert.deepEqual(d.answers.pop(), ['coll', ['b', 'zzz', 'a'], 'Paid work']);
+});
+
+test('choice: an option may carry its own value, and new options replace the buttons', () => {
+  const block = { kind: 'choice', key: 'q0', options: [['A thought', '', 'ot'], ['None of these', '', 'none']], value: 'none' };
+  const d = draw(block);
+  assert.deepEqual(pressed(d.node), ['None of these']);
+  tapOn(d, 'A thought');
+  assert.deepEqual(d.answers.pop(), ['q0', 'ot']);
+  d.update({ ...block, options: [['Other', '', 'x']], value: null });
+  assert.deepEqual(byTag(d.node, 'button').map((b) => b.textContent), ['Other']);
+});
+
+test('select: a labelled native select, with a first empty choice when it has a placeholder', () => {
+  const block = { kind: 'select', key: 'top', at: 1, label: '2.', options: ['Love', '<b>'], value: '<b>' };
+  const d = draw(block);
+  const select = byTag(d.node, 'select')[0], label = byTag(d.node, 'label')[0];
+  assert.equal(label.textContent, '2.');
+  assert.equal(label.getAttribute('for'), select.id);
+  assert.ok(select.id);
+  assert.deepEqual(byTag(select, 'option').map((o) => [o.getAttribute('value'), o.textContent]), [['Love', 'Love'], ['<b>', '<b>']]);
+  assert.equal(select.value, '<b>');
+  select.value = 'Love';
+  fire(select, 'change');
+  assert.deepEqual(d.answers.pop(), ['top', 'Love', 1]);
+  const other = draw({ kind: 'select', key: 'ser0skill', label: 'Skill', placeholder: 'Choose a skill', options: ['Driving'], value: '' });
+  assert.deepEqual(byTag(other.node, 'option').map((o) => [o.getAttribute('value'), o.textContent]), [['', 'Choose a skill'], ['Driving', 'Driving']]);
+  assert.notEqual(byTag(other.node, 'select')[0].id, select.id, 'two selects never share an id');
+  other.update({ kind: 'select', key: 'ser0skill', label: 'Skill', placeholder: 'Choose a skill', options: ['Driving', 'Planning'], value: 'Planning' });
+  assert.equal(byTag(other.node, 'option').length, 3);
+  assert.equal(byTag(other.node, 'select')[0].value, 'Planning');
+});
+
+test('suggest replaces the text and focuses the box', () => {
+  const focused = [];
+  const d = draw({ kind: 'suggest', key: 'phr', at: 'Love', options: ['to show up.', 'to belong.'] }, { focusKey: (k, where) => focused.push([k, where]) });
+  assert.deepEqual(byClass(d.node, 'jr-chip').map((b) => b.textContent), ['to show up.', 'to belong.']);
+  tapOn(d, 'to belong.');
+  assert.deepEqual(d.answers, [['phr', 'to belong.', 'Love']]);
+  assert.deepEqual(focused, [['phr', 'Love']]);
+});
+
+test('scale is ten buttons named 1 to 10 in a labelled group', () => {
+  const block = { kind: 'scale', key: 'g0sure', value: 6 };
+  const d = draw(block);
+  const group = all(d.node, (e) => e.getAttribute('role') === 'group')[0];
+  assert.equal(group.getAttribute('aria-label'), 'From 1 (Not at all) to 10 (Very)');
+  const buttons = byTag(group, 'button');
+  assert.deepEqual(buttons.map((b) => b.textContent), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+  assert.deepEqual(pressed(d.node), ['6']);
+  assert.deepEqual(byClass(d.node, 'jr-ends')[0].children.map((c) => c.textContent), ['Not at all', 'Very']);
+  fire(buttons[8], 'click');
+  assert.deepEqual(d.answers, [['g0sure', 9]]);
+  d.update({ ...block, value: 9 });
+  assert.deepEqual(pressed(d.node), ['9']);
+  assert.equal(byTag(d.node, 'button')[0], buttons[0]);
+  assert.equal(all(draw({ kind: 'scale', key: 'k', low: 'Low', high: 'High' }).node, (e) => e.getAttribute('role') === 'group')[0].getAttribute('aria-label'), 'From 1 (Low) to 10 (High)');
+});
+
+test('link: a text button that answers, or jumps', () => {
+  const jumps = [];
+  const a = draw({ kind: 'link', label: 'Too hard to choose, skip this one', key: 'pick', value: '' });
+  assert.equal(byTag(a.node, 'button')[0].className, 'jr-link');
+  tapOn(a, 'Too hard');
+  assert.deepEqual(a.answers, [['pick', '']]);
+  const b = draw({ kind: 'link', label: 'Make it smaller', jump: 'gl.goal' }, { jump: (to) => jumps.push(to) });
+  tapOn(b, 'Make it smaller');
+  assert.deepEqual([b.answers, jumps], [[], ['gl.goal']]);
+});
+
+test('copy: the text in a box and a button that hands it to the page', () => {
+  const copied = [];
+  const d = draw({ kind: 'copy', text: 'Hi! <b>', label: 'Copy message' }, { copy: (t) => copied.push(t) });
+  assert.equal(byClass(d.node, 'jr-copytext')[0].textContent, 'Hi! <b>');
+  tapOn(d, 'Copy message');
+  assert.deepEqual(copied, ['Hi! <b>']);
+});
+
+test('info with a lead shows it in bold first, with tone ok uses the positive look, and with live is a status line', () => {
+  const d = draw({ kind: 'info', lead: 'It says: ', text: '“Later.”' });
+  assert.equal(toHtml(d.node), '<p class="jr-note"><b>It says: </b>“Later.”</p>');
+  d.update({ kind: 'info', lead: 'It says: ', text: '“Now.”' });
+  assert.equal(d.node.textContent, 'It says: “Now.”');
+  assert.equal(draw({ kind: 'info', tone: 'ok', text: 'Yes' }).node.className, 'jr-note jr-ok');
+  const live = draw({ kind: 'info', live: true, text: 'Pair 1 of 3' });
+  assert.equal(live.node.getAttribute('role'), 'status');
+  live.update({ kind: 'info', live: true, text: 'Pair 2 of 3' });
+  assert.equal(live.node.textContent, 'Pair 2 of 3');
+});
+
+test('text: with at it says where, two boxes of one key never share an id, and a hint sits small under the box', () => {
+  const a = draw({ kind: 'text', key: 'phr', at: 'Love', label: 'Love: Deep care', hint: 'In your words', value: 'x' });
+  const b = draw({ kind: 'text', key: 'phr', at: 'Loyalty', label: 'Loyalty' });
+  const input = byTag(a.node, 'input')[0];
+  assert.notEqual(input.id, byTag(b.node, 'input')[0].id);
+  assert.equal(byTag(a.node, 'label')[0].getAttribute('for'), input.id);
+  assert.equal(byClass(a.node, 'jr-small')[0].textContent, 'In your words');
+  input.value = 'to show up';
+  fire(input, 'input');
+  assert.deepEqual(a.answers, [['phr', 'to show up', 'Love']]);
+});
+
+test('screenText writes each new kind as the table says', () => {
+  const view = { title: 'T', time: '', say: [], blocks: [
+    { kind: 'picks', key: 'coll', summary: 'People', options: ['Love', 'Loyalty'], desc: { Love: 'Deep care' }, value: ['Love', 'Other'] },
+    { kind: 'picks', key: 'short', options: ['a', 'b'], max: 6, notSure: true, value: ['a'] },
+    { kind: 'select', key: 'top', at: 0, label: '1.', options: ['Love'], value: 'Love' },
+    { kind: 'select', key: 's', label: 'Skill', placeholder: 'Choose a skill', options: ['x'], value: '' },
+    { kind: 'suggest', key: 'phr', options: ['a', 'b'] },
+    { kind: 'scale', key: 'sure', value: 4 }, { kind: 'scale', key: 'sure', low: 'Low', high: 'High' },
+    { kind: 'link', label: 'Previous moment' },
+    { kind: 'copy', text: 'Hi!', label: 'Copy message' },
+    { kind: 'info', lead: 'It says: ', text: 'x' },
+    { kind: 'chips', key: 'exp', heading: 'Sport', options: ['a'], other: false, value: ['a', 'elsewhere'] },
+    { kind: 'choice', key: 'q', options: [['Thought', '', 'ot'], ['Leader', 'sub', 'leader']], value: 'leader' },
+    { kind: 'text', key: 'k', label: 'L', hint: 'H', value: 'v' },
+  ], backLabel: 'Back', nextLabel: 'Next', canNext: true };
+  assert.equal(screenText(view), ['# T', '> People (1)', '[x] Love — Deep care', '[ ] Loyalty', '[x] a', '[ ] b', '[ ] I’m not sure', '(up to 6)', '1.: [Love]', 'Skill: [Choose a skill]', 'ideas: a | b',
+    '1 to 10: 4 (Not at all … Very)', '1 to 10:  (Low … High)', '[Previous moment]', 'copy: Hi!', 'i: It says: x', 'Sport', '[x] a', '( ) Thought', '(•) Leader — sub', 'L: v', '(H)', '[Back] [Next]', ''].join('\n'));
+});
+
+test('every class journey.css uses for the new kinds exists, and no rule sets a size under 44px for a button', () => {
+  const css = read('journey.css');
+  for (const sel of ['.jr-num', '.jr-select', '.jr-link', '.jr-acc summary']) {
+    const rule = new RegExp(sel.replace('.', '\\.') + '\\s*\\{([^}]*)\\}').exec(css);
+    assert.ok(rule, sel + ' has a rule');
+    const h = /min-height:\s*(\d+)px/.exec(rule[1]);
+    assert.ok(h && Number(h[1]) >= 44, sel + ': at least 44px tall');
+  }
+  for (const c of ['jr-acc', 'jr-scale', 'jr-ends', 'jr-heading', 'jr-ok', 'jr-copytext']) assert.match(css, new RegExp('\\.' + c + '\\b'), c);
+  for (const [, h] of css.matchAll(/min-height:\s*(\d+)px/g)) assert.ok(Number(h) === 0 || Number(h) >= 44, 'min-height ' + h);
 });

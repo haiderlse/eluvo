@@ -253,3 +253,65 @@ test('step: Next is ignored for a moment after the step is drawn, so a double ta
   fire(button(s.node, 'Next'), 'click');
   assert.deepEqual(a.log, [['next']]);
 });
+
+// ---------- plan 2: blocks that take each other's place ----------
+const stepView = (blocks, extra = {}) => ({ areaId: 'vl', areaTitle: 'Values', stepId: 'vl.compare', index: 6, total: 10, title: 'Compare them', time: '', say: [], blocks, canNext: false, nextLabel: 'Next', backLabel: 'Back', ...extra });
+const pair = (n, a, b) => [{ kind: 'info', id: 'count', live: true, text: 'Pair ' + n + ' of 3' }, { kind: 'choice', id: 'pair' + n, key: 'pick', options: [a, b] }, { kind: 'link', label: 'Skip', key: 'pick', value: '' }];
+
+test('step: a block is known by its id, or its kind, key and at; an at answer and a jump are handed to the page', () => {
+  const doc = fakeDocument(), log = [];
+  const acts = { answer: (...args) => log.push(['answer', ...args]), jump: (to) => log.push(['jump', to]), next() {}, back() {}, leave() {} };
+  const blocks = [{ kind: 'text', key: 'phr', at: 'Love', label: 'Love' }, { kind: 'text', key: 'phr', at: 'Loyalty', label: 'Loyalty' }, { kind: 'link', label: 'Make it smaller', jump: 'gl.goal' }];
+  const step = drawStep(doc, stepView(blocks), acts);
+  const boxes = byTag(step.node, 'input');
+  assert.equal(boxes.length, 2);
+  boxes[1].value = 'x';
+  fire(boxes[1], 'input');
+  fire(button(step.node, 'Make it smaller'), 'click');
+  assert.deepEqual(log, [['answer', 'phr', 'x', 'Loyalty'], ['jump', 'gl.goal']]);
+  step.update(stepView(blocks.map((b) => ({ ...b, value: 'y' }))));
+  assert.deepEqual(byTag(step.node, 'input'), boxes, 'both boxes are the same nodes');
+});
+
+test('step: when the focused block is replaced, focus moves to the block in its place; the status line stays and says the new count', () => {
+  const doc = fakeDocument();
+  let t = 0;
+  const step = drawStep(doc, stepView(pair(1, 'Love', 'Loyalty')), actions(), { now: () => t });
+  const status = all(step.node, (e) => e.getAttribute('role') === 'status' && e.className === 'jr-note')[0];
+  const first = button(step.node, 'Love');
+  first.focus();
+  t = 1000;
+  step.update(stepView(pair(2, 'Love', 'Honesty')));
+  assert.equal(doc.activeElement, button(step.node, 'Love'));
+  assert.notEqual(doc.activeElement, first, 'a new button, in the place of the one tapped');
+  assert.equal(all(step.node, (e) => e.getAttribute('role') === 'status' && e.className === 'jr-note')[0], status);
+  assert.equal(status.textContent, 'Pair 2 of 3');
+  // the last pair is answered: nothing takes the choice's place, so the next block (or the heading) gets focus
+  step.update(stepView([{ kind: 'info', id: 'count', live: true, text: 'All done.' }]));
+  assert.equal(doc.activeElement, byTag(step.node, 'h1')[0]);
+});
+
+test('step: focus stays where it is when the focused block is kept', () => {
+  const doc = fakeDocument();
+  const step = drawStep(doc, stepView(pair(1, 'Love', 'Loyalty')), actions());
+  const skip = button(step.node, 'Skip');
+  skip.focus();
+  step.update(stepView(pair(2, 'Love', 'Honesty')));
+  assert.equal(doc.activeElement, skip);
+});
+
+test('step: the second half of a double tap does not answer the choice that has just taken the first one\'s place', () => {
+  const doc = fakeDocument(), a = actions();
+  let t = 1000;
+  const step = drawStep(doc, stepView(pair(1, 'Love', 'Loyalty')), a, { now: () => t });
+  t = 2000;
+  fire(button(step.node, 'Love'), 'click');
+  assert.deepEqual(a.log, [['answer', 'pick', 'Love']], 'a choice drawn with the step answers at once');
+  step.update(stepView(pair(2, 'Love', 'Honesty')));
+  t = 2100;
+  fire(button(step.node, 'Love'), 'click');
+  assert.equal(a.log.length, 1, 'too soon: the same tap');
+  t = 2500;
+  fire(button(step.node, 'Love'), 'click');
+  assert.equal(a.log.length, 2);
+});

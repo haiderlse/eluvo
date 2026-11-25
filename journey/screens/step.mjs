@@ -2,13 +2,17 @@
 // Next. drawStep gives back the node, update(view) for the same step with newer answers, and focus().
 // update() never rebuilds what is already there: a block that stays keeps its node (so focus and the caret stay), a
 // block that no longer applies is taken out, and a new one is put in at its place.
-//   actions.answer(key, value) · actions.next() · actions.back() · actions.leave()
-//   hooks: handed on to the blocks (journey/kinds.mjs): ai(task), stuck(text), support()
-import { el, fill } from '../dom.mjs';
+//   actions.answer(key, value, at) · actions.jump(stepId) · actions.next() · actions.back() · actions.leave()
+//   hooks: handed on to the blocks (journey/kinds.mjs): ai(task), stuck(text), support(), copy(text)
+// A block is known by its id, or by its kind, key and at. When the block that holds focus is taken out (a pair is
+// answered and the next takes its place), focus goes to the block now there, never back to the top of the page.
+import { el, fill, firstControl, holds } from '../dom.mjs';
 import { drawBlock } from '../kinds.mjs';
 
 const SETTLE_MS = 400;
-const idOf = (b) => b.kind + ':' + (b.key ?? b.task ?? b.text ?? b.summary ?? '');
+const idOf = (b) => b.id || b.kind + ':' + (b.key ?? b.task ?? b.jump ?? b.text ?? b.summary ?? b.label ?? '') + (b.at === undefined ? '' : ':' + b.at);
+// A choice or a link drawn in place of another one: a tap on it straight away is the second half of a double tap.
+const TAPPED = new Set(['choice', 'link']);
 
 export function drawStep(doc, first, actions, hooks = {}) {
   const now = hooks.now || Date.now;
@@ -34,7 +38,12 @@ export function drawStep(doc, first, actions, hooks = {}) {
 
   const blockHooks = {
     ...hooks,
-    focusKey(key) { const found = drawn.find((d) => d.id === 'text:' + key); if (found && found.input) found.input.focus(); },
+    jump(to) { if (actions.jump) actions.jump(to); },
+    focusKey(key, at) { const found = drawn.find((d) => d.input && d.key === key && d.at === at); if (found) found.input.focus(); },
+  };
+  const answerer = (bornAt) => (key, value, at) => {
+    if (bornAt !== null && now() - bornAt < SETTLE_MS) return;
+    if (at === undefined) actions.answer(key, value); else actions.answer(key, value, at);
   };
 
   function head() {
@@ -57,26 +66,30 @@ export function drawStep(doc, first, actions, hooks = {}) {
     next.disabled = !view.canNext;
   }
 
-  // Bring the drawn blocks in line with the view's, touching only what changed.
-  function blocks() {
+  // Bring the drawn blocks in line with the view's, touching only what changed. first: the step is being drawn.
+  function blocks(first) {
     const wanted = view.blocks.map((b) => ({ id: idOf(b), block: b }));
     const keep = new Set(wanted.map((w) => w.id));
+    const focused = first ? -1 : drawn.findIndex((d) => holds(d.node, doc.activeElement));
+    const lost = focused >= 0 && !keep.has(drawn[focused].id);
     for (const d of drawn) if (!keep.has(d.id)) body.removeChild(d.node);
     const old = new Map(drawn.filter((d) => keep.has(d.id)).map((d) => [d.id, d]));
-    const now = wanted.map((w) => {
+    const next = wanted.map((w) => {
       const had = old.get(w.id);
       if (had) { had.update(w.block); return had; }
-      return { id: w.id, ...drawBlock(doc, w.block, (key, value) => actions.answer(key, value), blockHooks) };
+      const born = !first && TAPPED.has(w.block.kind) ? now() : null;
+      return { id: w.id, key: w.block.key, at: w.block.at, ...drawBlock(doc, w.block, answerer(born), blockHooks) };
     });
     // put each new node before the next one that was already there
-    for (let i = now.length - 1; i >= 0; i -= 1) {
-      if (!old.has(now[i].id)) body.insertBefore(now[i].node, i + 1 < now.length ? now[i + 1].node : null);
+    for (let i = next.length - 1; i >= 0; i -= 1) {
+      if (!old.has(next[i].id)) body.insertBefore(next[i].node, i + 1 < next.length ? next[i + 1].node : null);
     }
-    drawn = now;
+    drawn = next;
+    if (lost) ((focused < drawn.length && !old.has(drawn[focused].id) && firstControl(drawn[focused].node)) || title).focus();
   }
 
   head();
-  blocks();
+  blocks(true);
   const node = el(doc, 'div', { class: 'jr-step' },
     el(doc, 'div', { class: 'jr-head' }, el(doc, 'div', { class: 'jr-headrow' }, eyebrow, time), bar, title),
     el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'), bubbles),
@@ -89,7 +102,7 @@ export function drawStep(doc, first, actions, hooks = {}) {
   return {
     node,
     stepId: first.stepId,
-    update(nextView) { view = nextView; sent = false; head(); blocks(); },
+    update(nextView) { view = nextView; sent = false; head(); blocks(false); },
     focus() { title.focus(); },
   };
 }

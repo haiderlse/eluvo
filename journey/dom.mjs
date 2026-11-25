@@ -51,3 +51,19 @@ export function firstTag(node, tag) {
   }
   return null;
 }
+
+// Is this element the node, or somewhere under it?
+export function holds(node, target) {
+  if (!node || !target) return false;
+  if (node === target) return true;
+  return Array.from(node.childNodes || []).some((kid) => holds(kid, target));
+}
+
+// The first element under a node (the node included) that a person can press or type in, or null.
+export function firstControl(node) {
+  for (const tag of ['button', 'input', 'textarea', 'select']) {
+    const found = firstTag(node, tag);
+    if (found) return found;
+  }
+  return null;
+}

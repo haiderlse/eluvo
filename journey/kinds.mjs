@@ -8,45 +8,43 @@
 import { el, fill } from './dom.mjs';
 import { LIMITS } from './engine.mjs';
 import { NOT_SURE, OTHER_HINT, chipOptions } from './text.mjs';
+import { asList, atLimit, button, fieldId, send, toggled } from './kinds-base.mjs';
+import { MORE } from './kinds-more.mjs';
 
 export const STUCK_LINE = 'That’s okay. You can skip this one, pick “I’m not sure”, or ask for support.';
-const asList = (value) => (Array.isArray(value) ? value : value == null || value === '' ? [] : [value]);
-const button = (doc, cls, label, onClick, attrs = {}) => el(doc, 'button', { class: cls, attrs: { type: 'button', ...attrs }, on: { click: onClick } }, label);
+
+// An option is a label, or [label, a smaller second line, the value to answer with (the label when there is none)].
+const parts = (o) => { const [label, sub, value] = Array.isArray(o) ? o : [o]; return { label, sub, value: value === undefined ? label : value }; };
 
 function choice(doc, first, onAnswer) {
-  let block = first;
+  let block = first, buttons = [], listed = null;
   const node = el(doc, 'div', { class: 'jr-opts', attrs: { role: 'group', 'aria-label': block.label || 'Choose one' } });
-  const buttons = block.options.map((o) => {
-    const [label, sub] = Array.isArray(o) ? o : [o];
-    const b = button(doc, 'jr-opt', label, () => onAnswer(block.key, label));
-    if (sub) b.appendChild(el(doc, 'small', { text: sub }));
-    b.label = label;
-    node.appendChild(b);
-    return b;
-  });
-  const sync = () => { for (const b of buttons) b.setAttribute('aria-pressed', String(block.value === b.label)); };
+  const sync = () => {
+    if (JSON.stringify(block.options) !== listed) {
+      listed = JSON.stringify(block.options);
+      buttons = block.options.map((o) => {
+        const { label, sub, value } = parts(o);
+        const b = button(doc, 'jr-opt', label, () => send(onAnswer, block, value));
+        if (sub) b.appendChild(el(doc, 'small', { text: sub }));
+        b.answers = value;
+        return b;
+      });
+      fill(doc, node, buttons);
+    }
+    for (const b of buttons) b.setAttribute('aria-pressed', String(block.value === b.answers));
+  };
   sync();
   return { node, update(next) { block = next; sync(); } };
 }
 
-// What a tap on a chip makes of the answer.
-function toggled(block, label) {
-  if (block.single) return block.value === label ? null : label;
-  const now = asList(block.value);
-  if (label === NOT_SURE) return now.includes(NOT_SURE) ? [] : [NOT_SURE];
-  const rest = now.filter((v) => v !== NOT_SURE);
-  if (rest.includes(label)) return rest.filter((v) => v !== label);
-  return block.max && rest.length >= block.max ? undefined : [...rest, label];   // undefined: at the limit
-}
-
 function chips(doc, first, onAnswer) {
   let block = first;
-  const group = el(doc, 'div', { class: 'jr-chips', attrs: { role: 'group', 'aria-label': block.label || 'Choose' } });
+  const group = el(doc, 'div', { class: 'jr-chips', attrs: { role: 'group', 'aria-label': block.heading || block.label || 'Choose' } });
   const hint = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'status' } });
   const tap = (label) => {
     const value = toggled(block, label);
-    hint.textContent = value === undefined ? 'Up to ' + block.max + '. Unpick one first.' : '';
-    if (value !== undefined) onAnswer(block.key, value);
+    hint.textContent = value === undefined ? atLimit(block) : '';
+    if (value !== undefined) send(onAnswer, block, value);
   };
   // The buttons are kept by label: a tap changes aria-pressed and nothing else, so focus stays on the chip tapped.
   const made = new Map();
@@ -61,7 +59,7 @@ function chips(doc, first, onAnswer) {
     if (options.join('\n') !== listed) { listed = options.join('\n'); fill(doc, group, options.map(chip)); }
   };
   sync();
-  const node = el(doc, 'div', { class: 'jr-stack' }, group);
+  const node = el(doc, 'div', { class: 'jr-stack' }, block.heading ? el(doc, 'b', { class: 'jr-heading', text: block.heading }) : null, group);
   if (block.other !== false) {
     const input = el(doc, 'input', { class: 'jr-input', attrs: { type: 'text', maxlength: LIMITS.text, placeholder: OTHER_HINT, 'aria-label': 'Something else' } });
     const addOwn = () => {
@@ -78,14 +76,15 @@ function chips(doc, first, onAnswer) {
 }
 
 function text(doc, first, onAnswer, hooks) {
-  const id = 'jr-' + first.key;
+  const id = fieldId(first);
   const input = el(doc, first.multi ? 'textarea' : 'input', {
     class: 'jr-input',
     attrs: { id, type: first.multi ? null : 'text', maxlength: first.multi ? LIMITS.long : LIMITS.text, placeholder: first.placeholder || null, rows: first.multi ? 4 : null },
   });
   input.value = first.value || '';
-  input.addEventListener('input', () => onAnswer(first.key, input.value));
-  const node = el(doc, 'div', { class: 'jr-field' }, el(doc, 'label', { attrs: { for: id }, text: first.label }), input);
+  input.addEventListener('input', () => send(onAnswer, first, input.value));
+  const node = el(doc, 'div', { class: 'jr-field' }, el(doc, 'label', { attrs: { for: id }, text: first.label }), input,
+    first.hint ? el(doc, 'p', { class: 'jr-small', text: first.hint }) : null);
   // "I don't know" in the box: when they leave it, quietly offer the easier ways and support (hooks.stuck, hooks.support).
   let stuck = null;
   input.addEventListener('blur', () => {
@@ -130,9 +129,16 @@ function ai(doc, first, onAnswer, hooks) {
   return { node, update() {} };
 }
 
+// A note. lead: its first words, in bold. tone 'ok': the positive look. live: a status line, read out when it changes.
+function info(doc, first) {
+  const node = el(doc, 'p', { class: first.tone === 'ok' ? 'jr-note jr-ok' : 'jr-note', attrs: { role: first.live ? 'status' : null } },
+    first.lead ? el(doc, 'b', { text: first.lead }) : null, first.text);
+  let shown = first.text;
+  return { node, update(next) { if (next.text !== shown) { shown = next.text; fill(doc, node, next.lead ? el(doc, 'b', { text: next.lead }) : null, next.text); } } };
+}
+
 const KINDS = {
-  choice, chips, text, sentence, details, starters, ai,
-  info: plain('p', 'jr-note'),
+  ...MORE, choice, chips, text, sentence, details, starters, ai, info,
   label: plain('p', (b) => (b.small ? 'jr-small' : 'jr-q')),
 };
 

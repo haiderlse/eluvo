@@ -100,3 +100,16 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 /* ---------- the page frame ---------- */
 .jr-top{display:flex;justify-content:flex-end}
 .jr-support{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:2px solid var(--app-plum);border-radius:999px;background:#fff;color:var(--app-plum);font:700 15.5px/1.2 var(--app-text);text-decoration:none}
+
+/* ---------- the kinds her later areas use: lists under a heading, a scale, a pick-from-a-list, text to copy ---------- */
+.jr-heading{display:block;font-weight:700;font-size:15.5px}
+.jr-ok{background:#fff;border:2px solid var(--app-gold)}
+.jr-acc{border:1px solid var(--app-line);border-radius:14px;background:#fff;padding:0 12px}
+.jr-acc[open]{padding-bottom:12px}
+.jr-acc summary{min-height:52px;display:flex;align-items:center;font-weight:700;font-size:17px;cursor:pointer}
+.jr-select{min-height:48px;appearance:auto}
+.jr-scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.jr-num{min-height:48px;border:2px solid var(--app-line);border-radius:12px;background:#fff;color:var(--app-ink);font:700 17px/1 var(--app-text);font-variant-numeric:tabular-nums;cursor:pointer}
+.jr-num[aria-pressed="true"]{border-color:var(--app-plum);background:var(--app-plum);color:#fff}
+.jr-ends{display:flex;justify-content:space-between;gap:12px;font-size:14.5px;color:var(--app-slate)}
+.jr-copytext{margin:0;padding:12px 14px;border:1px dashed var(--app-lilac);border-radius:14px;background:#fff;font-size:15.5px;overflow-wrap:anywhere}
