@@ -1,0 +1,23 @@
+// The map page's own script: hands the browser to journey/page.mjs. Nothing else lives here.
+import { createPage } from './page.mjs';
+
+const win = window, doc = document;
+const base = typeof win.ELUVO_API === 'string' && win.location.protocol !== 'file:' ? win.ELUVO_API.replace(/\/+$/, '') : null;
+let storage = null;
+try { storage = win.localStorage; } catch (e) { storage = null; }
+
+const page = createPage({
+  doc,
+  main: doc.getElementById('main'),
+  storage,
+  getHash: () => win.location.hash,
+  go: (hash) => { if (win.location.hash === hash) page.render(); else win.location.hash = hash; },
+  replace: (hash) => win.history.replaceState(null, '', hash),
+  setTitle: (text) => { if (win.EluvoApp) win.EluvoApp.setTitle(text); doc.title = text + ' · Eluvo'; },
+  scrollTop: () => win.scrollTo(0, 0),
+  copy: (text) => win.navigator.clipboard.writeText(text),
+  fetchJson: (path) => (base === null ? Promise.resolve(null)
+    : win.fetch(base + path, { cache: 'no-store', credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
+  now: () => Date.now(),
+});
+win.addEventListener('hashchange', () => page.render());

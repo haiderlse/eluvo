@@ -4,7 +4,7 @@
   "short_name": "Eluvo",
   "description": "Elevating lives. Call an AI professional about your working life, or talk to a person.",
   "lang": "en-AU",
-  "start_url": "quest.html",
+  "start_url": "index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
@@ -17,6 +17,7 @@
     { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
+    { "name": "My map", "short_name": "Map", "url": "index.html" },
     { "name": "Call an AI professional", "short_name": "Call Kim", "url": "quest.html" },
     { "name": "Talk to a professional", "short_name": "Professionals", "url": "coaches.html" }
   ]

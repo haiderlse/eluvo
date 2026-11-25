@@ -95,3 +95,7 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 @keyframes jr-pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
 @media (prefers-reduced-motion: reduce){.jr-lit{animation:none}}
 @media (max-width:340px){.jr-title{font-size:23px}.jr-guide{grid-template-columns:1fr}.jr-avatar{display:none}}
+
+/* ---------- the page frame ---------- */
+.jr-top{display:flex;justify-content:flex-end}
+.jr-support{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:2px solid var(--app-plum);border-radius:999px;background:#fff;color:var(--app-plum);font:700 15.5px/1.2 var(--app-text);text-decoration:none}

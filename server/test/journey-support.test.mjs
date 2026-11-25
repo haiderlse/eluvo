@@ -32,7 +32,7 @@ test('each helpline is a tap-to-call link with the spaces taken out of the numbe
 
 test('Kim is said to be an AI, and the call link carries where the person was', () => {
   const node = sheet('ready', 'pp');
-  assert.match(node.textContent, /Kim is an AI\. She can listen and help you think\. She is not a counsellor or an emergency service\./);
+  assert.match(node.textContent, /Kim is an AI\. She can listen and help you think\. She is not a counsellor or an emergency service\. She is modelled on Kim Ali’s coaching approach, and is not Kim herself\./);
   assert.deepEqual(links(node).find(([t]) => t === 'Call Kim'), ['Call Kim', 'quest.html?mode=free&from=pp']);
   assert.deepEqual(links(sheet('ready', null)).find(([t]) => t === 'Call Kim'), ['Call Kim', 'quest.html?mode=free']);
 });

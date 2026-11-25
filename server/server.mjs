@@ -388,7 +388,7 @@ function serveThumb(req, res, pathname) {
 
 // ---------- the site's own files ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".wasm": "application/wasm", ".onnx": "application/octet-stream", ".mjs": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json; charset=utf-8" };
-const PRIVATE = new Set(["server", "tools", "node_modules"]);
+const PRIVATE = new Set(["server", "tools", "node_modules", "docs"]);   // docs: designs, plans and sources, never part of the site
 const ACCOUNT_PAGE_HEADERS = {
   "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   "referrer-policy": "no-referrer",

@@ -1,0 +1,125 @@
+// The map page: the screens, wired to the store, the address and what the server says about Kim. Everything the page
+// needs from the browser is handed in (env), so this file runs in the tests as it does in the page.
+//   env.doc, env.main            the document, and the <main> the screens are drawn into
+//   env.storage                  localStorage (or null)
+//   env.getHash() / env.go(hash) / env.replace(hash)   the address after #: read it, move to one, put it right in place
+//   env.setTitle(text)           the top bar's title
+//   env.scrollTop()              back to the top of the page, on a new screen
+//   env.copy(text) -> Promise    the clipboard
+//   env.fetchJson(path) -> Promise<object|null>   the server's answer, or null when there is none
+//   env.now()
+import { el, fill } from './dom.mjs';
+import { areaOf, viewStep } from './engine.mjs';
+import { AREAS, DEFS } from './areas.mjs';
+import { createStore } from './store.mjs';
+import { parseRoute, formatRoute, settle } from './route.mjs';
+import { drawWelcome } from './screens/welcome.mjs';
+import { drawStep } from './screens/step.mjs';
+import { drawMap, UNSAVED } from './screens/map.mjs';
+import { drawDone } from './screens/done.mjs';
+import { drawSupport, kimState, soundsStuck } from './screens/support.mjs';
+
+const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support' };
+
+export function createPage(env) {
+  const { doc, main } = env;
+  const store = createStore({ storage: env.storage, defs: DEFS, now: env.now });
+  let kim = 'off';
+  let busy = false;      // a change is being made or drawn: the store's own notice must not draw again
+  let shown = null;      // { key, step? }: what is on screen, so the same step is updated and not redrawn
+  const said = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'status' } });
+
+  const ctx = () => ({ name: store.get().profile.name, guide: false });
+  const go = (route) => env.go(typeof route === 'string' ? route : formatRoute(route));
+  const supportHref = (area) => formatRoute({ name: 'support', area: area || null });
+
+  function frame(key, area, screen, withSupport = true) {
+    shown = { key };
+    fill(doc, main, el(doc, 'div', { class: 'app-pad jr-page' },
+      withSupport ? el(doc, 'div', { class: 'jr-top' }, el(doc, 'a', { class: 'jr-support', attrs: { href: supportHref(area) } }, 'Ask for support')) : null,
+      screen, said));
+    said.textContent = '';
+    env.scrollTop();
+  }
+
+  // A change that also moves the address: the screen is drawn once, by the move, not by the change before it (the
+  // address still names the old step then, and following it would undo the change).
+  function moving(change) {
+    busy = true;
+    try { return change(); } finally { busy = false; }
+  }
+
+  function stepActions(areaId) {
+    const act = (type, extra = {}) => store.dispatch({ type, area: areaId, ...extra });
+    return {
+      answer: (key, value) => act('answer', { key, value }),
+      next() {
+        const before = store.get(), was = areaOf(before, areaId);
+        const now = areaOf(moving(() => act('next')), areaId);
+        if (store.get() === before) return;
+        go(now.step === was.step ? { name: 'done', area: areaId } : { name: 'step', area: areaId, step: now.step });
+      },
+      back() {
+        if (!areaOf(store.get(), areaId).hist.length) { go({ name: 'home' }); return; }
+        go({ name: 'step', area: areaId, step: areaOf(moving(() => act('back')), areaId).step });
+      },
+      leave: () => go({ name: 'home' }),
+    };
+  }
+
+  function showStep(route) {
+    const def = DEFS[route.area];
+    store.dispatch({ type: 'start', area: route.area });
+    store.dispatch({ type: 'goto', area: route.area, step: route.step });
+    const view = viewStep(def, areaOf(store.get(), route.area), ctx());
+    const key = 'step:' + view.stepId;
+    if (shown && shown.key === key && shown.step) { shown.step.update(view); return; }
+    const step = drawStep(doc, view, stepActions(route.area), { stuck: soundsStuck, support: () => go(supportHref(route.area)) });
+    const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });
+    frame(key, route.area, [warn, step.node]);
+    shown.step = step;
+    step.focus();
+  }
+
+  function showDone(route) {
+    const def = DEFS[route.area];
+    frame('done:' + route.area, route.area, drawDone(doc, def, areaOf(store.get(), route.area), ctx(), {
+      copy: (text) => env.copy(text).then(() => { said.textContent = 'Copied'; }, () => { said.textContent = 'Select the text and copy it yourself.'; }),
+      restart() { moving(() => store.dispatch({ type: 'restart', area: route.area })); go({ name: 'step', area: route.area, step: 0 }); },
+    }));
+  }
+
+  function render() {
+    if (busy) return;
+    busy = true;
+    try { draw(); } finally { busy = false; }
+  }
+
+  function draw() {
+    const journey = store.get();
+    const asked = parseRoute(env.getHash());
+    const route = settle(asked, journey, DEFS);
+    const address = formatRoute(route);
+    if (env.getHash() !== address) env.replace(address);
+    if (route.name === 'step') { env.setTitle(DEFS[route.area].title); showStep(route); return; }
+    env.setTitle(route.name === 'done' ? DEFS[route.area].title : TITLES[route.name]);
+    if (route.name === 'done') showDone(route);
+    else if (route.name === 'support') frame('support', route.area, drawSupport(doc, { area: route.area, kim: { state: kim } }), false);
+    else if (route.name === 'welcome') {
+      frame('welcome', null, drawWelcome(doc, journey, {
+        start: (name, age) => store.dispatch({ type: 'profile', name, age }),
+        wrongAge: () => store.dispatch({ type: 'profile', name: journey.profile.name, age: '' }),
+      }));
+    } else frame('home', null, drawMap(doc, journey, { saving: store.saving(), go }));
+  }
+
+  store.subscribe(() => render());
+  render();
+
+  // What the server says about Kim, once: until it answers (or if it never does), she is not offered.
+  Promise.all([env.fetchJson('/api/health'), env.fetchJson('/api/me')])
+    .then(([health, me]) => { kim = kimState(health, Boolean(me)); if (shown && shown.key === 'support') render(); })
+    .catch(() => {});
+
+  return { render, store, areas: AREAS };
+}

@@ -7,11 +7,11 @@
 // and anything on another origin. Those requests are left alone, so they always go to the network. WebSockets and
 // WebRTC never pass through a service worker at all.
 // VERSION is a hash of the shell's files, stamped by tools/build-site.mjs: a release replaces the old cache.
-const VERSION = '075e5b333004';
-const SHELL = ['index.html', 'quest.html', 'coaches.html', 'providers.html', 'more.html', 'offline.html', 'app.css', 'app.js', 'manifest.webmanifest', 'favicon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'kim-avatar.jpg'];
+const VERSION = 'afb4113906b7';
+const SHELL = ['index.html', 'quest.html', 'coaches.html', 'providers.html', 'more.html', 'offline.html', 'app.css', 'app.js', 'manifest.webmanifest', 'favicon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'kim-avatar.jpg', 'person.html', 'about.html', 'journey.css', 'journey/areas.mjs', 'journey/clear-main.mjs', 'journey/clear.mjs', 'journey/content/purpose.mjs', 'journey/content/voices.mjs', 'journey/dom.mjs', 'journey/engine.mjs', 'journey/kinds.mjs', 'journey/main.mjs', 'journey/page.mjs', 'journey/route.mjs', 'journey/screens/done.mjs', 'journey/screens/map.mjs', 'journey/screens/step.mjs', 'journey/screens/support.mjs', 'journey/screens/welcome.mjs', 'journey/store.mjs', 'journey/text.mjs'];
 const PREFIX = 'eluvo-shell-', CACHE = PREFIX + VERSION;
 const NEVER = /(^|\/)(api|account|avatar|live|vendor|server|tools)(\/|$)/;   // whole folders the worker stays out of
-const KEPT = /\.(html|css|js|png|jpg|jpeg|svg|webp|ico|webmanifest)$/;   // the only kinds of file it keeps
+const KEPT = /\.(html|css|js|mjs|png|jpg|jpeg|svg|webp|ico|webmanifest)$/;   // the only kinds of file it keeps
 const MEDIA = { audio: 1, video: 1, track: 1 };
 
 const PAGES = SHELL.filter((f) => f.endsWith('.html'));   // the only pages it keeps

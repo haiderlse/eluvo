@@ -4,7 +4,7 @@
 import { el } from '../dom.mjs';
 
 export const HELPLINES = Object.freeze([['Emergency', '000'], ['Lifeline (24/7)', '13 11 14'], ['Kids Helpline (up to age 25)', '1800 55 1800'], ['headspace', '1800 650 890']]);
-export const KIM_IS = 'Kim is an AI. She can listen and help you think. She is not a counsellor or an emergency service.';
+export const KIM_IS = 'Kim is an AI. She can listen and help you think. She is not a counsellor or an emergency service. She is modelled on Kim Ali’s coaching approach, and is not Kim herself.';
 
 // Can Kim take a call right now, for this person? health: what /api/health said (or null); signedIn: /api/me answered.
 export function kimState(health, signedIn) {

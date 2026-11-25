@@ -3,7 +3,7 @@
 // update() never rebuilds what is already there: a block that stays keeps its node (so focus and the caret stay), a
 // block that no longer applies is taken out, and a new one is put in at its place.
 //   actions.answer(key, value) · actions.next() · actions.back() · actions.leave()
-//   hooks.ai(task): the AI button (only drawn when the view has an ai block)
+//   hooks: handed on to the blocks (journey/kinds.mjs): ai(task), stuck(text), support()
 import { el, fill } from '../dom.mjs';
 import { drawBlock } from '../kinds.mjs';
 
@@ -31,7 +31,7 @@ export function drawStep(doc, first, actions, hooks = {}) {
   }
 
   const blockHooks = {
-    ai: hooks.ai,
+    ...hooks,
     focusKey(key) { const found = drawn.find((d) => d.id === 'text:' + key); if (found && found.input) found.input.focus(); },
   };
 

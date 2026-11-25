@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const PAGES = { 'index.html': 'home', 'quest.html': 'ai', 'coaches.html': 'pros', 'providers.html': 'more', 'more.html': 'more', 'offline.html': '' };
+// 2026-11-25: the map became the home page (index.html); what Home held is about.html under More; person.html is new.
+const PAGES = { 'index.html': 'home', 'quest.html': 'ai', 'coaches.html': 'pros', 'providers.html': 'more', 'more.html': 'more', 'offline.html': '', 'about.html': 'more', 'person.html': 'pros' };
 
 // ---------- the pages ----------
 test('every page is in the shell: app.css, the top bar and app.js first in the body, the manifest, and a body that says which tab it is', () => {
@@ -52,12 +53,14 @@ test('every page carries the identical top bar and tab bar, written by tools/bui
   }
 });
 
-test('the tab bar is four real links, the AI professional first, with inline icons; the top bar is a skip link and the logo', () => {
+// Changed on purpose 2026-11-25: the journey is the spine of the app, so the map is the first tab, and the tabs are
+// named Map, Kim, People, More (design 2026-11-25-journey-design.md, section 5). Was: AI professional, Home, Professionals, More.
+test('the tab bar is four real links, the map first, with inline icons; the top bar is a skip link and the logo', () => {
   const top = part(SNIPPET, 'top'), tabs = part(SNIPPET, 'tabs');
   assert.match(top, /<a class="app-skip" href="#main">Skip to content<\/a>\s*<header class="app-top"><a class="app-logo" href="index\.html" aria-label="Eluvo home"><svg [^>]*aria-hidden="true"[\s\S]*<\/svg><span>eluvo<\/span><\/a><p class="app-title"><\/p><\/header>/);
   assert.match(tabs, /<nav class="app-tabs" aria-label="Sections">/);
   const links = [...tabs.matchAll(/<a class="app-tab" href="([a-z]+\.html)" data-tab="([a-z]+)"><svg [^>]*aria-hidden="true" focusable="false">[\s\S]*?<\/svg><span>([^<]+)<\/span><\/a>/g)].map((m) => m.slice(1));
-  assert.deepEqual(links, [['quest.html', 'ai', 'AI professional'], ['index.html', 'home', 'Home'], ['coaches.html', 'pros', 'Professionals'], ['more.html', 'more', 'More']]);
+  assert.deepEqual(links, [['index.html', 'home', 'Map'], ['quest.html', 'ai', 'Kim'], ['coaches.html', 'pros', 'People'], ['more.html', 'more', 'More']]);
   assert.ok(!/<script|aria-current/.test(top + tabs), 'no script, and no page is marked in the shared snippet');
   // with no JavaScript the page's own tab still looks current: the styles read the body's data-page
   const css = read('app.css');
@@ -133,8 +136,9 @@ test('the installed app has no dead ends: no link to the brand guide from Home o
   for (const f of [...Object.keys(PAGES), 'README.md', 'brand-guide.html', 'sw.js', 'app.js', 'manifest.webmanifest']) assert.ok(!read(f).includes('quest-preview'), f);
 });
 
-test('Home gives the iPhone steps once; on an iPhone the script opens them (the Install button is hidden there)', () => {
-  const h = read('index.html');
+// Changed on purpose 2026-11-25: the install steps moved with the rest of the old Home page to about.html.
+test('About gives the iPhone steps once; on an iPhone the script opens them (the Install button is hidden there)', () => {
+  const h = read('about.html');
   assert.equal(h.split('class="steps-ios"').length - 1, 1, 'one list of steps');
   assert.equal(h.split('Choose “Add to Home Screen”').length - 1, 1);
   assert.match(h, /<\/div>\s*<details data-install-steps>\s*<summary>On iPhone or iPad<\/summary>\s*<ol class="steps-ios">/, 'outside the part an iPhone hides');
@@ -180,10 +184,11 @@ test('app.css: a 430 px column, 44 px targets, safe areas, a phone frame on wide
 // ---------- the manifest ----------
 function pngSize(f) { const b = fs.readFileSync(path.join(ROOT, f)); assert.equal(b.toString('latin1', 1, 4), 'PNG', f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; }
 
-test('the manifest makes the site installable, and the installed app opens on Kim\'s screen', () => {
+// Changed on purpose 2026-11-25: the installed app opens on the map, not on Kim's screen ("the app is Kim" no longer holds).
+test('the manifest makes the site installable, and the installed app opens on the map', () => {
   const m = JSON.parse(read('manifest.webmanifest'));
   assert.equal(m.name, 'Eluvo'); assert.equal(m.short_name, 'Eluvo');
-  assert.equal(m.start_url, 'quest.html');   // "the app is Kim"
+  assert.equal(m.start_url, 'index.html');
   assert.equal(m.scope, './');
   assert.equal(m.display, 'standalone');
   assert.equal(m.theme_color, '#3B2E6B'); assert.equal(m.background_color, '#FBF9F5');

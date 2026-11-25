@@ -56,7 +56,10 @@ test('Kim is the only avatar and the only persona, and no page offers a choice o
 
 test('wherever a page names Kim as the AI, it says she is an AI and not Kim herself', () => {
   assert.match(read('quest.html'), /Kim is an AI professional, modelled on Kim’s coaching approach\. She is not Kim herself, and not a person\./);
+  // 2026-11-25: the tile that says this moved with the old Home page to about.html; the map page says it where it names Kim
+  assert.match(read('about.html'), /Kim is an AI modelled on Kim’s coaching approach, and is not Kim herself\./);
   assert.match(read('index.html'), /Kim is an AI modelled on Kim’s coaching approach, and is not Kim herself\./);
+  assert.match(read('journey/screens/support.mjs'), /She is modelled on Kim Ali’s coaching approach, and is not Kim herself\./);
   assert.match(read('more.html'), /Kim is an AI professional, modelled on Kim’s coaching approach\. She is not Kim herself and not a person\./);
   assert.match(read('coaches.html'), /It is an AI modelled on Kim’s coaching approach, not Kim herself\./);
 });

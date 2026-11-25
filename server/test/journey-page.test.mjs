@@ -1,0 +1,319 @@
+// The map page (index.html, journey/page.mjs, journey/main.mjs, journey/clear.mjs): the screens wired to the store,
+// the address and the server's health, and the page's place in the app (tabs, the installed app, the offline copy).
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { fakeDocument, all, byClass, byTag, fire } from './helpers/fake-dom.mjs';
+import { startServer } from './helpers/spawn-server.mjs';
+import { createPage } from '../../journey/page.mjs';
+import { wireClear } from '../../journey/clear.mjs';
+import { KEY } from '../../journey/store.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const walk = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(dir + '/' + e.name) : [dir + '/' + e.name]));
+const tick = () => new Promise((r) => setImmediate(r));
+
+function memory(initial = {}) {
+  const data = new Map(Object.entries(initial));
+  return { data, getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => { data.set(k, String(v)); }, removeItem: (k) => { data.delete(k); } };
+}
+// A page with a fake address bar: go() pushes and tells the page, as a browser's hashchange would.
+function page({ hash = '', storage = memory(), health = null, me = false } = {}) {
+  const doc = fakeDocument(), main = doc.createElement('main');
+  const env = {
+    doc, main, storage, titles: [], copied: [], replaced: [], scrolled: 0, hash,
+    getHash: () => env.hash,
+    go(next) { env.hash = next; env.onHash(); },
+    replace(next) { env.hash = next; env.replaced.push(next); },
+    setTitle: (t) => env.titles.push(t),
+    scrollTop: () => { env.scrolled += 1; },
+    copy: async (t) => { env.copied.push(t); },
+    fetchJson: async (url) => (url === '/api/health' ? health : url === '/api/me' ? (me ? { ok: true } : null) : null),
+    now: () => 5,
+  };
+  env.page = createPage(env);
+  env.onHash = () => env.page.render();
+  return env;
+}
+const button = (node, label) => byTag(node, 'button').find((b) => b.textContent === label);
+const link = (node, label) => byTag(node, 'a').find((a) => a.textContent === label);
+const h1 = (env) => byTag(env.main, 'h1')[0].textContent;
+function begin(env, name = 'Sam') {
+  byTag(env.main, 'input')[0].value = name;
+  fire(byClass(env.main, 'jr-chip').find((b) => b.textContent === '18 to 25'), 'click');
+  fire(button(env.main, 'Let’s start'), 'click');
+}
+const SAM = [['know', 'Not yet'], ['reasons', 'Helping my family'], ['energy', 'Being active or outdoors'], ['help', 'Kids'], ['comefor', 'Ideas'], ['noticing', 'Yes, that’s me'],
+  ['sentence', null], ['spoke', 'None, it felt fine'], ['test', 'Not right now']];
+const tap = (env, label) => fire(button(env.main, label), 'click');
+
+test('a new visitor sees the welcome; a name and an age open the map', () => {
+  const env = page();
+  assert.equal(h1(env), 'Hi, I’m your Eluvo guide.');
+  assert.equal(env.titles.at(-1), 'Welcome');
+  begin(env);
+  assert.equal(h1(env), 'Hi Sam. Let’s light up your map.');
+  assert.equal(env.titles.at(-1), 'My map');
+  assert.equal(JSON.parse(env.storage.data.get(KEY)).profile.name, 'Sam');
+});
+
+test('an address for a step, before starting, shows the welcome and is put right', () => {
+  const env = page({ hash: '#/pp/7' });
+  assert.equal(h1(env), 'Hi, I’m your Eluvo guide.');
+  assert.deepEqual(env.replaced, ['#/']);
+});
+
+test('opening Purpose shows step 1 at its own address, and each Next moves the address on by one', () => {
+  const env = page();
+  begin(env);
+  env.go('#/pp');
+  assert.equal(h1(env), 'Your why');
+  assert.deepEqual(env.replaced.at(-1), '#/pp/1');
+  assert.equal(env.titles.at(-1), 'Purpose');
+  tap(env, 'Not yet');
+  tap(env, 'Next');
+  assert.equal(env.hash, '#/pp/2');
+  assert.equal(h1(env), 'Your why right now');
+  assert.equal(env.doc.activeElement, byTag(env.main, 'h1')[0], 'focus is on the new heading');
+});
+
+test('an answer updates the step in place: the heading and the buttons are the same nodes', () => {
+  const env = page();
+  begin(env);
+  env.go('#/pp/1');
+  const heading = byTag(env.main, 'h1')[0], opts = byClass(env.main, 'jr-opt');
+  tap(env, 'What does that mean?');
+  assert.equal(byTag(env.main, 'h1')[0], heading);
+  assert.deepEqual(byClass(env.main, 'jr-opt'), opts);
+  assert.equal(byClass(env.main, 'jr-note').length, 1);
+});
+
+test('the phone’s Back button: going back to an earlier address shows that step with its answer kept', () => {
+  const env = page();
+  begin(env);
+  env.go('#/pp/1');
+  tap(env, 'Not yet');
+  tap(env, 'Next');
+  env.go('#/pp/1');   // what Back does
+  assert.equal(h1(env), 'Your why');
+  assert.equal(byClass(env.main, 'jr-opt').find((b) => b.textContent === 'Not yet').getAttribute('aria-pressed'), 'true');
+  tap(env, 'Next');
+  assert.equal(env.hash, '#/pp/2');
+});
+
+test('a step past where they have reached lands on their furthest step; an unknown area on the map', () => {
+  const env = page();
+  begin(env);
+  env.go('#/pp/9');
+  assert.equal(h1(env), 'Your why');
+  assert.equal(env.hash, '#/pp/1');
+  env.go('#/zz/3');
+  assert.equal(h1(env), 'Hi Sam. Let’s light up your map.');
+  assert.equal(env.hash, '#/');
+});
+
+test('Back at the first step, and Save and leave, return to the map', () => {
+  const env = page();
+  begin(env);
+  env.go('#/pp/1');
+  tap(env, 'Back to map');
+  assert.equal(env.hash, '#/');
+  env.go('#/pp/1');
+  tap(env, 'Save and leave');
+  assert.equal(env.hash, '#/');
+  assert.match(env.main.textContent, /In progress/);
+});
+
+function finish(env) {
+  env.go('#/pp/1');
+  for (const [key, label] of SAM) {
+    if (key === 'sentence') {
+      const box = all(env.main, (e) => e.id === 'jr-doWhat')[0];
+      box.value = 'help kids';
+      fire(box, 'input');
+      tap(env, 'Yes');
+    } else tap(env, label);
+    tap(env, byTag(env.main, 'button').some((b) => b.textContent === 'Finish') ? 'Finish' : 'Next');
+  }
+}
+
+test('Sam walks all nine steps: the finished screen, the keep card, and the map says 1 of 5', async () => {
+  const env = page();
+  begin(env);
+  finish(env);
+  assert.equal(env.hash, '#/pp/done');
+  assert.equal(h1(env), 'That’s your why, in your own words.');
+  assert.equal(byClass(env.main, 'jr-sentence')[0].textContent, 'To help kids for kids, so that I can help my family.');
+  tap(env, 'Copy');
+  await tick();
+  assert.deepEqual(env.copied, ['To help kids for kids, so that I can help my family.']);
+  assert.equal(all(env.main, (e) => e.getAttribute('role') === 'status').some((e) => e.textContent === 'Copied'), true);
+  env.go('#/');
+  assert.equal(h1(env), 'Hi Sam. 1 of 5 foundations done.');
+});
+
+test('Go through it again starts the area at step 1 with the answers kept', () => {
+  const env = page();
+  begin(env);
+  finish(env);
+  tap(env, 'Go through it again');
+  assert.equal(env.hash, '#/pp/1');
+  assert.equal(byClass(env.main, 'jr-opt').find((b) => b.textContent === 'Not yet').getAttribute('aria-pressed'), 'true');
+});
+
+test('a reload keeps the place: a second page on the same storage opens the same step', () => {
+  const storage = memory();
+  const first = page({ storage });
+  begin(first);
+  first.go('#/pp/1');
+  tap(first, 'Not yet');
+  tap(first, 'Next');
+  const second = page({ storage, hash: '#/pp/2' });
+  assert.equal(h1(second), 'Your why right now');
+});
+
+test('every screen but support itself has the Ask for support link, which remembers the area', () => {
+  const env = page();
+  assert.equal(link(env.main, 'Ask for support').getAttribute('href'), '#/support');
+  begin(env);
+  env.go('#/pp/1');
+  assert.equal(link(env.main, 'Ask for support').getAttribute('href'), '#/support/pp');
+  env.go('#/support/pp');
+  assert.equal(h1(env), 'You don’t have to do this alone');
+  assert.equal(link(env.main, 'Ask for support'), undefined);
+  assert.equal(link(env.main, 'Back to where I was').getAttribute('href'), '#/pp');
+  assert.equal(env.titles.at(-1), 'Support');
+});
+
+test('support is there for someone who has not started, and for someone aged 17 or under', () => {
+  const env = page({ hash: '#/support' });
+  assert.equal(h1(env), 'You don’t have to do this alone');
+  assert.equal(byClass(env.main, 'jr-tel').length, 4);
+});
+
+test('Kim on the support sheet follows the server: off with no answer, sign in first with accounts on, ready when signed in', async () => {
+  const off = page({ hash: '#/support' });
+  await tick(); await tick();
+  assert.match(off.main.textContent, /Kim is not available right now\./);
+  const signin = page({ hash: '#/support', health: { live: true, accounts: true } });
+  await tick(); await tick();
+  assert.ok(link(signin.main, 'Sign in to talk to Kim'));
+  const ready = page({ hash: '#/support', health: { live: true, accounts: true }, me: true });
+  await tick(); await tick();
+  assert.ok(link(ready.main, 'Call Kim'));
+});
+
+test('typing "I don’t know" in a step’s text box offers support from there', () => {
+  const env = page();
+  begin(env);
+  env.go('#/pp/1');
+  tap(env, 'Yes, I know it');
+  const box = byTag(env.main, 'textarea')[0];
+  box.value = 'idk';
+  fire(box, 'blur');
+  fire(byTag(byClass(env.main, 'jr-stuck')[0], 'button')[0], 'click');
+  assert.equal(env.hash, '#/support/pp');
+});
+
+test('when the browser will not save, the map and each step say so once, and the area can still be finished', () => {
+  const storage = { getItem: () => null, setItem() { throw new Error('full'); }, removeItem() {} };
+  const env = page({ storage });
+  begin(env);
+  assert.equal(byClass(env.main, 'jr-warn')[0].textContent, 'Your answers can’t be saved on this phone right now.');
+  env.go('#/pp/1');
+  assert.equal(byClass(env.main, 'jr-warn').length, 1);
+  finish(env);
+  assert.equal(env.hash, '#/pp/done');
+});
+
+test('17 and under: Not yet, and "I chose the wrong age" brings the welcome back', () => {
+  const env = page();
+  byTag(env.main, 'input')[0].value = 'Sam';
+  fire(byClass(env.main, 'jr-chip')[0], 'click');
+  fire(button(env.main, 'Let’s start'), 'click');
+  assert.equal(h1(env), 'Not yet, but soon');
+  env.go('#/pp/1');
+  assert.equal(h1(env), 'Not yet, but soon');
+  tap(env, 'I chose the wrong age');
+  assert.equal(h1(env), 'Hi, I’m your Eluvo guide.');
+});
+
+test('clearing this phone asks first, then removes the journey and says so', () => {
+  const doc = fakeDocument(), storage = memory({ [KEY]: '{}', [KEY + '.bad']: 'x', other: 'kept' });
+  const box = doc.createElement('div');
+  wireClear(doc, box, storage);
+  fire(button(box, 'Clear my answers from this phone'), 'click');
+  assert.match(box.textContent, /This removes every answer saved on this phone\. It cannot be undone\./);
+  fire(button(box, 'Keep them'), 'click');
+  assert.equal(storage.data.has(KEY), true);
+  fire(button(box, 'Clear my answers from this phone'), 'click');
+  fire(button(box, 'Yes, clear them'), 'click');
+  assert.deepEqual([...storage.data.keys()], ['other']);
+  assert.match(box.textContent, /Cleared\. Your map starts fresh\./);
+  assert.equal(all(box, (e) => e.getAttribute('role') === 'status').length, 1);
+});
+
+// ---------- the page's place in the app ----------
+test('index.html is the map page: in the shell, tab home, with journey.css, config.js and journey/main.mjs as a module, and no script or style of its own', () => {
+  const h = read('index.html');
+  assert.match(h, /<body class="app" data-page="home" data-title="My map">/);
+  assert.match(h, /<link rel="stylesheet" href="journey\.css">/);
+  assert.match(h, /<script src="config\.js"><\/script>\s*<script type="module" src="journey\/main\.mjs"><\/script>/);
+  assert.ok(!/<script>(?!\s*<\/script>)/.test(h) && !/<style/.test(h) && !/ style="/.test(h));
+  assert.match(h, /<main class="app-main" id="main" tabindex="-1">/);
+});
+
+test('with scripts off the map page still says what Eluvo is, gives the helplines and links to Kim and to a person', () => {
+  const noscript = /<noscript>([\s\S]*?)<\/noscript>/.exec(read('index.html'));
+  assert.ok(noscript);
+  assert.match(noscript[1], /href="quest\.html"/);
+  assert.match(noscript[1], /href="person\.html"/);
+  assert.match(noscript[1], /13 11 14/);
+});
+
+test('the tab bar is Map, Kim, People, More, in that order', () => {
+  const tabs = [...read('tools/shell.html').matchAll(/<a class="app-tab" href="([a-z]+\.html)" data-tab="([a-z]+)">[\s\S]*?<span>([^<]+)<\/span><\/a>/g)].map((m) => m.slice(1));
+  assert.deepEqual(tabs, [['index.html', 'home', 'Map'], ['quest.html', 'ai', 'Kim'], ['coaches.html', 'pros', 'People'], ['more.html', 'more', 'More']]);
+});
+
+test('the installed app opens on the map, with shortcuts to the map and to Kim', () => {
+  const m = JSON.parse(read('manifest.webmanifest'));
+  assert.equal(m.start_url, 'index.html');
+  assert.deepEqual(m.shortcuts.map((s) => s.url), ['index.html', 'quest.html', 'coaches.html']);
+});
+
+test('what Home used to hold is on its own page under More, and More links to it and can clear this phone', () => {
+  const about = read('about.html'), more = read('more.html');
+  assert.match(about, /<body class="app" data-page="more" data-title="About Eluvo" data-subpage>/);
+  assert.match(about, /Get the app/);
+  assert.match(about, /How it works/);
+  assert.match(more, /href="about\.html"/);
+  assert.match(more, /<div id="clearPhone"><\/div>/);
+  assert.match(more, /<script type="module" src="journey\/clear-main\.mjs"><\/script>/);
+  for (const f of ['about.html', 'more.html']) assert.ok(!/opens straight to Kim/.test(read(f)), f + ': the installed app opens on the map now');
+});
+
+test('the service worker keeps module files, and its shell lists every journey file on disk and nothing that is not there', () => {
+  const sw = read('sw.js');
+  assert.match(sw, /const KEPT = \/\\\.\(html\|css\|js\|mjs\|/);
+  const shell = JSON.parse(/^const SHELL = (\[[^\n]*\]);$/m.exec(sw)[1].replaceAll("'", '"'));
+  const onDisk = [...walk('journey').filter((f) => f.endsWith('.mjs')), 'journey.css', 'index.html', 'person.html', 'about.html'];
+  for (const f of onDisk) assert.ok(shell.includes(f), f + ' is in the shell');
+  for (const f of shell) assert.ok(fs.existsSync(path.join(ROOT, f)), f + ' exists');
+  assert.ok(!shell.some((f) => f.endsWith('.json') || f.includes('docs/')), 'no notes or sources in the offline copy');
+});
+
+let server;
+after(() => server?.stop());
+test('the server serves journey/main.mjs as JavaScript, journey.css as CSS, and never her source file', async () => {
+  server = await startServer();
+  const js = await fetch(server.base + '/journey/main.mjs');
+  assert.equal(js.status, 200);
+  assert.match(js.headers.get('content-type'), /javascript/);
+  assert.match((await fetch(server.base + '/journey.css')).headers.get('content-type'), /text\/css/);
+  assert.equal((await fetch(server.base + '/index.html')).status, 200);
+  assert.equal((await fetch(server.base + '/docs/journey/source/trial-1794966428-ef0b.html')).status, 404);
+});
