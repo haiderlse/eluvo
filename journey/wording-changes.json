@@ -222,5 +222,29 @@
     "reason": "Her code lower-cases the first letter of \"I want to\", and with no role picked prints \"undefined\" (an empty list is not missing, so her \"entry-level\" is never reached). Both are fixed; nothing else in the About changes.",
     "date": "2026-11-25",
     "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "rm.tracker.full",
+    "was": "",
+    "now": "Remove a job you’ve finished with to add another.",
+    "reason": "New. The tracker holds up to 100 jobs; at 100 a new one is not added and this line says why. Her trial has no limit.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "rm.followup.date",
+    "was": "…on 18/11/2026 and wanted to check in.",
+    "now": "…on 18 November 2026 and wanted to check in.",
+    "reason": "Her follow-up message writes the date in the phone's short form, which differs between phones. It is written out in full.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "rm.tracker.checklist",
+    "was": "(four tick boxes)",
+    "now": "(the same four lines as buttons that stay pressed)",
+    "reason": "No wording changed: her checklist is drawn with the same pressed-button control as the fit check above it, which has a larger tap target.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
   }
 ]

@@ -57,3 +57,8 @@ export function daysBetween(fromDay, now) {
   today.setHours(0, 0, 0, 0);
   return Math.max(0, Math.round((today.getTime() - from) / 86400000));
 }
+// '18 November 2026' for the day '2026-11-18'; '' when it is not a day.
+export function longDay(day) {
+  const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day));
+  return found && MONTHS[Number(found[2]) - 1] ? written(Number(found[3]), Number(found[2]) - 1, Number(found[1])) : '';
+}

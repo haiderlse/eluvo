@@ -3,5 +3,6 @@
 import './resume.mjs';
 import './letters.mjs';
 import './month.mjs';
+import './tracker.mjs';
 
 export { drawHub } from './hub.mjs';

@@ -2,7 +2,7 @@
 // steps. This file says what the document may hold and works out what the page shows from it; the screens are in
 // journey/roadmap/. Her wording is the trial's (version 1794966428-ef0b, lines 969 to 1249).
 import { text, long, number, flag, choice, list, record, rows, table } from '../schema.mjs';
-import { dayKey, monthKey, weekStart } from '../dates.mjs';
+import { dayKey, longDay, monthKey, weekStart } from '../dates.mjs';
 import { STATUSES, FIT, CHECKLIST, TIME_RANGE } from './roadmap-data.mjs';
 import { RESUME, shortTicket, resumeOf } from './resume.mjs';
 import { C_PLAIN } from './roadmap-data.mjs';
@@ -35,7 +35,7 @@ export const fieldsOf = (resume) => ({
   linkedin: record({ has: choice(HAS_LINKEDIN), headline: text(), about: long(1200), status: choice(['done']) }),
   cover: record({ text: long(3000), ready: flag() }),
   plans: table(PLAN, 36, /^\d{4}-\d{2}$/),
-  tracker: rows(JOB, 100),
+  tracker: rows(JOB, 100),   // MOST_JOBS
   searches: list(day(), 400, true),
   checkins: rows({ date: day(), feel: choice(FEEL), adjust: choice(ADJUST), searches: number(0, 999), apps: number(0, 999) }, 120, true),
   reviews: rows({ month: text(7), well: long(), way: long(), change: long() }, 36, true),
@@ -115,6 +115,17 @@ export function draftCover(rm, ctx) {
 // What LinkedIn and the cover letter hold as they stand: what is saved, over her starting wording.
 export const linkedinOf = (rm, ctx) => { const L = rm.linkedin || {}; return { ...L, headline: Object.hasOwn(L, 'headline') ? L.headline : draftHeadline(rm, ctx), about: Object.hasOwn(L, 'about') ? L.about : draftAbout(rm, ctx) }; };
 export const coverOf = (rm, ctx) => { const C = rm.cover || {}; return { ...C, text: Object.hasOwn(C, 'text') ? C.text : draftCover(rm, ctx) }; };
+
+// ---------- the tracker ----------
+// A link a person typed, as it may be opened: only a plain web address. '' for anything else (it is shown as text).
+export const safeLink = (link) => (typeof link === 'string' && link.length <= 500 && /^https?:\/\/[^\s\u0000-\u001F]+$/i.test(link) ? link : '');
+// A new job, saved today. Its id is made from the time and how many jobs there are: nothing random.
+export const newJob = (title, employer, link, now, count) => ({ id: 'j' + Math.floor(now).toString(36) + count.toString(36), title, employer, link, status: 'Saved', dates: { Saved: dayKey(now) } });
+// Her two messages to copy (trial lines 1210 and 1214). The date is written out in full, not in the phone's short form.
+export const followUp = (job, name) => 'Hi, I applied for the ' + job.title + ' role' + (job.employer ? ' at ' + job.employer : '') + ' on ' + longDay(dated(job, 'Applied')) + ' and wanted to check in. I’m still very interested and happy to provide anything else you need. Thanks, ' + name;
+export const feedbackAsk = (job, name) => 'Hi, thanks for letting me know about the ' + job.title + ' role. If you have a moment, I’d really appreciate any feedback that could help me with future applications. Thanks again, ' + name;
+export const TRACKER_FULL = 'Remove a job you’ve finished with to add another.';
+export const MOST_JOBS = 100;
 
 const makeRoadmap = (resume) => ({
   id: 'rm',

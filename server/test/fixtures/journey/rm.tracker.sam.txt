@@ -1,0 +1,91 @@
+Searches this week1 / 2
+Applications this week1 / 3
+Interviews1
+[+ I did a job search]
+Look on SEEK, Indeed, company websites, walk in with your resume, or ask people you know.
+> Add a job you found
+Job title: 
+Employer: 
+Link (optional): 
+[Save to my tracker]
+Barista • Bean There
+[Open ad]
+[x] Saved
+[ ] Applied
+[ ] Heard back
+[ ] Interview
+[ ] Offer
+[ ] Not this time
+Quick fit check
+[ ] Fits my values
+[ ] Uses my strengths
+[ ] I can get there
+> Get this application ready
+Paste the job ad, or what it asks for: 
+Checklist
+[ ] Find three things the ad asks for
+[ ] Match an SER example to each
+[ ] Change the first line of your cover letter
+[ ] Check the employer’s name is right
+Before you send: “Thanks for keeping me humble. I don’t have to be perfect to have a go.”
+You send it yourself, then mark it Applied. Eluvo never applies for you.
+[Remove]
+Kitchen hand • Cafe Uno
+[ ] Saved
+[x] Applied
+[ ] Heard back
+[ ] Interview
+[ ] Offer
+[ ] Not this time
+Applied 2 days ago. If you haven’t heard back in a week or two, I’ll help you follow up.
+[Remove]
+Front of house • The Local
+[ ] Saved
+[x] Applied
+[ ] Heard back
+[ ] Interview
+[ ] Offer
+[ ] Not this time
+It’s been 8 days. Here’s a short, polite follow-up you can send:
+Hi, I applied for the Front of house role at The Local on 17 November 2026 and wanted to check in. I’m still very interested and happy to provide anything else you need. Thanks, Sam Lee
+[Copy]
+[Remove]
+Bar staff
+[ ] Saved
+[ ] Applied
+[x] Heard back
+[ ] Interview
+[ ] Offer
+[ ] Not this time
+[Remove]
+Waiter
+[ ] Saved
+[ ] Applied
+[ ] Heard back
+[x] Interview
+[ ] Offer
+[ ] Not this time
+[Remove]
+Runner • Bistro
+[ ] Saved
+[ ] Applied
+[ ] Heard back
+[ ] Interview
+[x] Offer
+[ ] Not this time
+Congratulations!
+Before you say yes: does it fit your values (Love, Honesty, Loyalty), and the hours and travel you wanted? You decide.
+I’ve accepted this job: 
+[Remove]
+Dish hand
+[ ] Saved
+[ ] Applied
+[ ] Heard back
+[ ] Interview
+[ ] Offer
+[x] Not this time
+That’s part of it, and it’s not a verdict on you.
+> Ask for feedback (optional)
+Hi, thanks for letting me know about the Dish hand role. If you have a moment, I’d really appreciate any feedback that could help me with future applications. Thanks again, Sam Lee
+[Copy]
+[Remove]
