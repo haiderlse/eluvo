@@ -2,6 +2,7 @@
 // theirs to edit, and saved as a Word file. Her wording and layout are the trial's (version 1794966428-ef0b, lines 1030
 // to 1120). The fixtures were read against it on 2026-11-25.
 import { test } from 'node:test';
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { fakeDocument, all, byClass, byTag, fire } from './helpers/fake-dom.mjs';
 import { RESUME, draftResume, resumeOf, resumeLines, linesText, serBullets, strengthChoices, fileName } from '../../journey/content/resume.mjs';
@@ -260,4 +261,13 @@ test('a name of 200 characters with markup in it is text in the box and in the p
   const s = screen({ ...AIM, resume: { name: long } });
   assert.equal(all(s.node, (e) => e.tagName === 'img').length, 0);
   assert.equal(byClass(s.node, 'jr-rs-name')[0].textContent, long.toUpperCase());
+});
+
+// Found in the browser walk, 2026-11-25: on a wide screen the app is still a phone-width column (430 px), so a rule that
+// put the preview beside the form at 900 px squeezed both to 182 px.
+test('journey.css: the resume form and its preview are one column at every screen size', () => {
+  const css = fs.readFileSync(new URL('../../journey.css', import.meta.url), 'utf8');
+  const rules = [...css.matchAll(/\.jr-split\s*\{([^}]*)\}/g)].map((m) => m[1]);
+  assert.ok(rules.length >= 1);
+  for (const r of rules) assert.ok(!/grid-template-columns/.test(r), r);
 });

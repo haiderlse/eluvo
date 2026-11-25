@@ -140,7 +140,7 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 /* ---------- the resume: its form, its rows, and the preview ---------- */
 .jr-split{display:grid;gap:20px}
 .jr-split>*{min-width:0}
-@media (min-width:900px){.jr-split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+/* the app is a phone-width column at every screen size, so the preview always follows the form */
 .jr-entry{display:grid;gap:10px;padding:12px;border:1px dashed var(--app-line);border-radius:14px}
 .jr-entry>*{min-width:0}
 .jr-switch{display:flex;align-items:center;gap:10px;min-height:44px}
