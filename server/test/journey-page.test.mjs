@@ -429,3 +429,15 @@ test('a pair answered through the page shows the next pair, with focus on it', (
   assert.notEqual(env.doc.activeElement, first);
   assert.equal(h1(env), 'Compare them', 'the same screen: the heading was not drawn again');
 });
+
+test('"Make it smaller" on the goals scale opens the goal\'s wording at its own address, and Back returns to the scale', () => {
+  const answers = { know: 'Not yet', areas: ['Getting work'], count: 1, gi: 0, g0area: 'Getting work', g0pic: 'I got a job', g0text: 'Get a job by June', g0hands: 'Yes', g0why: ['It’ll make my life easier'], g0voice: 'Doubter', g0first: 'Ask', g0when: 'Today', g0sure: 4 };
+  const env = page({ hash: '#/gl/8', storage: memory({ [KEY]: saved({ gl: partWay(7, answers) }) }) });
+  assert.equal(h1(env), 'How sure are you?');
+  tap(env, 'Make it smaller');
+  assert.equal(h1(env), 'Your goal');
+  assert.equal(env.hash, '#/gl/4');
+  assert.equal(byTag(env.main, 'textarea')[0].value, 'Get a job by June');
+  tap(env, 'Back');
+  assert.equal(h1(env), 'How sure are you?');
+});

@@ -30,6 +30,7 @@ export function topThree(short, picks) {
 const picksOf = (a, short) => (a.pairsFor === madeFrom(short) ? list(a.picks).slice(0, pairsOf(short).length) : []);
 
 // The top three as they stand: each place they chose, when it is still on the shortlist; the next best where it is not.
+export const topValues = (a) => topOf(a);
 function topOf(a) {
   const short = shortOf(a), best = topThree(short, picksOf(a, short));
   const chosen = list(a.top).slice(0, 3);

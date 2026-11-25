@@ -86,5 +86,21 @@
     "reason": "Each group of values is a native disclosure, which shows its own open marker and is named for screen readers; the guide's line above already says \"Tap a group to open it\". Each group's heading shows how many are picked in it instead.",
     "date": "2026-11-25",
     "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "gl.done.line.ready",
+    "was": "I’ll check in i’ll come back when I’m ready. Your goals become your Roadmap later.",
+    "now": "Come back when you’re ready. Your goals become your Roadmap later.",
+    "reason": "Her closing line is built as \"I’ll check in \" + the check-in choice in lower case, which reads as nonsense for the last choice.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "gl.date",
+    "was": "(today plus three calendar months, which can run past a month's end: 30 November gives 2 March)",
+    "now": "(the same day three months on, or that month's last day: 30 November gives 28 February)",
+    "reason": "No wording changed. A ruling on how her date is worked out, recorded here so she can see it.",
+    "date": "2026-11-25",
+    "agreedBy": "owner (design approved 2026-11-25); pending the author"
   }
 ]
