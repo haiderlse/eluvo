@@ -29,7 +29,7 @@ function drawTracker(doc, first, outer) {
   } };
   const stats = el(doc, 'div', { class: 'jr-stats' });
   const knock = el(doc, 'div', { class: 'jr-warn jr-stack' });
-  const title = loose(doc, 'Job title', 200), employer = loose(doc, 'Employer', 200), link = loose(doc, 'Link (optional)', 500);
+  const title = loose(doc, 'Job title', 200), employer = loose(doc, 'Employer', 200), link = loose(doc, 'Link (optional)', 2000);
   function save() {
     const name = String(title.input.value || '').trim(), jobs = arr(view.answers.tracker);
     if (!name) { actions.say('Add the job title.'); return; }

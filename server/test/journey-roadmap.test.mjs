@@ -58,7 +58,7 @@ test('the Roadmap is a sheet, and its schema accepts an empty document and Sam\'
   assert.equal(fits(roadmap.schema, {}), true);
   assert.equal(fits(roadmap.schema, SAM_RM), true);
   for (const bad of [{ tracker: [{ status: 'Hired' }] }, { tracker: [{ fit: ['Pays well'] }] }, { plans: { november: {} } }, { plans: { '2026-11': { searches: 100 } } }, { workType: 'Nights' }, { industries: ['a', 'b', 'c'] },
-    { moments: [{ kind: 'X' }] }, { searches: ['x'.repeat(11)] }, { tracker: Array.from({ length: 101 }, () => ({})) }, { tracker: [{ link: 'x'.repeat(501) }] }]) {
+    { moments: [{ kind: 'X' }] }, { searches: ['x'.repeat(11)] }, { tracker: Array.from({ length: 101 }, () => ({})) }, { tracker: [{ link: 'x'.repeat(2001) }] }]) {
     assert.equal(fits(roadmap.schema, bad), false, JSON.stringify(bad).slice(0, 80));
   }
 });
@@ -134,4 +134,14 @@ test('planOf is this month\'s plan, and shortTicket makes her two cuts', () => {
   assert.equal(shortTicket('Driver’s licence (learner, provisional or full)'), 'Driver Licence');
   assert.equal(shortTicket('RSA (Responsible Service of Alcohol)'), 'RSA');
   assert.equal(shortTicket('White Card'), 'White Card');
+});
+
+// From the review of plan 3, 2026-11-25.
+test('three years of monthly plans: the 37th month is kept, the oldest goes, and the document still fits', async () => {
+  const { reduce, newJourney, areaOf } = await import('../../journey/engine.mjs');
+  let j = reduce(newJourney(1), { type: 'profile', name: 'Sam', age: '18 to 25' }, { rm: roadmap }, 2);
+  for (let m = 0; m < 37; m += 1) j = reduce(j, { type: 'put', area: 'rm', path: ['plans', (2026 + Math.floor(m / 12)) + '-' + String(m % 12 + 1).padStart(2, '0'), 'time'], value: 'More' }, { rm: roadmap }, 3);
+  const plans = areaOf(j, 'rm').answers.plans;
+  assert.deepEqual([Object.keys(plans).length, Object.keys(plans)[0], Object.keys(plans).at(-1)], [36, '2026-02', '2029-01']);
+  assert.equal(fits(roadmap.schema, areaOf(j, 'rm').answers), true);
 });

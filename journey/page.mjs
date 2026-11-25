@@ -22,7 +22,7 @@ import { drawDone } from './screens/done.mjs';
 import { drawSupport, kimState, soundsStuck, soundsHeavy } from './screens/support.mjs';
 import { drawCertificate } from './screens/certificate.mjs';
 import { drawHub } from './roadmap/all.mjs';
-import { daysOn } from './dates.mjs';
+import { daysOn, dayKey } from './dates.mjs';
 import { momentsOf } from './proof.mjs';
 
 const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate' };
@@ -134,14 +134,17 @@ export function createPage(env) {
     const journey = store.get();
     const view = { tab: route.tab, answers: areaOf(journey, id).answers, ctx: ctx(), lit: allLit(journey), built: { iv: Object.hasOwn(DEFS, 'iv'), cf: Object.hasOwn(DEFS, 'cf'), cfDone: areaOf(journey, 'cf').done }, now: env.now(), moments: momentsOf(journey) };
     const key = 'sheet:' + id;
-    if (shown && shown.key === key && shown.hub) { shown.hub.update(view); return; }
-    const act = (type, extra) => store.dispatch({ type, area: id, ...extra });
+    if (shown && shown.key === key && shown.hub) { shown.day = dayKey(view.now); shown.hub.update(view); return; }
+    // The page may have been left open overnight: what is on screen was drawn for another day (its week, its month).
+    // The first tap after that draws today's page and changes nothing; the tap after it is today's.
+    const act = (type, extra) => { if (shown && shown.day !== dayKey(env.now())) { render(); return; } store.dispatch({ type, area: id, ...extra }); };
     const hub = drawHub(doc, view, {
       put: (path, value) => act('put', { path, value }), add: (path, row, first) => act('add', { path, row, first }), drop: (path, index) => act('drop', { path, index }),
       go: (tab) => go(tab === 'home' ? { name: 'home' } : { name: 'sheet', area: id, tab }), copy: copied, save: saveFile, say: (text) => { said.textContent = text; },
     });
     frame(key, id, hub.node);
     shown.hub = hub;
+    shown.day = dayKey(view.now);
   }
 
   function showDone(route) {

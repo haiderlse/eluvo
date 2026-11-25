@@ -52,7 +52,8 @@ export function drawHub(doc, first, actions, hooks = {}) {
 
   function body() {
     const group = groupOf(view.tab);
-    if (open && open.group === group) { open.update(view); return; }
+    // a tab made for a day or a month that has passed (the page was left open) is drawn again for today
+    if (open && open.group === group && !(open.stale && open.stale(view))) { open.update(view); return; }
     const drawn = Object.hasOwn(drawers, group) ? drawers[group](doc, view, actions) : null;
     open = drawn ? { group, ...drawn } : { group, update() {} };
     fill(doc, panel, drawn ? drawn.node : null);

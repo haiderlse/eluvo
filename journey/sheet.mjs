@@ -23,15 +23,29 @@ function reachable(schema, doc, path) {
   return true;
 }
 
-function put(def, answers, action) {
+// A new entry in a table that is full: the oldest entry (the first by name: months sort by date) goes to make room.
+function withRoom(schema, doc, path) {
+  for (let i = 0; i < path.length; i += 1) {
+    const here = schemaAt(schema, path.slice(0, i));
+    if (!here || here.t !== 'table') continue;
+    const had = getIn(doc, path.slice(0, i)), names = had && typeof had === 'object' ? Object.keys(had) : [];
+    if (names.length < here.max || names.includes(path[i])) return doc;
+    const oldest = [...names].sort().slice(0, names.length - here.max + 1);
+    return setIn(doc, path.slice(0, i), Object.fromEntries(Object.entries(had).filter(([k]) => !oldest.includes(k))));
+  }
+  return doc;
+}
+
+function put(def, held, action) {
   const { path } = action;
-  if (!goodPath(path) || !path.length) return answers;
+  if (!goodPath(path) || !path.length) return held;
+  const answers = action.value === null ? held : withRoom(def.schema, held, path);
   const schema = schemaAt(def.schema, path);
-  if (!schema || !reachable(def.schema, answers, path)) return answers;
+  if (!schema || !reachable(def.schema, answers, path)) return held;
   const named = typeof path[path.length - 1] === 'string';
   if (action.value === null && named && schema.t !== 'choice') return setIn(answers, path, undefined);
   const value = trimmed(schema, action.value);
-  if (value === undefined || JSON.stringify(getIn(answers, path)) === JSON.stringify(value)) return answers;
+  if (value === undefined || JSON.stringify(getIn(answers, path)) === JSON.stringify(value)) return held;
   return setIn(answers, path, value);
 }
 
@@ -71,7 +85,8 @@ export function sheetReduce(journey, def, area, action, ctx, now) {
     answers = seeded(def, answers, ctx);
   } else if (Object.hasOwn(CHANGES, action.type)) {
     answers = CHANGES[action.type](def, answers, action);
-    if (answers === area.answers) return journey;
+    // nothing is saved that would not load again
+    if (answers === area.answers || !fits(def.schema, answers)) return journey;
   } else return journey;
   const done = def.lit(answers) === 'done';
   const next = { ...area, step: 0, hist: [], started: true, done, doneAt: done ? area.doneAt ?? now : area.doneAt, answers };

@@ -32,7 +32,7 @@ function drawReview(doc, first, actions) {
   }
   update(first);
   return { node: el(doc, 'div', { class: 'jr-stack' }, guide(doc, 'That’s ' + monthName(key) + '. Let’s look back before we plan the next one.'), stats, boxes.map((b) => b.node), note,
-    el(doc, 'div', { class: 'jr-row' }, act('app-btn app-btn-line', 'Update my resume', 'resume'), check, act('app-btn app-btn-plum', 'Plan next month', 'month'))), update };
+    el(doc, 'div', { class: 'jr-row' }, act('app-btn app-btn-line', 'Update my resume', 'resume'), check, act('app-btn app-btn-plum', 'Plan next month', 'month'))), update, stale: (next) => monthKey(next.now) !== key };
 }
 
 addTab('review', drawReview);

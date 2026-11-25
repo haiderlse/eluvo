@@ -24,7 +24,7 @@ export const ADJUST = Object.freeze(['Keep my targets', 'Make them smaller', 'As
 
 const day = () => text(10);
 const PLAN = record({ time: choice(Object.keys(TIME_RANGE)), searches: number(0, 99), apps: number(0, 99), milestones: list(text(), 3), voiceWhen: list(choice(VOICE_WHEN), 5), helper: text(), freq: choice(FREQ), set: flag() });
-const JOB = { id: text(24), title: text(), employer: text(), link: text(500), status: choice(STATUSES), dates: record(Object.fromEntries(STATUSES.map((s) => [s, day()]))),
+const JOB = { id: text(24), title: text(), employer: text(), link: text(2000), status: choice(STATUSES), dates: record(Object.fromEntries(STATUSES.map((s) => [s, day()]))),
   fit: list(choice(FIT), 3), ad: long(4000), check: list(choice(CHECKLIST), 4), accepted: flag() };
 
 // What the document may hold. Every field is optional. The resume's own fields are in journey/content/resume.mjs.
@@ -118,7 +118,7 @@ export const coverOf = (rm, ctx) => { const C = rm.cover || {}; return { ...C, t
 
 // ---------- the tracker ----------
 // A link a person typed, as it may be opened: only a plain web address. '' for anything else (it is shown as text).
-export const safeLink = (link) => (typeof link === 'string' && link.length <= 500 && /^https?:\/\/[^\s\u0000-\u001F]+$/i.test(link) ? link : '');
+export const safeLink = (link) => (typeof link === 'string' && link.length <= 2000 && /^https?:\/\/[^\s\u0000-\u001F]+$/i.test(link) ? link : '');
 // A new job, saved today. Its id is made from the time and how many jobs there are: nothing random.
 export const newJob = (title, employer, link, now, count) => ({ id: 'j' + Math.floor(now).toString(36) + count.toString(36), title, employer, link, status: 'Saved', dates: { Saved: dayKey(now) } });
 // Her two messages to copy (trial lines 1210 and 1214). The date is written out in full, not in the phone's short form.

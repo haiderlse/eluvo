@@ -25,15 +25,29 @@ function packed(pairs) {
 // What a local header and a directory entry share: version, flags, method, time, date, CRC, sizes, name length, extra.
 const common = (crc, size, nameLength) => [[20, 2], [UTF8, 2], [0, 2], [0, 2], [DAY, 2], [crc, 4], [size, 4], [size, 4], [nameLength, 2], [0, 2]];
 
+// Runs of bytes laid end to end in one array. (Never spread into a call: a browser refuses past a limit, and a long
+// resume would then give no file.)
+function joined(chunks) {
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.length; }
+  return out;
+}
+
 export function zip(files) {
   const encoder = new TextEncoder();
   const body = [], directory = [];
+  let offset = 0, listed = 0;
   for (const file of files) {
     const name = encoder.encode(file.name), data = encoder.encode(file.text);
-    const shared = common(crc32(data), data.length, name.length), offset = body.length;
-    body.push(...packed([[0x04034b50, 4], ...shared]), ...name, ...data);
-    directory.push(...packed([[0x02014b50, 4], [20, 2], ...shared, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]]), ...name);
+    const shared = common(crc32(data), data.length, name.length);
+    const local = [Uint8Array.from(packed([[0x04034b50, 4], ...shared])), name, data];
+    const entry = [Uint8Array.from(packed([[0x02014b50, 4], [20, 2], ...shared, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]])), name];
+    body.push(...local);
+    directory.push(...entry);
+    offset += local.reduce((n, c) => n + c.length, 0);
+    listed += entry.reduce((n, c) => n + c.length, 0);
   }
-  const end = packed([[0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [directory.length, 4], [body.length, 4], [0, 2]]);
-  return Uint8Array.from([...body, ...directory, ...end]);
+  const end = Uint8Array.from(packed([[0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [listed, 4], [offset, 4], [0, 2]]));
+  return joined([...body, ...directory, end]);
 }

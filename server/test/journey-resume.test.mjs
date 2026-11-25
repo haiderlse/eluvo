@@ -271,3 +271,17 @@ test('journey.css: the resume form and its preview are one column at every scree
   assert.ok(rules.length >= 1);
   for (const r of rules) assert.ok(!/grid-template-columns/.test(r), r);
 });
+
+// From the review of plan 3, 2026-11-25: "ready" must mean the resume they read, not one that later rewrites itself.
+test('Mark as ready and Download keep the resume as it is shown: later answers no longer change it', async () => {
+  const s = screen();
+  s.press('Mark as ready');
+  assert.equal(s.resume().name, 'Sam');
+  assert.equal(s.resume().summary, 'Calm and curious young person with experience in customer service and turning up reliably, looking for casual work as a barista.');
+  assert.deepEqual(s.resume().skills, ['Customer service', 'Turning up reliably']);
+  assert.equal(resumeOf(s.answers(), ctxOf({}, 'Other')).name, 'Sam', 'a change of name or of answers does not rewrite a ready resume');
+  const d = screen();
+  d.press('Download as Word');
+  await tick();
+  assert.deepEqual([d.resume().ready, d.resume().name, d.resume().lic.length], [true, 'Sam', 2]);
+});

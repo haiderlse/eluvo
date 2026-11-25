@@ -49,6 +49,7 @@ test('"I’ve updated my LinkedIn" ticks the section and does not count toward t
   const s = screen('linkedin', { ...AIM, linkedin: { has: 'Yes' } }, SAM);
   s.press('I’ve updated my LinkedIn');
   assert.deepEqual([s.answers().linkedin.status, s.said, kitStatus(s.answers()).done, kitStatus(s.answers()).linkedin], ['done', ['LinkedIn ticked off.'], 1, true]);
+  assert.equal(s.answers().linkedin.headline, draftHeadline(AIM, SAM), 'the wording they ticked off is kept as it was');
   assert.match(s.text(), /✓ LinkedIn \(optional\)/);
 });
 
@@ -65,7 +66,8 @@ test('"Save my starter" marks it ready, says so, and the button then reads "Save
   s.press('Copy');
   assert.equal(s.copied[0], draftCover(AIM, SAM));
   s.press('Save my starter');
-  assert.deepEqual([s.answers().cover, s.said], [{ ready: true }, ['Cover letter starter saved.']]);
+  // Changed on purpose 2026-11-25 (the review of plan 3): Save keeps the letter as shown, so "Saved ✓" is true of it.
+  assert.deepEqual([s.answers().cover, s.said], [{ text: draftCover(AIM, SAM), ready: true }, ['Cover letter starter saved.']]);
   assert.ok(s.button('Saved ✓') && !s.button('Save my starter'));
   s.type('Your cover letter starter', 'Dear Jo,');
   assert.equal(s.answers().cover.text, 'Dear Jo,');

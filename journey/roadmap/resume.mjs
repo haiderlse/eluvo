@@ -12,6 +12,7 @@ import { addSection } from './kit.mjs';
 
 const READY = 'Your resume is ready. Update it any time you get a new shift, course or skill.';
 const NOT_YET = 'Most of your resume is already written from what you’ve told me. Check every line is true and sounds like you. I never add experience you don’t have.';
+const NO_WORD = 'Word download isn’t available here. Use Copy as text.';
 const small = (doc, text) => el(doc, 'p', { class: 'jr-small', text });
 const KIND = { name: 'jr-rs-name', contact: 'jr-rs-line', head: 'jr-rs-head', role: 'jr-rs-role', p: 'jr-rs-line' };
 
@@ -66,8 +67,10 @@ function drawResume(doc, first, outer) {
   const refList = el(doc, 'div', { class: 'jr-stack' }, refs.node, small(doc, 'Always ask your referees first.'));
   const says = el(doc, 'p', { class: 'jr-bubble' });
   const preview = drawPreview(doc);
-  const download = () => actions.save(fileName(R), docx(resumeLines(R)), DOCX_TYPE, 'Word download isn’t available here. Use Copy as text.')
-    .then((ok) => { if (ok) { actions.put(['resume', 'ready'], true); actions.say('Resume saved. Your kit is lighting up.'); } });
+  // "ready" is the resume they have read: every line is kept as it is shown, and no longer follows their answers
+  const ready = () => outer.put(['resume'], { ...R, ready: true });
+  const download = () => Promise.resolve().then(() => actions.save(fileName(R), docx(resumeLines(R)), DOCX_TYPE, NO_WORD))
+    .then((ok) => { if (ok) { ready(); actions.say('Resume saved. Your kit is lighting up.'); } }, () => actions.say(NO_WORD));
   const act = (cls, label, fn) => el(doc, 'button', { class: cls, attrs: { type: 'button' }, on: { click: fn } }, label);
 
   function update(next) {
@@ -98,7 +101,7 @@ function drawResume(doc, first, outer) {
     section(doc, 'Referees', false, refMode.node, refList),
     el(doc, 'div', { class: 'jr-card' }, el(doc, 'p', { class: 'jr-q', text: 'Read every line. Is it true? Does it sound like you?' }),
       el(doc, 'div', { class: 'jr-row' }, act('app-btn app-btn-plum', 'Download as Word', download), act('app-btn app-btn-line', 'Copy as text', () => actions.copy(linesText(resumeLines(R)))),
-        act('app-btn app-btn-line', 'Mark as ready', () => { actions.put(['resume', 'ready'], true); actions.say('Marked as ready.'); })),
+        act('app-btn app-btn-line', 'Mark as ready', () => { ready(); actions.say('Marked as ready.'); })),
       small(doc, 'A4, one column, no tables: easy for online application systems to read.')));
   return { node: el(doc, 'div', { class: 'jr-split' }, form, preview.node), update };
 }

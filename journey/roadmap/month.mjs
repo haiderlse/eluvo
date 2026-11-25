@@ -64,7 +64,7 @@ function drawMonth(doc, first, actions) {
   const save = el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: () => { actions.put([...base, 'set'], true); actions.say('Plan saved for ' + name + '.'); actions.go('tracker'); } } }, 'Save my plan');
   return { node: el(doc, 'div', { class: 'jr-stack' },
     el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'), el(doc, 'div', { class: 'jr-bubbles' }, says)),
-    time.node, numbers, goalsCard, voiceCard, helper.node, freq.node, el(doc, 'div', { class: 'jr-row' }, save)), update };
+    time.node, numbers, goalsCard, voiceCard, helper.node, freq.node, el(doc, 'div', { class: 'jr-row' }, save)), update, stale: (next) => monthKey(next.now) !== key };
 }
 
 addTab('month', drawMonth);

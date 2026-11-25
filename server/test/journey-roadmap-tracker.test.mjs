@@ -170,3 +170,14 @@ test('a job title of 200 characters with markup in it is text everywhere', () =>
   assert.equal(byTag(byClass(s.panel(), 'jr-job')[0], 'b')[0].textContent, long);
   assert.ok(s.text().includes('role at <b>x</b> on 10 November 2026'));
 });
+
+// ---------- from the review of plan 3, 2026-11-25 ----------
+test('a link that is not a web address is shown as text, never thrown away; a long real link is kept whole', () => {
+  const longLink = 'https://example.com/jobs?' + 'q='.repeat(600);
+  const s = screen('tracker', { tracker: [{ id: 'a', title: 'Typed', link: 'www.seek.com.au/job/123', status: 'Saved', dates: {} }, { id: 'b', title: 'Pasted', link: longLink, status: 'Saved', dates: {} }] }, NEW);
+  assert.equal(byTag(card(s, 'Typed'), 'a').length, 0);
+  assert.ok(byClass(card(s, 'Typed'), 'jr-small').some((e) => e.textContent === 'www.seek.com.au/job/123'), 'what they typed is on the card');
+  assert.equal(byTag(card(s, 'Pasted'), 'a')[0].getAttribute('href'), longLink);
+  assert.equal(safeLink('https://example.com/' + 'a'.repeat(1900)).length, 1920);
+  assert.equal(s.box('Link (optional)').getAttribute('maxlength'), '2000');
+});

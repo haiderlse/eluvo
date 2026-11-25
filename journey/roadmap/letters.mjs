@@ -24,7 +24,7 @@ function drawLinkedin(doc, first, actions) {
     about.node, row(doc, button(doc, 'jr-add', 'Copy About', () => actions.copy(L.about))),
     el(doc, 'p', { class: 'jr-q', text: 'Skills to add' }), skillsText, row(doc, button(doc, 'jr-add', 'Copy', () => actions.copy(skills))),
     note(doc, 'You copy the wording into LinkedIn yourself. Eluvo never logs in to your account.'),
-    row(doc, el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: () => { actions.put(['linkedin', 'status'], 'done'); actions.say('LinkedIn ticked off.'); } } }, 'I’ve updated my LinkedIn')));
+    row(doc, el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: () => { actions.put(['linkedin'], { has: L.has, headline: L.headline, about: L.about, status: 'done' }); actions.say('LinkedIn ticked off.'); } } }, 'I’ve updated my LinkedIn')));
   function update(view) {
     L = linkedinOf(view.answers, view.ctx);
     skills = resumeOf(view.answers, view.ctx).skills.join(', ');
@@ -45,7 +45,7 @@ function drawLinkedin(doc, first, actions) {
 function drawCover(doc, first, actions) {
   let C = coverOf(first.answers, first.ctx);
   const letter = field(doc, { label: 'Your cover letter starter', path: ['cover', 'text'], value: C.text, multi: true, max: 3000, rows: 14 }, actions);
-  const save = el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: () => { actions.put(['cover', 'ready'], true); actions.say('Cover letter starter saved.'); } } });
+  const save = el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: () => { actions.put(['cover'], { text: C.text, ready: true }); actions.say('Cover letter starter saved.'); } } });   // the letter as shown is what is saved
   function update(view) {
     C = coverOf(view.answers, view.ctx);
     letter.set(C.text);

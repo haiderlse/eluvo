@@ -58,11 +58,12 @@ export function drawJob(doc, i, first, actions) {
   function update(next) {
     view = next;
     job = view.answers.tracker[i];
-    const link = safeLink(job.link), title = [job.title, job.employer, link].join('\n');
+    const link = safeLink(job.link), title = [job.title, job.employer, job.link].join('\n');
     if (head.shown !== title) {
       head.shown = title;
       fill(doc, head, el(doc, 'div', { class: 'jr-jobname' }, el(doc, 'b', { text: job.title }), job.employer ? el(doc, 'span', { class: 'jr-small', text: ' • ' + job.employer }) : null),
-        link ? el(doc, 'a', { class: 'jr-link', attrs: { href: link, target: '_blank', rel: 'noopener noreferrer' } }, 'Open ad') : null);
+        // only a plain web address is a link; anything else they typed is shown as the text it is
+        link ? el(doc, 'a', { class: 'jr-link', attrs: { href: link, target: '_blank', rel: 'noopener noreferrer' } }, 'Open ad') : job.link ? el(doc, 'p', { class: 'jr-small', text: job.link }) : null);
     }
     stages.forEach((b, n) => b.setAttribute('aria-pressed', String(job.status === STATUSES[n])));
     const now = shows(job, view);

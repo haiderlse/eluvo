@@ -167,3 +167,16 @@ test('a saved sheet that fits its schema loads; one with an unknown field, a row
     assert.deepEqual(load(bad), newJourney(7), bad.slice(120, 220));
   }
 });
+
+// ---------- from the review of plan 3, 2026-11-25 ----------
+// A table had a most on load but not on write: the 37th month's plan was accepted, and the next load threw the whole
+// journey away.
+test('a table that is full lets its oldest entry go to take a new one, and what the reducer saves always loads again', () => {
+  let j = sam();
+  for (const key of ['2026-10', '2026-11', '2026-12']) j = put(j, ['plans', key, 'apps'], 1);
+  assert.deepEqual(Object.keys(doc(j).plans), ['2026-11', '2026-12'], 'the table takes two: the oldest month went');
+  assert.equal(fits(SCHEMA, doc(j)), true);
+  assert.deepEqual(doc(put(j, ['plans', '2026-11', 'set'], true)).plans, { '2026-11': { apps: 1, set: true }, '2026-12': { apps: 1 } }, 'an entry already there changes in place');
+  const memory = (text) => { const data = new Map([[KEY, text]]); return { getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => { data.set(k, String(v)); }, removeItem: (k) => { data.delete(k); } }; };
+  assert.deepEqual(createStore({ storage: memory(JSON.stringify(j)), defs: DEFS, now: () => 7 }).get(), j);
+});

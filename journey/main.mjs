@@ -42,3 +42,5 @@ win.addEventListener('hashchange', () => page.render());
 // Answers cleared on the More page, or changed in another tab: a page brought back by Back must not show or re-save the old ones.
 win.addEventListener('pageshow', (e) => { if (e.persisted) page.reload(); });
 win.addEventListener('storage', () => page.reload());
+// The phone woke up, or the tab was brought back: what is on screen may be yesterday's (this week's counts, this month's plan).
+doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') page.render(); });

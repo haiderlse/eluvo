@@ -634,3 +634,46 @@ test('opening #/rm starts the Roadmap, puts the address right and titles the pag
   again.go('#/');
   assert.equal(h1(again), 'Hi Sam. 1 of 5 foundations done.');
 });
+
+// ---------- from the review of plan 3, 2026-11-25: a page left open while the day changes ----------
+const sheetPage = (hash, rm, at) => {
+  const env = page({ hash: '#/', storage: memory({ [KEY]: saved({ rm: { step: 0, hist: [], started: true, done: false, doneAt: null, answers: rm } }) }) });
+  env.clock.hold = true; env.clock.t = at;
+  env.go(hash);
+  return env;
+};
+const rmOf = (env) => JSON.parse(env.storage.data.get(KEY)).areas.rm.answers;
+
+test('the tracker left open over Sunday night: Monday\'s first tap shows Monday\'s page and saves nothing under Sunday; the next tap is Monday\'s', () => {
+  const env = sheetPage('#/rm/tracker', { plans: { '2026-11': { searches: 3, set: true } }, searches: ['2026-11-22'] }, new Date(2026, 10, 22, 23, 55).getTime());
+  assert.match(env.main.textContent, /Searches this week1 \/ 3/);
+  env.clock.t = new Date(2026, 10, 23, 8, 0).getTime();
+  tap(env, '+ I did a job search');
+  assert.deepEqual(rmOf(env).searches, ['2026-11-22'], 'not logged under yesterday');
+  assert.match(env.main.textContent, /Searches this week0 \/ 3/, 'the page is the new week\'s');
+  tap(env, '+ I did a job search');
+  assert.deepEqual(rmOf(env).searches, ['2026-11-22', '2026-11-23']);
+  assert.match(env.main.textContent, /Searches this week1 \/ 3/);
+});
+
+test('the month\'s plan left open over the 1st: the page becomes the new month\'s, and nothing is written to the old one', () => {
+  const env = sheetPage('#/rm/month', { plans: { '2026-11': { time: 'More', helper: 'Aunty May', set: true } } }, new Date(2026, 10, 30, 23, 50).getTime());
+  assert.match(env.main.textContent, /Let’s plan November/);
+  env.clock.t = new Date(2026, 11, 1, 8, 0).getTime();
+  tap(env, '3 to 5 hours');
+  assert.deepEqual(rmOf(env).plans, { '2026-11': { time: 'More', helper: 'Aunty May', set: true } }, 'November is as it was');
+  assert.match(env.main.textContent, /Let’s plan December/);
+  assert.equal(byTag(env.main, 'input').find((i) => i.getAttribute('type') === 'text').value, '', 'December starts empty');
+  tap(env, '3 to 5 hours');
+  assert.equal(rmOf(env).plans['2026-12'].time, '3 to 5 hours');
+  assert.equal(byClass(env.main, 'jr-opt').find((b) => b.textContent === '3 to 5 hours').getAttribute('aria-pressed'), 'true');
+});
+
+test('the review left open over the 1st becomes the new month\'s review', () => {
+  const env = sheetPage('#/rm/review', { reviews: [{ month: '2026-11', well: 'Two replies' }] }, new Date(2026, 10, 30, 23, 50).getTime());
+  assert.match(env.main.textContent, /That’s November/);
+  env.clock.t = new Date(2026, 11, 1, 8, 0).getTime();
+  env.page.render();
+  assert.match(env.main.textContent, /That’s December/);
+  assert.equal(byTag(env.main, 'textarea')[0].value, '');
+});

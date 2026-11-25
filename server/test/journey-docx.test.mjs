@@ -89,3 +89,11 @@ test('docx of no lines is still a whole file', () => {
   assert.equal(parts.length, 3);
   assert.match(parts[2].text, /<w:body><w:sectPr>/);
 });
+
+// From the review of plan 3, 2026-11-25: the archive was built by spreading every byte into a call, which a browser
+// refuses past a limit (about 64 KB in some): a long resume gave no file and no message.
+test('zip: a part of 400 KB is written and reads back whole', () => {
+  const big = 'é'.repeat(200000);
+  const parts = unzip(zip([{ name: 'a.xml', text: big }, { name: 'b.xml', text: 'after' }]));
+  assert.deepEqual([parts[0].text.length, parts[1].text], [200000, 'after']);
+});
