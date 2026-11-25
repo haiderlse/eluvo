@@ -3,6 +3,7 @@
 // says whether the last write worked so the page can tell them.
 import { newJourney, reduce, AGES, LIMITS } from './engine.mjs';
 import { validAnswer } from './records.mjs';
+import { fits } from './schema.mjs';
 
 export const KEY = 'eluvo-journey-v1';
 const BAD = KEY + '.bad';
@@ -13,6 +14,8 @@ const isStep = (n) => Number.isInteger(n) && n >= 0;
 function validArea(area, def) {
   if (!isObject(area) || !isStep(area.step) || !Array.isArray(area.hist) || !area.hist.every(isStep) || !isObject(area.answers)) return false;
   if (typeof area.started !== 'boolean' || typeof area.done !== 'boolean') return false;
+  // a sheet is one document: it has no steps, and all of it must be what its schema allows
+  if (def && def.sheet) return area.step === 0 && area.hist.length === 0 && fits(def.schema, area.answers);
   if (!Object.values(area.answers).every(validAnswer)) return false;
   return !def || (area.step < def.steps.length && area.hist.every((h) => h < def.steps.length));
 }

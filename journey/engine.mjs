@@ -5,6 +5,7 @@
 // A journey:  { v: 1, created, profile: { name, age }, areas: { [areaId]: Area } }
 // An area:    { step, hist, started, done, doneAt, answers }
 // An area's definition (journey/content/*.mjs): { id, title, steps, doneTitle, doneLine, keep, summary }.
+// (An area may instead be a sheet, { id, title, sheet: true, schema, lit, seed, summary }: one document, journey/sheet.mjs.)
 // A step:     { id, title, time, say, why, blocks, complete, and optionally enter, leave, next, skip, after, returned,
 //               nextLabel }. Every function in a step or a block is given (answers, ctx): ctx is contextOf() below.
 //   blocks     a list, or a function giving one          skip       true: Next passes over this step
@@ -13,6 +14,7 @@
 //   returned   a patch when Back lands on this step      next(answers, index, ctx)   a step number, a step id, or DONE
 // A block:    { kind, key, at, when, ... }: at names one entry of a record (text) or one place of a list (a number).
 import { MOST, at, has, isPlace, safeName, withEntry, withPlace } from './records.mjs';
+import { sheetReduce } from './sheet.mjs';
 
 export { at, has };
 export const AGES = Object.freeze(['17 and under', '18 to 25', '26 to 40', '41 and over']);
@@ -174,6 +176,8 @@ export function reduce(journey, action, defs, now) {
   const def = typeof action.area === 'string' && Object.hasOwn(defs, action.area) ? defs[action.area] : null;
   if (!def) return journey;
   const area = areaOf(journey, def.id), ctx = contextOf(journey, now);
+  if (def.sheet) return sheetReduce(journey, def, area, action, ctx, now);   // one document, not a run of steps
+  if (action.type === 'put' || action.type === 'add' || action.type === 'drop') return journey;
   const first = () => hook(def.steps[0], 'enter', area.answers, ctx);
   if (action.type === 'start') return area.started ? journey : withArea(journey, def.id, { ...area, started: true, answers: hook(def.steps[area.step], 'enter', area.answers, ctx) });
   if (action.type === 'answer') return answer(journey, def, area, action, ctx);
