@@ -219,3 +219,18 @@ test('journey.css gives buttons, chips and inputs a min-height of 44px or more a
   assert.ok(!/#[0-9a-fA-F]{3,6}\b/.test(css.replace(/#fff\b/gi, '')), 'colours come from the app\'s variables (white aside)');
   assert.ok(!/@import|url\(/.test(css), 'nothing is loaded from elsewhere');
 });
+
+// Found in the browser walk, 2026-11-25: a tapped chip was thrown away and drawn again, so a keyboard user lost their place.
+test('chips: a tap never replaces the chips: the same buttons stay, and one a person adds joins them', () => {
+  const block = { kind: 'chips', key: 'k', options: ['a', 'b'], notSure: true, value: [] };
+  const d = draw(block);
+  const before = byClass(d.node, 'jr-chip');
+  d.update({ ...block, value: ['a'] });
+  assert.deepEqual(byClass(d.node, 'jr-chip'), before);
+  assert.deepEqual(pressed(d.node), ['a']);
+  d.update({ ...block, value: ['a', 'mine'] });
+  const after = byClass(d.node, 'jr-chip');
+  assert.deepEqual(after.map((b) => b.textContent), ['a', 'b', 'mine', 'I’m not sure']);
+  assert.equal(after[0], before[0]);
+  assert.equal(after[3], before[2], 'the ones already there are kept');
+});

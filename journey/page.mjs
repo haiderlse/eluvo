@@ -8,7 +8,7 @@
 //   env.copy(text) -> Promise    the clipboard
 //   env.fetchJson(path) -> Promise<object|null>   the server's answer, or null when there is none
 //   env.now()
-import { el, fill } from './dom.mjs';
+import { el, fill, firstTag } from './dom.mjs';
 import { areaOf, viewStep } from './engine.mjs';
 import { AREAS, DEFS } from './areas.mjs';
 import { createStore } from './store.mjs';
@@ -26,6 +26,7 @@ export function createPage(env) {
   const store = createStore({ storage: env.storage, defs: DEFS, now: env.now });
   let kim = 'off';
   let busy = false;      // a change is being made or drawn: the store's own notice must not draw again
+  let visited = false;   // has a screen been drawn yet in this visit
   let shown = null;      // { key, step? }: what is on screen, so the same step is updated and not redrawn
   const said = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'status' } });
 
@@ -40,6 +41,11 @@ export function createPage(env) {
       screen, said));
     said.textContent = '';
     env.scrollTop();
+    // A new screen takes focus on its heading, so a keyboard or screen-reader user is where the page is. Not on the
+    // first screen of a visit: opening a page must not move focus.
+    const heading = visited ? firstTag(main, 'h1') : null;
+    visited = true;
+    if (heading) heading.focus();
   }
 
   // A change that also moves the address: the screen is drawn once, by the move, not by the change before it (the
@@ -117,7 +123,9 @@ export function createPage(env) {
   render();
 
   // What the server says about Kim, once: until it answers (or if it never does), she is not offered.
-  Promise.all([env.fetchJson('/api/health'), env.fetchJson('/api/me')])
+  // (Who is signed in is asked only where there are accounts: without them the server has no such address.)
+  env.fetchJson('/api/health')
+    .then((health) => (health && health.accounts ? env.fetchJson('/api/me').then((me) => [health, me]) : [health, null]))
     .then(([health, me]) => { kim = kimState(health, Boolean(me)); if (shown && shown.key === 'support') render(); })
     .catch(() => {});
 

@@ -24,7 +24,7 @@ function picture(doc, journey, go) {
     const g = svg(doc, 'g', { 'aria-hidden': 'true' },
       state === 'done' ? svg(doc, 'circle', { cx: x, cy: y, r: 31, class: 'jr-glow' }) : null,
       svg(doc, 'circle', { cx: x, cy: y, r: 24, class: 'jr-spot' + (state === 'none' ? '' : ' jr-spot-' + state) }),
-      text(x, y + 4, 'jr-spotname', SHORT[a.id]),
+      text(x, y + 4, SHORT[a.id].length > 7 ? 'jr-spotname jr-spotname-long' : 'jr-spotname', SHORT[a.id]),
       text(x, y + 40, 'jr-mapname', mapName(a)));
     if (a.built && go) g.addEventListener('click', () => go(hrefOf(journey, a)));
     return g;

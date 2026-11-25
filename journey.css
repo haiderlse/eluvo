@@ -72,6 +72,7 @@ textarea.jr-input{resize:vertical}
 .jr-spot-soon{stroke-dasharray:2 5}
 .jr-glow{fill:var(--app-gold);opacity:.25}
 .jr-spotname{fill:var(--app-ink);font:700 10.5px var(--app-text)}
+.jr-spotname-long{font-size:8.5px}
 .jr-keep{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .jr-keeprow{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;width:100%;min-height:60px;padding:12px 14px;border:1px solid var(--app-line);border-radius:16px;background:#fff;color:var(--app-ink);font:400 17px/1.3 var(--app-text);text-align:left;text-decoration:none}
 a.jr-keeprow:hover{border-color:var(--app-plum)}

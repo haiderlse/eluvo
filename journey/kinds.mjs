@@ -48,9 +48,17 @@ function chips(doc, first, onAnswer) {
     hint.textContent = value === undefined ? 'Up to ' + block.max + '. Unpick one first.' : '';
     if (value !== undefined) onAnswer(block.key, value);
   };
+  // The buttons are kept by label: a tap changes aria-pressed and nothing else, so focus stays on the chip tapped.
+  const made = new Map();
+  const chip = (o) => {
+    if (!made.has(o)) made.set(o, button(doc, o === NOT_SURE ? 'jr-chip jr-quiet' : 'jr-chip', o, () => tap(o)));
+    return made.get(o);
+  };
+  let listed = '';
   const sync = () => {
-    const on = asList(block.value);
-    fill(doc, group, chipOptions(block).map((o) => button(doc, o === NOT_SURE ? 'jr-chip jr-quiet' : 'jr-chip', o, () => tap(o), { 'aria-pressed': String(on.includes(o)) })));
+    const on = asList(block.value), options = chipOptions(block);
+    for (const o of options) chip(o).setAttribute('aria-pressed', String(on.includes(o)));
+    if (options.join('\n') !== listed) { listed = options.join('\n'); fill(doc, group, options.map(chip)); }
   };
   sync();
   const node = el(doc, 'div', { class: 'jr-stack' }, group);

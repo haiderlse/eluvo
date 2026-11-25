@@ -317,3 +317,31 @@ test('the server serves journey/main.mjs as JavaScript, journey.css as CSS, and 
   assert.equal((await fetch(server.base + '/index.html')).status, 200);
   assert.equal((await fetch(server.base + '/docs/journey/source/trial-1794966428-ef0b.html')).status, 404);
 });
+
+// Found in the browser walk, 2026-11-25: with accounts off the server answers /api/me with 405, an error in the console.
+test('the page asks who is signed in only when the server says accounts are on', async () => {
+  const build = async (health) => {
+    const doc = fakeDocument(), urls = [];
+    createPage({ doc, main: doc.createElement('main'), storage: memory(), getHash: () => '', go() {}, replace() {}, setTitle() {}, scrollTop() {}, copy: async () => {}, now: () => 1,
+      fetchJson: async (u) => { urls.push(u); return u === '/api/health' ? health : { ok: true }; } });
+    await tick(); await tick();
+    return urls;
+  };
+  assert.deepEqual(await build({ live: true, accounts: false }), ['/api/health']);
+  assert.deepEqual(await build(null), ['/api/health']);
+  assert.deepEqual(await build({ live: true, accounts: true }), ['/api/health', '/api/me']);
+});
+
+// Found in the browser walk, 2026-11-25: after Let's start, focus fell to the page body, so a keyboard or screen-reader
+// user lost their place. Every new screen takes focus on its heading; the first screen of a visit does not.
+test('a new screen puts focus on its heading, except the first one of a visit', () => {
+  const env = page();
+  assert.equal(env.doc.activeElement, null, 'opening the page does not move focus');
+  begin(env);
+  assert.equal(env.doc.activeElement, byTag(env.main, 'h1')[0]);
+  assert.equal(env.doc.activeElement.textContent, 'Hi Sam. Let’s light up your map.');
+  env.go('#/support');
+  assert.equal(env.doc.activeElement.textContent, 'You don’t have to do this alone');
+  env.go('#/');
+  assert.equal(env.doc.activeElement.textContent, 'Hi Sam. Let’s light up your map.');
+});

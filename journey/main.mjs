@@ -6,15 +6,17 @@ const base = typeof win.ELUVO_API === 'string' && win.location.protocol !== 'fil
 let storage = null;
 try { storage = win.localStorage; } catch (e) { storage = null; }
 
+const mainEl = doc.getElementById('main');
 const page = createPage({
   doc,
-  main: doc.getElementById('main'),
+  main: mainEl,
   storage,
   getHash: () => win.location.hash,
   go: (hash) => { if (win.location.hash === hash) page.render(); else win.location.hash = hash; },
   replace: (hash) => win.history.replaceState(null, '', hash),
   setTitle: (text) => { if (win.EluvoApp) win.EluvoApp.setTitle(text); doc.title = text + ' · Eluvo'; },
-  scrollTop: () => win.scrollTo(0, 0),
+  // the shell's <main> is what scrolls (app.css); the window too, for a browser where it is the page
+  scrollTop: () => { mainEl.scrollTop = 0; win.scrollTo(0, 0); },
   copy: (text) => win.navigator.clipboard.writeText(text),
   fetchJson: (path) => (base === null ? Promise.resolve(null)
     : win.fetch(base + path, { cache: 'no-store', credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)),

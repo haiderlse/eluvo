@@ -40,3 +40,14 @@ export function fill(doc, node, ...kids) {
   add(doc, node, kids);
   return node;
 }
+
+// The first element with this tag under a node (the node included), or null. Works on the test's stand-in document too.
+export function firstTag(node, tag) {
+  if (!node || typeof node.tagName !== 'string') return null;
+  if (node.tagName.toLowerCase() === tag) return node;
+  for (const kid of Array.from(node.childNodes || [])) {
+    const found = firstTag(kid, tag);
+    if (found) return found;
+  }
+  return null;
+}
