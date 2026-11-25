@@ -13,7 +13,7 @@ export function screen(tab, start = {}, ctx = { name: 'Sam', now: NOW, areas: {}
   let j = reduce(newJourney(1), { type: 'profile', name: ctx.name || 'Sam', age: '18 to 25' }, defs, 2);
   for (const [k, v] of Object.entries(start)) j = reduce(j, { type: 'put', area: 'rm', path: [k], value: v }, defs, 3);
   const answers = () => areaOf(j, 'rm').answers;
-  const show = () => ({ tab: out.tab, answers: answers(), ctx: { ...ctx, now: out.now }, lit: true, built: opts.built || { iv: false, cf: false }, now: out.now });
+  const show = () => ({ tab: out.tab, answers: answers(), ctx: { ...ctx, now: out.now }, lit: true, built: opts.built || { iv: false, cf: false }, now: out.now, moments: opts.moments || answers().moments || [] });
   const act = (action) => { j = reduce(j, { area: 'rm', ...action }, defs, out.now); out.hub.update(show()); };
   const saves = opts.saves !== false;
   out.hub = drawHub(doc, show(), {

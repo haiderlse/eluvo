@@ -4,6 +4,7 @@
 import { el, svg } from '../dom.mjs';
 import { areaOf, statusOf } from '../engine.mjs';
 import { planOf, weekCounts } from '../content/roadmap.mjs';
+import { momentsOf } from '../proof.mjs';
 import { AREAS, DEFS, FOUNDATIONS, allLit } from '../areas.mjs';
 
 export const UNSAVED = 'Your answers can’t be saved on this phone right now.';
@@ -98,6 +99,12 @@ function thisWeek(doc, journey, opts) {
       el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/rm/checkin' } }, 'Check in')));
 }
 
+// As under her picture: how many C and V moments are on the map so far.
+function moments(doc, journey) {
+  const n = momentsOf(journey).length;
+  return n ? el(doc, 'p', { class: 'jr-moments', text: '✦ ' + n + ' C and V moment' + (n > 1 ? 's' : '') }) : null;
+}
+
 function certificate(doc, journey) {
   if (!allLit(journey)) return null;
   return el(doc, 'div', { class: 'jr-card' },
@@ -118,7 +125,7 @@ export function drawMap(doc, journey, opts = {}) {
       el(doc, 'p', { class: 'jr-eyebrow', text: 'Your map' }),
       el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'Hi ' + journey.profile.name + '. ' + greeting }),
       el(doc, 'p', { class: 'jr-lede', text: 'Each area lights up when you finish it. Changing an answer later is growth, not lost progress.' })),
-    el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go)),
+    el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go), moments(doc, journey)),
     week || checkin(doc, journey, opts),   // one reminder at a time: the Roadmap's week takes the place of the goals check-in
     certificate(doc, journey),
     nextStep(doc, journey),

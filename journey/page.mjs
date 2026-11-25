@@ -23,6 +23,7 @@ import { drawSupport, kimState, soundsStuck, soundsHeavy } from './screens/suppo
 import { drawCertificate } from './screens/certificate.mjs';
 import { drawHub } from './roadmap/all.mjs';
 import { daysOn } from './dates.mjs';
+import { momentsOf } from './proof.mjs';
 
 const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate' };
 
@@ -131,13 +132,13 @@ export function createPage(env) {
     store.dispatch({ type: 'start', area: id });
     if (def.opens(areaOf(store.get(), id).answers) !== route.tab && def.tabs.indexOf(route.tab) < 4) store.dispatch({ type: 'put', area: id, path: ['sec'], value: route.tab });
     const journey = store.get();
-    const view = { tab: route.tab, answers: areaOf(journey, id).answers, ctx: ctx(), lit: allLit(journey), built: { iv: Object.hasOwn(DEFS, 'iv'), cf: Object.hasOwn(DEFS, 'cf') }, now: env.now() };
+    const view = { tab: route.tab, answers: areaOf(journey, id).answers, ctx: ctx(), lit: allLit(journey), built: { iv: Object.hasOwn(DEFS, 'iv'), cf: Object.hasOwn(DEFS, 'cf'), cfDone: areaOf(journey, 'cf').done }, now: env.now(), moments: momentsOf(journey) };
     const key = 'sheet:' + id;
     if (shown && shown.key === key && shown.hub) { shown.hub.update(view); return; }
     const act = (type, extra) => store.dispatch({ type, area: id, ...extra });
     const hub = drawHub(doc, view, {
       put: (path, value) => act('put', { path, value }), add: (path, row, first) => act('add', { path, row, first }), drop: (path, index) => act('drop', { path, index }),
-      go: (tab) => go({ name: 'sheet', area: id, tab }), copy: copied, save: saveFile, say: (text) => { said.textContent = text; },
+      go: (tab) => go(tab === 'home' ? { name: 'home' } : { name: 'sheet', area: id, tab }), copy: copied, save: saveFile, say: (text) => { said.textContent = text; },
     });
     frame(key, id, hub.node);
     shown.hub = hub;

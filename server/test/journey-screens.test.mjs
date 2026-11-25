@@ -550,3 +550,11 @@ test('"This week" shows this week\'s counts against the plan once the month\'s p
   assert.ok(!/Time to check in on your goals/.test(text(both)), 'one reminder at a time');
   assert.match(text(drawMap(fakeDocument(), samWith(), { saving: true, now: at(2026, 12, 3), later() {} })), /Time to check in on your goals/);
 });
+
+test('the map says "✦ 1 C and V moment" for one and "moments" for two, and nothing for none', () => {
+  const said = (j) => (/✦ [^✦]*moments?/.exec(text(drawMap(fakeDocument(), j, { saving: true, now: 9 }))) || [''])[0];
+  assert.equal(said(samWith()), '', 'Stretches was "Not now": no moment');
+  const one = withRoadmap({ moments: [{ kind: 'C', name: 'Courage', note: '', at: 5 }] });
+  assert.equal(said(one), '✦ 1 C and V moment');
+  assert.equal(said(withRoadmap({ moments: [{ kind: 'C', name: 'Courage', note: '', at: 5 }, { kind: 'V', name: 'Love', note: '', at: 6 }] })), '✦ 2 C and V moments');
+});

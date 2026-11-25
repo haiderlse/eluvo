@@ -4,5 +4,7 @@ import './resume.mjs';
 import './letters.mjs';
 import './month.mjs';
 import './tracker.mjs';
+import './checkin.mjs';
+import './review.mjs';
 
 export { drawHub } from './hub.mjs';

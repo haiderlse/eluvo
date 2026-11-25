@@ -160,3 +160,4 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-jobhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
 .jr-jobname{min-width:0;font-size:17px;overflow-wrap:anywhere}
 .jr-end{justify-content:flex-end}
+.jr-moments{margin:0;padding:0 6px 4px;font-weight:700;font-size:14.5px;color:var(--app-amber)}
