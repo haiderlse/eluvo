@@ -483,3 +483,22 @@ test('step: when the focused block is taken out and nothing takes its place, foc
   step.update(stepView(moment(0)));
   assert.equal(doc.activeElement, button(step.node, 'a0'), 'the first thought of the moment now shown');
 });
+
+// ---------- from the review of plan 2, 2026-11-25 ----------
+test('"See my goals" on the check-in card tells the page it was seen', () => {
+  const log = [];
+  const node = drawMap(fakeDocument(), samWith(), { saving: true, now: at(2026, 12, 3), later() {}, seen: () => log.push('seen') });
+  const card = byClass(node, 'jr-card').find((c) => /Time to check in/.test(text(c)));
+  fire(byTag(card, 'a')[0], 'click');
+  assert.deepEqual(log, ['seen']);
+});
+
+// A skill or a reply that is one long word (a pasted link) made the page 1,403 px wide at 320 px, with Next out of reach.
+test('journey.css: every place a person\'s own words are shown can break a long word, and no column is pushed wider by one', () => {
+  const css = fs.readFileSync(new URL('../../journey.css', import.meta.url), 'utf8');
+  for (const sel of ['.jr-heading', '.jr-small', '.jr-q', '.jr-note', '.jr-lede', '.jr-field label', '.jr-strong', '.jr-copytext', '.jr-sentence', '.jr-bubble', '.jr-chip', '.jr-opt', '.jr-certname']) {
+    const rules = [...css.matchAll(new RegExp('(?:^|[},])\\s*' + sel.replace('.', '\\.') + '\\s*(?:,[^{]*)?\\{([^}]*)\\}', 'gm'))].map((m) => m[1]).join(';');
+    assert.match(rules, /overflow-wrap:\s*anywhere/, sel);
+  }
+  assert.match(css, /\.jr-step\s*>\s*\*[^{]*\{[^}]*min-width:\s*0/);
+});

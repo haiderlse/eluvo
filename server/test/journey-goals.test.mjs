@@ -295,3 +295,34 @@ test('the phone\'s Back from a new goal\'s first screen to "Another goal?" also 
   assert.equal(ga(end).done, true);
   assert.equal(goalList(ga(end).answers).length, 1);
 });
+
+// ---------- from the review of plan 2, 2026-11-25 ----------
+test('an area swapped on "Pick your areas" lets go of the old area\'s picture, and the goal starts again from the new one', () => {
+  let j = N(A(toPicture(begin()), 'g0pic', 'I got a job'));
+  assert.equal(ga(j).answers.g0text, 'Get a casual or part-time job by 25 February 2027');
+  j = N(A(B(B(j)), 'areas', ['Getting to work']));
+  assert.equal(see(j).stepId, 'gl.picture');
+  assert.deepEqual(see(j).blocks.map((b) => [b.kind, b.text || b.options]), [['label', 'Getting to work'], ['chips', ['I have my learner licence', 'I know how I’ll get to work']]]);
+  assert.equal(see(j).blocks[1].value, null);
+  assert.equal(see(j).canNext, false);
+  j = N(A(j, 'g0pic', 'I have my learner licence'));
+  assert.equal(ga(j).answers.g0text, 'Get my learner licence by 25 February 2027');
+  // a picture they typed themselves belongs to no area, and stays
+  let own = N(A(toPicture(begin()), 'g0pic', 'I moved out'));
+  own = N(A(B(B(own)), 'areas', ['Getting to work']));
+  assert.equal(see(own).blocks[1].value, 'I moved out');
+});
+
+test('the phone\'s Back twice from the second goal\'s second screen reaches "Another goal?" for the first goal, and Back from there is the first goal', () => {
+  let j = N(A(A(oneGoal(toPicture(begin()), 0, { pic: 'I got a job', sure: 9 }), 'more', 'Add another goal'), 'checkin', 'In a week'));
+  j = N(A(j, 'g1pic', 'I’m getting more shifts'));
+  assert.deepEqual([see(j).stepId, ga(j).answers.gi], ['gl.goal', 1]);
+  j = R(j, { type: 'goto', step: 2 });
+  assert.equal(see(j).say[0].endsWith('(Goal 2)'), true);
+  j = R(j, { type: 'goto', step: 8 });
+  assert.deepEqual([see(j).stepId, ga(j).answers.gi, ga(j).answers.count], ['gl.more', 0, 2]);
+  j = B(j);
+  assert.deepEqual([see(j).stepId, see(j).blocks[0].value], ['gl.sure', 9]);
+  assert.equal(see(B(B(B(B(B(j)))))).stepId, 'gl.picture');
+  assert.equal(see(B(B(B(B(B(j)))))).say[0].includes('(Goal'), false, 'and on back through the first goal');
+});

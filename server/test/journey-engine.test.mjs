@@ -349,3 +349,23 @@ test('a link keeps the value it answers with: the view does not write the presen
   const area = { step: 0, hist: [], started: true, done: false, doneAt: null, answers: { pick: 'a', qi: 3 } };
   assert.deepEqual(viewStep(L, area, CTX).blocks.map((b) => b.value), ['', 0, 'a']);
 });
+
+// From the review of plan 2, 2026-11-25: an address for a step they came through goes back to it, as Back does, however
+// the steps are numbered (a loop comes back to a lower number).
+test('goto to a step in the history cuts the history there and runs returned(), as Back does', () => {
+  const W = { id: 'W', title: 'W', steps: [
+    { id: 'W.a', title: 'A', say: [], blocks: [], complete: () => true },
+    { id: 'W.b', title: 'B', say: [], blocks: [], complete: () => true, enter: (a) => ({ entered: (a.entered || 0) + 1 }) },
+    { id: 'W.c', title: 'C', say: [], blocks: [], complete: () => true, returned: (a) => ({ back: (a.back || 0) + 1 }), next: (a) => (a.back ? DONE : 'W.b') },
+  ] };
+  const defs = { W };
+  const w = (j, action) => reduce(j, { area: 'W', ...action }, defs, 1);
+  let j = signedUp();
+  for (let i = 0; i < 3; i += 1) j = w(j, { type: 'next' });   // a, b, c, and round to b again
+  assert.deepEqual([areaOf(j, 'W').step, areaOf(j, 'W').hist], [1, [0, 1, 2]]);
+  j = w(j, { type: 'goto', step: 2 });
+  assert.deepEqual([areaOf(j, 'W').step, areaOf(j, 'W').hist, areaOf(j, 'W').answers.back], [2, [0, 1], 1]);
+  assert.equal(areaOf(w(j, { type: 'back' }), 'W').step, 1);
+  const first = w(signedUp(), { type: 'next' });
+  assert.deepEqual(areaOf(w(first, { type: 'goto', step: 0 }), 'W').hist, []);
+});

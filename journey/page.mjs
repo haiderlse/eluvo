@@ -31,8 +31,8 @@ export function createPage(env) {
   let busy = false;      // a change is being made or drawn: the store's own notice must not draw again
   let visited = false;   // has a screen been drawn yet in this visit
   let shown = null;      // { key, step? }: what is on screen, so the same step is updated and not redrawn
-  let gentle = false;    // the support sheet is being opened by the page itself, from words typed in Stretches
-  const offered = new Set();   // the words it was opened for, so it opens once for them and not each time the box is left
+  let gentle = null;     // the words the support sheet is being opened for by the page itself (typed in Stretches), or null
+  const offered = new Set();   // the words it has been shown for, so it opens once for them and not each time the box is left
   const said = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'status' } });
 
   const ctx = () => contextOf(store.get(), env.now());
@@ -61,6 +61,22 @@ export function createPage(env) {
     try { return change(); } finally { busy = false; }
   }
 
+  // Words in one of Stretches' gentle boxes that go past work and study: Ask for support opens by itself, once for
+  // those words. True when it is being opened. Nothing typed is changed, sent or noted.
+  function openGently(areaId, key, text) {
+    const words = key + '\n' + text;
+    if (offered.has(words)) return false;
+    gentle = words;
+    go(supportHref(areaId));
+    return true;
+  }
+  // The box's own blur may never be acted on: a tap on Next, Back or "Save and leave" moves the page first. So each of
+  // those looks at the step's gentle boxes itself, and opens the sheet instead of moving on.
+  function heldBack(areaId) {
+    const boxes = viewStep(DEFS[areaId], areaOf(store.get(), areaId), ctx()).blocks.filter((b) => b.kind === 'text' && b.gentle && soundsHeavy(b.value));
+    return boxes.some((b) => openGently(areaId, b.key, b.value));
+  }
+
   function stepActions(areaId) {
     const act = (type, extra = {}) => store.dispatch({ type, area: areaId, ...extra });
     return {
@@ -71,16 +87,18 @@ export function createPage(env) {
         if (store.get() !== before) go({ name: 'step', area: areaId, step: now.step });
       },
       next() {
+        if (heldBack(areaId)) return;
         const before = store.get(), was = areaOf(before, areaId);
         const now = areaOf(moving(() => act('next')), areaId);
         if (store.get() === before) return;
         go(now.step === was.step ? { name: 'done', area: areaId } : { name: 'step', area: areaId, step: now.step });
       },
       back() {
+        if (heldBack(areaId)) return;
         if (!areaOf(store.get(), areaId).hist.length) { go({ name: 'home' }); return; }
         go({ name: 'step', area: areaId, step: areaOf(moving(() => act('back')), areaId).step });
       },
-      leave: () => go({ name: 'home' }),
+      leave: () => { if (!heldBack(areaId)) go({ name: 'home' }); },
     };
   }
 
@@ -92,13 +110,7 @@ export function createPage(env) {
     const key = 'step:' + view.stepId;
     if (shown && shown.key === key && shown.step) { shown.step.update(view); return; }
     const step = drawStep(doc, view, stepActions(route.area), { stuck: soundsStuck, support: () => go(supportHref(route.area)), copy: copied, now: env.now,
-      heavy: soundsHeavy,
-      gentle(key, text) {
-        if (offered.has(key + '\n' + text)) return;
-        offered.add(key + '\n' + text);
-        gentle = true;
-        go(supportHref(route.area));
-      } });
+      heavy: soundsHeavy, gentle: (key, text) => { openGently(route.area, key, text); } });
     const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });
     frame(key, route.area, [warn, step.node]);
     shown.step = step;
@@ -117,7 +129,8 @@ export function createPage(env) {
 
   // What the map needs besides the journey: the time, for the goals check-in, and what "Later" does (a week on).
   const mapOpts = () => ({ saving: store.saving(), go, now: env.now(),
-    later: () => store.dispatch({ type: 'answer', area: 'gl', key: 'checkinAt', value: daysOn(env.now(), 7) }) });
+    later: () => store.dispatch({ type: 'answer', area: 'gl', key: 'checkinAt', value: daysOn(env.now(), 7) }),
+    seen: () => moving(() => store.dispatch({ type: 'answer', area: 'gl', key: 'checkinAt', value: null })) });
 
   function render() {
     if (busy) return;
@@ -146,12 +159,15 @@ export function createPage(env) {
     const asked = parseRoute(env.getHash());
     const route = settle(asked, journey, DEFS);
     const address = formatRoute(route);
-    if (route.name !== 'support') gentle = false;
+    if (route.name !== 'support') gentle = null;
     if (env.getHash() !== address) env.replace(address);
     if (route.name === 'step') { env.setTitle(DEFS[route.area].title); showStep(route); return; }
     env.setTitle(route.name === 'done' ? DEFS[route.area].title : TITLES[route.name]);
     if (route.name === 'done') showDone(route);
-    else if (route.name === 'support') frame('support', route.area, drawSupport(doc, { area: route.area, kim: { state: kim }, young: tooYoung(journey), gentle }), false);
+    else if (route.name === 'support') {
+      frame('support', route.area, drawSupport(doc, { area: route.area, kim: { state: kim }, young: tooYoung(journey), gentle: Boolean(gentle) }), false);
+      if (gentle) offered.add(gentle);   // counted as shown only now that it is
+    }
     else if (route.name === 'welcome') {
       frame('welcome', null, drawWelcome(doc, journey, {
         start: (name, age) => store.dispatch({ type: 'profile', name, age }),

@@ -149,9 +149,15 @@ function back(journey, def, area, ctx) {
   return withArea(journey, def.id, { ...area, hist: area.hist.slice(0, -1), step: to, answers: hook(def.steps[to], 'returned', area.answers, ctx) });
 }
 
+// Open a step by its address (the phone's own Back button moves this way). A step they came through is gone back to,
+// as Back does: the history is cut there, however the steps are numbered (a loop comes back to a lower number), and
+// the step is told it was returned to.
 function goto(journey, def, area, step, ctx) {
   if (!Number.isInteger(step) || step < 0 || step > furthest(def, area) || step === area.step) return journey;
-  return withArea(journey, def.id, { ...area, step, hist: area.hist.filter((h) => h < step), answers: hook(def.steps[step], 'enter', area.answers, ctx) });
+  const came = area.hist.lastIndexOf(step);
+  const hist = came >= 0 ? area.hist.slice(0, came) : area.hist.filter((h) => h < step);
+  const entered = hook(def.steps[step], 'enter', area.answers, ctx);
+  return withArea(journey, def.id, { ...area, step, hist, answers: came >= 0 ? hook(def.steps[step], 'returned', entered, ctx) : entered });
 }
 
 // A link inside a step ("Make it smaller"): only to where a block now shown says, and without asking complete.

@@ -8,9 +8,9 @@
 .jr-eyebrow{margin:0;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--app-amber)}
 .jr-title{margin:0;font-family:var(--app-display);font-weight:800;font-size:26px;line-height:1.15;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
 .jr-title:focus{outline:none}
-.jr-lede{margin:0;color:var(--app-slate);font-size:17px}
-.jr-small{margin:0;font-size:14.5px;color:var(--app-slate)}
-.jr-q{margin:6px 0 0;font-weight:700;font-size:17px}
+.jr-lede{margin:0;color:var(--app-slate);font-size:17px;overflow-wrap:anywhere}
+.jr-small{margin:0;font-size:14.5px;color:var(--app-slate);overflow-wrap:anywhere}
+.jr-q{margin:6px 0 0;font-weight:700;font-size:17px;overflow-wrap:anywhere}
 .jr-card{background:#fff;border:1px solid var(--app-line);border-radius:18px;padding:18px;display:grid;gap:12px}
 .jr-warn{margin:0;padding:10px 12px;border-radius:12px;background:var(--app-tint);border:1px solid var(--app-lilac);font-size:14.5px}
 
@@ -26,14 +26,14 @@
 .jr-hint{margin:0;min-height:0;font-size:14.5px;color:var(--app-amber);font-weight:600}
 .jr-hint:empty{display:none}
 .jr-field{display:grid;gap:6px}
-.jr-field label{font-weight:700;font-size:15.5px}
+.jr-field label{font-weight:700;font-size:15.5px;overflow-wrap:anywhere}
 .jr-input{width:100%;min-height:48px;padding:10px 12px;border:2px solid var(--app-line);border-radius:12px;background:#fff;color:var(--app-ink);font:400 17px/1.4 var(--app-text)}
 .jr-input:focus-visible{border-color:var(--app-plum)}
 textarea.jr-input{resize:vertical}
 .jr-row>.jr-input{flex:1 1 160px;min-width:0}
 .jr-add{min-height:48px;padding:10px 16px;border:2px solid var(--app-line);border-radius:12px;background:#fff;color:var(--app-ink);font:700 15.5px/1.2 var(--app-text);cursor:pointer}
 .jr-ai{min-height:44px;padding:8px 14px;border:2px solid var(--app-lilac);border-radius:12px;background:var(--app-tint);color:var(--app-plum);font:700 15.5px/1.2 var(--app-text);cursor:pointer}
-.jr-note{margin:0;padding:12px 14px;border-radius:14px;background:var(--app-tint);font-size:15.5px}
+.jr-note{margin:0;padding:12px 14px;border-radius:14px;background:var(--app-tint);font-size:15.5px;overflow-wrap:anywhere}
 .jr-sentence{margin:0;padding:14px 16px;border-left:4px solid var(--app-gold);border-radius:0 14px 14px 0;background:#fff;font:600 19px/1.35 var(--app-display);overflow-wrap:anywhere}
 .jr-why{font-size:15.5px}
 .jr-why summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--app-plum);cursor:pointer}
@@ -41,6 +41,8 @@ textarea.jr-input{resize:vertical}
 
 /* ---------- a step ---------- */
 .jr-step{display:grid;gap:16px}
+/* a grid's children are as wide as their longest word unless told otherwise: one long word must never widen the page */
+.jr-step>*,.jr-body>*,.jr-stack>*,.jr-page>*,.jr-card>*,.jr-field>*{min-width:0}
 .jr-head{display:grid;gap:8px}
 .jr-headrow{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .jr-progress{appearance:none;-webkit-appearance:none;display:block;width:100%;height:8px;border:0;border-radius:999px;background:var(--app-line);overflow:hidden}
@@ -102,7 +104,7 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-support{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:2px solid var(--app-plum);border-radius:999px;background:#fff;color:var(--app-plum);font:700 15.5px/1.2 var(--app-text);text-decoration:none}
 
 /* ---------- the kinds her later areas use: lists under a heading, a scale, a pick-from-a-list, text to copy ---------- */
-.jr-heading{display:block;font-weight:700;font-size:15.5px}
+.jr-heading{display:block;font-weight:700;font-size:15.5px;overflow-wrap:anywhere}
 .jr-ok{background:#fff;border:2px solid var(--app-gold)}
 .jr-acc{border:1px solid var(--app-line);border-radius:14px;background:#fff;padding:0 12px}
 .jr-acc[open]{padding-bottom:12px}

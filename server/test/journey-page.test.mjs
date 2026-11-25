@@ -531,3 +531,62 @@ test('the finished screen of an area goes on to the next foundation not yet done
   const last = page({ hash: '#/sx/done', storage: memory({ [KEY]: saved({ ...FOUR, gl: lit(GOALS_DONE) }) }) });
   assert.equal(byTag(last.main, 'a').some((a) => a.textContent.startsWith('Next:')), false);
 });
+
+// ---------- from the review of plan 2, 2026-11-25 ----------
+// A browser tells the page about a new address later, not at once: the box's blur and the tap that caused it both
+// run before either address is acted on. The first test of this used an address bar that answered at once, and passed
+// while the sheet never showed in a real browser.
+function lazyAddress(env) {
+  const waiting = [];
+  env.go = (next) => { env.hash = next; waiting.push(next); };
+  return () => { while (waiting.length) { waiting.shift(); env.onHash(); } };
+}
+for (const [label, press] of [['Next', (env) => tap(env, 'Next')], ['Back', (env) => tap(env, 'Back')], ['Save and leave', (env) => tap(env, 'Save and leave')]]) {
+  test('a listed word in a gentle box, left by tapping ' + label + ': the support sheet still opens, and the tap does not carry them past it', () => {
+    const env = page({ hash: '#/sx/8', storage: memory({ [KEY]: saved({ sx: STRETCHES_AT_REPLY }) }) });
+    const settle = lazyAddress(env);
+    env.clock.t += 5000;
+    const box = byTag(env.main, 'textarea')[0];
+    box.value = 'I want to kill myself';
+    fire(box, 'input');
+    fire(box, 'blur');      // the tap takes focus from the box first
+    press(env);             // then the button hears it, before the page has moved
+    settle();
+    assert.equal(env.hash, '#/support/sx', label);
+    assert.equal(h1(env), 'You don’t have to do this alone');
+    assert.match(env.main.textContent, /Thanks for telling us\./);
+    assert.equal(JSON.parse(env.storage.data.get(KEY)).areas.sx.step, 7, 'they are still on the reply');
+    // back at the box, the same words do not open it again, and the button now does what it says
+    env.go('#/sx'); settle();
+    assert.equal(h1(env), 'Your kind reply');
+    env.clock.t += 5000;
+    fire(byTag(env.main, 'textarea')[0], 'blur');
+    press(env); settle();
+    assert.notEqual(h1(env), 'You don’t have to do this alone');
+  });
+}
+
+test('the sheet is not counted as shown until it is shown: words left for another screen open it the next time', () => {
+  const env = page({ hash: '#/sx/8', storage: memory({ [KEY]: saved({ sx: STRETCHES_AT_REPLY }) }) });
+  const settle = lazyAddress(env);
+  const box = byTag(env.main, 'textarea')[0];
+  box.value = 'the abuse';
+  fire(box, 'input');
+  fire(box, 'blur');
+  env.go('#/'); settle();   // the tab bar took them to the map before the sheet could draw
+  assert.equal(h1(env), 'Hi Sam. Let’s light up your map.');
+  env.go('#/sx'); settle();
+  fire(byTag(env.main, 'textarea')[0], 'blur'); settle();
+  assert.equal(h1(env), 'You don’t have to do this alone');
+});
+
+test('"See my goals" on the check-in card is the check-in: the card does not come back', () => {
+  const env = page({ storage: memory({ [KEY]: saved({ gl: lit({ ...GOALS_DONE, checkinAt: 500 }) }) }) });
+  env.clock.hold = true; env.clock.t = new Date(2026, 11, 2, 12).getTime();
+  env.page.render();
+  fire(link(env.main, 'See my goals'), 'click');
+  assert.equal(JSON.parse(env.storage.data.get(KEY)).areas.gl.answers.checkinAt, null);
+  env.clock.t += 40 * 24 * 3600 * 1000;
+  env.page.render();
+  assert.ok(!/Time to check in on your goals\./.test(env.main.textContent));
+});

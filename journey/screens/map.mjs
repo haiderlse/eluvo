@@ -75,7 +75,8 @@ function checkin(doc, journey, opts) {
     el(doc, 'p', { class: 'jr-eyebrow', text: 'Check-in' }),
     el(doc, 'h2', { class: 'app-h2', text: 'Time to check in on your goals.' }),
     el(doc, 'div', { class: 'jr-row' },
-      el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href: '#/gl/done' } }, 'See my goals'),
+      // looking at the goals is the check-in: the card does not come back unless they ask again
+      el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href: '#/gl/done' }, on: { click: () => { if (opts.seen) opts.seen(); } } }, 'See my goals'),
       el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: () => { if (opts.later) opts.later(); } } }, 'Later')));
 }
 
@@ -88,7 +89,7 @@ function certificate(doc, journey) {
 }
 
 // opts.saving: false when the browser is not keeping the answers. opts.go(address): a tap on the picture.
-// opts.now: the time, for the goals check-in. opts.later(): put the check-in off.
+// opts.now: the time, for the goals check-in. opts.later(): put the check-in off. opts.seen(): they went to look.
 export function drawMap(doc, journey, opts = {}) {
   const done = FOUNDATIONS.filter((id) => statusOf(journey, id) === 'done').length;
   const greeting = done === FOUNDATIONS.length ? 'Your foundations are lit up.' : done ? done + ' of 5 foundations done.' : 'Let’s light up your map.';

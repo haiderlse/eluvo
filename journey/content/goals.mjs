@@ -112,7 +112,8 @@ const steps = [
     complete: (a) => areasOf(a).length > 0 },
   { id: 'gl.picture', title: 'Picture it', time: 'about 2 minutes',
     say: (a, ctx) => ['Imagine it’s ' + date(ctx) + ' and you’re pleased with how things went. What happened?' + (open(a) ? ' (Goal ' + (open(a) + 1) + ')' : '')],
-    enter: (a) => ({ count: countOf(a), gi: open(a), [key('area')(a)]: areaOfGoal(a) }),
+    // the goal's area is one still picked, and a picture from an area since unpicked is let go
+    enter: (a) => ({ count: countOf(a), gi: open(a), [key('area')(a)]: areaOfGoal(a), ...areaChanged(a) }),
     blocks: (a) => [
       ...(areasOf(a).length > 1 ? [{ kind: 'choice', key: key('area'), options: areasOf(a) }] : []),
       { kind: 'label', id: 'area', text: areaOfGoal(a) || '' },
