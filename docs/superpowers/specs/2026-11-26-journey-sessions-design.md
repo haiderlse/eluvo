@@ -1,7 +1,7 @@
 # The journey as guided sessions: design
 
-**Status:** draft 2, 2026-11-26, after a builder check; for the owner's approval. Nothing here is built until it is
-approved.
+**Status:** draft 2, approved by the owner on 2026-11-26 ("Yes we are in the right direction"). The open decisions in
+section 17 keep their proposals until the owner decides them.
 **Amends:** `2026-11-25-journey-design.md` (draft 2, approved). This document replaces its section 5 (what the person
 sees) and section 9 (order of work). Everything else there stands: her wording, the eight areas, saving, the server,
 Ask for support, Stretches' consent, Kim, and its open decisions.
