@@ -1,6 +1,7 @@
 # The journey as guided sessions: design
 
-**Status:** draft 1, 2026-11-26, for the owner's approval. Nothing here is built until it is approved.
+**Status:** draft 2, 2026-11-26, after a builder check; for the owner's approval. Nothing here is built until it is
+approved.
 **Amends:** `2026-11-25-journey-design.md` (draft 2, approved). This document replaces its section 5 (what the person
 sees) and section 9 (order of work). Everything else there stands: her wording, the eight areas, saving, the server,
 Ask for support, Stretches' consent, Kim, and its open decisions.
@@ -31,12 +32,14 @@ each introduced by a short pre-made clip, with AI help for wording and a live ca
 - Every area is one to three sessions of 5 to 15 minutes. Each says up front what the person will leave with ("You'll
   leave with: your top three values").
 - One task per screen, and no two screens in a row look the same unless they must.
-- Every step can be done three ways: watch or read the guide, do the activity, or talk it through.
+- Every session can be watched or read, every step is done as an activity, and every step that asks for their own
+  words has help on hand (section 6).
 - Her steps and words stay, character for character. Only how they are shown changes.
 - The data and logic built in plans 1 to 3 carry over.
 
 **Non-goals (this release)**
-- Kim leading whole areas by voice. She is offered at chosen moments instead (section 6).
+- Kim leading whole areas by voice. She is offered at two chosen moments instead (section 6).
+- A spoken mock interview with Kim. This is a non-goal of the approved design, and it stands.
 - A native app. It stays a web app, installable from the phone's browser.
 
 **Anti-goals (a failure even if everything works)**
@@ -69,16 +72,26 @@ each introduced by a short pre-made clip, with AI help for wording and a live ca
 Leaving mid-session saves. The home card then says "Carry on: Values, part 2" and opens at the same screen. On the map,
 an area's spot fills a segment per session, and lights fully when its last session is done.
 
-## 6. Three ways through every step
+## 6. Watch, do, and help with the words
 
-- **Watch or read.** The guide's clip, or the same words as text. The words are hers: her `say` lines become the
-  scripts.
-- **Do.** The activity (section 8).
-- **Talk it through.** "Help me word it" opens a sheet with:
-  - AI drafts made from their answers (signed in, with consent; this needs the server work), labelled as AI. Nothing
-    is saved until they pick one.
-  - "Say it out loud": speech to text, when the server can hear.
-  - "Talk it through live": a call with Kim, when she is free. Proposed at five moments (open 2).
+- **Watch or read.** At each session's start and at a few teaching moments: the guide's clip, or the same words as
+  text. The words are hers: her `say` lines become the scripts.
+- **Do.** Every step is an activity (section 8).
+- **Help with the words.** Only on screens that ask for their own words (Build it, Story, and her text boxes).
+  Screens with nothing to word (Pick, Card deck, Dial and the like) have only "Why I'm asking" and Ask for support.
+  "Help me word it" opens a sheet with whichever of these the screen has:
+  - **Her phrases and sentence starters**, where she wrote them.
+  - **"Say it out loud":** speech to text through Eluvo's server, which turns it into words and keeps nothing. It works
+    signed out, as the server allows today, says so beside the button, and is named in privacy notice v3. It is not
+    offered in Stretches until the person who reviews Stretches has seen it (approved open 7).
+  - **AI drafts**, only at her eight AI tasks and as the approved design sets them: signed in, with consent, labelled
+    as AI, and nothing saved until they pick one. The eight: purpose sentences, the resume summary, the LinkedIn
+    About, the cover letter, tailoring an application, "Tell me about yourself", SER to STAR, and interview feedback.
+    No new AI task without her agreement.
+  - **"Talk it through live"**, at two moments this release: the purpose sentence (a call with Kim), and Stretches'
+    kind reply (the approved "Try this with Kim" practice scene). It hands off one way. Kim is told the step and its
+    question, and their answers only if they agree. Nothing comes back into the activity; they finish the step
+    themselves afterwards.
 
 ## 7. The guide in the clips
 
@@ -167,9 +180,11 @@ Her step titles are on the left. "Sessions" are new groupings of her steps; the 
 | Make them yours | Build it, once per value: tap a phrase or write your own |
 | Review with fresh eyes | Pick one: these are mine / later / let me change something |
 
-### Goals: one session per goal, "Your next three months", about 12 minutes (another goal: about 6)
+### Goals: one session, "Your next three months", about 12 minutes, and about 6 more for each goal added
 
-You'll leave with: a goal, a first step and a plan for when it gets hard.
+You'll leave with: a goal, a first step and a plan for when it gets hard. Adding a goal carries on in the same
+session, as her loop does today. Goals lights when they say that's enough (or have three), as now, and so counts for
+the certificate as now.
 
 | Her step | Activities |
 |---|---|
@@ -204,7 +219,7 @@ You'll leave with: a goal, a first step and a plan for when it gets hard.
 | Six quick moments | Watch (the eight C's, each with its badge) → Scene, six times, one moment per screen |
 | Your strengths | Reveal: "you lean on …" as badges → Pick a few, up to three, each with its meaning |
 | What others see | Copy and send, optional; paste replies |
-| Your SER examples | Watch (SER, short) → Story, one to three times: skill, example, result; Help me word it; shown as a resume line |
+| Your SER examples | Watch (SER, short) → Story, one to three times: skill, example, result, with her examples to start from and "Say it out loud"; shown as a resume line |
 
 ### Stretches: two sessions, behind its own yes
 
@@ -224,7 +239,7 @@ You'll leave with: a goal, a first step and a plan for when it gets hard.
 | When it shows up | Pick a few |
 | What it's trying to do for you | Pick one |
 | What it's worried about | Pick one |
-| Your kind reply | Build it: a speech bubble (gentle box) and the C to build → Practise: say it out loud, or talk it through live |
+| Your kind reply | Build it: a speech bubble (gentle box) and the C to build → Practise: say it out loud on the phone, or "Try this with Kim" (the approved practice scene) |
 | See it at work | This or that, twice: the voice or the Leader, with her line for each |
 | How loud is it now? | Dial, three steps: quiet / noticeable / loud |
 | (end) | Earned: the character, their reply, the C to build. Copy or download only: never saved as an image |
@@ -235,11 +250,11 @@ You'll leave with: a goal, a first step and a plan for when it gets hard.
 |---|---|
 | Roadmap home | The resume as a page filling in; "This week"; the job board (wireframe 8) |
 | What you're aiming for | Session "Your aim", about 5 minutes: Watch → Pick a few with icons: industries → Pick a few: roles → Reveal: how it fits you → Pick one twice: kind of work, travel |
-| Your resume | Session "Your resume", about 15 minutes, can be split: Document, a section per screen; the page grows; Download as Word |
-| LinkedIn (optional) | Session, about 5 minutes: Pick one → Copy and send, three times → done |
-| Cover letter starter | Session, about 5 minutes: Document → Save |
+| Your resume | Session "Your resume", about 15 minutes, can be split: Document, a section per screen; the page grows; Help me word it on the summary (her AI task); Download as Word |
+| LinkedIn (optional) | Session, about 5 minutes: Pick one → Copy and send, three times (Help me word it on the About: her AI task) → done |
+| Cover letter starter | Session, about 5 minutes: Document (Help me word it: her AI task) → Save |
 | This month | Once a month, about 5 minutes: Pick one with icons: time a week → two counters (− and +) for searches and applications, with her ranges → Build it for each other goal → the voice card → Pick one: how often to check in → Commit: Save my plan |
-| Tracker | Board: her six stages, moved by buttons; "+ I did a job search"; a job opens as a sheet with her help for its stage |
+| Tracker | Board: her six stages, moved by buttons; "+ I did a job search"; a job opens as a sheet with her help for its stage (tailoring an application: her AI task) |
 | Check-in | Check-in, thirty seconds |
 | Monthly review | Recap: the month in big cards → Build it, three times |
 
@@ -252,19 +267,19 @@ You'll leave with: a goal, a first step and a plan for when it gets hard.
 | Interviews | Watch → Pick one: how do you feel about interviews? (very nervous: her note, their reply, the way to Confidence Builder) → Learn cards: three tests for a good answer |
 | Types of interview | Learn cards (her table) |
 | What they're really asking | Learn cards (her three things) → a short quiz: which of the three is this question asking? |
-| Tell me about yourself: Why, What, Where | Story: Why, What, Where, started from their earlier answers; Help me word it → Pick one: a closing line ("land the plane") → Practise: say it out loud |
+| Tell me about yourself: Why, What, Where | Story: Why, What, Where, started from their earlier answers; Help me word it (her AI task) → Pick one: a closing line ("land the plane") → Practise: say it out loud on the phone |
 
 **"Your answers", about 20 minutes, can be split.**
 
 | Her step | Activities |
 |---|---|
 | Why this job? | Build it, started from their purpose |
-| Two shapes: SER and STAR | Watch → Story: STAR, started from an SER example |
+| Two shapes: SER and STAR | Watch → Story: STAR, started from an SER example; Help me word it (her SER to STAR task) |
 | Tricky questions | Pick a few → Build it for each, with her tip |
 | Your questions for them | Pick a few: two |
 
 **"Practice room", about 10 minutes, any number of times.** Pick one: type; Pick one: level → one question per
-screen, Practise → a self-check (her trial's), AI feedback, or live → Earned. Interview Ready lights after the first
+screen, Practise → a self-check (her trial's), or AI feedback on what they typed (her task) → Earned. Interview Ready lights after the first
 full practice, as in her trial.
 
 **Countdown** (opened from a job at Interview on the board): Learn cards for the night before and the day; Build it:
@@ -318,7 +333,7 @@ file, an encouragement message to copy and send, and the monthly check (the card
 
 - WCAG 2.2 AA, as before. Clips have captions (1.2.2) and their full text as "Read it instead" (1.2.3), and never
   play by themselves. Every gesture has buttons. Targets at least 44 px; contrast at least 4.5 to 1.
-- **"Read this to me"** on every screen, using the phone's own voice, for anyone who finds reading hard (open 5).
+- **"Read this to me"** on every screen, using the phone's own voice, for anyone who finds reading hard (open 4).
 - **Data:** clips aim at 2 MB or less each, load only when tapped, and a setting chooses "Play clips: always / on
   Wi-Fi only / never". Text and activities work offline as now; clips need a connection; "Read it instead" always works.
 - **Private:** recordings in Practise stay in the phone's memory and are gone when they leave the screen. Stretches'
@@ -330,8 +345,8 @@ file, an encouragement message to copy and send, and the monthly check (the card
   seconds each, about 12 minutes in all. The scripts are her lines; she approves each one.
 - **Illustrations:** about 26: eight characters (seven voices and the Leader), about 17 scenes, and the map. Plus
   about 100 icons (energy, people to help, parts of life, goal areas and pictures, industries, tickets, interview
-  types, nerve tools), many from an open-licence set (open 3).
-- **A visual direction:** two or three looks on the same two screens; the owner picks one (open 4).
+  types, nerve tools), many from an open-licence set (open 2).
+- **A visual direction:** two or three looks on the same two screens; the owner picks one (open 3).
 
 ## 14. What stays and what changes in the code
 
@@ -369,20 +384,18 @@ tests (those about how screens look will be rewritten).
   they hesitate, skip or give up.
 - **Signs it works:** they finish the sessions they start; times stay near the estimates; they reach a downloaded
   resume; they say it felt like it was about them.
-- **Counting in the live app** needs a privacy decision first (open 6).
+- **Counting in the live app** needs a privacy decision first (open 5).
 
 ## 17. Open decisions
 
 1. **Who presents the clips** (section 7). Proposed: make one clip two ways, test, then choose.
-2. **Where "Talk it through live" is offered.** Proposed: the purpose sentence, the kind reply, "Tell me about
-   yourself", the practice room, and the Confidence Builder rungs that say "say it to the guide".
-3. **Where the illustrations come from:** an illustrator, a licensed set, or AI-made. Proposed: an illustrator for the
+2. **Where the illustrations come from:** an illustrator, a licensed set, or AI-made. Proposed: an illustrator for the
    characters and scenes, an open-licence set for the icons.
-4. **The look:** keep Eluvo's plum and gold, or refresh it. Proposed: decide after seeing two or three directions.
-5. **"Read this to me" on every screen.** Proposed: yes.
-6. **Counting use:** none, or opt-in anonymous counts of sessions started and finished. Proposed: none until the
+3. **The look:** keep Eluvo's plum and gold, or refresh it. Proposed: decide after seeing two or three directions.
+4. **"Read this to me" on every screen.** Proposed: yes.
+5. **Counting use:** none, or opt-in anonymous counts of sessions started and finished. Proposed: none until the
    privacy notice covers it.
-7. **Her agreement** to the same steps and words regrouped into sessions, and to her lines being spoken in clips.
+6. **Her agreement** to the same steps and words regrouped into sessions, and to her lines being spoken in clips.
 
 ## 18. Calls I made
 
@@ -394,3 +407,12 @@ tests (those about how screens look will be rewritten).
 - Stretches' keep card can be copied or downloaded, never saved as an image.
 - Clips never play by themselves, and a data setting controls them.
 - A role taken off the resume, a job removed and other deletions keep plan 3's behaviour; nothing here changes saving.
+- After the builder check:
+  - AI drafts only at her eight AI tasks. On other wording screens: her phrases and "Say it out loud". Nothing on
+    screens with nothing to word.
+  - "Say it out loud" works signed out and keeps nothing, as the server allows today. Not in Stretches until it is
+    reviewed.
+  - "Talk it through live" at two moments only, handing off one way: Kim is told the step, and nothing comes back.
+    The approved non-goal (no spoken mock interview with Kim) stands, so the live buttons in the practice room and on
+    the ladder are gone from the wireframes.
+  - Goals stays one session: adding a goal carries on in it, and Goals lights when they say that's enough, as now.
