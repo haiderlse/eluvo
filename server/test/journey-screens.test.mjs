@@ -8,6 +8,7 @@ import { AREAS, DEFS } from '../../journey/areas.mjs';
 import { purpose } from '../../journey/content/purpose.mjs';
 import { drawWelcome } from '../../journey/screens/welcome.mjs';
 import { drawStep } from '../../journey/screens/step.mjs';
+import { blockSyncer, SETTLE_MS } from '../../journey/screens/sync.mjs';
 import { drawMap } from '../../journey/screens/map.mjs';
 import { drawDone } from '../../journey/screens/done.mjs';
 import { drawCertificate, allLit } from '../../journey/screens/certificate.mjs';
@@ -557,4 +558,35 @@ test('the map says "✦ 1 C and V moment" for one and "moments" for two, and not
   const one = withRoadmap({ moments: [{ kind: 'C', name: 'Courage', note: '', at: 5 }] });
   assert.equal(said(one), '✦ 1 C and V moment');
   assert.equal(said(withRoadmap({ moments: [{ kind: 'C', name: 'Courage', note: '', at: 5 }, { kind: 'V', name: 'Love', note: '', at: 6 }] })), '✦ 2 C and V moments');
+});
+
+// ---------- plan 4: block syncing, shared by the step screen and the session's activities ----------
+test('sync: a kept block keeps its node; a new one goes in at its place; a gone one is taken out', () => {
+  const doc = fakeDocument(), body = doc.createElement('div'), said = [];
+  const s = blockSyncer(doc, body, { answer: (key, value) => said.push([key, value]), hooks: {}, now: () => 0 });
+  const A = { kind: 'label', text: 'A' }, B = { kind: 'info', text: 'B' }, K = { kind: 'choice', key: 'k', options: ['x', 'y'] };
+  s.sync([A, K], true);
+  const choice = body.childNodes[1];
+  s.sync([A, B, { ...K, value: 'x' }], false);
+  assert.deepEqual(body.childNodes.map(text), ['A', 'B', 'xy']);
+  assert.equal(body.childNodes[2], choice, 'the choice is the same node');
+  assert.equal(byTag(choice, 'button')[0].getAttribute('aria-pressed'), 'true', 'and was updated in place');
+  s.sync([K], false);
+  assert.deepEqual(body.childNodes, [choice]);
+  fire(byTag(choice, 'button')[1], 'click');
+  assert.deepEqual(said, [['k', 'y']]);
+});
+
+test('sync: a choice drawn in place of another ignores a tap for a moment, as the second half of a double tap', () => {
+  const doc = fakeDocument(), body = doc.createElement('div'), said = [], clock = { t: 0 };
+  const s = blockSyncer(doc, body, { answer: (key, value) => said.push([key, value]), hooks: {}, now: () => clock.t });
+  s.sync([{ kind: 'choice', key: 'a', options: ['1'] }], true);
+  clock.t = 1000;
+  s.sync([{ kind: 'choice', key: 'b', options: ['2'] }], false);
+  clock.t = 1000 + SETTLE_MS - 1;
+  fire(byTag(body, 'button')[0], 'click');
+  assert.deepEqual(said, [], 'too soon after it appeared');
+  clock.t = 1000 + SETTLE_MS;
+  fire(byTag(body, 'button')[0], 'click');
+  assert.deepEqual(said, [['b', '2']]);
 });
