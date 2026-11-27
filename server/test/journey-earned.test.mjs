@@ -24,11 +24,15 @@ function earned(answers, opts = {}) {
   return { node: drawEarned(doc, purpose, areaOf(j, 'pp'), contextOf(j, 2), actions), calls };
 }
 
-test('cardPlan: Sam’s sentence at the largest size that fits, every line inside the card', () => {
+// Changed on purpose 2026-11-27: the sentence and its heading sit in the middle of the space under the wordmark (a short
+// sentence left the card's lower half empty); a sentence that fills the space starts at the top, as before.
+test('cardPlan: Sam’s sentence at the largest size that fits, every line inside the card, in the middle of the space', () => {
   const plan = cardPlan(SENTENCE, measure);
   assert.equal(plan.size, 88);
   assert.deepEqual(plan.lines.map((l) => l.text), ['To help customers in', 'a busy cafe, so that', 'I can pay my own', 'way.']);
-  assert.deepEqual(plan.lines.map((l) => l.y), [360, 464, 568, 672]);
+  // four lines of 104 px take 416 of the 830 px from 360 to 1190: 207 px above them and 207 below
+  assert.deepEqual(plan.lines.map((l) => l.y), [567, 671, 775, 879]);
+  assert.equal(plan.heading, 507, 'the heading moves with them, 60 px above the first line');
   assert.deepEqual(plan.lines.map((l) => [l.x, l.width]), [[80, 880], [80, 880], [80, 704], [80, 176]]);
 });
 
@@ -46,6 +50,8 @@ test('cardPlan: 600 characters shrink and still fit; at 40 px a 1,000-character 
   const thousand = cardPlan(long(1000), measure);
   assert.equal(thousand.size, 40);
   fits(thousand);
+  // seventeen lines of 47 px fill 799 of the 830 px: it starts 16 px down, its heading 60 px above it
+  assert.deepEqual([thousand.lines[0].y, thousand.heading], [376, 316]);
   assert.ok(thousand.lines.at(-1).text.endsWith('…'));
 });
 

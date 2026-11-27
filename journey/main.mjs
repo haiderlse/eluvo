@@ -65,7 +65,7 @@ async function saveImage(sentence) {
     c.fillText('eluvo', CARD.margin, CARD.margin);
     c.fillStyle = '#4A4A68';
     c.font = font(600, 36);
-    c.fillText('My why, in my own words', CARD.margin, 300);
+    c.fillText('My why, in my own words', CARD.margin, plan.heading);
     const height = Math.round(plan.size * 1.18), band = plan.size * 1.08;
     c.font = font(800, plan.size);
     for (const l of plan.lines) {
