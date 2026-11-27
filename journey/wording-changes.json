@@ -254,5 +254,13 @@
     "reason": "Purpose's \"which matters most\" is drawn as a podium (sessions design, section 9): the one picked rises to the top and is labelled.",
     "date": "2026-11-27",
     "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+  },
+  {
+    "id": "pp.sentence.help",
+    "was": "(her three examples, under a disclosure headed \"Examples\" below the boxes)",
+    "now": "(the same three examples, under \"Examples\", in a sheet opened by \"Help me word it\")",
+    "reason": "Build it keeps the sentence screen to the sentence and its boxes; her examples are one tap away under Help me word it (sessions design, section 6). No wording changed.",
+    "date": "2026-11-27",
+    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
   }
 ]

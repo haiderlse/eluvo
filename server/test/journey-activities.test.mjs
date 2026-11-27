@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { fakeDocument, byClass, byTag, fire } from './helpers/fake-dom.mjs';
 import { SAM, NOT_SURE, begun, view, answer, onward, sessionWalk } from './helpers/session-walk.mjs';
 import { ACTIVITIES } from '../../journey/activities/index.mjs';
+import { ACTIVITY_NAMES } from '../../journey/session.mjs';
 
 const text = (n) => n.textContent;
 const button = (node, label) => byTag(node, 'button').find((b) => b.textContent === label);
@@ -147,4 +148,62 @@ test('commit: her five small tests and Not right now (quieter), one at a time, w
   fire(chips[4], 'click');
   assert.deepEqual(d.calls.at(-1), ['test', 'Tell someone you trust your sentence and ask what they think'], 'another replaces it: one at a time');
   assert.deepEqual(byClass(d.node, 'jr-chip').map((c) => c.getAttribute('aria-pressed')), ['false', 'true', 'false', 'false', 'false', 'false']);
+});
+
+// ---------- build it, with Help me word it ----------
+const BOXES = ['Do what? Start with a verb, like “help customers in a busy shop”', 'For whom? (optional)', 'So that… (your why, from your top reason)'];
+const VERBS = ['Help', 'Support', 'Create', 'Teach', 'Protect', 'Fix', 'Connect', 'Build', 'Care for', 'Lead', 'Make'];
+const atSentence = () => sessionWalk(SAM, 'pp.sentence').j;
+
+test('build: the sentence comes first with her empty line, then fills in as they type, highlighted; then her verbs and her three boxes', () => {
+  let j = atSentence();
+  const d = draw(view(j));
+  assert.equal(d.node.className, 'jr-act-build');
+  const preview = d.node.childNodes[0];
+  assert.equal(preview.className, 'jr-build-preview');
+  assert.deepEqual(byTag(preview, 'p').map(text), ['Your sentence', 'Your sentence will appear here.']);
+  assert.equal(byClass(preview, 'jr-mark').length, 0, 'nothing of theirs to highlight yet');
+  assert.equal(byClass(preview, 'jr-sentence')[0].getAttribute('aria-live'), 'polite');
+  assert.deepEqual(byClass(d.node, 'jr-small').map(text), ['Your sentence', 'Tap a verb to start']);
+  assert.deepEqual(byClass(d.node, 'jr-chip').map(text), VERBS);
+  assert.deepEqual(byTag(d.node, 'label').map(text), BOXES);
+  assert.ok(button(d.node, 'Help me word it'));
+  assert.equal(byTag(d.node, 'summary').length, 0, 'her examples are not drawn in the screen');
+  j = answer(j, 'doWhat', 'help customers in a busy cafe');
+  d.act.update(view(j));
+  assert.deepEqual(byClass(preview, 'jr-mark').map(text), ['To help customers in a busy cafe for customers and the public, so that I can pay my own way.']);
+});
+
+test('build: a verb fills the box and puts focus in it, as on the step screen', () => {
+  const d = draw(view(atSentence()));
+  fire(button(d.node, 'Help'), 'click');
+  assert.deepEqual(d.calls, [['doWhat', 'help ']]);
+  assert.equal(d.doc.activeElement, byTag(d.node, 'input').find((i) => i.getAttribute('id') === 'jr-doWhat'));
+});
+
+test('build: Help me word it opens her three examples in a sheet; Close, the background and Escape close it, and focus goes back', () => {
+  const d = draw(view(atSentence()));
+  const help = button(d.node, 'Help me word it');
+  for (const how of ['Close', 'background', 'Escape']) {
+    d.doc.activeElement = help;
+    fire(help, 'click');
+    const sheet = byClass(d.node, 'jr-drawer-sheet')[0];
+    assert.deepEqual([sheet.getAttribute('role'), sheet.getAttribute('aria-modal')], ['dialog', 'true'], how);
+    const title = byTag(sheet, 'h2')[0];
+    assert.equal(title.textContent, 'Help me word it');
+    assert.equal(sheet.getAttribute('aria-labelledby'), title.getAttribute('id'));
+    assert.deepEqual(byTag(sheet, 'h3').map(text), ['Examples']);
+    assert.deepEqual(byTag(sheet, 'li').map(text), ['“To help customers in a busy shop, so that I can pay my own way.”',
+      '“To fix and build things for people in my area, so that I can save for my first car.”', '“To look after older people, so that I can help my family.”']);
+    assert.equal(d.doc.activeElement, button(sheet, 'Close'), 'focus goes into the sheet');
+    if (how === 'Close') fire(button(sheet, 'Close'), 'click');
+    if (how === 'background') fire(byClass(d.node, 'jr-drawer-scrim')[0], 'click');
+    if (how === 'Escape') fire(byClass(d.node, 'jr-drawer')[0], 'keydown', { key: 'Escape' });
+    assert.equal(byClass(d.node, 'jr-drawer').length, 0, how + ' closes it');
+    assert.equal(d.doc.activeElement, help, how + ': focus goes back');
+  }
+});
+
+test('every activity the sessions name is drawn by a file', () => {
+  assert.deepEqual(Object.keys(ACTIVITIES).sort(), [...ACTIVITY_NAMES].sort());
 });

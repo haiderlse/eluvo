@@ -8,6 +8,7 @@ import { drawFew } from './few.mjs';
 import { drawPodium } from './podium.mjs';
 import { drawReveal } from './reveal.mjs';
 import { drawCommit } from './commit.mjs';
+import { drawBuild } from './build.mjs';
 
 export const ACTIVITIES = Object.freeze({
   watch: Object.freeze({ draw: drawWatch, ownHead: true }),
@@ -16,4 +17,5 @@ export const ACTIVITIES = Object.freeze({
   podium: Object.freeze({ draw: drawPodium, ownHead: false }),
   reveal: Object.freeze({ draw: drawReveal, ownHead: true }),
   commit: Object.freeze({ draw: drawCommit, ownHead: false }),
+  build: Object.freeze({ draw: drawBuild, ownHead: false }),
 });
