@@ -270,5 +270,21 @@
     "reason": "The end of a session (sessions design, sections 5 and 9): the purpose card can be saved as an image, and stopping is an equal choice to going on.",
     "date": "2026-11-27",
     "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+  },
+  {
+    "id": "map.why",
+    "was": "",
+    "now": "Your why, in your words",
+    "reason": "The map shows their purpose sentence under its heading once they have one, in their words (Look C, chosen 2026-11-27).",
+    "date": "2026-11-27",
+    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+  },
+  {
+    "id": "pp.session.card",
+    "was": "",
+    "now": "Your why · About 12 minutes. You’ll leave with your purpose in one sentence. · Start / Carry on where you left off. Your answers are kept. · Carry on",
+    "reason": "The home card for the next session: its name, its minutes and what they will leave with (sessions design, section 5).",
+    "date": "2026-11-27",
+    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
   }
 ]

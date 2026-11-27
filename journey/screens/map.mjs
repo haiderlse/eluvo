@@ -6,6 +6,7 @@ import { areaOf, statusOf } from '../engine.mjs';
 import { planOf, weekCounts } from '../content/roadmap.mjs';
 import { momentsOf } from '../proof.mjs';
 import { AREAS, DEFS, FOUNDATIONS, allLit } from '../areas.mjs';
+import { cardOf } from '../session.mjs';
 
 export const UNSAVED = 'Your answers can’t be saved on this phone right now.';
 const TAGS = { none: 'Not started', partial: 'In progress', done: 'Done', soon: 'Coming next' };
@@ -57,8 +58,20 @@ function row(doc, journey, area) {
     : el(doc, 'div', { class: 'jr-keeprow' }, kids));
 }
 
+// The next step: for an area shown as sessions, its session's card (the sessions design, section 5): the session, its
+// minutes and what they will leave with, or Carry on once begun.
+function sessionCard(doc, area, card) {
+  return el(doc, 'div', { class: 'jr-next' },
+    el(doc, 'p', { class: 'jr-next-k', text: card.kicker }),
+    el(doc, 'h2', { class: 'jr-next-t', text: card.title }),
+    el(doc, 'p', { class: 'jr-next-l', text: card.line }),
+    el(doc, 'a', { class: 'jr-next-go', attrs: { href: '#/' + area.id } }, card.button));
+}
+
 function nextStep(doc, journey) {
   const area = AREAS.find((a) => a.group === 'f' && statusOf(journey, a.id) !== 'done') || AREAS.find((a) => a.group === 'r');
+  const card = area.built ? cardOf(DEFS[area.id], areaOf(journey, area.id)) : null;
+  if (card) return sessionCard(doc, area, card);
   const begun = area.built && statusOf(journey, area.id) === 'partial';
   return el(doc, 'div', { class: 'jr-card' },
     el(doc, 'p', { class: 'jr-eyebrow', text: 'Next step' }),
@@ -113,6 +126,15 @@ function certificate(doc, journey) {
     el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href: '#/certificate' } }, 'See your certificate')));
 }
 
+// Their purpose sentence, once they have one, in their words and highlighted (Look C: the person's own words first).
+function yourWhy(doc, journey) {
+  const sentence = areaOf(journey, 'pp').answers.sentence;
+  if (typeof sentence !== 'string' || !sentence) return null;
+  return el(doc, 'div', { class: 'jr-why-mine' },
+    el(doc, 'p', { class: 'jr-small', text: 'Your why, in your words' }),
+    el(doc, 'p', { class: 'jr-why-line' }, el(doc, 'span', { class: 'jr-mark', text: sentence })));
+}
+
 // opts.saving: false when the browser is not keeping the answers. opts.go(address): a tap on the picture.
 // opts.now: the time, for the goals check-in. opts.later(): put the check-in off. opts.seen(): they went to look.
 export function drawMap(doc, journey, opts = {}) {
@@ -124,6 +146,7 @@ export function drawMap(doc, journey, opts = {}) {
     el(doc, 'div', { class: 'jr-stack' },
       el(doc, 'p', { class: 'jr-eyebrow', text: 'Your map' }),
       el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'Hi ' + journey.profile.name + '. ' + greeting }),
+      yourWhy(doc, journey),
       el(doc, 'p', { class: 'jr-lede', text: 'Each area lights up when you finish it. Changing an answer later is growth, not lost progress.' })),
     el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go), moments(doc, journey)),
     week || checkin(doc, journey, opts),   // one reminder at a time: the Roadmap's week takes the place of the goals check-in

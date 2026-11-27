@@ -268,3 +268,13 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-next-title{margin:0;font:800 22px/1.2 var(--app-display);letter-spacing:-.02em}
 .jr-equal{display:grid;gap:10px}
 .jr-equal .app-btn{width:100%}
+/* the map's next session: a blue card with its minutes and what they will leave with */
+.jr-next{display:grid;gap:8px;padding:18px 18px 20px;border-radius:28px;background:var(--app-plum);color:#fff}
+.jr-next>*{min-width:0}
+.jr-next-k{margin:0;font-size:14px;font-weight:700;color:var(--app-c-soft,#fff)}
+.jr-next-t{margin:0;font:800 32px/1.02 var(--app-display);letter-spacing:-.03em;overflow-wrap:anywhere}
+.jr-next-l{margin:0;font-size:15.5px;line-height:1.45;color:var(--app-c-soft,#fff)}
+.jr-next-go{display:flex;align-items:center;justify-content:center;min-height:52px;margin-top:6px;border-radius:999px;background:#fff;color:var(--app-plum);font:800 17px/1.2 var(--app-text);text-decoration:none}
+/* their why, in their words, under the map's heading */
+.jr-why-mine{display:grid;gap:6px}
+.jr-why-line{margin:0;font:700 24px/1.4 var(--app-display);letter-spacing:-.015em;overflow-wrap:anywhere}

@@ -198,15 +198,36 @@ test('map: eight areas in the trial’s order; a built area opens; one not built
   assert.equal(byClass(rows[0], 'jr-sum')[0].textContent, 'Why you want to work right now');
 });
 
-test('map: her greeting, and Next step offers Purpose with Start, then Carry on once begun', () => {
+// Changed on purpose 2026-11-27 (plan 4): Purpose is a session, so its card names the session, its minutes and what it gives.
+test('map: her greeting, and the next session card: Purpose, Your why, about 12 minutes and what they leave with; then Carry on', () => {
   const fresh = drawMap(fakeDocument(), sam(), { saving: true });
   assert.equal(byTag(fresh, 'h1')[0].textContent, 'Hi Sam. Let’s light up your map.');
   assert.match(text(fresh), /Each area lights up when you finish it\. Changing an answer later is growth, not lost progress\./);
-  const start = byTag(fresh, 'a').find((x) => x.textContent === 'Start');
-  assert.equal(start.getAttribute('href'), '#/pp');
+  const card = byClass(fresh, 'jr-next')[0];
+  assert.deepEqual([byClass(card, 'jr-next-k')[0], byTag(card, 'h2')[0], byClass(card, 'jr-next-l')[0]].map(text),
+    ['Purpose', 'Your why', 'About 12 minutes. You’ll leave with your purpose in one sentence.']);
+  assert.deepEqual(byTag(card, 'a').map((a) => [a.textContent, a.getAttribute('href')]), [['Start', '#/pp']]);
   const begun = drawMap(fakeDocument(), run(sam(), { type: 'start', area: 'pp' }), { saving: true });
-  assert.ok(byTag(begun, 'a').find((x) => x.textContent === 'Carry on'));
+  const again = byClass(begun, 'jr-next')[0];
+  assert.equal(byClass(again, 'jr-next-l')[0].textContent, 'Carry on where you left off. Your answers are kept.');
+  assert.deepEqual(byTag(again, 'a').map((a) => [a.textContent, a.getAttribute('href')]), [['Carry on', '#/pp']]);
   assert.equal(byClass(byClass(begun, 'jr-keeprow')[0], 'jr-tag')[0].textContent, 'In progress');
+});
+
+test('map: once Purpose has a sentence, it shows under Your why, in your words', () => {
+  assert.equal(byClass(drawMap(fakeDocument(), sam(), { saving: true }), 'jr-why-mine').length, 0, 'not before there is one');
+  const map = drawMap(fakeDocument(), run(sam(), { type: 'start', area: 'pp' }, ans('sentence', 'To help kids, so that I can help my family.')), { saving: true });
+  const why = byClass(map, 'jr-why-mine')[0];
+  assert.deepEqual(byTag(why, 'p').map(text), ['Your why, in your words', 'To help kids, so that I can help my family.']);
+  assert.deepEqual(byClass(why, 'jr-mark').map(text), ['To help kids, so that I can help my family.']);
+});
+
+test('map: after Purpose, the next card is Values as before', () => {
+  const map = drawMap(fakeDocument(), finished(), { saving: true });
+  assert.equal(byClass(map, 'jr-next').length, 0, 'Values has no sessions yet');
+  const card = byClass(map, 'jr-card').find((c) => byTag(c, 'h2')[0] && byTag(c, 'h2')[0].textContent === 'Values');
+  assert.ok(card, 'the next step card is Values');
+  assert.equal(byTag(card, 'a')[0].getAttribute('href'), '#/vl');
 });
 
 test('map: a finished Purpose row shows the sentence and Done, and the heading says 1 of 5 foundations done.', () => {
