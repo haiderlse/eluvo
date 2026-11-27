@@ -1,7 +1,7 @@
 // A session: some of an area's steps, shown one screen at a time, each screen drawn by an activity (the sessions
 // design, sections 5 and 8). Pure functions over the engine's answers, as journey/engine.mjs is: nothing here draws.
 //   def.sessions   [{ id, title, minutes, leave, steps: [step ids] }]
-//   step.screens   [{ activity, say (her lines on this screen, by number), done (may they move on), nextLabel }]
+//   step.screens   [{ activity, say (her lines on this screen, by number), done (may they move on), nextLabel, look }]
 //   block.screen   the screen it is on (0 when unmarked)
 import { viewStep, screensOf, screenDone, screenAt } from './engine.mjs';
 import { chipOptions } from './text.mjs';
@@ -40,6 +40,7 @@ export function viewScreen(def, area, ctx) {
     nextLabel: label || (last ? base.nextLabel : 'Next'),
     screen, first, last, opening: first && Boolean(session) && session.part === 1,
     activity: own.activity || null,
+    look: own.look || null,   // how the activity draws her options (quiet: the ones drawn quieter)
     session,
   };
 }

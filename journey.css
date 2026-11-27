@@ -230,3 +230,13 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-badge{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--app-gold);color:var(--app-ink);font-size:13px;font-weight:800}
 @keyframes jr-rise{from{transform:translateY(10px);opacity:.6}}
 @media (prefers-reduced-motion:no-preference){.jr-podium-card[aria-pressed="true"]{animation:jr-rise .35s cubic-bezier(.2,.8,.2,1)}}
+/* the reveal: what she noticed, in a card, their words highlighted */
+.jr-act-reveal{display:grid;gap:12px}
+.jr-act-reveal>*{min-width:0}
+.jr-reveal{padding:18px;border-radius:22px;background:var(--app-tint)}
+.jr-reveal p{margin:0;font:700 21px/1.55 var(--app-display);letter-spacing:-.01em;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:no-preference){.jr-reveal{animation:jr-rise .5s cubic-bezier(.2,.8,.2,1)}}
+/* commit: one small thing to try, as action cards */
+.jr-act-commit{display:grid;gap:12px}
+.jr-act-commit .jr-chips{display:grid;gap:8px}
+.jr-act-commit .jr-chip{min-height:56px;padding:12px 16px;border-radius:18px;font-size:16.5px}

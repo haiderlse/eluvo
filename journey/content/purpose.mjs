@@ -122,7 +122,7 @@ const steps = [
     complete: (a) => Boolean(a.spoke) },
   { id: 'pp.test', title: 'Test it in real life', time: 'optional',
     say: ['Your why gets clearer from doing, not only thinking. Want to try one small thing in the next week? It’s optional.'],
-    screens: [{ activity: 'commit' }],
+    screens: [{ activity: 'commit', look: { quiet: ['Not right now'] } }],
     blocks: [{ kind: 'chips', key: 'test', single: true, options: ['Talk to someone who does work connected to it', 'Volunteer for a morning or a shift', 'Watch a “day in the life” video for a related job', 'Do one small thing for the people you’d like to help', 'Tell someone you trust your sentence and ask what they think', 'Not right now'] }],
     complete: (a) => Boolean(a.test) },
 ];

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDocument, byClass, byTag, fire } from './helpers/fake-dom.mjs';
-import { SAM, begun, view, answer, onward, sessionWalk } from './helpers/session-walk.mjs';
+import { SAM, NOT_SURE, begun, view, answer, onward, sessionWalk } from './helpers/session-walk.mjs';
 import { ACTIVITIES } from '../../journey/activities/index.mjs';
 
 const text = (n) => n.textContent;
@@ -105,4 +105,46 @@ test('podium: the picked reason goes first with Matters most; another tap swaps;
   assert.equal(d.calls.length, 1, 'tapping the one on top again changes nothing');
   fire(now[1], 'click');
   assert.deepEqual(d.calls.at(-1), ['top', 'My own money, paying my own way']);
+});
+
+// ---------- the reveal, and the commit ----------
+test('reveal: her greeting, what she noticed in a highlighted card, her question, and her three answers', () => {
+  const v = view(sessionWalk(SAM, 'pp.noticing').j);
+  assert.equal(v.activity, 'reveal');
+  const d = draw(v);
+  assert.equal(ACTIVITIES.reveal.ownHead, true);
+  assert.deepEqual(byTag(d.node, 'h1').map(text), ['What I’m noticing']);
+  assert.deepEqual(byClass(d.node, 'jr-lede').map(text), ['Here’s what I’m noticing, Sam.']);
+  const noticed = 'Right now, you want work for my own money, paying my own way. You light up when you’re helping someone with a problem. You’d like to help customers and the public. People come to you for cheering them up and staying calm in a crisis.';
+  assert.deepEqual(byClass(d.node, 'jr-reveal').map(text), [noticed]);
+  assert.deepEqual(byClass(byClass(d.node, 'jr-reveal')[0], 'jr-mark').map(text), [noticed]);
+  assert.deepEqual(byClass(d.node, 'jr-q').map(text), ['Does that sound like you?']);
+  assert.deepEqual(byTag(d.node, 'button').map(text), ['Yes, that’s me', 'Mostly, let me change one thing', 'Not really']);
+  fire(button(d.node, 'Not really'), 'click');
+  assert.deepEqual(d.calls, [['noticing', 'Not really']]);
+});
+
+test('reveal: with nothing noticed there is no card, only her greeting and her question', () => {
+  const d = draw(view(sessionWalk(NOT_SURE, 'pp.noticing').j));
+  assert.equal(byClass(d.node, 'jr-reveal').length, 0);
+  assert.deepEqual(byClass(d.node, 'jr-lede').map(text), ['Here’s what I’m noticing, Sam.']);
+  assert.deepEqual(byClass(d.node, 'jr-q').map(text), ['Does that sound like you?']);
+});
+
+test('commit: her five small tests and Not right now (quieter), one at a time, with her box for one of their own', () => {
+  let j = sessionWalk(SAM, 'pp.test').j;
+  const d = draw(view(j));
+  assert.equal(d.node.className, 'jr-act-commit');
+  const chips = byClass(d.node, 'jr-chip');
+  assert.deepEqual(chips.map(text), ['Talk to someone who does work connected to it', 'Volunteer for a morning or a shift', 'Watch a “day in the life” video for a related job',
+    'Do one small thing for the people you’d like to help', 'Tell someone you trust your sentence and ask what they think', 'Not right now']);
+  assert.deepEqual(chips.map((c) => c.className.includes('jr-quiet')), [false, false, false, false, false, true]);
+  assert.equal(byTag(d.node, 'input')[0].getAttribute('aria-label'), 'Something else');
+  fire(chips[1], 'click');
+  assert.deepEqual(d.calls, [['test', 'Volunteer for a morning or a shift']]);
+  j = answer(j, 'test', 'Volunteer for a morning or a shift');
+  d.act.update(view(j));
+  fire(chips[4], 'click');
+  assert.deepEqual(d.calls.at(-1), ['test', 'Tell someone you trust your sentence and ask what they think'], 'another replaces it: one at a time');
+  assert.deepEqual(byClass(d.node, 'jr-chip').map((c) => c.getAttribute('aria-pressed')), ['false', 'true', 'false', 'false', 'false', 'false']);
 });
