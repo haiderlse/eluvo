@@ -373,6 +373,14 @@ test('the server serves the manifest and the service worker with their types, fr
     assert.equal(r.headers.get('cache-control'), 'no-cache', f + ': the browser always checks for a new one');
     await r.arrayBuffer();
   }
+  // the server is the server: it answers config.js itself with "" (this site), whatever the committed file says
+  const config = await fetch(`http://127.0.0.1:${port}/config.js`);
+  assert.equal(config.status, 200);
+  assert.equal(config.headers.get('content-type'), 'text/javascript; charset=utf-8');
+  assert.equal(config.headers.get('cache-control'), 'no-cache');
+  const served = { window: {} };
+  vm.runInNewContext(await config.text(), served);
+  assert.equal(served.window.ELUVO_API, '', 'the server names itself');
   const api = await fetch(`http://127.0.0.1:${port}/api/health`);
   assert.equal(api.headers.get('cache-control'), 'no-store', '/api is never kept by any cache');
   await api.arrayBuffer();
@@ -561,4 +569,14 @@ test('a page that is not there shows Eluvo’s own page, with the way back to th
   assert.match(html, /<a class="app-btn app-btn-gold" href="index.html">Go to your map<\/a>/);
   assert.match(read('tools/build-site.mjs'), /STATIC_PAGES = \[[^\]]*"404\.html"/, 'the build keeps its shell current');
   assert.ok(!/<script>/.test(html), 'no script written in the page');
+});
+
+// The launch review, 2026-11-27: the committed config.js said "" (this site is the server), so a static copy on GitHub
+// Pages asked itself for /api on every page (each a 404), and the call page told every visitor "Kim can't be reached
+// right now ... Check your internet connection". A static copy has no server: null, and the call page says Kim isn't
+// switched on for this site. The Eluvo server answers /config.js itself (the test above).
+test('a static copy of the site has no server: the committed config.js says null', () => {
+  const sandbox = { window: {} };
+  vm.runInNewContext(read('config.js'), sandbox);
+  assert.equal(sandbox.window.ELUVO_API, null);
 });

@@ -470,6 +470,11 @@ const server = http.createServer(async (req, res) => {
     if (!pathname.startsWith("/api/")) {
       if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "method_not_allowed" });
       if (pathname.startsWith("/live/thumbs/")) return serveThumb(req, res, pathname);
+      // where the server lives: here. The committed config.js says null (a static copy has no server).
+      if (pathname === "/config.js") {
+        res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" });
+        return res.end(req.method === "HEAD" ? undefined : '// Written by the Eluvo server: this site is the server.\nwindow.ELUVO_API = "";\n');
+      }
       return serveFile(req, res, pathname);
     }
     if (req.method === "OPTIONS") {

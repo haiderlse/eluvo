@@ -103,12 +103,7 @@ fs.writeFileSync(path.join(root, "quest.html"), withShell(page, "quest.html"));
 
 const config = path.join(root, "config.js");
 if (!fs.existsSync(config)) {
-  fs.writeFileSync(config, `// Where the Eluvo server lives (the small program in /server that holds the API keys).
-//   ""  means "the same address as this page": use this when you open the site from the server itself.
-//   When the site is on GitHub Pages and the server runs somewhere else, put the server's address here,
-//   for example  window.ELUVO_API = "https://your-eluvo-server.example.com";
-window.ELUVO_API = "";
-`);
+  fs.writeFileSync(config, fs.readFileSync(path.join(root, 'tools', 'config.default.js'), 'utf8'));
 }
 
 // The service worker's cache is named after a hash of the shell's files (its own SHELL list), quest.html included.

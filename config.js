@@ -1,5 +1,6 @@
 // Where the Eluvo server lives (the small program in /server that holds the API keys).
-//   ""  means "the same address as this page": use this when you open the site from the server itself.
-//   When the site is on GitHub Pages and the server runs somewhere else, put the server's address here,
-//   for example  window.ELUVO_API = "https://your-eluvo-server.example.com";
-window.ELUVO_API = "";
+//   null  no server: a static copy of the site (GitHub Pages) with the map, the More pages and no calls with Kim. No
+//         page asks for /api, and the call page says Kim isn't switched on for this site.
+//   "https://your-eluvo-server.example.com"  a server somewhere else, for a static copy that does take calls.
+// The Eluvo server itself (node tools/start.mjs) answers /config.js with "" (this same address), whatever this file says.
+window.ELUVO_API = null;

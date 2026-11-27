@@ -42,7 +42,7 @@ The setup, settings, privacy rules, how to show it to someone else, and what has
 ## The app
 
 - `app.css`, `app.js` – the shell every page shares: one 430 px column (a phone on a desk on wide screens), the top bar, and the bottom tabs (AI professional, Home, Professionals, More). A page says which tab it is on its `<body>`: `class="app" data-page="ai|home|pros|more" data-title="..."`.
-- `manifest.webmanifest`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` – the installable app. It starts on `quest.html`.
+- `manifest.webmanifest`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` – the installable app. It starts on the map (`index.html`).
 - `sw.js` – a small service worker: it keeps the shell (pages, styles, scripts, icons) and shows `offline.html` with no connection. It never answers or keeps `/api/*`, `/avatar/*`, the avatar's pictures, the voice models or any media. Its cache is named after a hash of the shell's files, stamped by `node tools/build-site.mjs`, so run that after changing any page.
 
 ## What is in here
@@ -53,7 +53,7 @@ The setup, settings, privacy rules, how to show it to someone else, and what has
 - `more.html`, `offline.html` – the More tab (install, privacy notice, help lines, links), and the page shown with no connection.
 - `server/` – the server that holds the API keys (Anthropic, ElevenLabs, optionally OpenAI Whisper). See `server/README.md`.
 - `start.bat`, `start.command`, `tools/start.mjs` – start the site on your own computer (see above).
-- `config.js` – where the website looks for that server.
+- `config.js` – where the website looks for that server: `null` in this folder (a static copy, such as GitHub Pages, has no server, so the call page says Kim isn't switched on for this site), or a server's address. The Eluvo server answers `/config.js` itself with its own address.
 - `coaches.html` – the Professionals tab: Kim Ali's profile and booking link, then the pitch for coaches (how the AI coach is trained, what coaches keep, waitlist).
 - `providers.html` – pitch page for employment providers and universities, with an example cohort dashboard (under More).
 - `brand-guide.html` – brand guide v2: logo, colours, type, tagline, voice.
