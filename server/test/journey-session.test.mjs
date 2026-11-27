@@ -269,3 +269,19 @@ test('the screen after the sentence shows their sentence above â€œRead it backâ€
     ['label', 'Read it back. Is it yours? Does it give you energy? Would it help you choose between two jobs?'], ['choice', 'tests']]);
   assert.match(speechOf(check), /Your sentence\nTo help customers in a busy cafe, so that I can pay my own way\.\nRead it back\./);
 });
+
+// The second review (2026-11-27): when the phone has no voice of its own, the button went back without a word.
+test('read aloud: when the phone has no voice to read with, a line says so, and the next press clears it', () => {
+  const replies = [];
+  const f = frame(view(onQuestion()), { speak: (words, done) => done(replies.shift()) });
+  const read = () => byClass(f.node, 'jr-s-read')[0];
+  const said = () => byClass(f.node, 'jr-s-said')[0];
+  assert.deepEqual([said().getAttribute('role'), said().textContent], ['status', ''], 'there, and empty, before it is needed');
+  replies.push('no voice');
+  fire(read(), 'click');
+  assert.equal(read().textContent, 'Read this to me');
+  assert.equal(said().textContent, 'This phone has no voice to read with. You can add one in its settings.');
+  replies.push(undefined);
+  fire(read(), 'click');
+  assert.equal(said().textContent, '', 'a reading that ends by itself says nothing');
+});

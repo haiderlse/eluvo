@@ -46,7 +46,7 @@ test('withVoice: a list that comes a moment later is waited for, once; one that 
   const synth = fakeSynth([]), c = clock(), got = [];
   withVoice(synth, c.wait, (v) => got.push(v));
   assert.deepEqual(got, [], 'nothing read yet');
-  assert.deepEqual(c.timers.map((t) => t.ms), [1500]);
+  assert.deepEqual(c.timers.map((t) => t.ms), [3000], 'a slow speech engine gets three seconds');
   synth.voices = [SAMANTHA];
   synth.heard.voiceschanged();
   c.timers[0].fn();

@@ -31,15 +31,15 @@ let turn = 0;   // a reading stopped before its voice was found never starts
 function speak(text, done) {
   synth.cancel();
   const mine = (turn += 1);
-  const end = () => { if (done) done(); };
+  const end = (why) => { if (done) done(why); };
   withVoice(synth, (fn, ms) => win.setTimeout(fn, ms), (voice) => {
     if (mine !== turn) return;
-    if (!voice) { end(); return; }   // no voice of the phone's own: their words stay on the phone
+    if (!voice) { end('no voice'); return; }   // no voice of the phone's own: their words stay on the phone
     const say = new win.SpeechSynthesisUtterance(text);
     say.voice = voice;
     say.lang = voice.lang;
-    say.onend = end;
-    say.onerror = end;
+    say.onend = () => end();
+    say.onerror = () => end();
     synth.speak(say);
   });
 }

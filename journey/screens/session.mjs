@@ -5,7 +5,8 @@
 //   actions.answer(key, value, at) · actions.next() · actions.back() · actions.leave()
 //   hooks: what a step's blocks take (journey/kinds.mjs: stuck, support, copy, heavy, gentle) and now, plus
 //     supportHref       where Ask for support goes
-//     speak(text, done) read the words aloud; done() when the reading ends by itself   (optional)
+//     speak(text, done) read the words aloud; done() when the reading ends by itself, done('no voice') when the
+//                       phone has no voice of its own to read with                     (optional)
 //     hush()            stop reading                                                    (optional)
 // Leaving, Back and Next all hush first: a reading never carries on over another screen.
 import { el, fill, svg, firstTag } from '../dom.mjs';
@@ -37,6 +38,8 @@ export function drawSession(doc, first, actions, hooks = {}) {
     read.textContent = reading ? 'Stop reading' : 'Read this to me';
     read.className = reading ? 'jr-s-read jr-reading' : 'jr-s-read';
   }
+  // a line that says why nothing was read (there, and empty, until then: a screen reader hears it when it changes)
+  const said = read ? el(doc, 'p', { class: 'jr-s-said', attrs: { role: 'status' } }) : null;
   function hush() {
     readingId += 1;   // a reading stopped here never resets the button later
     reading = false;
@@ -48,7 +51,13 @@ export function drawSession(doc, first, actions, hooks = {}) {
     const id = (readingId += 1);
     reading = true;
     syncRead();
-    hooks.speak(speechOf(view), () => { if (id === readingId) { reading = false; syncRead(); } });
+    said.textContent = '';
+    hooks.speak(speechOf(view), (why) => {
+      if (id !== readingId) return;
+      reading = false;
+      syncRead();
+      if (why === 'no voice') said.textContent = 'This phone has no voice to read with. You can add one in its settings.';
+    });
   }
   const leave = () => { hush(); actions.leave(); };
 
@@ -101,6 +110,7 @@ export function drawSession(doc, first, actions, hooks = {}) {
       el(doc, 'button', { class: 'jr-s-x', attrs: { type: 'button', 'aria-label': 'Leave. Your answers are kept.' }, on: { click: leave } }, cross(doc)),
       read,
       el(doc, 'a', { class: 'jr-s-support', attrs: { href: hooks.supportHref || '#/support' } }, 'Ask for support')),
+    said,
     view.session ? segs : null,
     title ? el(doc, 'div', { class: 'jr-s-head' }, title, lines) : null,
     whySlot,

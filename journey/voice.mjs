@@ -11,7 +11,7 @@ export function pickVoice(voices) {
 // for (voiceschanged). Calls got once, with the voice or null: null when the list has no voice of the phone's own or has
 // not come in time. Nothing is read without one (fails closed).
 //   synth: the browser's speechSynthesis · wait(fn, ms): the page's setTimeout
-export function withVoice(synth, wait, got, ms = 1500) {
+export function withVoice(synth, wait, got, ms = 3000) {
   if (synth.getVoices().length) { got(pickVoice(synth.getVoices())); return; }
   let done = false;
   const ready = () => {

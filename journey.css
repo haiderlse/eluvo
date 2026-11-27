@@ -287,3 +287,6 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .app-main:has(.jr-s-foot)>.jr-page{flex:1 0 auto;display:flex;flex-direction:column;padding-bottom:0}
 .jr-page>.jr-s{flex:1 0 auto;display:flex;flex-direction:column}
 .jr-s>.jr-s-foot{margin-top:auto}
+/* why Read this to me read nothing: in the page's flow when it says something, out of the way (still heard) when empty */
+.jr-s-said{margin:0;font-size:15px;line-height:1.45;color:var(--app-slate)}
+.jr-s-said:empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

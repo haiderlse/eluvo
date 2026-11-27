@@ -310,5 +310,13 @@
     "reason": "Save as an image (sessions design, sections 9 and 11): the picture's heading above their sentence, and her line for a file that could not be saved (“That file couldn’t be saved here. Use Copy instead.”) said of the picture. Found missing by plan 4's final review.",
     "date": "2026-11-27",
     "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+  },
+  {
+    "id": "pp.session.novoice",
+    "was": "",
+    "now": "This phone has no voice to read with. You can add one in its settings.",
+    "reason": "Read this to me reads only with the phone's own voice (sessions design, section 12); when the phone has none, this line says why nothing was read instead of the button going back without a word (plan 4's second review).",
+    "date": "2026-11-27",
+    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
   }
 ]
