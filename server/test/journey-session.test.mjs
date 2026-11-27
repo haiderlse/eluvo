@@ -7,7 +7,7 @@ import { purpose } from '../../journey/content/purpose.mjs';
 import { values } from '../../journey/content/values.mjs';
 import { DEFS } from '../../journey/areas.mjs';
 import { speechOf, cardOf } from '../../journey/session.mjs';
-import { fakeDocument, byClass, byTag, fire } from './helpers/fake-dom.mjs';
+import { fakeDocument, byClass, byTag, fire, tapIn } from './helpers/fake-dom.mjs';
 import { drawSession } from '../../journey/screens/session.mjs';
 import { drawEarned } from '../../journey/screens/earned.mjs';
 import { nodeText } from '../../journey/text.mjs';
@@ -209,4 +209,46 @@ test('every screen of the Purpose session for Sam, as text, matches the record',
   const end = nodeText(drawEarned(fakeDocument(), purpose, areaOf(j, 'pp'), contextOf(j, 2),
     { copy() {}, saveImage() {}, download() {}, restart() {}, next: { id: 'vl', name: 'Values', blurb: 'What matters to you, your top three' } }));
   matches('pp.session.sam.txt', [...screens, end].join('---\n'));
+});
+
+// ---------- found by plan 4's final review (2026-11-27) ----------
+// Review Focus 4: the second half of a double tap on Next lands on whatever the next screen drew there (an option, Back).
+test('the frame: a tap anywhere in a new screen’s first moment is the second half of a double tap, and does nothing', () => {
+  const f = frame(view(sessionWalk(SAM, 'pp.reasons').j));
+  const chip = button(f.node, 'Helping my family'), back = button(f.node, 'Back');
+  assert.equal(tapIn(f.node, chip).defaultPrevented, true);
+  tapIn(f.node, back);
+  assert.deepEqual(f.calls, [], 'nothing answered, nothing moved');
+  f.clock.t += 400;
+  tapIn(f.node, chip);
+  tapIn(f.node, back);
+  assert.deepEqual(f.calls.map((c) => c[0]), ['answer', 'hush', 'back']);
+});
+
+// On the step where a person who finds reading hard most needs it, "Read this to me" stopped at "Your sentence".
+test('speechOf on the sentence step reads, in order, the verbs, the three boxes and their sentence so far', () => {
+  const { j } = sessionWalk(SAM, 'pp.sentence');
+  const said = (at, key, value) => reduce(at, { type: 'answer', area: 'pp', key, value }, DEFS, 4);
+  const at = said(said(said(j, 'doWhat', 'help customers in a busy cafe'), 'whom', ''), 'why', 'I can pay my own way');
+  assert.equal(speechOf(view(at)), [
+    'Your purpose in a sentence',
+    'Now let’s put it into one sentence about why you want to work right now. A simple shape works well: To [do what] for [whom], so that [your why]. It’s a draft, not a promise.',
+    'Tap a verb to start', 'Help', 'Support', 'Create', 'Teach', 'Protect', 'Fix', 'Connect', 'Build', 'Care for', 'Lead', 'Make',
+    'Do what? Start with a verb, like “help customers in a busy shop”', 'For whom? (optional)', 'So that… (your why, from your top reason)',
+    'Your sentence', 'To help customers in a busy cafe, so that I can pay my own way.',
+  ].join('\n'));
+});
+
+test('speechOf on the opening screen reads its minutes, what they will leave with, her lines and what it holds', () => {
+  assert.equal(speechOf(view(begun())), ['Your why', 'About 12 minutes', 'You’ll leave with your purpose in one sentence.',
+    'Today we’re working on your purpose: why you want to work right now. It comes first, because your why is what keeps you going when things get hard.',
+    'Lots of people your age don’t know theirs yet, and that’s completely normal. Four short questions, then we’ll put it into one sentence.',
+    'In this session', ...HOLDS].join('\n'));
+});
+
+test('speechOf reads what each voice says, not only its name', () => {
+  const { j } = sessionWalk(SAM, 'pp.spoke');
+  const lines = speechOf(view(j)).split('\n');
+  assert.deepEqual(lines.slice(lines.indexOf('Over-thinker'), lines.indexOf('Over-thinker') + 4),
+    ['Over-thinker', '“I just need to think about this a little more.”', 'Overwhelmed', '“It’s all too much right now.”']);
 });

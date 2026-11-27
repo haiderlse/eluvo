@@ -1,4 +1,5 @@
 // The map page's own script: hands the browser to journey/page.mjs. Nothing else lives here.
+import { pickVoice } from './voice.mjs';
 import { createPage } from './page.mjs';
 import { CARD, cardPlan } from './card.mjs';
 
@@ -25,13 +26,15 @@ const saveFile = (name, data, type) => new Promise((resolve) => {
 
 // "Read this to me" (the sessions design, section 12): the phone's own voice, Australian English when it has one.
 const synth = win.speechSynthesis && typeof win.SpeechSynthesisUtterance === 'function' ? win.speechSynthesis : null;
+if (synth) synth.getVoices();   // some browsers load their voices only once asked
 function speak(text, done) {
   synth.cancel();
+  const end = () => { if (done) done(); };
+  const voices = synth.getVoices(), voice = pickVoice(voices);
+  if (!voice && voices.length) { end(); return; }   // only voices from the internet: their words stay on the phone
   const say = new win.SpeechSynthesisUtterance(text);
-  const voice = synth.getVoices().find((v) => /^en-AU/i.test(v.lang)) || null;
   if (voice) say.voice = voice;
   say.lang = voice ? voice.lang : 'en-AU';
-  const end = () => { if (done) done(); };
   say.onend = end;
   say.onerror = end;
   synth.speak(say);

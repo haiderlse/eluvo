@@ -278,3 +278,7 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 /* their why, in their words, under the map's heading */
 .jr-why-mine{display:grid;gap:6px}
 .jr-why-line{margin:0;font:700 24px/1.4 var(--app-display);letter-spacing:-.015em;overflow-wrap:anywhere}
+/* while a session is shown, a control that takes focus stays clear of its pinned foot (WCAG 2.2, 2.4.11) */
+.app-main:has(.jr-s-foot){scroll-padding-bottom:96px}
+/* on the map's blue card, keyboard focus shows in white */
+.app-main .jr-next :focus-visible{outline-color:#fff}

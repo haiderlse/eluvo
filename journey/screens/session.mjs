@@ -9,7 +9,7 @@
 //     hush()            stop reading                                                    (optional)
 // Leaving, Back and Next all hush first: a reading never carries on over another screen.
 import { el, fill, svg, firstTag } from '../dom.mjs';
-import { blockSyncer, SETTLE_MS } from './sync.mjs';
+import { blockSyncer, ignoreFirstMoment, SETTLE_MS } from './sync.mjs';
 import { speechOf } from '../session.mjs';
 import { ACTIVITIES } from '../activities/index.mjs';
 
@@ -105,6 +105,7 @@ export function drawSession(doc, first, actions, hooks = {}) {
     whySlot,
     el(doc, 'div', { class: 'jr-s-act' }, activity.node),
     el(doc, 'div', { class: 'jr-s-foot' }, back, main));
+  ignoreFirstMoment(node, now, drawnAt);
 
   return {
     node,

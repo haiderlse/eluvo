@@ -450,3 +450,27 @@ test('Look C’s text passes 4.5 to 1 on every ground it sits on', () => {
     assert.ok(contrast(fg, bg) >= 4.5, what + ': ' + contrast(fg, bg).toFixed(2));
   }
 });
+
+// Plan 4's final review, 2026-11-27. A keyboard walk at 360 x 640 put "Help" and the sentence step's three boxes entirely
+// under the session's pinned foot when they took focus (WCAG 2.2, 2.4.11): while a session is shown, the scrolling
+// area keeps the foot's height free at its bottom, with room for the focus ring.
+test('while a session is shown, a control that takes focus is never hidden under its pinned foot', () => {
+  const css = read('journey.css');
+  const room = /\.app-main:has\(\.jr-s-foot\)\{[^}]*scroll-padding-bottom:(\d+)px/.exec(css);
+  assert.ok(room, 'journey.css keeps room at the bottom of .app-main while it holds a session foot');
+  const [, top, bottom] = /\.jr-s-foot\{[^}]*?padding:(\d+)px \S+ (\d+)px/.exec(css);
+  const border = Number(/\.jr-s-foot\{[^}]*border-top:(\d+)px/.exec(css)[1]);
+  const button = Number(/\.app-btn\{[^}]*min-height:(\d+)px/.exec(read('app.css'))[1]);
+  const foot = Number(top) + Number(bottom) + border + button;
+  assert.equal(foot, 71, 'the foot: 10 + 12 + 1 + a 48 px button');
+  assert.ok(Number(room[1]) >= foot + 3 + 2 + 8, room[1] + 'px leaves the focus ring (3 px, 2 px off) and a little air above the foot');
+});
+
+// Plan 4's final review: on the map's blue card the focus ring was the card's own blue (WCAG 2.4.7).
+test('under Look C, keyboard focus shows on the map’s blue card: its focus ring stands out from the blue', () => {
+  const ring = /\.jr-next :focus-visible\{[^}]*outline-color:(#[0-9a-fA-F]{3}\b|#[0-9a-fA-F]{6}\b)/.exec(read('journey.css'));
+  assert.ok(ring, 'a focus ring colour for the controls on the blue card');
+  const six = ring[1].length === 4 ? '#' + [...ring[1].slice(1)].map((c) => c + c).join('') : ring[1];
+  const blue = lookC()['--app-plum'];
+  assert.ok(contrast(six, blue) >= 3, six + ' on ' + blue + ' is ' + contrast(six, blue).toFixed(2) + ':1');
+});

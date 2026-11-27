@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fakeDocument, all, byClass, byTag, fire } from './helpers/fake-dom.mjs';
+import { fakeDocument, all, byClass, byTag, fire, tapIn } from './helpers/fake-dom.mjs';
 import { startServer } from './helpers/spawn-server.mjs';
 import { createPage } from '../../journey/page.mjs';
 import { wireClear } from '../../journey/clear.mjs';
@@ -500,7 +500,8 @@ test('reading aloud stops when the screen changes, on ×, and when another scree
   begin(env);
   tap(env, 'Read this to me');
   assert.equal(said.length, 1);
-  assert.ok(said[0].startsWith('Your why\nToday we’re working on your purpose'), said[0]);
+  // Changed on purpose 2026-11-27 (plan 4's final review): the opening reads its minutes and what they will leave with first.
+  assert.ok(said[0].startsWith('Your why\nAbout 12 minutes\nYou’ll leave with your purpose in one sentence.\nToday we’re working on your purpose'), said[0]);
   let n = stops.length;
   press(env);
   assert.ok(stops.length > n, 'Start stops the reading');
@@ -812,4 +813,52 @@ test('the review left open over the 1st becomes the new month\'s review', () => 
   env.page.render();
   assert.match(env.main.textContent, /That’s December/);
   assert.equal(byTag(env.main, 'textarea')[0].value, '');
+});
+
+// ---------- found by plan 4's final review (2026-11-27) ----------
+// Review Focus 4: two real clicks 120 ms apart on Next saved "Learning skills for my future", which nobody chose.
+test('a double tap on Next whose second half lands on the next screen’s option saves nothing', () => {
+  const env = page();
+  begin(env);
+  press(env);
+  tap(env, 'Not yet');
+  press(env);                  // the reasons screen is drawn
+  env.clock.hold = true;       // no time passes: the second half of the same double tap
+  tapIn(env.main, button(env.main, 'Learning skills for my future'));
+  assert.equal(env.page.store.get().areas.pp.answers.reasons, undefined, 'nothing saved');
+  env.clock.hold = false;
+  tapIn(env.main, button(env.main, 'Learning skills for my future'));
+  assert.deepEqual(env.page.store.get().areas.pp.answers.reasons, ['Learning skills for my future']);
+});
+
+test('a double tap on Finish does not leave the end of the session', () => {
+  const env = page();
+  begin(env);
+  walkSession(env);
+  assert.equal(env.hash, '#/pp/done');
+  env.clock.hold = true;
+  assert.equal(tapIn(env.main, link(env.main, 'That’s enough for today')).defaultPrevented, true);
+  env.clock.hold = false;
+  assert.notEqual(tapIn(env.main, link(env.main, 'That’s enough for today')).defaultPrevented, true);
+});
+
+// Review Focus 3: the phone's Forward, after its Back, moved them back a screen.
+test('the phone’s Forward after its Back keeps them on their screen', () => {
+  const env = page();
+  begin(env);
+  press(env);
+  tap(env, 'Not yet');
+  press(env);
+  tap(env, 'Helping my family');
+  tap(env, 'Doing something useful');
+  press(env);
+  tap(env, 'Helping my family');
+  press(env);
+  assert.equal(env.hash, '#/pp/3');
+  env.go('#/pp/2/2');          // the phone's Back
+  assert.deepEqual(where(env), ['#/pp/2/2', 'Your why right now']);
+  env.go('#/pp/3');            // the phone's Forward
+  assert.deepEqual(where(env), ['#/pp/2/2', 'Your why right now']);
+  assert.equal(byClass(env.main, 'jr-podium-card').length, 2, 'still the podium');
+  assert.equal(env.page.store.get().areas.pp.screen, 1);
 });

@@ -48,11 +48,17 @@ export function viewScreen(def, area, ctx) {
 // What "Read this to me" reads: the title (the session's, on its opening screen), her lines, her labels and notes, then
 // the options to choose from.
 export function speechOf(view) {
-  const lines = [view.opening && view.session ? view.session.title : view.title, ...view.say];
-  for (const b of view.blocks) if ((b.kind === 'label' || b.kind === 'info') && b.text) lines.push((b.lead || '') + b.text);
+  const s = view.opening && view.session ? view.session : null;
+  const lines = s ? [s.title, 'About ' + s.minutes + ' minutes', 'You’ll leave with ' + s.leave + '.', ...view.say, 'In this session', ...s.holds]
+    : [view.title, ...view.say];
+  // each block in the screen's order (her examples are in the sheet, not on the screen)
   for (const b of view.blocks) {
-    if (b.kind === 'choice') for (const o of b.options) lines.push(Array.isArray(o) ? o[0] : o);
-    if (b.kind === 'chips') lines.push(...chipOptions(b));
+    if ((b.kind === 'label' || b.kind === 'info') && b.text) lines.push((b.lead || '') + b.text);
+    else if (b.kind === 'choice') for (const o of b.options) lines.push(...(Array.isArray(o) ? o : [o]));
+    else if (b.kind === 'chips') lines.push(...chipOptions(b));
+    else if (b.kind === 'starters') lines.push(...b.options);
+    else if (b.kind === 'text') lines.push(b.label);
+    else if (b.kind === 'sentence') lines.push(b.text || b.empty);
   }
   return lines.filter((line) => typeof line === 'string' && line).join('\n');
 }

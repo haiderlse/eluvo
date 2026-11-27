@@ -11,6 +11,7 @@ import { VOICES, VOICE_ORDER, voiceName } from '../../journey/content/voices.mjs
 import { lc, listJoin, screenText, areaText } from '../../journey/text.mjs';
 import { AREAS, DEFS } from '../../journey/areas.mjs';
 import { ACTIVITY_NAMES, sessionOf } from '../../journey/session.mjs';
+import { begun as sessionStart, answer as answerIn, onward as nextIn, view as screenNow } from './helpers/session-walk.mjs';
 
 const fixture = (name) => fs.readFileSync(new URL(`./fixtures/journey/${name}`, import.meta.url), 'utf8');
 const CTX = { name: 'Sam', guide: false };
@@ -203,4 +204,18 @@ test('every Purpose step is in the one session, Your why, at its own place in he
     assert.equal(s.part, i + 1, id);
     assert.equal(s.parts, 9, id);
   });
+});
+
+// Plan 4's final review: unpicking the reason on top left it on top, and the reveal named a reason they no longer had.
+test('a reason unpicked after it went on top is not on top any more: the podium asks again', () => {
+  let j = nextIn(answerIn(nextIn(sessionStart()), 'know', 'Not yet'));
+  j = nextIn(answerIn(j, 'reasons', ['Helping my family', 'Getting out of a rut']));
+  j = answerIn(j, 'top', 'Helping my family');
+  assert.equal(screenNow(j).canNext, true);
+  j = answerIn(j, 'reasons', ['Getting out of a rut', 'Routine and structure']);
+  assert.equal(areaOf(j, 'pp').answers.top, undefined, 'not on top any more');
+  assert.equal(screenNow(j).activity, 'podium');
+  assert.equal(screenNow(j).canNext, false, 'the podium asks again');
+  const kept = answerIn(answerIn(j, 'top', 'Routine and structure'), 'reasons', ['Routine and structure', 'Doing something useful']);
+  assert.equal(areaOf(kept, 'pp').answers.top, 'Routine and structure', 'a top that is still a reason stays');
 });

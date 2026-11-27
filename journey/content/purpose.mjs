@@ -57,6 +57,8 @@ const steps = [
       { kind: 'chips', key: 'top', screen: 1, single: true, other: false, when: (a) => real(a.reasons).length > 1, options: (a) => real(a.reasons) },
     ],
     leave: (a) => (real(a.reasons).length === 1 ? { top: real(a.reasons)[0] } : {}),
+    // a reason unpicked is not on top any more: the podium asks again (plan 4's final review)
+    after: (a, key) => (key === 'reasons' && a.top && !(a.reasons || []).includes(a.top) ? { top: undefined } : {}),
     complete: (a) => (a.reasons || []).length > 0 && (real(a.reasons).length <= 1 || Boolean(a.top)) },
   { id: 'pp.energy', title: 'What gives you energy', time: 'about 2 minutes',
     say: ['Think about times you lost track of time because you were into something. What were you doing? Pick up to three. One is fine.'],

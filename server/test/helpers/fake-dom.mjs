@@ -9,7 +9,7 @@ class Text {
   get textContent() { return this.text; }
 }
 class Element {
-  constructor(tag) { this.tagName = tag; this.attrs = new Map(); this.childNodes = []; this.listeners = {}; }
+  constructor(tag) { this.tagName = tag; this.attrs = new Map(); this.childNodes = []; this.listeners = {}; this.captures = {}; }
   setAttribute(name, value) { this.attrs.set(name, String(value)); }
   getAttribute(name) { return this.attrs.has(name) ? this.attrs.get(name) : null; }
   removeAttribute(name) { this.attrs.delete(name); }
@@ -23,7 +23,11 @@ class Element {
   focus() { if (this.ownerDocument) this.ownerDocument.activeElement = this; }
   get disabled() { return this.hasAttribute('disabled'); }
   set disabled(on) { if (on) this.setAttribute('disabled', ''); else this.removeAttribute('disabled'); }
-  addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+  // Added 2026-11-27 (plan 4's final review): a listener can capture, as a screen's guard against a double tap does.
+  addEventListener(type, fn, options) {
+    const capture = options === true || Boolean(options && options.capture);
+    ((capture ? this.captures : this.listeners)[type] ??= []).push(fn);
+  }
   get children() { return this.childNodes.filter((n) => n instanceof Element); }
   get textContent() { return this.childNodes.map((n) => n.textContent).join(''); }
   set textContent(text) { this.childNodes = text === '' ? [] : [new Text(text)]; }
@@ -51,8 +55,25 @@ export const byClass = (node, name) => all(node, (e) => e.className.split(' ').i
 export const byTag = (node, tag) => all(node, (e) => e.tagName === tag);
 // Run an element's listeners for an event, as the browser would on a click or a key.
 export function fire(element, type, event = {}) {
-  const ev = { type, target: element, preventDefault() { ev.defaultPrevented = true; }, ...event };
+  const ev = { type, target: element, preventDefault() { ev.defaultPrevented = true; }, stopPropagation() {}, ...event };
   for (const fn of element.listeners[type] ?? []) fn(ev);
+  return ev;
+}
+// A tap as the browser delivers it, from root down to the element: the capturing listeners on the way down (any of them
+// can stop it there, or prevent what it would do, as a link's going), then the element's own, then the rest back up.
+export function tapIn(root, element, type = 'click', event = {}) {
+  const path = (function find(node) {
+    if (node === element) return [node];
+    if (!(node instanceof Element)) return null;
+    for (const child of node.childNodes) { const p = find(child); if (p) return [node, ...p]; }
+    return null;
+  })(root);
+  if (!path) throw new Error('tapIn: the element is not under the root');
+  let stopped = false;
+  const ev = { type, target: element, preventDefault() { ev.defaultPrevented = true; }, stopPropagation() { stopped = true; }, ...event };
+  for (const node of path.slice(0, -1)) { for (const fn of node.captures[type] ?? []) fn(ev); if (stopped) return ev; }
+  for (const fn of [...(element.captures[type] ?? []), ...(element.listeners[type] ?? [])]) fn(ev);
+  for (const node of path.slice(0, -1).reverse()) { if (stopped) return ev; for (const fn of node.listeners[type] ?? []) fn(ev); }
   return ev;
 }
 export function toHtml(node) {

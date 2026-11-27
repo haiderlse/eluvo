@@ -12,6 +12,15 @@ import { firstControl, holds } from '../dom.mjs';
 import { drawBlock } from '../kinds.mjs';
 
 export const SETTLE_MS = 400;
+// A tap in the first moment of a new screen is the second half of a double tap on the screen before: it lands on whatever
+// the new screen drew there (an option, a link, Back) and does nothing. Caught on its way down, it never reaches them.
+//   drawnAt: when the screen was drawn (by now(), when not given)
+export function ignoreFirstMoment(node, now = Date.now, drawnAt = now()) {
+  node.addEventListener('click', (event) => {
+    if (now() - drawnAt < SETTLE_MS) { event.preventDefault(); event.stopPropagation(); }
+  }, true);
+  return node;
+}
 const idOf = (b) => b.id || b.kind + ':' + (b.key ?? b.task ?? b.jump ?? b.text ?? b.summary ?? b.label ?? '') + (b.at === undefined ? '' : ':' + b.at);
 // A choice or a link drawn in place of another one: a tap on it straight away is the second half of a double tap.
 const TAPPED = new Set(['choice', 'link']);

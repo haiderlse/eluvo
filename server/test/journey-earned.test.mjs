@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { areaOf, contextOf } from '../../journey/engine.mjs';
 import { purpose } from '../../journey/content/purpose.mjs';
-import { fakeDocument, byClass, byTag, fire } from './helpers/fake-dom.mjs';
+import { fakeDocument, byClass, byTag, fire, tapIn } from './helpers/fake-dom.mjs';
 import { SAM, NOT_SURE, sessionWalk } from './helpers/session-walk.mjs';
 import { drawEarned } from '../../journey/screens/earned.mjs';
 import { CARD, cardPlan } from '../../journey/card.mjs';
@@ -73,4 +73,22 @@ test('earned: her line for their test this week is on the card and in the copy; 
   assert.equal(link(e.node, 'Back to my map').getAttribute('href'), '#/');
   fire(button(e.node, 'Copy'), 'click');
   assert.deepEqual(e.calls, [['copy', 'To make things for my family, so that I can learn.\nYour test this week: Tell someone you trust your sentence and ask what they think']]);
+});
+
+// Plan 4's final review: the second half of a double tap on Finish landed on "That’s enough for today", straight to the map.
+test('Earned: a tap in its first moment does nothing, so a double tap on Finish cannot leave it', () => {
+  const { j } = sessionWalk(SAM);
+  const clock = { t: 5000 }, calls = [];
+  const node = drawEarned(fakeDocument(), purpose, areaOf(j, 'pp'), contextOf(j, 2), {
+    copy: () => calls.push('copy'), restart: () => calls.push('restart'), now: () => clock.t,
+    next: { id: 'vl', name: 'Values', blurb: 'What matters to you, your top three' },
+  });
+  assert.equal(tapIn(node, link(node, 'That’s enough for today')).defaultPrevented, true, 'the link does not go');
+  tapIn(node, button(node, 'Copy'));
+  tapIn(node, button(node, 'Go through it again'));
+  assert.deepEqual(calls, []);
+  clock.t += 400;
+  assert.notEqual(tapIn(node, link(node, 'That’s enough for today')).defaultPrevented, true);
+  tapIn(node, button(node, 'Copy'));
+  assert.deepEqual(calls, ['copy']);
 });

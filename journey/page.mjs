@@ -223,7 +223,7 @@ export function createPage(env) {
       frame('done:' + route.area, route.area, drawEarned(doc, def, areaOf(store.get(), route.area), ctx(), {
         copy: copied, restart, saveImage: env.saveImage ? saveImage : null,
         download: (name, text) => saveFile(name, text, 'text/plain;charset=utf-8'),
-        next: onward ? { id: onward.id, name: onward.name, blurb: onward.blurb } : null,
+        next: onward ? { id: onward.id, name: onward.name, blurb: onward.blurb } : null, now: env.now,
       }));
       return;
     }

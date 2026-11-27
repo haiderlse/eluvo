@@ -2,8 +2,9 @@
 // card with their sentence highlighted (to save as an image or copy), her closing line, then what is next beside
 // "That’s enough for today" as an equal choice, and a way to go through it again.
 //   actions.copy(text) · actions.saveImage(sentence) or null · actions.download(fileName, text) or none · actions.restart()
-//   actions.next: { id, name, blurb } or null
+//   actions.next: { id, name, blurb } or null · actions.now: the clock, for the double-tap rule (journey/screens/sync.mjs)
 import { el } from '../dom.mjs';
+import { ignoreFirstMoment } from './sync.mjs';
 
 export function drawEarned(doc, def, area, ctx, actions) {
   const keep = def.keep(area.answers, ctx).filter((k) => k.text);
@@ -14,7 +15,7 @@ export function drawEarned(doc, def, area, ctx, actions) {
     ? el(doc, 'p', { class: 'jr-keepline' }, el(doc, 'span', { class: 'jr-mark', text: k.text }))
     : el(doc, 'p', { class: k.kind === 'strong' ? 'jr-strong' : 'jr-small', text: k.text }));
   const button = (label, onClick) => el(doc, 'button', { class: 'jr-add', attrs: { type: 'button' }, on: { click: onClick } }, label);
-  return el(doc, 'div', { class: 'jr-earned' },
+  return ignoreFirstMoment(el(doc, 'div', { class: 'jr-earned' },
     el(doc, 'p', { class: 'jr-eyebrow', text: def.title + ' is lit up' }),
     el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: def.doneTitle ? def.doneTitle(area.answers, ctx) : 'Nice work, ' + ctx.name + '.' }),
     keep.length ? el(doc, 'section', { class: 'jr-keepcard', attrs: { 'aria-label': 'Your keep card' } },
@@ -32,5 +33,5 @@ export function drawEarned(doc, def, area, ctx, actions) {
           el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/' + next.id } }, 'Start'),
           el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/' } }, 'That’s enough for today')))
       : el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-plum', attrs: { href: '#/' } }, 'Back to my map')),
-    el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: () => actions.restart() } }, 'Go through it again')));
+    el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: () => actions.restart() } }, 'Go through it again'))), actions.now || Date.now);
 }

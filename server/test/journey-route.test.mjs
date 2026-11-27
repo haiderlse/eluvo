@@ -165,3 +165,17 @@ test('settle: an area without sessions takes no screen', () => {
   assert.deepEqual(settle(parseRoute('#/vl/1/2'), sam(), DEFS), { name: 'step', area: 'vl', step: 0 });
   assert.equal(formatRoute(settle(parseRoute('#/vl/1/2'), sam(), DEFS)), '#/vl/1');
 });
+
+// Plan 4's final review: an address past where they can go gave their step's first screen, moving them back a screen.
+test('settle: an address past where they can go is pulled back to their own screen', () => {
+  const j = atPodium();
+  assert.deepEqual(settle(parseRoute('#/pp/3'), j, DEFS), { name: 'step', area: 'pp', step: 1, screen: 1 });
+  assert.deepEqual(settle(parseRoute('#/pp/9/2'), j, DEFS), { name: 'step', area: 'pp', step: 1, screen: 1 });
+});
+
+test('settle: going through a finished area again, its address opens their own screen', () => {
+  const j = atPodium();
+  const again = { ...j, areas: { ...j.areas, pp: { ...j.areas.pp, done: true, doneAt: 3 } } };
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: null, screen: null }, again, DEFS), { name: 'step', area: 'pp', step: 1, screen: 1 });
+  assert.deepEqual(settle(parseRoute('#/pp/2/2'), again, DEFS), { name: 'step', area: 'pp', step: 1, screen: 1 });
+});

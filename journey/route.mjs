@@ -50,13 +50,14 @@ const HERE = Symbol('where they are');
 // A step's route. For an area shown as a session it names a screen: the one asked for (the first when none was, or
 // theirs for HERE), never past the limit. The limit is their own screen on the step they are on, and the step's last
 // shown screen on any step they have passed or in a finished area. A screen that does not show gives the one below it.
+// HERE on their own step is their own screen, also when they are going through a finished area again.
 function onStep(def, area, id, step, asked, journey, now) {
   if (!Array.isArray(def.sessions) || !def.sessions.length) return { name: 'step', area: id, step };
   const ctx = contextOf(journey, now), stepDef = def.steps[step];
   const shown = screensOf(stepDef, area.answers, ctx);
-  const own = step === area.step && !area.done;
+  const mine = step === area.step, own = mine && !area.done;
   const limit = own ? screenAt(stepDef, area, ctx) : shown[shown.length - 1];
-  const wanted = asked === HERE ? (own ? limit : shown[0]) : Number.isInteger(asked) ? asked : shown[0];
+  const wanted = asked === HERE ? (mine ? screenAt(stepDef, area, ctx) : shown[0]) : Number.isInteger(asked) ? asked : shown[0];
   const fits = shown.filter((n) => n <= Math.min(wanted, limit));
   return { name: 'step', area: id, step, screen: fits.length ? fits[fits.length - 1] : shown[0] };
 }
@@ -76,5 +77,7 @@ export function settle(route, journey, defs, now = 0) {
   if (route.name === 'sheet') return { ...HOME };
   if (route.name === 'done') return area.done ? { name: 'done', area: route.area } : onStep(def, area, route.area, area.step, HERE, journey, now);
   if (route.step == null) return onStep(def, area, route.area, area.step, HERE, journey, now);
-  return onStep(def, area, route.area, Math.min(route.step, furthest(def, area)), route.screen, journey, now);
+  // an address past where they can go is pulled back to where they are (the phone's Forward after its Back)
+  const top = furthest(def, area);
+  return onStep(def, area, route.area, Math.min(route.step, top), route.step > top ? HERE : route.screen, journey, now);
 }
