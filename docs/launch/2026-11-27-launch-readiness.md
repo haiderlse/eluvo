@@ -8,8 +8,8 @@
 The site is ready to publish as a static site, once you have made the decisions below. Every page and every session
 screen that was checked passes the automated accessibility audit. Pages load quickly on a slow phone connection. No
 page contacts another site when it opens. The journey's answers never leave the phone. What remains is yours to
-decide: what the public sees for Kim, her agreement to the new wording, the pilot, and a privacy check. After that,
-the push is yours.
+decide: what the public sees for Kim, her agreement to the new wording, where the coach and provider forms
+should send, the pilot, and a privacy check. After that, the push is yours.
 
 ## What would launch
 
@@ -31,6 +31,7 @@ the push is yours.
 | Speed on a slow phone connection (slow 4G, a 4× slower phone CPU, served like GitHub Pages: HTTP/2, compressed) | Map: largest paint about 1.8 s (good is under 2.5 s). The other pages take about 1 s |
 | Layout shift | None on the map, More, About or Professionals. The call page on the Eluvo server shifts 0.17 when its invitation box appears; to be fixed with the decision about Kim |
 | Help lines | Checked against official sources: Lifeline 13 11 14 (24/7), Kids Helpline 1800 55 1800 (24/7, ages 5 to 25), eheadspace 1800 650 890 (ages 12 to 25, 3pm to 10pm, not a crisis service), 000 |
+| Other areas (the older step screen) at 360 × 640 | Values, Goals, Strengths and Stretches walked step by step: 27 steps, nothing too wide, no tap target under 44 px, no page errors |
 | Privacy | No page contacts another site when it opens; the fonts are now served by Eluvo, not Google. The journey's answers stay in the phone's browser. Under-18s see "Not yet, but soon", with a careers adviser and Kids Helpline. No secrets are in the repository |
 | Offline | The installed app opens with no connection, fonts included. A new release replaces the old copy at once |
 
@@ -83,7 +84,13 @@ the push is yours.
    is not committed.
 6. **"No, let me change it"** on the "Read it back" screen moves on like "Yes"; the boxes are one screen back. This is
    her flow to decide, and the pilot guide watches it.
-7. **eheadspace.** The help lists call it "headspace" and give no hours. It is open 3pm to 10pm and is not a crisis
+7. **The coach waitlist (Professionals) and the pilot request (Providers) are still mockups.** After sending, they say
+   "Thanks. This form is not connected in the mockup, so nothing was sent." That is honest, but a coach or provider
+   who finds the site cannot reach you. Choose where these go:
+   - an email address (the simplest: a mail link, nothing to host);
+   - a form service (a third party, to be named in the privacy notice);
+   - the Eluvo server (needs hosting).
+8. **eheadspace.** The help lists call it "headspace" and give no hours. It is open 3pm to 10pm and is not a crisis
    line. The list on the support screen is her wording; the list on More is yours.
 
 ## Soon after launch
