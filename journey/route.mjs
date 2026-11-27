@@ -1,31 +1,36 @@
 // The journey's addresses. The part of the page's address after # says where the person is:
 //   #/            the map (or the welcome, for someone who has not started)
 //   #/pp/3        step 3 of the area pp (steps are counted from 1 in the address, from 0 everywhere else)
+//   #/pp/3/2      the second screen of step 3, in an area shown as a session (screens counted from 1, the first unwritten)
 //   #/pp          wherever they are in that area
 //   #/pp/done     the area's finished screen
 //   #/support     Ask for support (#/support/pp: opened from that area)
 //   #/certificate the Foundations certificate, once all five foundations are done
 //   #/rm/tracker  a tab of the Roadmap, which is one page and not a run of steps (#/rm: the kit, where they left it)
 // parseRoute never trusts the address, and settle() turns any route into one this person may see.
-import { areaOf, furthest, ready } from './engine.mjs';
+import { areaOf, furthest, ready, contextOf, screensOf, screenAt } from './engine.mjs';
 import { allLit } from './areas.mjs';
 
 const HOME = Object.freeze({ name: 'home' });
 const AREA = /^[a-z]{2}$/;
 const STEP = /^[1-9][0-9]{0,3}$/;
+const SCREEN = /^[1-9][0-9]?$/;
 const TAB = /^[a-z]{3,8}$/;
 
 export function parseRoute(hash) {
   if (typeof hash !== 'string' || !hash.startsWith('#/') || hash.length > 40) return { ...HOME };
   const parts = hash.slice(2).split('/');
-  const [first, second] = parts;
-  if (parts.length > 2 || first === '') return { ...HOME };
+  const [first, second, third] = parts;
+  if (parts.length > 3 || first === '') return { ...HOME };
+  if (parts.length === 3) {
+    return AREA.test(first) && STEP.test(second) && SCREEN.test(third) ? { name: 'step', area: first, step: Number(second) - 1, screen: Number(third) - 1 } : { ...HOME };
+  }
   if (first === 'certificate') return second === undefined ? { name: 'certificate' } : { ...HOME };
   if (first === 'support') return second === undefined || AREA.test(second) ? { name: 'support', area: second ?? null } : { ...HOME };
   if (!AREA.test(first)) return { ...HOME };
-  if (second === undefined) return { name: 'step', area: first, step: null };
+  if (second === undefined) return { name: 'step', area: first, step: null, screen: null };
   if (second === 'done') return { name: 'done', area: first };
-  if (STEP.test(second)) return { name: 'step', area: first, step: Number(second) - 1 };
+  if (STEP.test(second)) return { name: 'step', area: first, step: Number(second) - 1, screen: null };
   return TAB.test(second) ? { name: 'sheet', area: first, tab: second } : { ...HOME };
 }
 
@@ -34,11 +39,29 @@ export function formatRoute(route) {
   if (route.name === 'certificate') return '#/certificate';
   if (route.name === 'sheet') return '#/' + route.area + '/' + route.tab;
   if (route.name === 'done') return '#/' + route.area + '/done';
-  if (route.name === 'step') return '#/' + route.area + (route.step == null ? '' : '/' + (route.step + 1));
+  if (route.name === 'step') {
+    if (route.step == null) return '#/' + route.area;
+    return '#/' + route.area + '/' + (route.step + 1) + (Number.isInteger(route.screen) && route.screen > 0 ? '/' + (route.screen + 1) : '');
+  }
   return '#/';
 }
 
-export function settle(route, journey, defs) {
+const HERE = Symbol('where they are');
+// A step's route. For an area shown as a session it names a screen: the one asked for (the first when none was, or
+// theirs for HERE), never past the limit. The limit is their own screen on the step they are on, and the step's last
+// shown screen on any step they have passed or in a finished area. A screen that does not show gives the one below it.
+function onStep(def, area, id, step, asked, journey, now) {
+  if (!Array.isArray(def.sessions) || !def.sessions.length) return { name: 'step', area: id, step };
+  const ctx = contextOf(journey, now), stepDef = def.steps[step];
+  const shown = screensOf(stepDef, area.answers, ctx);
+  const own = step === area.step && !area.done;
+  const limit = own ? screenAt(stepDef, area, ctx) : shown[shown.length - 1];
+  const wanted = asked === HERE ? (own ? limit : shown[0]) : Number.isInteger(asked) ? asked : shown[0];
+  const fits = shown.filter((n) => n <= Math.min(wanted, limit));
+  return { name: 'step', area: id, step, screen: fits.length ? fits[fits.length - 1] : shown[0] };
+}
+
+export function settle(route, journey, defs, now = 0) {
   const built = (id) => typeof id === 'string' && Object.hasOwn(defs, id);
   if (route.name === 'support') return { name: 'support', area: built(route.area) ? route.area : null };
   if (!ready(journey)) return { name: 'welcome' };
@@ -51,7 +74,7 @@ export function settle(route, journey, defs) {
     return def.tabs.includes(tab) ? { name: 'sheet', area: route.area, tab } : { ...HOME };
   }
   if (route.name === 'sheet') return { ...HOME };
-  if (route.name === 'done') return area.done ? { name: 'done', area: route.area } : { name: 'step', area: route.area, step: area.step };
-  const step = route.step == null ? area.step : Math.min(route.step, furthest(def, area));
-  return { name: 'step', area: route.area, step };
+  if (route.name === 'done') return area.done ? { name: 'done', area: route.area } : onStep(def, area, route.area, area.step, HERE, journey, now);
+  if (route.step == null) return onStep(def, area, route.area, area.step, HERE, journey, now);
+  return onStep(def, area, route.area, Math.min(route.step, furthest(def, area)), route.screen, journey, now);
 }

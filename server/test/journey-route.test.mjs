@@ -15,9 +15,10 @@ const atStep2 = () => run(sam(), ans('know', 'Not yet'), NEXT, ans('reasons', ['
 test('parseRoute reads the four kinds of address', () => {
   assert.deepEqual(parseRoute(''), { name: 'home' });
   assert.deepEqual(parseRoute('#/'), { name: 'home' });
-  assert.deepEqual(parseRoute('#/pp/3'), { name: 'step', area: 'pp', step: 2 });
+  // Changed on purpose 2026-11-27 (plan 4): a step's address may name a screen inside it; without one, screen is null.
+  assert.deepEqual(parseRoute('#/pp/3'), { name: 'step', area: 'pp', step: 2, screen: null });
   assert.deepEqual(parseRoute('#/pp/done'), { name: 'done', area: 'pp' });
-  assert.deepEqual(parseRoute('#/pp'), { name: 'step', area: 'pp', step: null }, 'an area with no step: wherever they are in it');
+  assert.deepEqual(parseRoute('#/pp'), { name: 'step', area: 'pp', step: null, screen: null }, 'an area with no step: wherever they are in it');
   assert.deepEqual(parseRoute('#/support'), { name: 'support', area: null });
   assert.deepEqual(parseRoute('#/support/pp'), { name: 'support', area: 'pp' });
 });
@@ -27,14 +28,14 @@ test('anything else is home', () => {
   // steps, settle() sends it home.
   assert.deepEqual(parseRoute('#/pp/abc'), { name: 'sheet', area: 'pp', tab: 'abc' });
   assert.deepEqual(settle(parseRoute('#/pp/abc'), sam(), DEFS), { name: 'home' });
-  for (const hash of ['#/pp/ab', '#/pp/abcdefghi', '#/pp/a-b', '#/pp/0', '#/pp/-1', '#/pp/1.5', '#/pp/3/4', '#/<script>', '#/__proto__/1', '#pp/3', '#/PP/3', '#/' + 'a'.repeat(500), null, undefined, 42]) {
+  for (const hash of ['#/pp/ab', '#/pp/abcdefghi', '#/pp/a-b', '#/pp/0', '#/pp/-1', '#/pp/1.5', '#/pp/3/4/1', '#/<script>', '#/__proto__/1', '#pp/3', '#/PP/3', '#/' + 'a'.repeat(500), null, undefined, 42]) {
     assert.deepEqual(parseRoute(hash), { name: 'home' }, String(hash));
   }
-  assert.deepEqual(parseRoute('#/pp/999'), { name: 'step', area: 'pp', step: 998 }, 'a big number is a number: settle() brings it back');
+  assert.deepEqual(parseRoute('#/pp/999'), { name: 'step', area: 'pp', step: 998, screen: null }, 'a big number is a number: settle() brings it back');
 });
 
 test('formatRoute is the reverse, with steps counted from 1', () => {
-  const routes = [{ name: 'home' }, { name: 'step', area: 'pp', step: 0 }, { name: 'step', area: 'pp', step: 8 }, { name: 'done', area: 'pp' }, { name: 'support', area: null }, { name: 'support', area: 'pp' }];
+  const routes = [{ name: 'home' }, { name: 'step', area: 'pp', step: 0, screen: null }, { name: 'step', area: 'pp', step: 8, screen: null }, { name: 'done', area: 'pp' }, { name: 'support', area: null }, { name: 'support', area: 'pp' }];
   assert.deepEqual(routes.map(formatRoute), ['#/', '#/pp/1', '#/pp/9', '#/pp/done', '#/support', '#/support/pp']);
   for (const r of routes) assert.deepEqual(parseRoute(formatRoute(r)), r);
   assert.equal(formatRoute({ name: 'welcome' }), '#/');
@@ -61,16 +62,17 @@ test('settle: an unknown area, or one not built yet, is home', () => {
 });
 
 test('settle: a step past the furthest they have reached becomes the furthest', () => {
+  // Changed on purpose 2026-11-27 (plan 4): Purpose is a session, so its step routes carry the screen too.
   const j = atStep2();
-  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 8 }, j, DEFS), { name: 'step', area: 'pp', step: 2 });
-  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 998 }, j, DEFS), { name: 'step', area: 'pp', step: 2 });
-  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 1 }, j, DEFS), { name: 'step', area: 'pp', step: 1 }, 'an earlier step is theirs to open');
-  assert.deepEqual(settle({ name: 'step', area: 'pp', step: null }, j, DEFS), { name: 'step', area: 'pp', step: 2 });
-  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 5 }, sam(), DEFS), { name: 'step', area: 'pp', step: 0 });
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 8 }, j, DEFS), { name: 'step', area: 'pp', step: 2, screen: 0 });
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 998 }, j, DEFS), { name: 'step', area: 'pp', step: 2, screen: 0 });
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 1 }, j, DEFS), { name: 'step', area: 'pp', step: 1, screen: 0 }, 'an earlier step is theirs to open');
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: null }, j, DEFS), { name: 'step', area: 'pp', step: 2, screen: 0 });
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 5 }, sam(), DEFS), { name: 'step', area: 'pp', step: 0, screen: 0 });
 });
 
 test('settle: the finished screen of an area that is not finished is its current step', () => {
-  assert.deepEqual(settle({ name: 'done', area: 'pp' }, atStep2(), DEFS), { name: 'step', area: 'pp', step: 2 });
+  assert.deepEqual(settle({ name: 'done', area: 'pp' }, atStep2(), DEFS), { name: 'step', area: 'pp', step: 2, screen: 0 });
 });
 
 test('settle: the finished screen of a finished area stays, and any of its steps may be opened', () => {
@@ -81,7 +83,7 @@ test('settle: the finished screen of a finished area stays, and any of its steps
     j = reduce(j, NEXT, DEFS, 9);
   }
   assert.deepEqual(settle({ name: 'done', area: 'pp' }, j, DEFS), { name: 'done', area: 'pp' });
-  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 8 }, j, DEFS), { name: 'step', area: 'pp', step: 8 });
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: 8 }, j, DEFS), { name: 'step', area: 'pp', step: 8, screen: 0 });
 });
 
 // ---------- plan 2 ----------
@@ -121,4 +123,45 @@ test('settle: #/rm, #/rm/kit, #/rm/done and #/rm/3 open the kit section last ope
   const later = run(sam(), { type: 'put', area: 'rm', path: ['sec'], value: 'cover' });
   assert.deepEqual(settle(parseRoute('#/rm'), later, DEFS), { name: 'sheet', area: 'rm', tab: 'cover' });
   assert.deepEqual(settle(parseRoute('#/rm/tracker'), newJourney(0), DEFS), { name: 'welcome' });
+});
+
+// ---------- plan 4: a screen inside a step ----------
+const NX = { type: 'next', area: 'pp', screens: true };
+// Sam in the session: the question answered, then two reasons, so the podium is the screen they are on.
+const atPodium = () => run(sam(), { type: 'start', area: 'pp' }, NX, ans('know', 'Not yet'), NX, ans('reasons', ['Helping my family', 'Getting out of a rut']), NX);
+
+test('a screen part in the address: parsed, written back, and nonsense goes home', () => {
+  assert.deepEqual(parseRoute('#/pp/3/2'), { name: 'step', area: 'pp', step: 2, screen: 1 });
+  assert.deepEqual(parseRoute('#/pp/3/99'), { name: 'step', area: 'pp', step: 2, screen: 98 });
+  for (const bad of ['#/pp/3/0', '#/pp/3/x', '#/pp/3/100', '#/pp/3/01', '#/pp/done/2', '#/rm/tracker/2', '#/pp/3/2/1', '#/support/pp/2', '#/certificate/1/2']) {
+    assert.deepEqual(parseRoute(bad), { name: 'home' }, bad);
+  }
+  assert.equal(formatRoute({ name: 'step', area: 'pp', step: 2, screen: 1 }), '#/pp/3/2');
+  assert.equal(formatRoute({ name: 'step', area: 'pp', step: 2, screen: 0 }), '#/pp/3');
+  assert.equal(formatRoute({ name: 'step', area: 'pp', step: 2 }), '#/pp/3');
+  assert.deepEqual(parseRoute(formatRoute({ name: 'step', area: 'pp', step: 2, screen: 1 })), { name: 'step', area: 'pp', step: 2, screen: 1 });
+});
+
+test('settle: Purpose opens where they are, to the screen, and an address cannot run ahead of them', () => {
+  const j = atPodium();
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: null, screen: null }, j, DEFS), { name: 'step', area: 'pp', step: 1, screen: 1 });
+  assert.deepEqual(settle(parseRoute('#/pp/2/2'), j, DEFS), { name: 'step', area: 'pp', step: 1, screen: 1 });
+  assert.deepEqual(settle(parseRoute('#/pp/2'), j, DEFS), { name: 'step', area: 'pp', step: 1, screen: 0 }, 'a step address with no screen is its first');
+  assert.deepEqual(settle(parseRoute('#/pp/2/3'), j, DEFS), { name: 'step', area: 'pp', step: 1, screen: 1 }, 'pulled back to theirs');
+  assert.deepEqual(settle(parseRoute('#/pp/1/2'), j, DEFS), { name: 'step', area: 'pp', step: 0, screen: 1 }, 'a step they have passed: any of its screens');
+  assert.deepEqual(settle(parseRoute('#/pp/1/9'), j, DEFS), { name: 'step', area: 'pp', step: 0, screen: 1 });
+  assert.deepEqual(settle({ name: 'done', area: 'pp' }, j, DEFS), { name: 'step', area: 'pp', step: 1, screen: 1 }, 'not finished: where they are');
+});
+
+test('settle: a screen that does not show for their answers gives the shown one below it', () => {
+  const j = run(sam(), { type: 'start', area: 'pp' }, NX, ans('know', 'Not yet'), NX, ans('reasons', ['Helping my family']));
+  assert.deepEqual(settle(parseRoute('#/pp/2/2'), j, DEFS), { name: 'step', area: 'pp', step: 1, screen: 0 });
+  // the podium was where they were, then a reason was unpicked (in another tab): the reasons screen
+  const unpicked = run(atPodium(), ans('reasons', ['Helping my family']));
+  assert.deepEqual(settle({ name: 'step', area: 'pp', step: null, screen: null }, unpicked, DEFS), { name: 'step', area: 'pp', step: 1, screen: 0 });
+});
+
+test('settle: an area without sessions takes no screen', () => {
+  assert.deepEqual(settle(parseRoute('#/vl/1/2'), sam(), DEFS), { name: 'step', area: 'vl', step: 0 });
+  assert.equal(formatRoute(settle(parseRoute('#/vl/1/2'), sam(), DEFS)), '#/vl/1');
 });
