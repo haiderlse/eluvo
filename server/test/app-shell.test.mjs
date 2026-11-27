@@ -580,3 +580,16 @@ test('a static copy of the site has no server: the committed config.js says null
   vm.runInNewContext(read('config.js'), sandbox);
   assert.equal(sandbox.window.ELUVO_API, null);
 });
+
+// The launch review, 2026-11-27: the lists on More and the call page said only "headspace". eheadspace is for ages 12 to
+// 25 and open 3pm to 10pm local time (since July 2025, headspace.org.au); it is not a crisis line, so the times matter
+// to someone choosing whom to call at night. The other lines already say when they answer or whom they are for. (The
+// support screen's list is her wording: it waits for her, docs/launch/2026-11-27-launch-readiness.md.)
+test('the help lines on More and the call page say whom each is for or when it answers', () => {
+  for (const f of ['more.html', 'quest.html']) {
+    const text = read(f).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    assert.match(text, /Lifeline · any time 13 11 14/, f);
+    assert.match(text, /Kids Helpline · ages 5 to 25 1800 55 1800/, f);
+    assert.match(text, /headspace · ages 12 to 25, 3pm to 10pm 1800 650 890/, f);
+  }
+});
