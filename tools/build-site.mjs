@@ -53,7 +53,7 @@ function withShell(html, file, { deep = false } = {}) {
   if (bare.split(appJs).length !== 2 || bare.split("</main>").length !== 2) throw new Error(`${file} needs one ${appJs} and one </main>`);
   return bare.replace(appJs, () => top + "\n" + appJs).replace("</main>", () => "</main>\n" + tabs);
 }
-const STATIC_PAGES = ["index.html", "coaches.html", "providers.html", "more.html", "offline.html", "person.html", "about.html"];   // written by hand
+const STATIC_PAGES = ["index.html", "coaches.html", "providers.html", "more.html", "offline.html", "person.html", "about.html", "404.html"];   // written by hand
 const ACCOUNT_PAGES = ["account/index.html", "account/signup.html", "account/legal.html", "account/profile.html", "account/admin.html", "account/reset.html"];   // written by hand, one folder down
 for (const f of [...STATIC_PAGES, ...ACCOUNT_PAGES]) {
   const file = path.join(root, f), html = fs.readFileSync(file, "utf8"), next = withShell(html, f, { deep: ACCOUNT_PAGES.includes(f) });

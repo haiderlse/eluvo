@@ -549,3 +549,16 @@ test('the installed app keeps the fonts for when there is no connection', () => 
   for (const f of ['fonts/fonts.css', ...files]) assert.ok(shell.includes(f), f + ' is in the shell');
   assert.match(/const KEPT = (.*);/.exec(sw)[1], /woff2/, 'the worker keeps font files');
 });
+
+// The launch review, 2026-11-27: a mistyped or old address on GitHub Pages showed GitHub's own "404" page. 404.html is
+// Eluvo's: the top bar and tabs (kept current by tools/build-site.mjs), what happened, and the way back to the map.
+test('a page that is not there shows Eluvo’s own page, with the way back to the map', () => {
+  const html = read('404.html');
+  assert.match(html, /<title>Page not found · Eluvo<\/title>/);
+  assert.match(html, /<meta name="robots" content="noindex">/, 'never listed by a search engine');
+  assert.ok(html.includes('<header class="app-top">') && html.includes('<nav class="app-tabs"'), 'the app’s top bar and tabs');
+  assert.match(html, /<h1 class="app-h1">This page isn’t here<\/h1>/);
+  assert.match(html, /<a class="app-btn app-btn-gold" href="index.html">Go to your map<\/a>/);
+  assert.match(read('tools/build-site.mjs'), /STATIC_PAGES = \[[^\]]*"404\.html"/, 'the build keeps its shell current');
+  assert.ok(!/<script>/.test(html), 'no script written in the page');
+});
