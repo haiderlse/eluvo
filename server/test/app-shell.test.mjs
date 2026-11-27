@@ -485,3 +485,11 @@ test('a session’s foot sits at the bottom of every screen, short ones too', ()
   assert.match(css, /\.jr-page>\.jr-s\{flex:1 0 auto;display:flex;flex-direction:column\}/);
   assert.match(css, /\.jr-s>\.jr-s-foot\{margin-top:auto\}/);
 });
+
+// Plan 4's final review: the part they are on was told apart by colour alone, 2.35:1 against its neighbours (WCAG 1.4.11
+// asks 3:1, and no colour is 3:1 against both the blue done parts and the pale ones to come). It is twice as long too.
+test('the part of the session they are on is told apart by its shape as well as its colour', () => {
+  const css = read('journey.css');
+  assert.match(css, /\.jr-segs i\{flex:1;/, 'every part takes an equal share');
+  assert.match(css, /\.jr-segs i\.jr-seg-now\{[^}]*flex-grow:2/, 'the part they are on takes two');
+});

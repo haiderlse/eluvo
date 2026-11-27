@@ -199,7 +199,7 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-segs{display:flex;gap:5px}
 .jr-segs i{flex:1;height:8px;border-radius:4px;background:var(--app-tint)}
 .jr-segs i.jr-seg-done{background:var(--app-plum)}
-.jr-segs i.jr-seg-now{background:var(--app-c-now,var(--app-lilac))}
+.jr-segs i.jr-seg-now{flex-grow:2;background:var(--app-c-now,var(--app-lilac))}
 .jr-s-head,.jr-s-lines{display:grid;gap:10px}
 .jr-s-act{display:grid;gap:12px}
 /* the main button stays in reach at the foot of the phone however long the screen */
