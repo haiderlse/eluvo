@@ -259,7 +259,8 @@ test('clearing this phone asks first, then removes the journey and says so', () 
 // ---------- the page's place in the app ----------
 test('index.html is the map page: in the shell, tab home, with journey.css, config.js and journey/main.mjs as a module, and no script or style of its own', () => {
   const h = read('index.html');
-  assert.match(h, /<body class="app" data-page="home" data-title="My map">/);
+  // Changed on purpose 2026-11-27 (plan 4): the map page opts into Look C.
+  assert.match(h, /<body class="app" data-page="home" data-title="My map" data-look="c">/);
   assert.match(h, /<link rel="stylesheet" href="journey\.css">/);
   assert.match(h, /<script src="config\.js"><\/script>\s*<script type="module" src="journey\/main\.mjs"><\/script>/);
   assert.ok(!/<script>(?!\s*<\/script>)/.test(h) && !/<style/.test(h) && !/ style="/.test(h));
