@@ -49,6 +49,8 @@ Note the screen (its address shows after # in the link, for example #/pp/3) and 
 | "I'm not sure" or "Something else" used | Whether the options fit them |
 | Their face and words at "What I'm noticing" and at their sentence | Whether it feels like it's about them |
 | "Save as an image" or "Copy" on the last screen | Whether the result feels worth keeping |
+| What they do after "No, let me change it" (the boxes are one screen back, under Back) | Her page had the boxes just above that question; the session puts them on the screen before |
+| "Read this to me" doing nothing when pressed | It reads only with the phone's own voice, so their words stay on the phone; note the phone and browser |
 | Anything they say they would change | Their words, as they said them |
 
 ## Afterwards: five questions
