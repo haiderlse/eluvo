@@ -2,47 +2,17 @@
 // one session, "Your why", about 12 minutes, an activity on every screen.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newJourney, areaOf, reduce, contextOf } from '../../journey/engine.mjs';
+import { newJourney, areaOf, reduce } from '../../journey/engine.mjs';
 import { purpose } from '../../journey/content/purpose.mjs';
 import { values } from '../../journey/content/values.mjs';
 import { DEFS } from '../../journey/areas.mjs';
-import { viewScreen, speechOf, cardOf } from '../../journey/session.mjs';
-
-// The same two people as journey-purpose.test.mjs.
-const SAM = {
-  know: 'I have a rough idea', reasons: ['My own money, paying my own way', 'Helping my family'], top: 'My own money, paying my own way',
-  energy: ['Helping someone with a problem'], drains: [], help: ['Customers and the public'], comefor: ['Cheering them up', 'Staying calm in a crisis'],
-  noticing: 'Yes, that’s me', doWhat: 'help customers in a busy cafe', whom: '', why: 'I can pay my own way', tests: 'Yes',
-  spoke: 'None, it felt fine', test: 'Not right now',
-};
-const NOT_SURE = {
-  know: 'What does that mean?', reasons: ['I’m not sure'], energy: ['I’m not sure'], help: ['I’m not sure'], comefor: ['I’m not sure'],
-  noticing: 'Mostly, let me change one thing', doWhat: 'Make things', whom: 'my family', why: 'I can learn.', tests: 'Mostly',
-  spoke: 'Doubter', test: 'Tell someone you trust your sentence and ask what they think',
-};
+import { speechOf, cardOf } from '../../journey/session.mjs';
+import { fakeDocument, byClass, byTag, fire } from './helpers/fake-dom.mjs';
+import { drawSession } from '../../journey/screens/session.mjs';
+import { SAM, NOT_SURE, NEXT, begun, view, onward, sessionWalk } from './helpers/session-walk.mjs';
+const onQuestion = () => onward(begun());
 const HOLDS = ['Your why', 'Your why right now', 'What gives you energy', 'Who you’d like to help', 'What people come to you for',
   'What I’m noticing', 'Your purpose in a sentence', 'What spoke up', 'Test it in real life'];
-const NEXT = { type: 'next', area: 'pp', screens: true };
-
-const begun = () => reduce(reduce(newJourney(0), { type: 'profile', name: 'Sam', age: '18 to 25' }, DEFS, 1), { type: 'start', area: 'pp' }, DEFS, 1);
-const view = (j) => viewScreen(purpose, areaOf(j, 'pp'), contextOf(j, 2));
-// Through the session as a person would: on each screen, answer what it asks that these answers have, then Next.
-// Stops before the step `until`, or when the area is done. views: each screen as shown once its answers are in.
-function sessionWalk(answers, until = null) {
-  let j = begun();
-  const seen = [], views = [];
-  for (let turn = 0; turn < 40 && !areaOf(j, 'pp').done; turn += 1) {
-    if (view(j).stepId === until) break;
-    for (const b of view(j).blocks) {
-      if (b.key && b.kind !== 'starters' && Object.hasOwn(answers, b.key)) j = reduce(j, { type: 'answer', area: 'pp', key: b.key, value: answers[b.key] }, DEFS, 2);
-    }
-    const v = view(j);
-    views.push(v);
-    seen.push(v.stepId + '/' + v.screen + '/' + v.activity);
-    j = reduce(j, NEXT, DEFS, 3);
-  }
-  return { j, seen, views };
-}
 
 test('Sam goes through the session screen by screen', () => {
   const { seen, j } = sessionWalk(SAM);
@@ -120,4 +90,106 @@ test('cardOf: Start before Purpose begins, Carry on once it has, nothing once it
     { kicker: 'Purpose', title: 'Your why', line: 'Carry on where you left off. Your answers are kept.', button: 'Carry on' });
   assert.equal(cardOf(purpose, areaOf(sessionWalk(SAM).j, 'pp')), null);
   assert.equal(cardOf(values, areaOf(fresh, 'vl')), null);
+});
+
+// ---------- the frame (journey/screens/session.mjs) ----------
+const text = (n) => n.textContent;
+const button = (node, label) => byTag(node, 'button').find((b) => b.textContent === label);
+const QUESTION_SPEECH = 'Your why\nDo you already know why you want to work?\nYes, I know it\nI have a rough idea\nNot yet\nWhat does that mean?';
+// A screen drawn with a fake page: what it hands back is kept in calls, in order.
+function frame(v, hooks = {}) {
+  const doc = fakeDocument(), calls = [], clock = { t: 10000 }, ended = { fn: null, all: [] };
+  const actions = { answer: (key, value) => calls.push(['answer', key, value]), next: () => calls.push(['next']), back: () => calls.push(['back']), leave: () => calls.push(['leave']) };
+  const drawn = drawSession(doc, v, actions, {
+    supportHref: '#/support/pp', now: () => clock.t,
+    speak: (words, done) => { calls.push(['speak', words]); ended.fn = done; ended.all.push(done); }, hush: () => calls.push(['hush']), ...hooks,
+  });
+  return { doc, drawn, node: drawn.node, calls, clock, ended };
+}
+
+test('the frame: leave, read aloud and support on top; a part for each of the nine steps; the title, her lines, her why and Next', () => {
+  const f = frame(view(sessionWalk(SAM, 'pp.reasons').j));
+  const top = byClass(f.node, 'jr-s-top')[0];
+  assert.equal(byTag(top, 'button')[0].getAttribute('aria-label'), 'Leave. Your answers are kept.');
+  assert.equal(byTag(top, 'button')[1].textContent, 'Read this to me');
+  assert.deepEqual(byTag(top, 'a').map((a) => [a.getAttribute('href'), a.textContent]), [['#/support/pp', 'Ask for support']]);
+  const segs = byClass(f.node, 'jr-segs')[0];
+  assert.deepEqual([segs.getAttribute('role'), segs.getAttribute('aria-label')], ['img', 'Part 2 of 9']);
+  assert.deepEqual(byTag(segs, 'i').map((i) => i.className), ['jr-seg-done', 'jr-seg-now', '', '', '', '', '', '', '']);
+  assert.deepEqual(byTag(f.node, 'h1').map(text), ['Your why right now']);
+  assert.deepEqual(byClass(f.node, 'jr-lede').map(text), ['What are your reasons for wanting work right now? Pick as many as are true. Then tell me which matters most.']);
+  assert.deepEqual(byTag(f.node, 'summary').map(text), ['Why I’m asking']);
+  assert.ok(button(f.node, 'Back'));
+  assert.equal(button(f.node, 'Next').disabled, true, 'no reason picked yet');
+  assert.equal(f.drawn.key, 'screen:pp.reasons:0');
+});
+
+test('Next is ignored for a moment after drawing, then pressed once until the page answers', () => {
+  const v = view(begun());
+  const f = frame(v);
+  f.clock.t = 10000 + 399;
+  fire(button(f.node, 'Start'), 'click');
+  assert.deepEqual(f.calls, []);
+  f.clock.t = 10000 + 400;
+  fire(button(f.node, 'Start'), 'click');
+  fire(button(f.node, 'Start'), 'click');
+  assert.deepEqual(f.calls.filter((c) => c[0] === 'next'), [['next']]);
+  f.drawn.update(v);
+  fire(button(f.node, 'Start'), 'click');
+  assert.deepEqual(f.calls.filter((c) => c[0] === 'next'), [['next'], ['next']]);
+});
+
+test('the opening screen has Later in place of Back, beside Start; Later hushes and leaves', () => {
+  const f = frame(view(begun()));
+  assert.equal(button(f.node, 'Back'), undefined);
+  const foot = byClass(f.node, 'jr-s-foot')[0];
+  assert.deepEqual(byTag(foot, 'button').map(text), ['Later', 'Start']);
+  fire(button(foot, 'Later'), 'click');
+  assert.deepEqual(f.calls, [['hush'], ['leave']]);
+});
+
+test('Back on a later screen hands back(), after hushing', () => {
+  const f = frame(view(onQuestion()));
+  f.clock.t = 20000;
+  fire(button(f.node, 'Back'), 'click');
+  assert.deepEqual(f.calls, [['hush'], ['back']]);
+});
+
+test('read aloud: what the screen says goes to speak; the button says Stop reading until pressed again or the reading ends', () => {
+  const f = frame(view(onQuestion()));
+  const read = () => byClass(f.node, 'jr-s-read')[0];
+  fire(read(), 'click');
+  assert.deepEqual(f.calls, [['speak', QUESTION_SPEECH]]);
+  assert.deepEqual([read().textContent, read().getAttribute('aria-pressed')], ['Stop reading', 'true']);
+  fire(read(), 'click');
+  assert.deepEqual(f.calls.at(-1), ['hush']);
+  assert.deepEqual([read().textContent, read().getAttribute('aria-pressed')], ['Read this to me', 'false']);
+  fire(read(), 'click');
+  f.ended.fn();
+  assert.deepEqual([read().textContent, read().getAttribute('aria-pressed')], ['Read this to me', 'false'], 'the reading ended by itself');
+});
+
+test('with no speak hook there is no read-aloud button', () => {
+  const f = frame(view(onQuestion()), { speak: undefined, hush: undefined });
+  assert.equal(byClass(f.node, 'jr-s-read').length, 0);
+  fire(byClass(f.node, 'jr-s-x')[0], 'click');
+  assert.deepEqual(f.calls, [['leave']], 'leaving still works with nothing to hush');
+});
+
+test('× hushes before it leaves', () => {
+  const f = frame(view(onQuestion()));
+  fire(byClass(f.node, 'jr-s-x')[0], 'click');
+  assert.deepEqual(f.calls, [['hush'], ['leave']]);
+});
+
+test('read aloud: a reading that was stopped never resets the button while a newer one plays', () => {
+  const f = frame(view(onQuestion()));
+  const read = () => byClass(f.node, 'jr-s-read')[0];
+  fire(read(), 'click');
+  fire(read(), 'click');
+  fire(read(), 'click');
+  f.ended.all[0]();
+  assert.equal(read().textContent, 'Stop reading', 'the first reading’s end belongs to a reading already stopped');
+  f.ended.all[1]();
+  assert.equal(read().textContent, 'Read this to me');
 });

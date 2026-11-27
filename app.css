@@ -88,7 +88,7 @@ body.app.app-incall .app-tabs{display:none}
    others keep the plum look until they are redrawn. */
 body.app[data-look="c"]{
   --app-plum:#2B3BFF; --app-ink:#16133A; --app-gold:#FFE45E; --app-amber:#2B3BFF; --app-cream:#FFFFFF; --app-slate:#4A4A68;
-  --app-line:#E3E5F5; --app-tint:#E9EBFF; --app-lilac:#C9CCE8; --app-c-soft:#E3E6FF; --app-c-press:#1D29CC;
+  --app-line:#E3E5F5; --app-tint:#E9EBFF; --app-lilac:#C9CCE8; --app-c-soft:#E3E6FF; --app-c-press:#1D29CC; --app-c-now:#8790FF;
   --app-display:"Bricolage Grotesque","Segoe UI",Helvetica,Arial,sans-serif; --app-text:"Bricolage Grotesque","Segoe UI",Helvetica,Arial,sans-serif;
 }
 body.app[data-look="c"] .app-top{background:#fff;color:var(--app-ink);border-bottom:1px solid var(--app-line)}
