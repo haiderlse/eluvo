@@ -364,7 +364,8 @@ test('the server serves the manifest and the service worker with their types, fr
     child.once('exit', (c) => reject(new Error('server exited early: ' + c)));
   });
   const types = { 'manifest.webmanifest': 'application/manifest+json; charset=utf-8', 'sw.js': 'text/javascript; charset=utf-8', 'app.js': 'text/javascript; charset=utf-8',
-    'app.css': 'text/css; charset=utf-8', 'offline.html': 'text/html; charset=utf-8', 'more.html': 'text/html; charset=utf-8', 'icon-512.png': 'image/png', 'icon-maskable-512.png': 'image/png' };
+    'app.css': 'text/css; charset=utf-8', 'offline.html': 'text/html; charset=utf-8', 'more.html': 'text/html; charset=utf-8', 'icon-512.png': 'image/png', 'icon-maskable-512.png': 'image/png',
+    'fonts/fonts.css': 'text/css; charset=utf-8', 'fonts/bricolage-grotesque-latin.woff2': 'font/woff2' };   // the site's own fonts (the launch review)
   for (const [f, type] of Object.entries(types)) {
     const r = await fetch(`http://127.0.0.1:${port}/${f}`);
     assert.equal(r.status, 200, f);
@@ -432,7 +433,9 @@ test('the map page opts into Look C and loads the font Look C names; the pages n
   assert.match(index, /<body class="app" data-page="home" data-title="My map" data-look="c">/);
   const t = lookC();
   for (const token of ['--app-text', '--app-display']) assert.ok(t[token].startsWith('"Bricolage Grotesque"'), token + ': ' + t[token]);
-  assert.ok(index.includes('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap'), 'the font it names is the font it loads');
+  // Changed on purpose 2026-11-27 (the launch review): the fonts are served from this site, not by Google.
+  assert.ok(index.includes('<link rel="stylesheet" href="fonts/fonts.css">'), 'it loads the site\'s own fonts');
+  assert.match(read('fonts/fonts.css'), /font-family:'Bricolage Grotesque'/, 'the font it names is one the stylesheet declares');
   for (const f of ['more.html', 'quest.html', 'coaches.html', 'person.html', 'about.html']) assert.ok(!read(f).includes('data-look'), f + ' keeps its look');
 });
 
@@ -509,4 +512,40 @@ test('the small labels on Professionals and About pass 4.5:1', () => {
   const blend = (color) => '#' + [1, 3, 5].map((i) => Math.round(opacity * parseInt(color.slice(i, i + 2), 16) + (1 - opacity) * 255).toString(16).padStart(2, '0')).join('');
   const appInk = /--app-ink:(#[0-9A-Fa-f]{6})/.exec(app)[1], gold = /--app-gold:(#[0-9A-Fa-f]{6})/.exec(app)[1];
   assert.ok(contrast(blend(gold), blend(appInk)) >= 4.5, 'Coming soon: ' + contrast(blend(gold), blend(appInk)).toFixed(2) + ':1');
+});
+
+// The launch review, 2026-11-27: every page asked Google for its fonts, so each visit gave Google the visitor's address
+// (beside "your answers stay on this phone"), and the installed app lost its fonts with no connection. The fonts are
+// served from this site (fonts/), with their licences (SIL Open Font License).
+const HTML_PAGES = () => [...fs.readdirSync(ROOT).filter((f) => f.endsWith('.html')),
+  ...fs.readdirSync(path.join(ROOT, 'account')).filter((f) => f.endsWith('.html')).map((f) => 'account/' + f), 'artifact/c-quest.html'];
+const FACES = () => [...read('fonts/fonts.css').matchAll(/@font-face\{([^}]*)\}/g)].map((m) => m[1]);
+
+test('no page asks another site for its fonts', () => {
+  for (const f of HTML_PAGES()) assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(read(f)), f);
+});
+
+test('every font the pages name is declared in fonts/fonts.css, each file it points to is here, and so are the licences', () => {
+  const faces = FACES();
+  assert.deepEqual([...new Set(faces.map((f) => /font-family:'([^']+)'/.exec(f)[1]))].sort(), ['Bricolage Grotesque', 'Figtree', 'Outfit']);
+  for (const face of faces) {
+    const file = /url\(([^)]+)\) format\('woff2'\)/.exec(face)[1];
+    assert.ok(fs.existsSync(path.join(ROOT, 'fonts', file)), file);
+    assert.equal(fs.readFileSync(path.join(ROOT, 'fonts', file)).subarray(0, 4).toString(), 'wOF2', file + ' is a woff2 file');
+    assert.match(face, /font-display:swap/, file + ' shows text at once in a fallback font');
+  }
+  for (const name of ['bricolagegrotesque', 'outfit', 'figtree']) assert.match(read('fonts/OFL-' + name + '.txt'), /SIL OPEN FONT LICENSE/i, name);
+  // a page whose styles name one of these families loads the stylesheet that declares it
+  for (const f of HTML_PAGES().filter((p) => !p.startsWith('account/'))) {
+    const html = read(f);
+    if (/Outfit|Figtree|Bricolage/.test(html) || f === 'index.html') assert.ok(html.includes('href="fonts/fonts.css"'), f);
+  }
+});
+
+test('the installed app keeps the fonts for when there is no connection', () => {
+  const sw = read('sw.js');
+  const shell = JSON.parse(/const SHELL = (\[[^\]]*\]);/.exec(sw)[1].replaceAll("'", '"'));
+  const files = FACES().map((face) => 'fonts/' + /url\(([^)]+)\)/.exec(face)[1]);
+  for (const f of ['fonts/fonts.css', ...files]) assert.ok(shell.includes(f), f + ' is in the shell');
+  assert.match(/const KEPT = (.*);/.exec(sw)[1], /woff2/, 'the worker keeps font files');
 });

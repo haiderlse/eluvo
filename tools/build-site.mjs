@@ -29,7 +29,8 @@ const versioned = (file) => file + "?v=" + crypto.createHash("sha256").update(fs
 
 // Split the source into the parts that belong in <head> and the page itself.
 const style = /<style>[\s\S]*?<\/style>/.exec(src)[0];
-const fonts = /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>/.exec(src)[0];
+// the source's font stylesheet: the site's own (fonts/fonts.css), never another site's
+const fonts = /<link rel="stylesheet" href="fonts\/fonts\.css">/.exec(src)[0];
 const body = src.slice(src.indexOf("</style>") + "</style>".length).trim();
 
 // The top bar and the tab bar are plain HTML in every page, from one source (tools/shell.html): the top bar first in
