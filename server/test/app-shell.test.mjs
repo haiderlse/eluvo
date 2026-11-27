@@ -409,3 +409,44 @@ test('the service worker never touches the accounts area: /api/* and /account/* 
   await off.life('install');
   assert.equal((await off.fetchEvent('brand-guide.html', { mode: 'navigate' })).handled, true);
 });
+
+// ---------- plan 4: Look C, on the map page first ----------
+// The custom properties a page gets under body.app[data-look="c"] in app.css, read from the stylesheet itself.
+function lookC() {
+  const block = /body\.app\[data-look="c"\]\{([^}]*)\}/.exec(read('app.css'));
+  assert.ok(block, 'app.css has a body.app[data-look="c"] block');
+  return Object.fromEntries([...block[1].matchAll(/(--[a-z-]+):([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
+// WCAG 2 contrast between two #RRGGBB colours.
+function contrast(a, b) {
+  const lum = (hex) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test('the map page opts into Look C and loads the font Look C names; the pages not yet redrawn keep their look', () => {
+  const index = read('index.html');
+  assert.match(index, /<body class="app" data-page="home" data-title="My map" data-look="c">/);
+  const t = lookC();
+  for (const token of ['--app-text', '--app-display']) assert.ok(t[token].startsWith('"Bricolage Grotesque"'), token + ': ' + t[token]);
+  assert.ok(index.includes('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap'), 'the font it names is the font it loads');
+  for (const f of ['more.html', 'quest.html', 'coaches.html', 'person.html', 'about.html']) assert.ok(!read(f).includes('data-look'), f + ' keeps its look');
+});
+
+test('Look C’s text passes 4.5 to 1 on every ground it sits on', () => {
+  const t = lookC(), white = '#FFFFFF';
+  const pairs = [
+    ['ink on the page', t['--app-ink'], t['--app-cream']], ['muted text on the page', t['--app-slate'], t['--app-cream']],
+    ['links on the page', t['--app-plum'], t['--app-cream']], ['button text on blue', white, t['--app-plum']],
+    ['ink on the highlighter', t['--app-ink'], t['--app-gold']], ['blue on mist', t['--app-plum'], t['--app-tint']],
+    ['ink on mist', t['--app-ink'], t['--app-tint']], ['muted on mist', t['--app-slate'], t['--app-tint']],
+    ['soft text on blue', t['--app-c-soft'], t['--app-plum']],
+  ];
+  for (const [what, fg, bg] of pairs) {
+    assert.match(String(fg) + ' ' + String(bg), /^#[0-9A-F]{6} #[0-9A-F]{6}$/i, what);
+    assert.ok(contrast(fg, bg) >= 4.5, what + ': ' + contrast(fg, bg).toFixed(2));
+  }
+});

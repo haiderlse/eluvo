@@ -83,6 +83,31 @@ body.app.app-incall .app-tabs{display:none}
 .app-foot{margin-top:24px;font-size:14.5px;color:var(--app-slate)}
 .app-foot a{color:var(--app-amber);font-weight:600}
 
+/* ---------- Look C ("Your words", chosen 2026-11-27): a page opts in with data-look="c" on its body ----------
+   The shell's tokens take Look C's values, so whatever is drawn with them follows. The map page opts in first; the
+   others keep the plum look until they are redrawn. */
+body.app[data-look="c"]{
+  --app-plum:#2B3BFF; --app-ink:#16133A; --app-gold:#FFE45E; --app-amber:#2B3BFF; --app-cream:#FFFFFF; --app-slate:#4A4A68;
+  --app-line:#E3E5F5; --app-tint:#E9EBFF; --app-lilac:#C9CCE8; --app-c-soft:#E3E6FF; --app-c-press:#1D29CC;
+  --app-display:"Bricolage Grotesque","Segoe UI",Helvetica,Arial,sans-serif; --app-text:"Bricolage Grotesque","Segoe UI",Helvetica,Arial,sans-serif;
+}
+body.app[data-look="c"] .app-top{background:#fff;color:var(--app-ink);border-bottom:1px solid var(--app-line)}
+body.app[data-look="c"] .app-logo{color:var(--app-plum);letter-spacing:-.03em}
+body.app[data-look="c"] .app-logo rect:nth-of-type(1){fill:var(--app-gold)}
+body.app[data-look="c"] .app-logo rect:nth-of-type(2){fill:var(--app-plum)}
+body.app[data-look="c"] .app-logo rect:nth-of-type(3){fill:var(--app-ink)}
+body.app[data-look="c"] .app-title,body.app[data-look="c"] .app-act{color:var(--app-ink)}
+body.app[data-look="c"] .app-top :focus-visible{outline-color:var(--app-plum)}
+body.app[data-look="c"] .app-tab[aria-current]::before,body.app[data-look="c"][data-page="home"] .app-tab[data-tab="home"]::before{background:var(--app-plum)}
+body.app[data-look="c"] .app-label,body.app[data-look="c"] .app-soon{text-transform:none;letter-spacing:0;font-size:13px}
+body.app[data-look="c"] .app-btn{border-radius:999px;font-weight:800}
+body.app[data-look="c"] .app-btn-gold{background:var(--app-plum);color:#fff}
+body.app[data-look="c"] .app-btn-gold:hover,body.app[data-look="c"] .app-btn-plum:hover{background:var(--app-c-press)}
+body.app[data-look="c"] .app-btn-line{border-color:var(--app-lilac);color:var(--app-plum)}
+@media (min-width:500px){
+  html:has(> body.app[data-look="c"]){background:#E9EBFF;background-image:radial-gradient(120% 90% at 50% 0%,#F7F8FF 0%,#E9EBFF 55%,#D7DBF6 100%)}
+}
+
 /* the install card: gone once the site runs as the installed app; iPhone gets steps in place of the button */
 .app-standalone [data-install-card]{display:none!important}
 .app-ios [data-install-other]{display:none}

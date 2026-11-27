@@ -161,3 +161,28 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-jobname{min-width:0;font-size:17px;overflow-wrap:anywhere}
 .jr-end{justify-content:flex-end}
 .jr-moments{margin:0;padding:0 6px 4px;font-weight:700;font-size:14.5px;color:var(--app-amber)}
+
+/* ---------- Look C ("Your words"): the map page opts in with data-look="c"; app.css sets its colours and type ---------- */
+[data-look="c"] .jr-eyebrow{font-size:15px;letter-spacing:0;text-transform:none;color:var(--app-plum)}
+[data-look="c"] .jr-title{font-size:30px;line-height:1.08;letter-spacing:-.03em}
+[data-look="c"] .jr-lede{line-height:1.45}
+[data-look="c"] .jr-card{border-radius:24px}
+[data-look="c"] .jr-opt,[data-look="c"] .jr-chip,[data-look="c"] .jr-num,[data-look="c"] .jr-tab,[data-look="c"] .jr-add,[data-look="c"] .jr-tel{border-color:var(--app-lilac);border-radius:16px}
+[data-look="c"] .jr-opt[aria-pressed="true"],[data-look="c"] .jr-chip[aria-pressed="true"]{border-color:var(--app-plum);background:var(--app-plum);color:#fff}
+[data-look="c"] .jr-opt[aria-pressed="true"] small{color:var(--app-c-soft)}
+[data-look="c"] .jr-quiet{border-style:dashed;color:var(--app-slate)}
+[data-look="c"] .jr-quiet[aria-pressed="true"]{color:#fff}
+[data-look="c"] .jr-input{border-color:var(--app-lilac);border-radius:14px}
+[data-look="c"] .jr-sentence{border:0;border-radius:18px;background:var(--app-tint);font:700 21px/1.4 var(--app-display);letter-spacing:-.01em}
+[data-look="c"] .jr-progress::-webkit-progress-value{background:var(--app-plum)}
+[data-look="c"] .jr-progress::-moz-progress-bar{background:var(--app-plum)}
+[data-look="c"] .jr-tag{font-size:13px;letter-spacing:0;text-transform:none}
+[data-look="c"] .jr-spot-partial{stroke:var(--app-plum)}
+[data-look="c"] .jr-spot-done{fill:var(--app-plum);stroke:var(--app-plum)}
+[data-look="c"] .jr-spot-done~.jr-spotname{fill:#fff}
+[data-look="c"] .jr-glow{fill:var(--app-plum);opacity:.16}
+[data-look="c"] .jr-dot-partial{border-color:var(--app-plum)}
+[data-look="c"] .jr-dot-done{border-color:var(--app-plum);background:var(--app-plum);color:#fff}
+[data-look="c"] .jr-support{border-color:var(--app-lilac)}
+/* the highlighter, behind a person's own words; it carries across a line break */
+.jr-mark{background:var(--app-gold);color:var(--app-ink);padding:1px 5px;-webkit-box-decoration-break:clone;box-decoration-break:clone}

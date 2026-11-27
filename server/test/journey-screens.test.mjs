@@ -590,3 +590,15 @@ test('sync: a choice drawn in place of another ignores a tap for a moment, as th
   fire(byTag(body, 'button')[0], 'click');
   assert.deepEqual(said, [['b', '2']]);
 });
+
+test('under Look C nothing is drawn in capitals by the stylesheets, and the highlighter carries across lines', () => {
+  const css = fs.readFileSync(new URL('../../journey.css', import.meta.url), 'utf8') + fs.readFileSync(new URL('../../app.css', import.meta.url), 'utf8');
+  // every class a stylesheet sets in capitals has a Look C rule that sets it back
+  const capitals = [...css.matchAll(/(\.[a-z-]+)\{[^}]*text-transform:uppercase/g)].map((m) => m[1]);
+  assert.ok(capitals.includes('.jr-eyebrow') && capitals.includes('.jr-tag'), capitals.join(' '));
+  for (const cls of new Set(capitals)) {
+    const undo = new RegExp('\\[data-look="c"\\][^{]*\\' + cls + '(?![a-z-])[^{]*\\{[^}]*text-transform:none');
+    assert.match(css, undo, cls + ' is not set back under Look C');
+  }
+  assert.match(css, /\.jr-mark\{[^}]*box-decoration-break:clone/);
+});
