@@ -132,6 +132,7 @@ export function createPage(env) {
       answer: (key, value, at) => act('answer', at === undefined ? { key, value } : { key, value, at }),
       next() {
         if (heldBack(areaId)) return;
+        act('start');   // a session begins with its first Start: its opening is only looked at
         const before = store.get(), was = areaOf(before, areaId);
         moving(() => act('next', { screens: true }));
         if (store.get() === before) return;
@@ -151,7 +152,9 @@ export function createPage(env) {
 
   function showScreen(route) {
     const def = DEFS[route.area], id = route.area;
-    store.dispatch({ type: 'start', area: id });
+    // the opening of a session not begun is only looked at: Later leaves the area as it was, not "in progress"
+    const looking = !areaOf(store.get(), id).started && viewScreen(def, areaOf(store.get(), id), ctx()).opening;
+    if (!looking) store.dispatch({ type: 'start', area: id });
     store.dispatch({ type: 'goto', area: id, step: route.step, screen: route.screen });
     const here = areaOf(store.get(), id);
     // the phone's Back inside a step: an earlier screen of the step they are on

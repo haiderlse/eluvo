@@ -474,3 +474,14 @@ test('under Look C, keyboard focus shows on the map’s blue card: its focus rin
   const blue = lookC()['--app-plum'];
   assert.ok(contrast(six, blue) >= 3, six + ' on ' + blue + ' is ' + contrast(six, blue).toFixed(2) + ':1');
 });
+
+// Plan 4's final review: the session's foot was pinned only on long screens, so the main button moved from screen to
+// screen (and sat where the next screen drew its options). As in the approved prototype, it sits at the bottom of every
+// screen: the scrolling area, the page and the session are columns that fill it, and the foot takes the space above it.
+test('a session’s foot sits at the bottom of every screen, short ones too', () => {
+  const css = read('journey.css');
+  assert.match(css, /\.app-main:has\(\.jr-s-foot\)\{display:flex;flex-direction:column\}/);
+  assert.match(css, /\.app-main:has\(\.jr-s-foot\)>\.jr-page\{flex:1 0 auto;display:flex;flex-direction:column;padding-bottom:0\}/);
+  assert.match(css, /\.jr-page>\.jr-s\{flex:1 0 auto;display:flex;flex-direction:column\}/);
+  assert.match(css, /\.jr-s>\.jr-s-foot\{margin-top:auto\}/);
+});

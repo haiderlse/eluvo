@@ -877,3 +877,23 @@ test('the step screen, on Values: a double tap on Next whose second half lands o
   tapIn(env.main, button(env.main, 'I helped someone'));
   assert.deepEqual(env.page.store.get().areas.vl.answers.peak, ['I helped someone']);
 });
+
+// Plan 4's final review: Later on the opening left Purpose "in progress", and the map then said "Carry on where you left
+// off" to someone who had answered nothing. The opening is only looked at; the session begins with its Start.
+test('Later on the opening leaves Purpose as it was: the map offers Start and its minutes; Start begins it', () => {
+  const env = page();
+  begin(env);
+  tap(env, 'Later');
+  assert.equal(env.hash, '#/');
+  const card = () => byClass(env.main, 'jr-next')[0];
+  assert.deepEqual([byClass(card(), 'jr-next-l')[0].textContent, byTag(card(), 'a')[0].textContent],
+    ['About 12 minutes. You’ll leave with your purpose in one sentence.', 'Start']);
+  assert.equal(env.page.store.get().areas.pp?.started ?? false, false);
+  env.go('#/pp');
+  press(env);
+  assert.deepEqual(where(env), ['#/pp/1/2', 'Your why']);
+  assert.equal(env.page.store.get().areas.pp.started, true);
+  env.go('#/');
+  assert.deepEqual([byClass(card(), 'jr-next-l')[0].textContent, byTag(card(), 'a')[0].textContent],
+    ['Carry on where you left off. Your answers are kept.', 'Carry on']);
+});

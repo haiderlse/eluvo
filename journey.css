@@ -282,3 +282,8 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .app-main:has(.jr-s-foot){scroll-padding-bottom:96px}
 /* on the map's blue card, keyboard focus shows in white */
 .app-main .jr-next :focus-visible{outline-color:#fff}
+/* the session's foot sits at the bottom of every screen, short ones too, so Back and the main button never move */
+.app-main:has(.jr-s-foot){display:flex;flex-direction:column}
+.app-main:has(.jr-s-foot)>.jr-page{flex:1 0 auto;display:flex;flex-direction:column;padding-bottom:0}
+.jr-page>.jr-s{flex:1 0 auto;display:flex;flex-direction:column}
+.jr-s>.jr-s-foot{margin-top:auto}
