@@ -493,3 +493,20 @@ test('the part of the session they are on is told apart by its shape as well as 
   assert.match(css, /\.jr-segs i\{flex:1;/, 'every part takes an equal share');
   assert.match(css, /\.jr-segs i\.jr-seg-now\{[^}]*flex-grow:2/, 'the part they are on takes two');
 });
+
+// Lighthouse on 2026-11-27 (the launch review): the Verified tag on Professionals was 4.23:1 and the "Coming soon"
+// store badges on About 4.19:1 (12 px bold, so 4.5:1 is needed). Read from the pages' own styles and tokens.
+test('the small labels on Professionals and About pass 4.5:1', () => {
+  const hex = /#[0-9A-Fa-f]{6}/;
+  const coaches = read('coaches.html');
+  const token = (name) => new RegExp('--' + name + ':(#[0-9A-Fa-f]{6})').exec(coaches)[1];
+  const [, ground, ink] = /\.tag\.ok\{background:var\(--([a-z-]+)\);color:([^}]+)\}/.exec(coaches);
+  const okInk = hex.test(ink) ? ink : token(/var\(--([a-z-]+)\)/.exec(ink)[1]);
+  assert.ok(contrast(okInk, token(ground)) >= 4.5, 'Verified: ' + contrast(okInk, token(ground)).toFixed(2) + ':1');
+  // the badge is drawn at an opacity over the white page: its ground and its gold text are both blended with white
+  const opacity = Number(/\.store\{[^}]*opacity:([.\d]+)/.exec(read('about.html'))[1]);
+  const app = read('app.css');
+  const blend = (color) => '#' + [1, 3, 5].map((i) => Math.round(opacity * parseInt(color.slice(i, i + 2), 16) + (1 - opacity) * 255).toString(16).padStart(2, '0')).join('');
+  const appInk = /--app-ink:(#[0-9A-Fa-f]{6})/.exec(app)[1], gold = /--app-gold:(#[0-9A-Fa-f]{6})/.exec(app)[1];
+  assert.ok(contrast(blend(gold), blend(appInk)) >= 4.5, 'Coming soon: ' + contrast(blend(gold), blend(appInk)).toFixed(2) + ':1');
+});
