@@ -6,7 +6,7 @@
 //   hooks: handed on to the blocks (journey/kinds.mjs): ai(task), stuck(text), support(), copy(text)
 // A block is known by its id, or by its kind, key and at (journey/screens/sync.mjs keeps them in line with the view).
 import { el, fill } from '../dom.mjs';
-import { blockSyncer, SETTLE_MS } from './sync.mjs';
+import { blockSyncer, ignoreFirstMoment, SETTLE_MS } from './sync.mjs';
 
 export function drawStep(doc, first, actions, hooks = {}) {
   const now = hooks.now || Date.now;
@@ -69,6 +69,7 @@ export function drawStep(doc, first, actions, hooks = {}) {
     el(doc, 'div', { class: 'jr-foot' }, back,
       el(doc, 'div', { class: 'jr-grow' },
         el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: () => actions.leave() } }, 'Save and leave'), next)));
+  ignoreFirstMoment(node, now, drawnAt);
 
   return {
     node,

@@ -294,5 +294,21 @@
     "reason": "The opening screen of the Purpose session (sessions design, sections 5 and 9): its minutes, what they will leave with, the guide's words under \"Eluvo guide\" (open 5 of the approved design), the steps it holds, and Start or Later.",
     "date": "2026-11-27",
     "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+  },
+  {
+    "id": "pp.session.frame",
+    "was": "",
+    "now": "Leave. Your answers are kept. (what the × says to a screen reader); Stop reading (Read this to me, while it reads)",
+    "reason": "The session's top row (sessions design, sections 5 and 12): the × leaves and keeps their answers; Read this to me becomes Stop reading while it reads. Found missing by plan 4's final review.",
+    "date": "2026-11-27",
+    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+  },
+  {
+    "id": "pp.done.image",
+    "was": "",
+    "now": "My why, in my own words (the heading on the saved picture); That picture couldn’t be saved here. Use Copy instead.",
+    "reason": "Save as an image (sessions design, sections 9 and 11): the picture's heading above their sentence, and her line for a file that could not be saved (“That file couldn’t be saved here. Use Copy instead.”) said of the picture. Found missing by plan 4's final review.",
+    "date": "2026-11-27",
+    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
   }
 ]

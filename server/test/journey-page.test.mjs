@@ -862,3 +862,18 @@ test('the phone’s Forward after its Back keeps them on their screen', () => {
   assert.equal(byClass(env.main, 'jr-podium-card').length, 2, 'still the podium');
   assert.equal(env.page.store.get().areas.pp.screen, 1);
 });
+
+// Plan 4's final review: the step screen, still used by the other areas, has the same gap on a new step's first draw.
+test('the step screen, on Values: a double tap on Next whose second half lands on the next step’s option saves nothing', () => {
+  const env = page();
+  begin(env);
+  env.go('#/vl/1');
+  tap(env, 'Not yet');
+  tap(env, 'Next');            // step 2 is drawn
+  env.clock.hold = true;       // the second half of the same double tap
+  tapIn(env.main, button(env.main, 'I helped someone'));
+  assert.equal(env.page.store.get().areas.vl.answers.peak, undefined, 'nothing saved');
+  env.clock.hold = false;
+  tapIn(env.main, button(env.main, 'I helped someone'));
+  assert.deepEqual(env.page.store.get().areas.vl.answers.peak, ['I helped someone']);
+});

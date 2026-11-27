@@ -1,7 +1,7 @@
 // The session's activities (journey/activities/*.mjs): one screen pattern each, drawn from a screen's view.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fakeDocument, byClass, byTag, fire } from './helpers/fake-dom.mjs';
+import { fakeDocument, all, byClass, byTag, fire } from './helpers/fake-dom.mjs';
 import { SAM, NOT_SURE, begun, view, answer, onward, sessionWalk } from './helpers/session-walk.mjs';
 import { ACTIVITIES } from '../../journey/activities/index.mjs';
 import { ACTIVITY_NAMES } from '../../journey/session.mjs';
@@ -207,4 +207,11 @@ test('build: Help me word it opens her three examples in a sheet; Close, the bac
 
 test('every activity the sessions name is drawn by a file', () => {
   assert.deepEqual(Object.keys(ACTIVITIES).sort(), [...ACTIVITY_NAMES].sort());
+});
+
+// Plan 4's final review: the guide's card was named "Eluvo guide" and said "Eluvo guide" inside it: heard twice.
+test('watch: a screen reader hears each name once: nothing is labelled with words it already shows', () => {
+  const d = draw(view(begun()));
+  const twice = all(d.node, (e) => Boolean(e.getAttribute('aria-label')) && e.textContent.includes(e.getAttribute('aria-label')));
+  assert.deepEqual(twice.map((e) => e.getAttribute('aria-label')), []);
 });

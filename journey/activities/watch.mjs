@@ -16,7 +16,7 @@ export function drawWatch(doc, first, io) {
     el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: s ? s.title : first.title }),
     s ? el(doc, 'p', { class: 'jr-watch-time', text: 'About ' + s.minutes + ' minutes' }) : null,
     s ? el(doc, 'p', { class: 'jr-lede', text: 'You’ll leave with ' + s.leave + '.' }) : null,
-    el(doc, 'section', { class: 'jr-guidecard', attrs: { 'aria-label': 'Eluvo guide' } }, el(doc, 'p', { class: 'jr-guidename', text: 'Eluvo guide' }), lines),
+    el(doc, 'section', { class: 'jr-guidecard' }, el(doc, 'p', { class: 'jr-guidename', text: 'Eluvo guide' }), lines),
     s ? el(doc, 'section', { class: 'jr-holds' }, el(doc, 'h2', { class: 'jr-holds-title', text: 'In this session' }),
       el(doc, 'ol', null, s.holds.map((title) => el(doc, 'li', { text: title })))) : null);
   return { node, update(next) { said(next); } };
