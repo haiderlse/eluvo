@@ -2,11 +2,13 @@
 // the service worker, the fonts). Each check opens a fresh phone (its own browser context) and reports ok or FAIL.
 //
 //   node tools/e2e/journey.e2e.mjs [site address]        the address defaults to http://localhost:8787/
+//   E2E_ONLY=walk,sheet node tools/e2e/journey.e2e.mjs   only those checks (the names are in CHECKS at the end)
 //
 // The site must be served (node tools/start.mjs, or any static server of this folder). Playwright comes from the
-// project (npm i -D playwright, then npx playwright install chromium), or from PLAYWRIGHT_MODULE (the folder of an
-// installed playwright package) with CHROMIUM_PATH (a Chromium to run). Exits 1 when a check fails or a page logs an
-// error. Added 2026-11-27 (the launch review): these were throwaway scripts during plan 4.
+// project (npm i -D playwright, then npx playwright install), or from PLAYWRIGHT_MODULE (the folder of an installed
+// playwright package). E2E_BROWSER picks the engine: chromium (the default), webkit (Safari's, as on an iPhone) or
+// firefox; BROWSER_PATH (or CHROMIUM_PATH) names a build to run. E2E_PHONE=1 makes the page a touch phone (not in
+// Firefox). Exits 1 when a check fails or a page logs an error. Added 2026-11-27 (the launch review): these were throwaway scripts during plan 4.
 import { createRequire } from 'node:module';
 
 const SITE = new URL(process.argv[2] || 'http://localhost:8787/');
@@ -15,8 +17,15 @@ async function loadPlaywright() {
   if (process.env.PLAYWRIGHT_MODULE) return createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE);
   try { return await import('playwright'); } catch { throw new Error('Playwright is not installed: npm i -D playwright, or set PLAYWRIGHT_MODULE'); }
 }
-const { chromium } = await loadPlaywright();
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const ENGINE = process.env.E2E_BROWSER || 'chromium';
+const PATH_TO = process.env.BROWSER_PATH || (ENGINE === 'chromium' ? process.env.CHROMIUM_PATH : '');
+const PLAYWRIGHT = await loadPlaywright();
+// a fresh browser for each check: one long-lived WebKit crashed its eighth page in a row (2026-11-27)
+const launch = () => PLAYWRIGHT[ENGINE].launch(PATH_TO ? { executablePath: PATH_TO } : {});
+let browser = await launch();
+const PHONE = process.env.E2E_PHONE === '1' && ENGINE !== 'firefox' ? { isMobile: true, hasTouch: true } : {};
+process.stdout.write(`${ENGINE} ${browser.version()}${PHONE.isMobile ? ', as a touch phone' : ''}\n`);
+const closeBrowser = () => Promise.race([browser.close(), new Promise((r) => setTimeout(r, 10000))]);
 const failed = [];
 const report = (what, ok, detail = '') => {
   process.stdout.write((ok ? 'ok   ' : 'FAIL ') + what + (ok || !detail ? '' : '  (' + detail + ')') + '\n');
@@ -25,7 +34,7 @@ const report = (what, ok, detail = '') => {
 
 // A fresh phone at a size, the journey cleared, then the welcome filled in as Sam (unless fresh: false is not wanted).
 async function phone({ width = 390, height = 844, worker = false, welcome = true } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, acceptDownloads: true, serviceWorkers: worker ? 'allow' : 'block' });
+  const context = await browser.newContext({ viewport: { width, height }, acceptDownloads: true, serviceWorkers: worker ? 'allow' : 'block', ...PHONE });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -91,6 +100,7 @@ async function walk() {
   report('Finish opens Earned', (await p.hash()) === '#/pp/done');
   const [file] = await Promise.all([p.page.waitForEvent('download', { timeout: 8000 }), p.page.getByRole('button', { name: 'Save as an image' }).click()]);
   report('Save as an image gives a picture', /\.png$/.test(file.suggestedFilename()));
+  await file.delete();   // a download left waiting can keep the browser from closing
   await p.page.emulateMedia({ reducedMotion: 'reduce' });
   await p.page.goto(at('./#/pp/6')); await p.wait(500);
   report('under reduced motion the reveal card does not move', (await p.page.locator('.jr-reveal').evaluate((n) => getComputedStyle(n).animationName)) === 'none');
@@ -192,20 +202,42 @@ async function fontsAndOffline() {
   p.page.on('request', (r) => { const u = new URL(r.url()); if (u.origin !== SITE.origin) outside.add(u.host); });
   for (const where of ['./', 'coaches.html', 'more.html', 'about.html', 'quest.html']) { await p.page.goto(at(where)); await p.wait(600); }
   report('no page asks another site for anything', !outside.size, [...outside].join(', '));
-  await p.page.goto(at('./')); await p.page.evaluate(() => navigator.serviceWorker.ready); await p.wait(800);
-  await p.context.setOffline(true);
-  await p.page.reload(); await p.wait(1000);
-  const fonts = await p.page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family); });
-  report('offline, the map opens with its own font', (await p.page.title()).includes('Eluvo') && fonts.some((f) => f.includes('Bricolage')));
-  await p.context.setOffline(false);
+  await p.page.goto(at('./'));
+  // a worker that never answers is a failure, not a run that hangs
+  const within = (ms, promise, what) => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error(what + ': no answer in ' + ms / 1000 + ' s')), ms))]);
+  await within(15000, p.page.evaluate(() => navigator.serviceWorker.ready.then(() => true)), 'the worker'); await p.wait(800);
+  // what the worker keeps for offline: the map and its fonts (checked in every engine)
+  const kept = await within(15000, p.page.evaluate(async () => {
+    const name = (await caches.keys()).find((k) => k.startsWith('eluvo-shell-'));
+    const paths = name ? (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname) : [];
+    return { map: paths.some((x) => x.endsWith('/index.html')), fonts: paths.filter((x) => x.endsWith('.woff2')).length };
+  }), 'the worker’s copy');
+  report('the installed app keeps the map and its fonts for offline', kept.map && kept.fonts > 0, JSON.stringify(kept));
+  // a reload with no connection is emulated in Chromium only: Playwright's WebKit hangs on it with a worker running
+  if (ENGINE === 'chromium') {
+    await p.context.setOffline(true);
+    await p.page.reload(); await p.wait(1000);
+    const fonts = await p.page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family); });
+    report('offline, the map opens with its own font', (await p.page.title()).includes('Eluvo') && fonts.some((f) => f.includes('Bricolage')));
+    await p.context.setOffline(false);
+  } else process.stdout.write('-    offline reload: checked in Chromium only\n');
   // offline, the requests the worker never keeps (config.js, /api) fail by design: not the page's errors
   p.errors.splice(0, p.errors.length, ...p.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e)));
   await p.close('fonts and offline');
 }
 
-for (const check of [walk, doubleTaps, backAndForward, () => footAndWidth(390, 844), () => footAndWidth(360, 640), keyboardFocus, sheet, fontsAndOffline]) {
-  try { await check(); } catch (e) { report((check.name || 'a check') + ' ran to the end', false, e.message.split('\n')[0]); }
+// E2E_ONLY=name,name runs only those checks (their names are below)
+// fontsAndOffline runs first: in Playwright's WebKit, a worker started in a new browser right after the walk did not answer
+// (2026-11-27; not the walk's download), while it answers on a clean start and after the other checks.
+const CHECKS = [['fontsAndOffline', fontsAndOffline], ['walk', walk], ['doubleTaps', doubleTaps], ['backAndForward', backAndForward],
+  ['foot390', () => footAndWidth(390, 844)], ['foot360', () => footAndWidth(360, 640)], ['keyboardFocus', keyboardFocus], ['sheet', sheet]];
+const ONLY = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
+let first = true;
+for (const [name, check] of CHECKS.filter(([n]) => !ONLY || ONLY.includes(n))) {
+  if (!first) { await closeBrowser(); browser = await launch(); }
+  first = false;
+  try { await check(); } catch (e) { report(name + ' ran to the end', false, e.message.split('\n')[0]); }
 }
-await browser.close();
+await closeBrowser();
 process.stdout.write(failed.length ? `\n${failed.length} failed\n` : '\nall passed\n');
 process.exit(failed.length ? 1 : 0);
