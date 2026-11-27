@@ -2,7 +2,8 @@
 // new journey comes out, and nothing is ever changed in place.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AGES, LIMITS, DONE, newJourney, areaOf, statusOf, tooYoung, ready, reduce, viewStep, furthest, contextOf, answersOf, has, at } from '../../journey/engine.mjs';
+import { AGES, LIMITS, DONE, newJourney, areaOf, statusOf, tooYoung, ready, reduce, viewStep, furthest, contextOf, answersOf, has, at,
+  screensOf, screenDone, screenAt } from '../../journey/engine.mjs';
 
 // A toy area: step A asks a choice (and a note when the choice is x), step B can loop back to A, step C ends it.
 const T = {
@@ -368,4 +369,155 @@ test('goto to a step in the history cuts the history there and runs returned(), 
   assert.equal(areaOf(w(j, { type: 'back' }), 'W').step, 1);
   const first = w(signedUp(), { type: 'next' });
   assert.deepEqual(areaOf(w(first, { type: 'goto', step: 0 }), 'W').hist, []);
+});
+
+// ---------- screens inside a step (plan 4): the session player moves screen by screen ----------
+// A toy area for screens: s.a is a watch screen then a question; s.b picks a few, then (with two or more) the one that
+// matters most, on a second screen that only shows then; s.c has one screen and a link back to s.b; s.a's question
+// screen also holds a link on to s.c.
+const ctx0 = { name: 'Sam', guide: false, areas: {} };
+const S = { id: 'sv', title: 'S', steps: [
+  { id: 's.a', title: 'A', say: ['one', 'two', 'three'], screens: [{ activity: 'watch', say: [0, 1] }, { activity: 'one', say: [2] }],
+    blocks: [{ kind: 'choice', key: 'k', options: ['x', 'y'], screen: 1 }, { kind: 'link', label: 'Skip on', jump: 's.c', screen: 1 }],
+    complete: (a) => Boolean(a.k) },
+  { id: 's.b', title: 'B', say: ['b'], screens: [{ activity: 'few', done: (a) => (a.list || []).length > 0 }, { activity: 'podium' }],
+    blocks: [{ kind: 'chips', key: 'list', options: ['p', 'q', 'r'] },
+      { kind: 'chips', key: 'top', single: true, screen: 1, when: (a) => (a.list || []).length > 1, options: (a) => a.list }],
+    complete: (a) => (a.list || []).length > 0 && ((a.list || []).length < 2 || Boolean(a.top)) },
+  { id: 's.c', title: 'C', say: ['c'], blocks: [{ kind: 'choice', key: 'c', options: ['m'] }, { kind: 'link', label: 'Again', jump: 's.b' }],
+    complete: (a) => Boolean(a.c) },
+] };
+const SD = { sv: S };
+const move = (j, action) => reduce(freeze(j), { area: 'sv', ...action }, SD, 5);
+const NX = { type: 'next', screens: true }, BK = { type: 'back', screens: true };
+const where = (j) => { const a = areaOf(j, 'sv'); return [a.step, a.screen ?? 0]; };
+// from the start to s.b's second screen: the question answered, then two picks
+const atPodium = () => {
+  let j = move(move(newJourney(0), { type: 'start' }), NX);
+  j = move(move(j, { type: 'answer', key: 'k', value: 'x' }), NX);
+  return move(move(j, { type: 'answer', key: 'list', value: ['p', 'q'] }), NX);
+};
+
+test('screensOf: one screen without screens; a screen shows when a block on it shows or it has her lines', () => {
+  assert.deepEqual(screensOf(S.steps[0], {}, ctx0), [0, 1]);
+  assert.deepEqual(screensOf(S.steps[1], { list: ['p'] }, ctx0), [0]);
+  assert.deepEqual(screensOf(S.steps[1], { list: ['p', 'q'] }, ctx0), [0, 1]);
+  assert.deepEqual(screensOf(S.steps[2], {}, ctx0), [0]);
+  assert.deepEqual(screensOf(T.steps[0], {}, CTX), [0], 'a step with no screens has the one');
+});
+
+test('screenDone: a screen before the last needs its own done; the last needs the step complete', () => {
+  const step = { id: 'x', say: ['q'], screens: [{ activity: 'one', done: (a) => a.ok === 'yes' }, { activity: 'one' }],
+    blocks: [{ kind: 'choice', key: 'ok', options: ['yes', 'no'] }, { kind: 'choice', key: 'd2', options: ['z'], screen: 1 }], complete: (a) => Boolean(a.d2) };
+  assert.equal(screenDone(step, 0, { ok: 'no' }, ctx0), false);
+  assert.equal(screenDone(step, 0, { ok: 'yes' }, ctx0), true);
+  assert.equal(screenDone(step, 1, { ok: 'yes' }, ctx0), false);
+  assert.equal(screenDone(step, 1, { ok: 'yes', d2: 'z' }, ctx0), true);
+  assert.equal(screenDone(S.steps[0], 0, {}, ctx0), true, 'a screen with no done of its own is done');
+});
+
+test('next moves to the next shown screen once its screen is done, then to the next step on its first screen', () => {
+  let j = move(newJourney(0), { type: 'start' });
+  j = move(j, NX);
+  assert.deepEqual(where(j), [0, 1]);
+  j = move(move(j, { type: 'answer', key: 'k', value: 'x' }), NX);
+  assert.deepEqual(where(j), [1, 0]);
+  assert.equal('screen' in areaOf(j, 'sv'), false, 'screen 0 is not kept');
+  assert.equal(move(j, NX), j, 'nothing picked: the only shown screen is the last, and the step is not complete');
+  j = move(move(j, { type: 'answer', key: 'list', value: ['p', 'q'] }), NX);
+  assert.deepEqual(where(j), [1, 1]);
+  assert.equal(move(j, NX), j, 'the last screen needs the step complete');
+  j = move(move(j, { type: 'answer', key: 'top', value: 'q' }), NX);
+  assert.deepEqual(where(j), [2, 0]);
+  assert.equal('screen' in areaOf(j, 'sv'), false);
+});
+
+test('a hidden later screen is passed over: one pick ends the step on its first screen', () => {
+  let j = move(move(move(newJourney(0), { type: 'start' }), NX), { type: 'answer', key: 'k', value: 'x' });
+  j = move(move(move(j, NX), { type: 'answer', key: 'list', value: ['p'] }), NX);
+  assert.deepEqual(where(j), [2, 0]);
+});
+
+test('back goes to the screen before, then to the last shown screen of the step before', () => {
+  let j = atPodium();
+  assert.deepEqual(where(j), [1, 1]);
+  j = move(j, BK);
+  assert.deepEqual(where(j), [1, 0]);
+  j = move(j, BK);
+  assert.deepEqual(where(j), [0, 1], 'the step before opens on its last shown screen');
+  j = move(j, BK);
+  assert.deepEqual(where(j), [0, 0]);
+  assert.equal(move(j, BK), j, 'the very first screen: nowhere to go back to');
+});
+
+test('the screen action moves back inside the step only', () => {
+  const j = atPodium();
+  const first = move(j, { type: 'screen', to: 0 });
+  assert.deepEqual(where(first), [1, 0]);
+  assert.equal(move(first, { type: 'screen', to: 1 }), first, 'never forward');
+  for (const to of [1, 7, -1, '0', 0.5, null]) assert.equal(move(j, { type: 'screen', to }), j, 'refused: ' + to);
+});
+
+test('goto opens an earlier step on the screen asked for when it shows there, else on its first', () => {
+  let j = move(move(move(newJourney(0), { type: 'start' }), NX), { type: 'answer', key: 'k', value: 'x' });
+  j = move(move(move(j, NX), { type: 'answer', key: 'list', value: ['p'] }), NX);
+  assert.deepEqual(where(j), [2, 0]);
+  const a1 = move(j, { type: 'goto', step: 0, screen: 1 });
+  assert.deepEqual(where(a1), [0, 1]);
+  const b = move(j, { type: 'goto', step: 1, screen: 1 });
+  assert.deepEqual(where(b), [1, 0], 'one pick: s.b has no second screen');
+  assert.equal('screen' in areaOf(b, 'sv'), false);
+  assert.deepEqual(where(move(j, { type: 'goto', step: 0 })), [0, 0]);
+  assert.equal(move(a1, { type: 'goto', step: 0, screen: 0 }), a1, 'the same step: goto leaves it to the screen action');
+});
+
+test('screenAt: the saved screen when it shows, else the nearest shown one before it, else the first', () => {
+  const area = (screen, list) => ({ step: 1, hist: [0], started: true, done: false, doneAt: null, ...(screen === undefined ? {} : { screen }), answers: { list } });
+  assert.equal(screenAt(S.steps[1], area(1, ['p', 'q']), ctx0), 1);
+  assert.equal(screenAt(S.steps[1], area(1, ['p']), ctx0), 0, 'the podium no longer shows');
+  assert.equal(screenAt(S.steps[1], area(undefined, ['p', 'q']), ctx0), 0);
+  assert.equal(screenAt(S.steps[1], area(5, ['p', 'q']), ctx0), 1);
+});
+
+test('restart and jump open the first shown screen of the step they open', () => {
+  const restarted = move(atPodium(), { type: 'restart' });
+  assert.deepEqual(where(restarted), [0, 0]);
+  assert.equal('screen' in areaOf(restarted, 'sv'), false);
+  const onQuestion = move(move(newJourney(0), { type: 'start' }), NX);
+  assert.deepEqual(where(onQuestion), [0, 1]);
+  const jumped = move(onQuestion, { type: 'jump', to: 's.c' });
+  assert.deepEqual(where(jumped), [2, 0], 'the link on s.a’s question screen');
+  assert.equal('screen' in areaOf(jumped, 'sv'), false);
+});
+
+test('without screens: true, next and back move a step at a time, as the step screen needs', () => {
+  let j = move(move(newJourney(0), { type: 'start' }), { type: 'answer', key: 'k', value: 'x' });
+  j = move(j, { type: 'next' });
+  assert.deepEqual(where(j), [1, 0], 'from s.a’s first screen straight to s.b');
+  j = move(j, { type: 'answer', key: 'list', value: ['p', 'q'] });
+  assert.equal(move(j, { type: 'next' }), j, 'the step is not complete without the one that matters most');
+  j = move(move(j, { type: 'answer', key: 'top', value: 'p' }), { type: 'next' });
+  assert.deepEqual(where(j), [2, 0]);
+  j = move(j, { type: 'back' });
+  assert.deepEqual(where(j), [1, 0], 'back by step opens the step on its first screen');
+  assert.equal('screen' in areaOf(move(atPodium(), { type: 'back' }), 'sv'), false, 'back by step from a second screen leaves no screen behind');
+});
+
+test('a plain area never gets a screen', () => {
+  const j = run(signedUp(), { type: 'start', area: 'T' }, ans('pick', 'y'), { ...NEXT, screens: true }, NEXT, { ...BACK, screens: true }, BACK);
+  assert.equal('screen' in areaOf(j, 'T'), false);
+  assert.equal(areaOf(j, 'T').step, 0);
+});
+
+test('next by screen waits for a screen’s own done even when the screen after it already shows', () => {
+  const U = { id: 'u', title: 'U', steps: [
+    { id: 'u.a', title: 'A', say: ['q'], screens: [{ activity: 'one', done: (a) => a.ok === 'yes' }, { activity: 'one' }],
+      blocks: [{ kind: 'choice', key: 'ok', options: ['yes', 'no'] }, { kind: 'choice', key: 'd2', options: ['z'], screen: 1 }], complete: (a) => Boolean(a.d2) },
+    { id: 'u.b', title: 'B', say: [], blocks: [], complete: () => true },
+  ] };
+  const go = (j, action) => reduce(freeze(j), { area: 'u', ...action }, { u: U }, 5);
+  const no = go(go(newJourney(0), { type: 'start' }), { type: 'answer', key: 'ok', value: 'no' });
+  assert.equal(go(no, NX), no, 'not done: stays on the first screen');
+  const yes = go(go(no, { type: 'answer', key: 'ok', value: 'yes' }), NX);
+  assert.equal(areaOf(yes, 'u').screen, 1);
 });

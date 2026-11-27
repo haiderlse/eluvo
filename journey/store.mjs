@@ -14,6 +14,8 @@ const isStep = (n) => Number.isInteger(n) && n >= 0;
 function validArea(area, def) {
   if (!isObject(area) || !isStep(area.step) || !Array.isArray(area.hist) || !area.hist.every(isStep) || !isObject(area.answers)) return false;
   if (typeof area.started !== 'boolean' || typeof area.done !== 'boolean') return false;
+  // the screen of a step it is on (journey/engine.mjs): absent, or a small whole number
+  if (area.screen !== undefined && !(Number.isInteger(area.screen) && area.screen >= 0 && area.screen <= 99)) return false;
   // a sheet is one document: it has no steps, and all of it must be what its schema allows
   if (def && def.sheet) return area.step === 0 && area.hist.length === 0 && fits(def.schema, area.answers);
   if (!Object.values(area.answers).every(validAnswer)) return false;

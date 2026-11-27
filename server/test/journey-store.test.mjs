@@ -196,3 +196,14 @@ test('a journey saved by plan 1 loads unchanged', () => {
   const saved = { v: 1, created: 1, profile: { name: 'Sam', age: '18 to 25' }, areas: { pp: { step: 8, hist: [0, 1, 2, 3, 4, 5, 6, 7], started: true, done: true, doneAt: 5, answers } } };
   assert.deepEqual(make(memory({ [KEY]: JSON.stringify(saved) })).get(), saved);
 });
+
+test('a saved area may carry a screen from 0 to 99; anything else there makes the saved journey unreadable', () => {
+  const saved = (screen) => JSON.stringify({ v: 1, created: 1, profile: { name: 'Sam', age: '18 to 25' },
+    areas: { pp: { step: 1, hist: [0], started: true, done: false, doneAt: null, screen, answers: { know: 'Not yet' } } } });
+  for (const good of [0, 2, 99]) assert.equal(make(memory({ [KEY]: saved(good) })).get().areas.pp.screen, good, String(good));
+  for (const bad of [-1, 1.5, '1', 100]) {
+    const storage = memory({ [KEY]: saved(bad) });
+    assert.deepEqual(make(storage).get(), newJourney(7), String(bad));
+    assert.equal(storage.data.get(KEY + '.bad'), saved(bad), String(bad));
+  }
+});
