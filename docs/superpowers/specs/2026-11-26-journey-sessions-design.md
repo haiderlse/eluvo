@@ -388,10 +388,16 @@ tests (those about how screens look will be rewritten).
 
 ## 17. Open decisions
 
-1. **Who presents the clips** (section 7). Proposed: make one clip two ways, test, then choose.
+1. **Who presents the clips** (section 7). Proposed: make one clip two ways, test, then choose. The narrated version
+   of the Values introduction is made (2026-11-27: 54 seconds, her words, a computer voice standing in for an
+   Australian one); the filmed version waits for a presenter. Its script is on the design canvas.
 2. **Where the illustrations come from:** an illustrator, a licensed set, or AI-made. Proposed: an illustrator for the
    characters and scenes, an open-licence set for the icons.
-3. **The look:** keep Eluvo's plum and gold, or refresh it. Proposed: decide after seeing two or three directions.
+3. **The look:** decided by the owner on 2026-11-27 ("C more"): **Look C, "Your words"**. Bold lettering in one
+   family (Bricolage Grotesque); white, ink #16133A, ultramarine #2B3BFF, mist #E9EBFF and highlighter #FFE45E;
+   the person's own words highlighted as the main thing on screen; photographs of young people at work, bought or
+   shot, where the look calls for them. Shown on the design canvas ("Three looks") and as a clickable Values
+   session with a recording of it.
 4. **"Read this to me" on every screen.** Proposed: yes.
 5. **Counting use:** none, or opt-in anonymous counts of sessions started and finished. Proposed: none until the
    privacy notice covers it.
