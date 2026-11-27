@@ -10,7 +10,8 @@ const pickOf = (view) => view.blocks.find((b) => b.kind === 'chips' && b.single)
 export function drawPodium(doc, first, io) {
   const head = el(doc, 'div', { class: 'jr-podium-head' });
   const list = el(doc, 'div', { class: 'jr-podium', attrs: { role: 'group', 'aria-label': 'Which matters most' } });
-  const badge = el(doc, 'span', { class: 'jr-badge', text: 'Matters most' });
+  // the space keeps "Matters most" a word of its own where the card is read as one line (a screen reader, a copy)
+  const badge = el(doc, 'span', { class: 'jr-badge', text: ' Matters most' });
   const syncer = blockSyncer(doc, head, { answer: io.answer, hooks: io.hooks, now: io.now, fallback: io.fallback });
   const cards = new Map();
   let block = null;

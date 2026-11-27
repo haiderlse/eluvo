@@ -9,6 +9,10 @@ import { DEFS } from '../../journey/areas.mjs';
 import { speechOf, cardOf } from '../../journey/session.mjs';
 import { fakeDocument, byClass, byTag, fire } from './helpers/fake-dom.mjs';
 import { drawSession } from '../../journey/screens/session.mjs';
+import { drawEarned } from '../../journey/screens/earned.mjs';
+import { nodeText } from '../../journey/text.mjs';
+import { matches } from './helpers/journey-fixtures.mjs';
+import { contextOf } from '../../journey/engine.mjs';
 import { SAM, NOT_SURE, NEXT, begun, view, onward, sessionWalk } from './helpers/session-walk.mjs';
 const onQuestion = () => onward(begun());
 const HOLDS = ['Your why', 'Your why right now', 'What gives you energy', 'Who you’d like to help', 'What people come to you for',
@@ -192,4 +196,17 @@ test('read aloud: a reading that was stopped never resets the button while a new
   assert.equal(read().textContent, 'Stop reading', 'the first reading’s end belongs to a reading already stopped');
   f.ended.all[1]();
   assert.equal(read().textContent, 'Read this to me');
+});
+
+// ---------- the record of her wording, as the session shows it ----------
+// Every screen of the session for Sam, drawn as the player draws it, then the end. Read line by line against the trial
+// (Purpose, version 1794966428-ef0b, lines 634 to 711) on 2026-11-27: her lines are hers character for character; the
+// lines that are not hers are the sessions design's (sections 5 and 9) or are in journey/wording-changes.json.
+test('every screen of the Purpose session for Sam, as text, matches the record', () => {
+  const { j, views } = sessionWalk(SAM);
+  const none = { answer() {}, next() {}, back() {}, leave() {} };
+  const screens = views.map((v) => nodeText(drawSession(fakeDocument(), v, none, { supportHref: '#/support/pp', now: () => 0, speak() {}, hush() {} }).node));
+  const end = nodeText(drawEarned(fakeDocument(), purpose, areaOf(j, 'pp'), contextOf(j, 2),
+    { copy() {}, saveImage() {}, download() {}, restart() {}, next: { id: 'vl', name: 'Values', blurb: 'What matters to you, your top three' } }));
+  matches('pp.session.sam.txt', [...screens, end].join('---\n'));
 });

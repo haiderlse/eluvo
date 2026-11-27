@@ -286,5 +286,13 @@
     "reason": "The home card for the next session: its name, its minutes and what they will leave with (sessions design, section 5).",
     "date": "2026-11-27",
     "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+  },
+  {
+    "id": "pp.session.start",
+    "was": "",
+    "now": "About 12 minutes; You’ll leave with your purpose in one sentence.; Eluvo guide; In this session; Start; Later",
+    "reason": "The opening screen of the Purpose session (sessions design, sections 5 and 9): its minutes, what they will leave with, the guide's words under \"Eluvo guide\" (open 5 of the approved design), the steps it holds, and Start or Later.",
+    "date": "2026-11-27",
+    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
   }
 ]

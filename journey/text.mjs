@@ -78,7 +78,7 @@ export function areaText(def, person) {
 
 // ---------- a drawn screen as plain text (the Roadmap's tabs, which are not made of blocks) ----------
 // One line per thing a person can read, in reading order: "[x] " and "[ ] " for buttons that are pressed or not,
-// "[label]" for other buttons and links, "label: value" for a box, "> summary" for a disclosure. Hidden parts are left out.
+// "[label]" for other buttons and links (a button with only an icon by its aria-label, as a screen reader names it), "label: value" for a box, "> summary" for a disclosure. Hidden parts are left out.
 const BREAKS = new Set(['div', 'p', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'section', 'details', 'summary', 'button', 'a', 'label', 'input', 'textarea', 'select']);
 const isElement = (n) => n && typeof n.tagName === 'string';
 const tagOf = (n) => n.tagName.toLowerCase();
@@ -95,7 +95,8 @@ function linesOf(node, root, out) {
   const tag = tagOf(node), words = String(node.textContent || '').trim();
   if (tag === 'button' || tag === 'a') {
     const pressed = node.getAttribute('aria-pressed') ?? node.getAttribute('aria-selected');
-    out.push(pressed === null ? '[' + words + ']' : (pressed === 'true' ? '[x] ' : '[ ] ') + words);
+    const name = words || node.getAttribute('aria-label') || '';
+    out.push(pressed === null ? '[' + name + ']' : (pressed === 'true' ? '[x] ' : '[ ] ') + name);
   } else if (tag === 'label') {
     const box = findById(root, node.getAttribute('for'));
     out.push(words + ': ' + (box ? String(box.value ?? '') : ''));
