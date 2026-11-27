@@ -1,5 +1,7 @@
 // Purpose: why you want to work right now. Her nine steps as data, in the wording of the trial (version
 // 1794966428-ef0b, lines 634 to 711). Change no wording here without an entry in journey/wording-changes.json.
+// `sessions`, each step's `screens` and a block's `screen` say how the session player shows her steps (journey/session.mjs):
+// which screen each block is on and which activity draws it. They change nothing she wrote.
 import { lc, listJoin } from '../text.mjs';
 import { VOICES, VOICE_ORDER, voiceName } from './voices.mjs';
 
@@ -38,43 +40,49 @@ const voiceKey = (name) => VOICE_ORDER.find((k) => voiceName(k) === name);
 const steps = [
   { id: 'pp.know', title: 'Your why', time: 'about 2 minutes',
     say: ['Today we’re working on your purpose: why you want to work right now. It comes first, because your why is what keeps you going when things get hard.', 'Lots of people your age don’t know theirs yet, and that’s completely normal. Four short questions, then we’ll put it into one sentence.', 'Do you already know why you want to work?'],
+    screens: [{ activity: 'watch', say: [0, 1], nextLabel: 'Start' }, { activity: 'one', say: [2] }],
     blocks: [
-      { kind: 'choice', key: 'know', options: ['Yes, I know it', 'I have a rough idea', 'Not yet', 'What does that mean?'] },
-      { kind: 'info', when: (a) => a.know === 'What does that mean?', text: 'It’s the reason behind wanting a job. For example: “I want my own money so I can help my family.” There’s no wrong answer.' },
-      { kind: 'text', key: 'ownWords', multi: true, when: (a) => a.know === 'Yes, I know it', label: 'Write it in your own words. We’ll still go through the questions as a check.' },
+      { kind: 'choice', key: 'know', screen: 1, options: ['Yes, I know it', 'I have a rough idea', 'Not yet', 'What does that mean?'] },
+      { kind: 'info', screen: 1, when: (a) => a.know === 'What does that mean?', text: 'It’s the reason behind wanting a job. For example: “I want my own money so I can help my family.” There’s no wrong answer.' },
+      { kind: 'text', key: 'ownWords', screen: 1, multi: true, when: (a) => a.know === 'Yes, I know it', label: 'Write it in your own words. We’ll still go through the questions as a check.' },
     ],
     complete: (a) => Boolean(a.know) },
   { id: 'pp.reasons', title: 'Your why right now', time: 'about 2 minutes',
     say: ['What are your reasons for wanting work right now? Pick as many as are true. Then tell me which matters most.'],
     why: 'Your reasons for working today are real and they matter. They’re the heart of your purpose for now.',
+    screens: [{ activity: 'few', done: (a) => (a.reasons || []).length > 0 }, { activity: 'podium' }],
     blocks: [
       { kind: 'chips', key: 'reasons', options: REASONS, notSure: true },
-      { kind: 'label', when: (a) => real(a.reasons).length > 1, text: 'Which matters most right now?' },
-      { kind: 'chips', key: 'top', single: true, other: false, when: (a) => real(a.reasons).length > 1, options: (a) => real(a.reasons) },
+      { kind: 'label', screen: 1, when: (a) => real(a.reasons).length > 1, text: 'Which matters most right now?' },
+      { kind: 'chips', key: 'top', screen: 1, single: true, other: false, when: (a) => real(a.reasons).length > 1, options: (a) => real(a.reasons) },
     ],
     leave: (a) => (real(a.reasons).length === 1 ? { top: real(a.reasons)[0] } : {}),
     complete: (a) => (a.reasons || []).length > 0 && (real(a.reasons).length <= 1 || Boolean(a.top)) },
   { id: 'pp.energy', title: 'What gives you energy', time: 'about 2 minutes',
     say: ['Think about times you lost track of time because you were into something. What were you doing? Pick up to three. One is fine.'],
     why: 'Work that fits what energises you is easier to keep going with. If something drains you every time, it’s worth knowing before you apply.',
+    screens: [{ activity: 'few', done: (a) => (a.energy || []).length > 0 }, { activity: 'few' }],
     blocks: [
       { kind: 'chips', key: 'energy', options: ENERGY, max: 3, notSure: true },
-      { kind: 'label', text: 'Anything that drains you every time? (optional)' },
-      { kind: 'chips', key: 'drains', options: ENERGY, max: 3, other: false },
+      { kind: 'label', screen: 1, text: 'Anything that drains you every time? (optional)' },
+      { kind: 'chips', key: 'drains', screen: 1, options: ENERGY, max: 3, other: false },
     ],
     complete: (a) => (a.energy || []).length > 0 },
   { id: 'pp.help', title: 'Who you’d like to help', time: 'about 2 minutes',
     say: ['Most work helps someone. If you could make things a bit better for someone, who would it be? Up to three.'],
     why: 'Knowing who narrows down the kind of work that would feel worth doing.',
+    screens: [{ activity: 'few' }],
     blocks: [{ kind: 'chips', key: 'help', options: HELP, max: 3, notSure: true }],
     complete: (a) => (a.help || []).length > 0 },
   { id: 'pp.comefor', title: 'What people come to you for', time: 'about 2 minutes',
     say: ['What do friends or family come to you for? Up to three.'],
     why: 'What people already rely on you for is often a clue to what you’d be good at, and it links to your strengths later.',
+    screens: [{ activity: 'few' }],
     blocks: [{ kind: 'chips', key: 'comefor', options: COMEFOR, max: 3, notSure: true }],
     complete: (a) => (a.comefor || []).length > 0 },
   { id: 'pp.noticing', title: 'What I’m noticing', time: 'about 1 minute',
     say: noticing,
+    screens: [{ activity: 'reveal' }],
     blocks: [{ kind: 'choice', key: 'noticing', options: ['Yes, that’s me', 'Mostly, let me change one thing', 'Not really'] }],
     next: (a, index) => (a.noticing === 'Not really' ? 1 : index + 1),
     complete: (a) => Boolean(a.noticing) },
@@ -97,14 +105,16 @@ const steps = [
       { kind: 'sentence', text: (a) => custom(a) || purposeSentence(a), empty: 'Your sentence will appear here.' },
       { kind: 'details', summary: 'Examples', text: '“To help customers in a busy shop, so that I can pay my own way.” • “To fix and build things for people in my area, so that I can save for my first car.” • “To look after older people, so that I can help my family.”' },
       { kind: 'ai', task: 'purpose_sentences', label: 'Suggest two sentences' },
-      { kind: 'label', text: 'Read it back. Is it yours? Does it give you energy? Would it help you choose between two jobs?' },
-      { kind: 'choice', key: 'tests', options: ['Yes', 'Mostly', 'No, let me change it'] },
+      { kind: 'label', screen: 1, text: 'Read it back. Is it yours? Does it give you energy? Would it help you choose between two jobs?' },
+      { kind: 'choice', key: 'tests', screen: 1, options: ['Yes', 'Mostly', 'No, let me change it'] },
     ],
+    screens: [{ activity: 'build', done: (a) => Boolean(custom(a) || (a.doWhat && a.why)) }, { activity: 'one' }],
     leave: (a) => ({ sentence: custom(a) || purposeSentence(a), status: a.tests === 'Yes' ? 'Drafted' : 'Exploring' }),
     complete: (a) => Boolean(custom(a) || (a.doWhat && a.why)) && Boolean(a.tests) },
   { id: 'pp.spoke', title: 'What spoke up', time: 'about 1 minute',
     say: ['Writing something like that can stir up a voice in your head. Did one speak up just now?'],
     why: 'Noticing which voice shows up now helps with the stretches part later.',
+    screens: [{ activity: 'one' }],
     blocks: [
       { kind: 'choice', key: 'spoke', options: VOICE_ORDER.map((k) => [voiceName(k), '“' + VOICES.V[k].says + '”']).concat([[NO_VOICE]]) },
       { kind: 'info', when: (a) => Boolean(voiceKey(a.spoke)), text: (a) => 'Thanks for noticing. That voice is trying to help. A reply you can use: “' + VOICES.V[voiceKey(a.spoke)].reply + '”' },
@@ -112,6 +122,7 @@ const steps = [
     complete: (a) => Boolean(a.spoke) },
   { id: 'pp.test', title: 'Test it in real life', time: 'optional',
     say: ['Your why gets clearer from doing, not only thinking. Want to try one small thing in the next week? It’s optional.'],
+    screens: [{ activity: 'commit' }],
     blocks: [{ kind: 'chips', key: 'test', single: true, options: ['Talk to someone who does work connected to it', 'Volunteer for a morning or a shift', 'Watch a “day in the life” video for a related job', 'Do one small thing for the people you’d like to help', 'Tell someone you trust your sentence and ask what they think', 'Not right now'] }],
     complete: (a) => Boolean(a.test) },
 ];
@@ -120,6 +131,8 @@ export const purpose = {
   id: 'pp',
   title: 'Purpose',
   steps,
+  // As a guided session (the sessions design, section 9): one session of all nine steps.
+  sessions: [{ id: 'why', title: 'Your why', minutes: 12, leave: 'your purpose in one sentence', steps: steps.map((s) => s.id) }],
   doneTitle: () => 'That’s your why, in your own words.',
   doneLine: () => 'It’s yours to keep, and you can change it any time. Next up: your values.',
   keep: (a) => [

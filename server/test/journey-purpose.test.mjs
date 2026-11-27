@@ -10,6 +10,7 @@ import { purpose, purposeSentence } from '../../journey/content/purpose.mjs';
 import { VOICES, VOICE_ORDER, voiceName } from '../../journey/content/voices.mjs';
 import { lc, listJoin, screenText, areaText } from '../../journey/text.mjs';
 import { AREAS, DEFS } from '../../journey/areas.mjs';
+import { ACTIVITY_NAMES, sessionOf } from '../../journey/session.mjs';
 
 const fixture = (name) => fs.readFileSync(new URL(`./fixtures/journey/${name}`, import.meta.url), 'utf8');
 const CTX = { name: 'Sam', guide: false };
@@ -183,4 +184,23 @@ test('every change to her wording is written down with what it was, what it is, 
     assert.ok(c.id && c.reason && c.agreedBy && (c.was || c.now), c.id);
   }
   assert.equal(new Set(changes.map((c) => c.id)).size, changes.length, 'one entry per line');
+});
+
+// ---------- Purpose as a guided session (plan 4): her steps, shown screen by screen ----------
+test('every Purpose block sits on a screen its step declares, and every screen names an activity the player draws', () => {
+  for (const step of purpose.steps) {
+    assert.ok(Array.isArray(step.screens) && step.screens.length, step.id);
+    for (const s of step.screens) assert.ok(ACTIVITY_NAMES.includes(s.activity), step.id + ': ' + s.activity);
+    for (const b of step.blocks) assert.ok(Number.isInteger(b.screen ?? 0) && (b.screen ?? 0) < step.screens.length, step.id + ' ' + b.kind);
+  }
+});
+
+test('every Purpose step is in the one session, Your why, at its own place in her order', () => {
+  const ids = ['pp.know', 'pp.reasons', 'pp.energy', 'pp.help', 'pp.comefor', 'pp.noticing', 'pp.sentence', 'pp.spoke', 'pp.test'];
+  ids.forEach((id, i) => {
+    const s = sessionOf(purpose, id);
+    assert.equal(s.title, 'Your why', id);
+    assert.equal(s.part, i + 1, id);
+    assert.equal(s.parts, 9, id);
+  });
 });
