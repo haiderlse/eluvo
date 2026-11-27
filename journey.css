@@ -257,3 +257,13 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-drawer-sheet ul{margin:0;padding-left:20px;display:grid;gap:8px;color:var(--app-slate);font-size:16px;line-height:1.5}
 .jr-drawer-close{width:100%}
 @media (prefers-reduced-motion:no-preference){.jr-drawer-sheet{animation:jr-rise .3s cubic-bezier(.2,.8,.2,1)}}
+/* the end of a session: what they made, where it goes, what is next */
+.jr-earned{display:grid;gap:16px}
+.jr-earned>*{min-width:0}
+.jr-keepcard{display:grid;gap:12px;padding:18px;border-radius:24px;background:var(--app-tint)}
+.jr-keepcard>*{min-width:0}
+.jr-keepline{margin:0;font:700 22px/1.55 var(--app-display);letter-spacing:-.01em;overflow-wrap:anywhere}
+.jr-nextcard{display:grid;gap:8px;padding:18px;border:2px solid var(--app-line);border-radius:24px}
+.jr-next-title{margin:0;font:800 22px/1.2 var(--app-display);letter-spacing:-.02em}
+.jr-equal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.jr-equal .app-btn{width:100%}

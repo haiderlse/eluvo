@@ -1,0 +1,34 @@
+// The end of a session, "what you earned" (the sessions design, section 5): the area lit up, her closing title, the keep
+// card with their sentence highlighted (to save as an image or copy), her closing line, then what is next beside
+// "That’s enough for today" as an equal choice, and a way to go through it again.
+//   actions.copy(text) · actions.saveImage(sentence) or null · actions.restart() · actions.next: { id, name, blurb } or null
+import { el } from '../dom.mjs';
+
+export function drawEarned(doc, def, area, ctx, actions) {
+  const keep = def.keep(area.answers, ctx).filter((k) => k.text);
+  const copyText = keep.map((k) => k.text).join('\n');
+  const sentence = (keep.find((k) => k.kind === 'sentence') || { text: '' }).text;
+  const next = actions.next;
+  const line = (k) => (k.kind === 'sentence'
+    ? el(doc, 'p', { class: 'jr-keepline' }, el(doc, 'span', { class: 'jr-mark', text: k.text }))
+    : el(doc, 'p', { class: k.kind === 'strong' ? 'jr-strong' : 'jr-small', text: k.text }));
+  const button = (label, onClick) => el(doc, 'button', { class: 'jr-add', attrs: { type: 'button' }, on: { click: onClick } }, label);
+  return el(doc, 'div', { class: 'jr-earned' },
+    el(doc, 'p', { class: 'jr-eyebrow', text: def.title + ' is lit up' }),
+    el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: def.doneTitle ? def.doneTitle(area.answers, ctx) : 'Nice work, ' + ctx.name + '.' }),
+    keep.length ? el(doc, 'section', { class: 'jr-keepcard', attrs: { 'aria-label': 'Your keep card' } },
+      keep.map(line),
+      el(doc, 'div', { class: 'jr-row' },
+        actions.saveImage && sentence ? button('Save as an image', () => actions.saveImage(sentence)) : null,
+        button('Copy', () => actions.copy(copyText)))) : null,
+    def.doneLine ? el(doc, 'p', { class: 'jr-lede', text: def.doneLine(area.answers, ctx) }) : null,
+    next
+      ? el(doc, 'section', { class: 'jr-nextcard', attrs: { 'aria-labelledby': 'jr-next-title' } },
+        el(doc, 'h2', { class: 'jr-next-title', attrs: { id: 'jr-next-title' }, text: 'Next: ' + next.name }),
+        next.blurb ? el(doc, 'p', { class: 'jr-small', text: next.blurb }) : null,
+        el(doc, 'div', { class: 'jr-equal' },
+          el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/' + next.id } }, 'Start'),
+          el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/' } }, 'That’s enough for today')))
+      : el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-plum', attrs: { href: '#/' } }, 'Back to my map')),
+    el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: () => actions.restart() } }, 'Go through it again')));
+}
