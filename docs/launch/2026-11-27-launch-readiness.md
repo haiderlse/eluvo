@@ -66,10 +66,13 @@ should send, the pilot, and a privacy check. After that, the push is yours.
    I would choose (a) for a first launch. If the public wording should be friendlier than "Video calls need the
    Eluvo server, and this site has not been pointed at one", tell me the words.
 2. **Her agreement to the new wording.** All 40 entries in `journey/wording-changes.json` say "pending the author".
+   The sheet to read and tick is `docs/journey/wording-to-agree.md` (written by `node tools/wording-sheet.mjs`).
 3. **The pilot first?** The sessions design says to test Purpose with five young people before the other areas become
    sessions. The guide is `docs/journey/testing/2026-11-27-pilot-test-guide.md`. Before that, try it on a real Android
    phone and an iPhone: listen to "Read this to me", use "Save as an image", and double-tap Next.
-4. **Privacy and legal.** This is not legal advice; please ask an adviser.
+4. **Privacy and legal.** This is not legal advice; please ask an adviser. A draft public notice, with the gaps marked
+   (who runs Eluvo, a contact address, GitHub as host, Cal.com, overseas, complaints), is in
+   `docs/launch/privacy-notice-draft.md`.
    - Who is responsible for the data, and whether the Privacy Act applies to Eluvo (small businesses are often
      exempt).
    - If Kim or accounts go public: the privacy notice must name the AI services and the countries their servers are
@@ -87,7 +90,7 @@ should send, the pilot, and a privacy check. After that, the push is yours.
 7. **The coach waitlist (Professionals) and the pilot request (Providers) are still mockups.** After sending, they say
    "Thanks. This form is not connected in the mockup, so nothing was sent." That is honest, but a coach or provider
    who finds the site cannot reach you. Choose where these go:
-   - an email address (the simplest: a mail link, nothing to host);
+   - an email address (the simplest: a mail link, nothing to host; a few minutes' work once you give the address);
    - a form service (a third party, to be named in the privacy notice);
    - the Eluvo server (needs hosting).
 8. **eheadspace.** The help lists call it "headspace" and give no hours. It is open 3pm to 10pm and is not a crisis
