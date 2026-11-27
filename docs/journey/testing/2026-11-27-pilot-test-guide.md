@@ -35,6 +35,9 @@ you've finished."**
 Then stay quiet. If they are stuck for more than a minute, ask "What are you looking for?" and note it. Help only if
 they ask twice or are clearly upset; note when you helped.
 
+"Talk to Kim" (on the welcome and in the bottom bar) is not part of this test: over the share link it asks for an
+access code and may not connect. If they open it, note that they did, then bring them back with the Map tab.
+
 ## What to watch for
 
 Note the screen (its address shows after # in the link, for example #/pp/3) and the minute.
