@@ -4,8 +4,12 @@
 //   ownHead: the activity draws its own heading, so the frame draws none
 import { drawWatch } from './watch.mjs';
 import { drawOne } from './one.mjs';
+import { drawFew } from './few.mjs';
+import { drawPodium } from './podium.mjs';
 
 export const ACTIVITIES = Object.freeze({
   watch: Object.freeze({ draw: drawWatch, ownHead: true }),
   one: Object.freeze({ draw: drawOne, ownHead: false }),
+  few: Object.freeze({ draw: drawFew, ownHead: false }),
+  podium: Object.freeze({ draw: drawPodium, ownHead: false }),
 });

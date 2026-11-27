@@ -246,5 +246,13 @@
     "reason": "No wording changed: her checklist is drawn with the same pressed-button control as the fit check above it, which has a larger tap target.",
     "date": "2026-11-25",
     "agreedBy": "owner (design approved 2026-11-25); pending the author"
+  },
+  {
+    "id": "pp.reasons.podium",
+    "was": "",
+    "now": "Matters most",
+    "reason": "Purpose's \"which matters most\" is drawn as a podium (sessions design, section 9): the one picked rises to the top and is labelled.",
+    "date": "2026-11-27",
+    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
   }
 ]
