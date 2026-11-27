@@ -1,7 +1,8 @@
 // The end of a session, "what you earned" (the sessions design, section 5): the area lit up, her closing title, the keep
 // card with their sentence highlighted (to save as an image or copy), her closing line, then what is next beside
 // "That’s enough for today" as an equal choice, and a way to go through it again.
-//   actions.copy(text) · actions.saveImage(sentence) or null · actions.restart() · actions.next: { id, name, blurb } or null
+//   actions.copy(text) · actions.saveImage(sentence) or null · actions.download(fileName, text) or none · actions.restart()
+//   actions.next: { id, name, blurb } or null
 import { el } from '../dom.mjs';
 
 export function drawEarned(doc, def, area, ctx, actions) {
@@ -20,7 +21,8 @@ export function drawEarned(doc, def, area, ctx, actions) {
       keep.map(line),
       el(doc, 'div', { class: 'jr-row' },
         actions.saveImage && sentence ? button('Save as an image', () => actions.saveImage(sentence)) : null,
-        button('Copy', () => actions.copy(copyText)))) : null,
+        button('Copy', () => actions.copy(copyText)),
+        actions.download ? button('Download', () => actions.download('Eluvo-' + def.title.replaceAll(' ', '-') + '.txt', copyText + '\n')) : null)) : null,
     def.doneLine ? el(doc, 'p', { class: 'jr-lede', text: def.doneLine(area.answers, ctx) }) : null,
     next
       ? el(doc, 'section', { class: 'jr-nextcard', attrs: { 'aria-labelledby': 'jr-next-title' } },

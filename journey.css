@@ -202,7 +202,8 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-segs i.jr-seg-now{background:var(--app-c-now,var(--app-lilac))}
 .jr-s-head,.jr-s-lines{display:grid;gap:10px}
 .jr-s-act{display:grid;gap:12px}
-.jr-s-foot{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding-top:4px}
+/* the main button stays in reach at the foot of the phone however long the screen */
+.jr-s-foot{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 calc(-1 * max(16px,var(--app-sr))) 0 calc(-1 * max(16px,var(--app-sl)));padding:10px max(16px,var(--app-sr)) 12px max(16px,var(--app-sl));border-top:1px solid var(--app-line);background:#fff}
 .jr-s-next{margin-left:auto;min-width:148px}
 /* the opening screen: the session, and the guide's words as text */
 .jr-act-watch{display:grid;gap:12px}
@@ -265,5 +266,5 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-keepline{margin:0;font:700 22px/1.55 var(--app-display);letter-spacing:-.01em;overflow-wrap:anywhere}
 .jr-nextcard{display:grid;gap:8px;padding:18px;border:2px solid var(--app-line);border-radius:24px}
 .jr-next-title{margin:0;font:800 22px/1.2 var(--app-display);letter-spacing:-.02em}
-.jr-equal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.jr-equal{display:grid;gap:10px}
 .jr-equal .app-btn{width:100%}

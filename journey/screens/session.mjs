@@ -110,6 +110,6 @@ export function drawSession(doc, first, actions, hooks = {}) {
     node,
     key: 'screen:' + first.stepId + ':' + first.screen,
     update(nextView) { view = nextView; sent = false; head(); activity.update(nextView); },
-    focus() { const h = title || firstTag(activity.node, 'h1'); if (h) h.focus(); },
+    focus() { const h = title || firstTag(activity.node, 'h1'); if (h) h.focus({ preventScroll: true }); },
   };
 }

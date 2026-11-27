@@ -21,9 +21,10 @@ function memory(initial = {}) {
   return { data, getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => { data.set(k, String(v)); }, removeItem: (k) => { data.delete(k); } };
 }
 // A page with a fake address bar: go() pushes and tells the page, as a browser's hashchange would.
-function page({ hash = '', storage = memory(), health = null, me = false } = {}) {
+function page({ hash = '', storage = memory(), health = null, me = false, extra = {} } = {}) {
   const doc = fakeDocument(), main = doc.createElement('main');
   const env = {
+    ...extra,
     doc, main, storage, titles: [], copied: [], replaced: [], scrolled: 0, hash, clock: { t: 0, hold: false },
     getHash: () => env.hash,
     go(next) { env.hash = next; env.onHash(); },
@@ -46,18 +47,35 @@ function begin(env, name = 'Sam') {
   fire(byClass(env.main, 'jr-chip').find((b) => b.textContent === '18 to 25'), 'click');
   fire(button(env.main, 'Let’s start'), 'click');
 }
-const SAM = [['know', 'Not yet'], ['reasons', 'Helping my family'], ['energy', 'Being active or outdoors'], ['help', 'Kids'], ['comefor', 'Ideas'], ['noticing', 'Yes, that’s me'],
-  ['sentence', null], ['spoke', 'None, it felt fine'], ['test', 'Not right now']];
+// Sam's way through the Purpose session (plan 4), screen by screen: what to tap or type on each, then the main button.
+const type = (env, id, value) => { const box = all(env.main, (e) => e.id === id)[0]; box.value = value; fire(box, 'input'); };
+const SESSION = [[], ['Not yet'], ['Helping my family'], ['Being active or outdoors'], [], ['Kids'], ['Ideas'], ['Yes, that’s me'],
+  [(env) => type(env, 'jr-doWhat', 'help kids')], ['Yes'], ['None, it felt fine'], ['Not right now']];
+const SENTENCE = 'To help kids for kids, so that I can help my family.';
+const where = (env) => [env.hash, byTag(env.main, 'h1')[0].textContent];
+const press = (env) => fire(byClass(env.main, 'jr-s-next')[0], 'click');
+// from wherever Purpose is, the first `screens` screens of Sam's way (all of them: to Earned)
+function walkSession(env, screens = SESSION.length) {
+  env.go('#/pp');
+  for (const taps of SESSION.slice(0, screens)) {
+    for (const t of taps) { if (typeof t === 'function') t(env); else tap(env, t); }
+    press(env);
+  }
+}
 const tap = (env, label) => fire(button(env.main, label), 'click');
 
-test('a new visitor sees the welcome; a name and an age open the map', () => {
+// Changed on purpose 2026-11-27 (plan 4): the welcome goes straight into Purpose's session start, with Later beside Start.
+test('a new visitor sees the welcome; a name and an age open Purpose’s session start, and Later returns to the map', () => {
   const env = page();
   assert.equal(h1(env), 'Hi, I’m your Eluvo guide.');
   assert.equal(env.titles.at(-1), 'Welcome');
   begin(env);
-  assert.equal(h1(env), 'Hi Sam. Let’s light up your map.');
-  assert.equal(env.titles.at(-1), 'My map');
+  assert.deepEqual(where(env), ['#/pp/1', 'Your why']);
+  assert.equal(env.titles.at(-1), 'Purpose');
   assert.equal(JSON.parse(env.storage.data.get(KEY)).profile.name, 'Sam');
+  tap(env, 'Later');
+  assert.deepEqual(where(env), ['#/', 'Hi Sam. Let’s light up your map.']);
+  assert.equal(env.titles.at(-1), 'My map');
 });
 
 test('an address for a step, before starting, shows the welcome and is put right', () => {
@@ -66,24 +84,30 @@ test('an address for a step, before starting, shows the welcome and is put right
   assert.deepEqual(env.replaced, ['#/']);
 });
 
-test('opening Purpose shows step 1 at its own address, and each Next moves the address on by one', () => {
+// Changed on purpose 2026-11-27 (plan 4): Purpose is a session; these tests walk its screens. The step screen's own
+// behaviour is proved on Values below.
+test('opening Purpose shows the opening screen at #/pp/1; Start moves to #/pp/1/2; each Next moves screen by screen', () => {
   const env = page();
   begin(env);
-  env.go('#/pp');
-  assert.equal(h1(env), 'Your why');
-  assert.deepEqual(env.replaced.at(-1), '#/pp/1');
+  assert.deepEqual(where(env), ['#/pp/1', 'Your why']);
   assert.equal(env.titles.at(-1), 'Purpose');
+  press(env);
+  assert.deepEqual(where(env), ['#/pp/1/2', 'Your why']);
+  assert.equal(byClass(env.main, 'jr-lede')[0].textContent, 'Do you already know why you want to work?');
   tap(env, 'Not yet');
-  tap(env, 'Next');
-  assert.equal(env.hash, '#/pp/2');
-  assert.equal(h1(env), 'Your why right now');
+  press(env);
+  assert.deepEqual(where(env), ['#/pp/2', 'Your why right now']);
   assert.equal(env.doc.activeElement, byTag(env.main, 'h1')[0], 'focus is on the new heading');
+  tap(env, 'Helping my family');
+  tap(env, 'Doing something useful');
+  press(env);
+  assert.deepEqual(where(env), ['#/pp/2/2', 'Your why right now'], 'two reasons: the podium');
 });
 
-test('an answer updates the step in place: the heading and the buttons are the same nodes', () => {
+test('an answer updates the screen in place: the heading and the buttons are the same nodes', () => {
   const env = page();
   begin(env);
-  env.go('#/pp/1');
+  press(env);
   const heading = byTag(env.main, 'h1')[0], opts = byClass(env.main, 'jr-opt');
   tap(env, 'What does that mean?');
   assert.equal(byTag(env.main, 'h1')[0], heading);
@@ -91,95 +115,100 @@ test('an answer updates the step in place: the heading and the buttons are the s
   assert.equal(byClass(env.main, 'jr-note').length, 1);
 });
 
-test('the phone’s Back button: going back to an earlier address shows that step with its answer kept', () => {
+test('Back, and the phone’s Back button: from a step’s first screen to the step before’s last, with the answers kept', () => {
   const env = page();
   begin(env);
-  env.go('#/pp/1');
+  press(env);
   tap(env, 'Not yet');
-  tap(env, 'Next');
-  env.go('#/pp/1');   // what Back does
-  assert.equal(h1(env), 'Your why');
-  assert.equal(byClass(env.main, 'jr-opt').find((b) => b.textContent === 'Not yet').getAttribute('aria-pressed'), 'true');
-  tap(env, 'Next');
+  press(env);
+  tap(env, 'Helping my family');
+  tap(env, 'Doing something useful');
+  press(env);
+  tap(env, 'Helping my family');
+  press(env);
+  assert.equal(env.hash, '#/pp/3');
+  tap(env, 'Back');
+  assert.deepEqual(where(env), ['#/pp/2/2', 'Your why right now']);
+  assert.equal(byClass(env.main, 'jr-podium-card')[0].getAttribute('aria-pressed'), 'true');
+  env.go('#/pp/2');   // what the phone's Back does next
+  assert.deepEqual(where(env), ['#/pp/2', 'Your why right now']);
+  assert.equal(button(env.main, 'Helping my family').getAttribute('aria-pressed'), 'true');
+  env.go('#/pp/3');   // Forward again: after Back, the next step is reached by Next, never by address
   assert.equal(env.hash, '#/pp/2');
 });
 
-test('a step past where they have reached lands on their furthest step; an unknown area on the map', () => {
+test('an address ahead of where they are is pulled back to their screen; an unknown area is the map', () => {
   const env = page();
   begin(env);
   env.go('#/pp/9');
-  assert.equal(h1(env), 'Your why');
-  assert.equal(env.hash, '#/pp/1');
+  assert.deepEqual(where(env), ['#/pp/1', 'Your why']);
+  press(env);
+  tap(env, 'Not yet');
+  press(env);
+  env.go('#/pp/2/2');
+  assert.deepEqual(where(env), ['#/pp/2', 'Your why right now'], 'no podium before two reasons');
+  env.go('#/pp/3');
+  assert.equal(env.hash, '#/pp/2');
   env.go('#/zz/3');
-  assert.equal(h1(env), 'Hi Sam. Let’s light up your map.');
-  assert.equal(env.hash, '#/');
+  assert.deepEqual(where(env), ['#/', 'Hi Sam. Let’s light up your map.']);
 });
 
-test('Back at the first step, and Save and leave, return to the map', () => {
+test('× returns to the map and Carry on opens the same screen; there is no Back on the opening screen', () => {
   const env = page();
   begin(env);
-  env.go('#/pp/1');
-  tap(env, 'Back to map');
-  assert.equal(env.hash, '#/');
-  env.go('#/pp/1');
-  tap(env, 'Save and leave');
-  assert.equal(env.hash, '#/');
-  assert.match(env.main.textContent, /In progress/);
+  assert.equal(button(env.main, 'Back'), undefined);
+  press(env);
+  tap(env, 'Not yet');
+  fire(byClass(env.main, 'jr-s-x')[0], 'click');
+  assert.deepEqual(where(env), ['#/', 'Hi Sam. Let’s light up your map.']);
+  env.go(link(env.main, 'Carry on').getAttribute('href'));
+  assert.deepEqual(where(env), ['#/pp/1/2', 'Your why']);
+  assert.equal(button(env.main, 'Not yet').getAttribute('aria-pressed'), 'true');
 });
 
-function finish(env) {
-  env.go('#/pp/1');
-  for (const [key, label] of SAM) {
-    if (key === 'sentence') {
-      const box = all(env.main, (e) => e.id === 'jr-doWhat')[0];
-      box.value = 'help kids';
-      fire(box, 'input');
-      tap(env, 'Yes');
-    } else tap(env, label);
-    tap(env, byTag(env.main, 'button').some((b) => b.textContent === 'Finish') ? 'Finish' : 'Next');
-  }
-}
-
-test('Sam walks all nine steps: the finished screen, the keep card, and the map says 1 of 5', async () => {
+test('Sam walks the whole session: Earned, the keep card, and the map says 1 of 5 foundations done.', async () => {
   const env = page();
   begin(env);
-  finish(env);
+  walkSession(env);
   assert.equal(env.hash, '#/pp/done');
   assert.equal(h1(env), 'That’s your why, in your own words.');
-  assert.equal(byClass(env.main, 'jr-sentence')[0].textContent, 'To help kids for kids, so that I can help my family.');
+  assert.deepEqual(byClass(env.main, 'jr-mark').map((m) => m.textContent), [SENTENCE]);
   tap(env, 'Copy');
   await tick();
-  assert.deepEqual(env.copied, ['To help kids for kids, so that I can help my family.']);
+  assert.deepEqual(env.copied, [SENTENCE]);
   assert.equal(all(env.main, (e) => e.getAttribute('role') === 'status').some((e) => e.textContent === 'Copied'), true);
   env.go('#/');
   assert.equal(h1(env), 'Hi Sam. 1 of 5 foundations done.');
 });
 
-test('Go through it again starts the area at step 1 with the answers kept', () => {
+test('Go through it again opens the session’s opening screen with the answers kept', () => {
   const env = page();
   begin(env);
-  finish(env);
+  walkSession(env);
   tap(env, 'Go through it again');
-  assert.equal(env.hash, '#/pp/1');
-  assert.equal(byClass(env.main, 'jr-opt').find((b) => b.textContent === 'Not yet').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(where(env), ['#/pp/1', 'Your why']);
+  press(env);
+  assert.equal(button(env.main, 'Not yet').getAttribute('aria-pressed'), 'true');
 });
 
-test('a reload keeps the place: a second page on the same storage opens the same step', () => {
+test('a reload keeps the place: a second page on the same storage opens the same screen', () => {
   const storage = memory();
   const first = page({ storage });
   begin(first);
-  first.go('#/pp/1');
+  press(first);
   tap(first, 'Not yet');
-  tap(first, 'Next');
-  const second = page({ storage, hash: '#/pp/2' });
-  assert.equal(h1(second), 'Your why right now');
+  const second = page({ storage, hash: '#/pp' });
+  assert.deepEqual(where(second), ['#/pp/1/2', 'Your why']);
+  assert.equal(button(second.main, 'Not yet').getAttribute('aria-pressed'), 'true');
 });
 
 test('every screen but support itself has the Ask for support link, which remembers the area', () => {
   const env = page();
   assert.equal(link(env.main, 'Ask for support').getAttribute('href'), '#/support');
   begin(env);
-  env.go('#/pp/1');
+  assert.equal(link(env.main, 'Ask for support').getAttribute('href'), '#/support/pp');
+  assert.equal(byTag(env.main, 'a').filter((a) => a.textContent === 'Ask for support').length, 1, 'once, in the corner');
+  press(env);
   assert.equal(link(env.main, 'Ask for support').getAttribute('href'), '#/support/pp');
   env.go('#/support/pp');
   assert.equal(h1(env), 'You don’t have to do this alone');
@@ -206,27 +235,29 @@ test('Kim on the support sheet follows the server: off with no answer, sign in f
   assert.ok(link(ready.main, 'Call Kim'));
 });
 
-test('typing "I don’t know" in a step’s text box offers support from there', () => {
+test('typing "I don’t know" in the sentence’s box offers support from there', () => {
   const env = page();
   begin(env);
-  env.go('#/pp/1');
-  tap(env, 'Yes, I know it');
-  const box = byTag(env.main, 'textarea')[0];
+  walkSession(env, 8);
+  assert.equal(h1(env), 'Your purpose in a sentence');
+  const box = all(env.main, (e) => e.id === 'jr-doWhat')[0];
   box.value = 'idk';
   fire(box, 'blur');
   fire(byTag(byClass(env.main, 'jr-stuck')[0], 'button')[0], 'click');
   assert.equal(env.hash, '#/support/pp');
 });
 
-test('when the browser will not save, the map and each step say so once, and the area can still be finished', () => {
+test('when the browser will not save, the map and each session screen say so once, and the session can still be finished', () => {
   const storage = { getItem: () => null, setItem() { throw new Error('full'); }, removeItem() {} };
   const env = page({ storage });
   begin(env);
-  assert.equal(byClass(env.main, 'jr-warn')[0].textContent, 'Your answers can’t be saved on this phone right now.');
-  env.go('#/pp/1');
+  assert.deepEqual(byClass(env.main, 'jr-warn').map((w) => w.textContent), ['Your answers can’t be saved on this phone right now.']);
+  press(env);
   assert.equal(byClass(env.main, 'jr-warn').length, 1);
-  finish(env);
+  walkSession(env);
   assert.equal(env.hash, '#/pp/done');
+  env.go('#/');
+  assert.equal(byClass(env.main, 'jr-warn').length, 1);
 });
 
 test('17 and under: Not yet, and "I chose the wrong age" brings the welcome back', () => {
@@ -340,7 +371,7 @@ test('a new screen puts focus on its heading, except the first one of a visit', 
   assert.equal(env.doc.activeElement, null, 'opening the page does not move focus');
   begin(env);
   assert.equal(env.doc.activeElement, byTag(env.main, 'h1')[0]);
-  assert.equal(env.doc.activeElement.textContent, 'Hi Sam. Let’s light up your map.');
+  assert.equal(env.doc.activeElement.textContent, 'Your why');
   env.go('#/support');
   assert.equal(env.doc.activeElement.textContent, 'You don’t have to do this alone');
   env.go('#/');
@@ -351,7 +382,7 @@ test('a new screen puts focus on its heading, except the first one of a visit', 
 test('answers cleared on the More page (or in another tab) are gone when the map is shown again: nothing is written back', () => {
   const env = page();
   begin(env);
-  env.go('#/pp/1');
+  press(env);
   tap(env, 'Not yet');
   env.storage.data.delete(KEY);
   env.page.reload();   // what main.mjs does when the page comes back from the browser's memory, or storage changes
@@ -379,20 +410,120 @@ test('someone who said 17 and under gets the helplines from Ask for support, and
   assert.ok(!/Talk to Kim now|Talk to a person/.test(env.main.textContent));
 });
 
-test('a second tap that lands on the next step’s Next button within a moment does not skip that step', () => {
+test('a second tap that lands on the next screen’s Next within a moment does not skip that screen', () => {
   const env = page();
   begin(env);
-  env.go('#/pp/1');
+  press(env);
+  tap(env, 'Not yet');
+  press(env);
+  env.clock.hold = true;   // no time passes: the same double tap
+  // the reasons screen is made done already, as on a second walk through
+  env.page.store.dispatch({ type: 'answer', area: 'pp', key: 'reasons', value: ['Helping my family'] });
+  press(env);
+  assert.equal(env.hash, '#/pp/2', 'still on the reasons screen');
+  env.clock.hold = false;
+  press(env);
+  assert.equal(env.hash, '#/pp/3');
+});
+
+// The step screen, still used by the areas that are not sessions yet: proved on Values (these were proved on Purpose).
+test('the step screen, on Values: an answer updates the step in place, and the heading and the buttons are the same nodes', () => {
+  const env = page();
+  begin(env);
+  env.go('#/vl/1');
+  const heading = byTag(env.main, 'h1')[0], opts = byClass(env.main, 'jr-opt');
+  tap(env, 'Not yet');
+  assert.equal(byTag(env.main, 'h1')[0], heading);
+  assert.deepEqual(byClass(env.main, 'jr-opt'), opts);
+  assert.equal(opts.find((b) => b.textContent === 'Not yet').getAttribute('aria-pressed'), 'true');
+});
+
+test('the step screen, on Values: the phone’s Back button shows the earlier step with its answer kept', () => {
+  const env = page();
+  begin(env);
+  env.go('#/vl/1');
   tap(env, 'Not yet');
   tap(env, 'Next');
-  env.clock.hold = true;   // no time passes: the same double tap
-  // step 2 is made complete already, as on a second walk through
-  env.page.store.dispatch({ type: 'answer', area: 'pp', key: 'reasons', value: ['Helping my family'] });
+  assert.equal(env.hash, '#/vl/2');
+  env.go('#/vl/1');
+  assert.equal(h1(env), 'What we’re looking for');
+  assert.equal(byClass(env.main, 'jr-opt').find((b) => b.textContent === 'Not yet').getAttribute('aria-pressed'), 'true');
   tap(env, 'Next');
-  assert.equal(env.hash, '#/pp/2', 'still on step 2');
+  assert.equal(env.hash, '#/vl/2');
+});
+
+test('the step screen, on Values: Back at the first step, and Save and leave, return to the map', () => {
+  const env = page();
+  begin(env);
+  env.go('#/vl/1');
+  tap(env, 'Back to map');
+  assert.equal(env.hash, '#/');
+  env.go('#/vl/1');
+  tap(env, 'Save and leave');
+  assert.equal(env.hash, '#/');
+});
+
+test('the step screen, on Values: a second tap that lands on the next step’s Next within a moment does not skip that step', () => {
+  const env = page();
+  begin(env);
+  env.go('#/vl/1');
+  tap(env, 'Not yet');
+  tap(env, 'Next');
+  env.clock.hold = true;
+  env.page.store.dispatch({ type: 'answer', area: 'vl', key: 'peak', value: ['I helped someone'] });
+  tap(env, 'Next');
+  assert.equal(env.hash, '#/vl/2', 'still on step 2');
   env.clock.hold = false;
   tap(env, 'Next');
-  assert.equal(env.hash, '#/pp/3');
+  assert.equal(env.hash, '#/vl/3');
+});
+
+// ---------- plan 4: the Review Focus ----------
+test('a journey saved before screens, at Purpose step 6, opens that step on its first screen with every answer', () => {
+  const answers = { know: 'Not yet', reasons: ['Helping my family'], top: 'Helping my family', energy: ['Ideas'], drains: [], help: ['Kids'], comefor: ['Ideas'] };
+  const before = JSON.stringify({ v: 1, created: 1, profile: { name: 'Sam', age: '18 to 25' }, areas: { pp: { step: 5, hist: [0, 1, 2, 3, 4], started: true, done: false, doneAt: null, answers } } });
+  const env = page({ storage: memory({ [KEY]: before }), hash: '#/pp' });
+  assert.deepEqual(where(env), ['#/pp/6', 'What I’m noticing']);
+  assert.deepEqual(JSON.parse(env.storage.data.get(KEY)).areas.pp.answers, answers);
+});
+
+test('a saved podium screen with one reason left (changed in another tab) opens the reasons screen', () => {
+  const savedArea = { step: 1, hist: [0], started: true, done: false, doneAt: null, screen: 1, answers: { know: 'Not yet', reasons: ['Helping my family'] } };
+  const env = page({ storage: memory({ [KEY]: JSON.stringify({ v: 1, created: 1, profile: { name: 'Sam', age: '18 to 25' }, areas: { pp: savedArea } }) }), hash: '#/pp' });
+  assert.deepEqual(where(env), ['#/pp/2', 'Your why right now']);
+  assert.equal(button(env.main, 'Helping my family').getAttribute('aria-pressed'), 'true');
+});
+
+test('reading aloud stops when the screen changes, on ×, and when another screen is drawn', () => {
+  const said = [], stops = [];
+  const env = page({ extra: { speak: (words) => said.push(words), hush: () => stops.push(1) } });
+  begin(env);
+  tap(env, 'Read this to me');
+  assert.equal(said.length, 1);
+  assert.ok(said[0].startsWith('Your why\nToday we’re working on your purpose'), said[0]);
+  let n = stops.length;
+  press(env);
+  assert.ok(stops.length > n, 'Start stops the reading');
+  n = stops.length;
+  tap(env, 'Read this to me');
+  fire(byClass(env.main, 'jr-s-x')[0], 'click');
+  assert.ok(stops.length > n, '× stops it');
+  n = stops.length;
+  env.go('#/pp');
+  tap(env, 'Read this to me');
+  env.go('#/support/pp');
+  assert.ok(stops.length > n, 'another screen stops it');
+});
+
+test('Save as an image hands the sentence to env.saveImage, and says Saved to your downloads.', async () => {
+  const images = [];
+  const env = page({ extra: { saveImage: async (words) => { images.push(words); return true; } } });
+  begin(env);
+  walkSession(env);
+  tap(env, 'Save as an image');
+  await tick(); await tick();
+  assert.deepEqual(images, [SENTENCE]);
+  assert.ok(all(env.main, (e) => e.getAttribute('role') === 'status').some((e) => e.textContent === 'Saved to your downloads.'));
 });
 
 // ---------- plan 2 ----------
@@ -526,9 +657,13 @@ test('#/certificate before all five are done lands on the map; after, it shows t
   assert.equal(link(env.main, 'See your certificate').getAttribute('href'), '#/certificate');
 });
 
-test('the finished screen of an area goes on to the next foundation not yet done', () => {
+test('the finished screen of an area goes on to the next foundation not yet done, and Earned offers That’s enough for today beside it', () => {
   const env = page({ hash: '#/pp/done', storage: memory({ [KEY]: saved({ pp: lit({ sentence: 'To help.' }) }) }) });
-  assert.equal(link(env.main, 'Next: Values').getAttribute('href'), '#/vl');
+  assert.deepEqual(byTag(env.main, 'h2').map((h) => h.textContent), ['Next: Values']);
+  assert.equal(link(env.main, 'Start').getAttribute('href'), '#/vl');
+  tap(env, 'Copy');
+  env.go(link(env.main, 'That’s enough for today').getAttribute('href'));
+  assert.equal(env.hash, '#/');
   const last = page({ hash: '#/sx/done', storage: memory({ [KEY]: saved({ ...FOUR, gl: lit(GOALS_DONE) }) }) });
   assert.equal(byTag(last.main, 'a').some((a) => a.textContent.startsWith('Next:')), false);
 });

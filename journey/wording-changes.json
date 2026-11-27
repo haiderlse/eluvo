@@ -266,7 +266,7 @@
   {
     "id": "pp.done.earned",
     "was": "(her finished screen: Copy, Download, Next, Back to my map, Go through it again)",
-    "now": "Save as an image; and \"That’s enough for today\" beside the next area's Start",
+    "now": "Save as an image, beside Copy and Download; and \"That’s enough for today\" beside the next area's Start",
     "reason": "The end of a session (sessions design, sections 5 and 9): the purpose card can be saved as an image, and stopping is an equal choice to going on.",
     "date": "2026-11-27",
     "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"

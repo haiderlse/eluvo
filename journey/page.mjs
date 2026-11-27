@@ -10,13 +10,19 @@
 //   env.saveFile(name, data, type) -> Promise<boolean>   save a file to the person's downloads; false when it cannot
 //   env.fetchJson(path) -> Promise<object|null>   the server's answer, or null when there is none
 //   env.now()
+//   env.speak(text, done) / env.hush()   read words aloud with the phone's own voice, and stop (optional)
+//   env.saveImage(sentence) -> Promise<boolean>   the purpose card as a picture in their downloads (optional)
+// An area with sessions (Purpose) is drawn screen by screen by the session player; the others by the step screen.
 import { el, fill, firstTag } from './dom.mjs';
-import { areaOf, viewStep, tooYoung, contextOf, statusOf } from './engine.mjs';
+import { areaOf, viewStep, tooYoung, contextOf, statusOf, screenAt } from './engine.mjs';
 import { AREAS, DEFS, allLit } from './areas.mjs';
 import { createStore } from './store.mjs';
 import { parseRoute, formatRoute, settle } from './route.mjs';
+import { viewScreen } from './session.mjs';
 import { drawWelcome } from './screens/welcome.mjs';
 import { drawStep } from './screens/step.mjs';
+import { drawSession } from './screens/session.mjs';
+import { drawEarned } from './screens/earned.mjs';
 import { drawMap, UNSAVED } from './screens/map.mjs';
 import { drawDone } from './screens/done.mjs';
 import { drawSupport, kimState, soundsStuck, soundsHeavy } from './screens/support.mjs';
@@ -50,6 +56,7 @@ export function createPage(env) {
   const supportHref = (area) => formatRoute({ name: 'support', area: area || null });
 
   function frame(key, area, screen, withSupport = true) {
+    if (env.hush) env.hush();   // a new screen: nothing read aloud carries on over it
     shown = { key };
     fill(doc, main, el(doc, 'div', { class: 'app-pad jr-page' },
       withSupport ? el(doc, 'div', { class: 'jr-top' }, el(doc, 'a', { class: 'jr-support', attrs: { href: supportHref(area) } }, 'Ask for support')) : null,
@@ -60,7 +67,7 @@ export function createPage(env) {
     // first screen of a visit: opening a page must not move focus.
     const heading = visited ? firstTag(main, 'h1') : null;
     visited = true;
-    if (heading) heading.focus();
+    if (heading) heading.focus({ preventScroll: true });   // the page is already at its top
   }
 
   // A change that also moves the address: the screen is drawn once, by the move, not by the change before it (the
@@ -111,8 +118,63 @@ export function createPage(env) {
     };
   }
 
+  // A session's moves: by screen. Where they are afterwards is the next address: the screen they are on, or the
+  // finished area when that press finished it. An area gone through again stays lit (done) the whole way, so "done"
+  // alone does not say it was finished: finishing leaves them on the same step, with the same history, and the screen
+  // put back to its first, where every other move goes to a later screen or another step.
+  function sessionActions(areaId) {
+    const act = (type, extra = {}) => store.dispatch({ type, area: areaId, ...extra });
+    const place = () => {
+      const area = areaOf(store.get(), areaId);
+      return { name: 'step', area: areaId, step: area.step, screen: screenAt(DEFS[areaId].steps[area.step], area, ctx()) };
+    };
+    return {
+      answer: (key, value, at) => act('answer', at === undefined ? { key, value } : { key, value, at }),
+      next() {
+        if (heldBack(areaId)) return;
+        const before = store.get(), was = areaOf(before, areaId);
+        moving(() => act('next', { screens: true }));
+        if (store.get() === before) return;
+        const now = areaOf(store.get(), areaId);
+        const finished = now.done && now.step === was.step && now.hist.length === was.hist.length && (now.screen || 0) <= (was.screen || 0);
+        go(finished ? { name: 'done', area: areaId } : place());
+      },
+      back() {
+        if (heldBack(areaId)) return;
+        const before = store.get();
+        moving(() => act('back', { screens: true }));
+        go(store.get() === before ? { name: 'home' } : place());
+      },
+      leave: () => { if (!heldBack(areaId)) go({ name: 'home' }); },
+    };
+  }
+
+  function showScreen(route) {
+    const def = DEFS[route.area], id = route.area;
+    store.dispatch({ type: 'start', area: id });
+    store.dispatch({ type: 'goto', area: id, step: route.step, screen: route.screen });
+    const here = areaOf(store.get(), id);
+    // the phone's Back inside a step: an earlier screen of the step they are on
+    if (here.step === route.step && Number.isInteger(route.screen) && route.screen < screenAt(def.steps[here.step], here, ctx())) {
+      store.dispatch({ type: 'screen', area: id, to: route.screen });
+    }
+    const view = viewScreen(def, areaOf(store.get(), id), ctx());
+    const key = 'screen:' + view.stepId + ':' + view.screen;
+    if (shown && shown.key === key && shown.session) { shown.session.update(view); return; }
+    const session = drawSession(doc, view, sessionActions(id), {
+      stuck: soundsStuck, support: () => go(supportHref(id)), copy: copied, now: env.now, heavy: soundsHeavy,
+      gentle: (key2, text) => { openGently(id, key2, text); }, supportHref: supportHref(id),
+      ...(env.speak ? { speak: (words, done) => env.speak(words, done), hush: () => { if (env.hush) env.hush(); } } : {}),
+    });
+    const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });
+    frame(key, id, [warn, session.node], false);
+    shown.session = session;
+    session.focus();
+  }
+
   function showStep(route) {
     const def = DEFS[route.area];
+    if (Array.isArray(def.sessions) && def.sessions.length) { showScreen(route); return; }
     store.dispatch({ type: 'start', area: route.area });
     store.dispatch({ type: 'goto', area: route.area, step: route.step });
     const view = viewStep(def, areaOf(store.get(), route.area), ctx());
@@ -147,14 +209,29 @@ export function createPage(env) {
     shown.day = dayKey(view.now);
   }
 
+  // The purpose card as a picture, and what happened.
+  function saveImage(sentence) {
+    const saving = env.saveImage ? Promise.resolve().then(() => env.saveImage(sentence)) : Promise.resolve(false);
+    return saving.then((ok) => Boolean(ok), () => false).then((ok) => { said.textContent = ok ? 'Saved to your downloads.' : 'That picture couldn’t be saved here. Use Copy instead.'; return ok; });
+  }
+
   function showDone(route) {
     const def = DEFS[route.area];
     const onward = AREAS.find((a) => a.group === 'f' && a.built && statusOf(store.get(), a.id) !== 'done');
+    const restart = () => { moving(() => store.dispatch({ type: 'restart', area: route.area })); go({ name: 'step', area: route.area, step: 0 }); };
+    if (Array.isArray(def.sessions) && def.sessions.length) {
+      frame('done:' + route.area, route.area, drawEarned(doc, def, areaOf(store.get(), route.area), ctx(), {
+        copy: copied, restart, saveImage: env.saveImage ? saveImage : null,
+        download: (name, text) => saveFile(name, text, 'text/plain;charset=utf-8'),
+        next: onward ? { id: onward.id, name: onward.name, blurb: onward.blurb } : null,
+      }));
+      return;
+    }
     frame('done:' + route.area, route.area, drawDone(doc, def, areaOf(store.get(), route.area), ctx(), {
       copy: copied,
       download: (name, text) => saveFile(name, text, 'text/plain;charset=utf-8'),
       next: onward ? { id: onward.id, name: onward.name } : null,
-      restart() { moving(() => store.dispatch({ type: 'restart', area: route.area })); go({ name: 'step', area: route.area, step: 0 }); },
+      restart,
     }));
   }
 
@@ -188,7 +265,7 @@ export function createPage(env) {
   function draw() {
     const journey = store.get();
     const asked = parseRoute(env.getHash());
-    const route = settle(asked, journey, DEFS);
+    const route = settle(asked, journey, DEFS, env.now());
     const address = formatRoute(route);
     if (route.name !== 'support') gentle = null;
     if (env.getHash() !== address) env.replace(address);
@@ -202,7 +279,8 @@ export function createPage(env) {
     }
     else if (route.name === 'welcome') {
       frame('welcome', null, drawWelcome(doc, journey, {
-        start: (name, age) => store.dispatch({ type: 'profile', name, age }),
+        // straight into Purpose's first screen (the sessions design, section 10); Later there returns to the map
+        start: (name, age) => { moving(() => store.dispatch({ type: 'profile', name, age })); go({ name: 'step', area: 'pp', step: null }); },
         wrongAge: () => store.dispatch({ type: 'profile', name: journey.profile.name, age: '' }),
       }));
     } else if (route.name === 'certificate') frame('certificate', null, drawCertificate(doc, journey, { print: () => { if (env.print) env.print(); } }));

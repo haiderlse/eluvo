@@ -1,10 +1,73 @@
 // The map page's own script: hands the browser to journey/page.mjs. Nothing else lives here.
 import { createPage } from './page.mjs';
+import { CARD, cardPlan } from './card.mjs';
 
 const win = window, doc = document;
 const base = typeof win.ELUVO_API === 'string' && win.location.protocol !== 'file:' ? win.ELUVO_API.replace(/\/+$/, '') : null;
 let storage = null;
 try { storage = win.localStorage; } catch (e) { storage = null; }
+
+// a file handed to the browser's own downloads, through a link that is pressed for the person and then taken away
+const saveFile = (name, data, type) => new Promise((resolve) => {
+  try {
+    const url = win.URL.createObjectURL(new win.Blob([data], { type }));
+    const link = doc.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', name);
+    link.hidden = true;
+    doc.body.appendChild(link);
+    link.click();
+    doc.body.removeChild(link);
+    win.setTimeout(() => win.URL.revokeObjectURL(url), 60000);
+    resolve(true);
+  } catch (e) { resolve(false); }
+});
+
+// "Read this to me" (the sessions design, section 12): the phone's own voice, Australian English when it has one.
+const synth = win.speechSynthesis && typeof win.SpeechSynthesisUtterance === 'function' ? win.speechSynthesis : null;
+function speak(text, done) {
+  synth.cancel();
+  const say = new win.SpeechSynthesisUtterance(text);
+  const voice = synth.getVoices().find((v) => /^en-AU/i.test(v.lang)) || null;
+  if (voice) say.voice = voice;
+  say.lang = voice ? voice.lang : 'en-AU';
+  const end = () => { if (done) done(); };
+  say.onend = end;
+  say.onerror = end;
+  synth.speak(say);
+}
+
+// The purpose card as a picture: their sentence on yellow bands, in Look C's colours (journey/card.mjs lays it out).
+async function saveImage(sentence) {
+  try {
+    if (doc.fonts && doc.fonts.load) await doc.fonts.load('800 88px "Bricolage Grotesque"');
+    const canvas = doc.createElement('canvas');
+    canvas.width = CARD.width;
+    canvas.height = CARD.height;
+    const c = canvas.getContext('2d');
+    const font = (weight, size) => weight + ' ' + size + 'px "Bricolage Grotesque", "Segoe UI", sans-serif';
+    const plan = cardPlan(sentence, (t, size) => { c.font = font(800, size); return c.measureText(t).width; });
+    c.fillStyle = '#FFFFFF';
+    c.fillRect(0, 0, CARD.width, CARD.height);
+    c.textBaseline = 'top';
+    c.fillStyle = '#2B3BFF';
+    c.font = font(800, 56);
+    c.fillText('eluvo', CARD.margin, CARD.margin);
+    c.fillStyle = '#4A4A68';
+    c.font = font(600, 36);
+    c.fillText('My why, in my own words', CARD.margin, 300);
+    const height = Math.round(plan.size * 1.18), band = plan.size * 1.08;
+    c.font = font(800, plan.size);
+    for (const l of plan.lines) {
+      c.fillStyle = '#FFE45E';
+      c.fillRect(l.x - 12, l.y + (height - band) / 2, l.width + 24, band);
+      c.fillStyle = '#16133A';
+      c.fillText(l.text, l.x, l.y + (height - plan.size) / 2);
+    }
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    return blob ? saveFile('Eluvo-my-why.png', blob, 'image/png') : false;
+  } catch (e) { return false; }
+}
 
 const mainEl = doc.getElementById('main');
 const page = createPage({
@@ -16,24 +79,14 @@ const page = createPage({
   replace: (hash) => win.history.replaceState(null, '', hash),
   setTitle: (text) => { if (win.EluvoApp) win.EluvoApp.setTitle(text); doc.title = text + ' · Eluvo'; },
   // the shell's <main> is what scrolls (app.css); the window too, for a browser where it is the page
-  scrollTop: () => { mainEl.scrollTop = 0; win.scrollTo(0, 0); },
+  // at once, not smoothly: a smooth scroll still under way would be stopped part way by focus moving to the new heading
+  scrollTop: () => { if (mainEl.scrollTo) mainEl.scrollTo({ top: 0, behavior: 'instant' }); else mainEl.scrollTop = 0; win.scrollTo(0, 0); },
   copy: (text) => win.navigator.clipboard.writeText(text),
   print: () => win.print(),
-  // a file handed to the browser's own downloads, through a link that is pressed for the person and then taken away
-  saveFile: (name, data, type) => new Promise((resolve) => {
-    try {
-      const url = win.URL.createObjectURL(new win.Blob([data], { type }));
-      const link = doc.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', name);
-      link.hidden = true;
-      doc.body.appendChild(link);
-      link.click();
-      doc.body.removeChild(link);
-      win.setTimeout(() => win.URL.revokeObjectURL(url), 60000);
-      resolve(true);
-    } catch (e) { resolve(false); }
-  }),
+  saveFile,
+  speak: synth ? speak : undefined,
+  hush: synth ? () => synth.cancel() : undefined,
+  saveImage,
   fetchJson: (path) => (base === null ? Promise.resolve(null)
     : win.fetch(base + path, { cache: 'no-store', credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
   now: () => Date.now(),
