@@ -11,6 +11,32 @@ page contacts another site when it opens. The journey's answers never leave the 
 decide: what the public sees for Kim, her agreement to the new wording, where the coach and provider forms
 should send, the pilot, and a privacy check. After that, the push is yours.
 
+## Launch checklist
+
+The engineering side is done; the rest needs a person. Each open item names who does it, and links what is ready for
+them.
+
+- [x] Every page passes the automated accessibility audit (Lighthouse, phone): 100 on every page and on each session screen checked.
+- [x] It works in all three browser engines:
+  - Chromium (Chrome, Android): every release check passes.
+  - WebKit (Safari, iPhone), as a touch phone: every check passes.
+  - Firefox 159: every check passes.
+  - Reloading with no connection can only be tested in Chromium. In WebKit and Firefox the check confirms instead that the installed app keeps the map and its fonts.
+- [x] It is fast on a slow phone connection: the map's largest paint is about 1.8 s, the other pages about 1 s.
+- [x] No page contacts another site when it opens. The fonts are Eluvo's own.
+- [x] It works offline once installed, fonts included.
+- [x] A missing address shows Eluvo's own page.
+- [x] On the static site, the call page explains that Kim isn't switched on instead of blaming the visitor's connection.
+- [x] The help lines are checked against official sources (27 November 2026).
+- [x] There is a release check to run before each push: `tools/e2e/journey.e2e.mjs`.
+- [ ] **You:** decide what the public sees for Kim (decision 1). Leaving it as it is now is a valid choice.
+- [ ] **You:** decide where the coach waitlist and pilot request send (decision 7).
+- [ ] **Her:** agree the 40 new or changed lines. The sheet is `docs/journey/wording-to-agree.md`.
+- [ ] **You and an adviser:** the privacy notice. The draft is `docs/launch/privacy-notice-draft.md`.
+- [ ] **You:** try it on a real Android phone and an iPhone: listen to "Read this to me", use "Save as an image", and double-tap Next.
+- [ ] **You:** the pilot with five young people, if you want it before launch. The guide is `docs/journey/testing/2026-11-27-pilot-test-guide.md`.
+- [ ] **You:** merge into `main` and push. GitHub Pages then publishes it.
+
 ## What would launch
 
 - **On GitHub Pages (a static site):** the map, with Purpose as a guided session and the other areas as before;
@@ -23,14 +49,15 @@ should send, the pilot, and a privacy check. After that, the push is yours.
 
 | Check | Result |
 |---|---|
-| Automated tests | 1,590 of 1,590 pass |
-| Browser checks before a release (`node tools/e2e/journey.e2e.mjs`) | 33 of 33 pass: Sam's whole session, double taps on Next and Finish, the phone's Back and Forward, keyboard focus never hidden under the foot, the foot at the bottom at two phone sizes, the help sheet by keyboard, no page contacting another site, and the installed app opening offline with its fonts |
+| Automated tests | 1,591 of 1,591 pass |
+| Browser checks before a release (`node tools/e2e/journey.e2e.mjs`) | Every check passes: Sam's whole session, double taps on Next and Finish, the phone's Back and Forward, keyboard focus never hidden under the foot, the foot at the bottom at two phone sizes, the help sheet by keyboard, no page contacting another site, and the installed app opening offline with its fonts |
+| Browser engines (`E2E_BROWSER=chromium`, `webkit` or `firefox`) | Chromium 153: every check passes. WebKit 27.2 (Safari's engine, as on an iPhone), run as a touch phone: every check passes. Firefox 159: every check passes. Playwright can emulate a reload with no connection only in Chromium; in WebKit and Firefox the installed copy is checked instead |
 | Lighthouse, phone (accessibility) | 100 on every page: map, welcome, More, Professionals, Providers, About, the call page, Talk to a person, offline. Also 100 on the session's reasons and sentence screens, on its end screen and on the finished map |
 | Lighthouse (best practices) | 100 on every page |
 | Lighthouse (SEO) | 90 to 100. The only point lost on any page is the "More" tab's one-word link, which stays: it is a tab name |
 | Speed on a slow phone connection (slow 4G, a 4× slower phone CPU, served like GitHub Pages: HTTP/2, compressed) | Map: largest paint about 1.8 s (good is under 2.5 s). The other pages take about 1 s |
 | Layout shift | None on the map, More, About or Professionals. The call page on the Eluvo server shifts 0.17 when its invitation box appears; to be fixed with the decision about Kim |
-| Help lines | Checked against official sources: Lifeline 13 11 14 (24/7), Kids Helpline 1800 55 1800 (24/7, ages 5 to 25), eheadspace 1800 650 890 (ages 12 to 25, 3pm to 10pm, not a crisis service), 000 |
+| Help lines | Checked against official sources: Lifeline 13 11 14 (24/7), Kids Helpline 1800 55 1800 (24/7, ages 5 to 25), eheadspace 1800 650 890 (ages 12 to 25, 3pm to 10pm local time, not a crisis service), 000. The lists on More and the call page now give headspace's ages and hours |
 | Other areas (the older step screen) at 360 × 640 | Values, Goals, Strengths and Stretches walked step by step: 27 steps, nothing too wide, no tap target under 44 px, no page errors |
 | Privacy | No page contacts another site when it opens; the fonts are now served by Eluvo, not Google. The journey's answers stay in the phone's browser. Under-18s see "Not yet, but soon", with a careers adviser and Kids Helpline. No secrets are in the repository |
 | Offline | The installed app opens with no connection, fonts included. A new release replaces the old copy at once |
@@ -51,6 +78,11 @@ should send, the pilot, and a privacy check. After that, the push is yours.
   seconds (`08a37ad`).
 - **Release checks:** the browser checks are now a script to run before each release (`39c46e9`). The README was
   corrected: the installed app starts on the map.
+- **headspace's ages and hours:** the help lists on More and the call page now say "ages 12 to 25, 3pm to 10pm" (`4358bf1`).
+- **The browser checks in three engines:** Chromium, WebKit (Safari's engine, as an iPhone) and Firefox, with a fresh browser
+  for each check, and `E2E_ONLY` to run a few (`30d0b47`).
+- **Ready for her and the adviser:** the wording sheet (`docs/journey/wording-to-agree.md`, written by
+  `node tools/wording-sheet.mjs`) and a draft public privacy notice (`docs/launch/privacy-notice-draft.md`).
 - **Tried and dropped:** preloading the journey's modules. Measured over HTTP/2 with compression it made no
   difference (about 1.8 s with and without), so it was not kept.
 
@@ -93,8 +125,9 @@ should send, the pilot, and a privacy check. After that, the push is yours.
    - an email address (the simplest: a mail link, nothing to host; a few minutes' work once you give the address);
    - a form service (a third party, to be named in the privacy notice);
    - the Eluvo server (needs hosting).
-8. **eheadspace.** The help lists call it "headspace" and give no hours. It is open 3pm to 10pm and is not a crisis
-   line. The list on the support screen is her wording; the list on More is yours.
+8. **eheadspace on the support screen.** The lists on More and the call page now give its ages and hours. The
+   support screen's list is her wording ("headspace", with no hours), so it waits for her. It is open 3pm to 10pm and
+   is not a crisis line.
 
 ## Soon after launch
 

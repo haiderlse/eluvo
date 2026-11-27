@@ -58,7 +58,7 @@ The setup, settings, privacy rules, how to show it to someone else, and what has
 - `providers.html` – pitch page for employment providers and universities, with an example cohort dashboard (under More).
 - `brand-guide.html` – brand guide v2: logo, colours, type, tagline, voice.
 - `fonts/` – the site's own fonts (Bricolage Grotesque, Outfit, Figtree, under the SIL Open Font License): no page asks another site for them, and the installed app keeps them offline.
-- `tools/e2e/journey.e2e.mjs` – browser checks to run before a release, with the site running and Playwright installed: `node tools/e2e/journey.e2e.mjs [address]`. They walk the Purpose session as a young person would (real taps, double taps, Back and Forward, the keyboard, two phone sizes, the service worker offline) and exit 1 if anything fails.
+- `tools/e2e/journey.e2e.mjs` – browser checks to run before a release, with the site running and Playwright installed: `node tools/e2e/journey.e2e.mjs [address]`. They walk the Purpose session as a young person would (real taps, double taps, Back and Forward, the keyboard, two phone sizes, the service worker offline) and exit 1 if anything fails. `E2E_BROWSER=webkit` (Safari's engine) or `firefox` picks the browser; `E2E_PHONE=1` makes it a touch phone.
 - `logo/` – logo SVGs (full, reversed, symbol). `kim.jpg` and `kim-avatar.jpg` are the coach photos. `og.png` is the link-preview image.
 
 Kim Ali is the human coach and co-founder; her profile on the Professionals tab is real.
