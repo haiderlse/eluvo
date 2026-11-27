@@ -1,0 +1,467 @@
+# Wording for her to agree
+
+Every line of Eluvo that is not in her trial word for word, or that changed from it: 40 in all, from
+`journey/wording-changes.json`. Each one shows what it was (nothing when the line is new), what it is now, and why.
+Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run it again when the record changes.
+
+## The welcome
+
+### welcome.eyebrow
+
+- **Was:** “Trial version”
+- **Now:** (taken out)
+- **Why:** The app is not the trial.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### welcome.saved
+
+- **Was:** “This is a trial. Your answers are saved privately for you. If you’re signed in to Claude they follow you between devices; otherwise they stay in this browser.”
+- **Now:** “Your answers stay on this phone until you sign in.”
+- **Why:** Answers are kept in this browser, not by Claude; says so in one line (design section 5).
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### welcome.kim
+
+- **Was:** (a new line)
+- **Now:** “Talk to Kim”
+- **Why:** The welcome offers two ways in (design section 5).
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### welcome.ages
+
+- **Was:** “40 and over”
+- **Now:** “41 and over”
+- **Why:** The trial's ages overlap ("26 to 40", "40 and over"); the data dictionary's are used (design open decision 10).
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### welcome.notyet.call
+
+- **Was:** (a new line)
+- **Now:** “Call Kids Helpline 1800 55 1800”
+- **Why:** A tap-to-call link under her sentence, which already gives the number.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## The map
+
+### map.tag.soon
+
+- **Was:** “Locked”
+- **Now:** “Coming next”
+- **Why:** The Roadmap areas are not locked (design section 5); areas not built yet say so.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### map.unsaved
+
+- **Was:** (a new line)
+- **Now:** “Your answers can’t be saved on this phone right now.”
+- **Why:** Shown only when the browser refuses to save.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### map.checkin
+
+- **Was:** (a new line)
+- **Now:** “Check-in / Time to check in on your goals. / See my goals / Later”
+- **Why:** New. Her Goals area says "I’ll check in in a week" and her trial never does. The map shows this card from the day they chose; "Later" puts it off a week.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### map.thisweek
+
+- **Was:** (a new line)
+- **Now:** “This week / (n) of (x) searches • (m) of (y) applications / Open my tracker / Check in”
+- **Why:** New. Design section 5: the Roadmap's weekly check-in is what brings a person back, shown on the map as "This week", with no streaks, points or guilt. While it shows, the goals check-in card does not: one reminder at a time.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### map.why
+
+- **Was:** (a new line)
+- **Now:** “Your why, in your words”
+- **Why:** The map shows their purpose sentence under its heading once they have one, in their words (Look C, chosen 2026-11-27).
+- **Agreed so far:** owner (sessions design approved 2026-11-26); pending the author, 2026-11-27
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## Purpose
+
+### pp.noticing.say
+
+- **Was:** “(an empty line when every answer was "I’m not sure")”
+- **Now:** “(no line)”
+- **Why:** An empty speech bubble is a visible fault.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### pp.reasons.podium
+
+- **Was:** (a new line)
+- **Now:** “Matters most”
+- **Why:** Purpose's "which matters most" is drawn as a podium (sessions design, section 9): the one picked rises to the top and is labelled.
+- **Agreed so far:** owner (sessions design approved 2026-11-26); pending the author, 2026-11-27
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### pp.sentence.help
+
+- **Was:** “(her three examples, under a disclosure headed "Examples" below the boxes)”
+- **Now:** “(the same three examples, under "Examples", in a sheet opened by "Help me word it")”
+- **Why:** Build it keeps the sentence screen to the sentence and its boxes; her examples are one tap away under Help me word it (sessions design, section 6). No wording changed.
+- **Agreed so far:** owner (sessions design approved 2026-11-26); pending the author, 2026-11-27
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### pp.done.earned
+
+- **Was:** “(her finished screen: Copy, Download, Next, Back to my map, Go through it again)”
+- **Now:** “Save as an image, beside Copy and Download; and "That’s enough for today" beside the next area's Start”
+- **Why:** The end of a session (sessions design, sections 5 and 9): the purpose card can be saved as an image, and stopping is an equal choice to going on.
+- **Agreed so far:** owner (sessions design approved 2026-11-26); pending the author, 2026-11-27
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### pp.session.card
+
+- **Was:** (a new line)
+- **Now:** “Your why · About 12 minutes. You’ll leave with your purpose in one sentence. · Start / Carry on where you left off. Your answers are kept. · Carry on”
+- **Why:** The home card for the next session: its name, its minutes and what they will leave with (sessions design, section 5).
+- **Agreed so far:** owner (sessions design approved 2026-11-26); pending the author, 2026-11-27
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### pp.session.start
+
+- **Was:** (a new line)
+- **Now:** “About 12 minutes; You’ll leave with your purpose in one sentence.; Eluvo guide; In this session; Start; Later”
+- **Why:** The opening screen of the Purpose session (sessions design, sections 5 and 9): its minutes, what they will leave with, the guide's words under "Eluvo guide" (open 5 of the approved design), the steps it holds, and Start or Later.
+- **Agreed so far:** owner (sessions design approved 2026-11-26); pending the author, 2026-11-27
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### pp.session.frame
+
+- **Was:** (a new line)
+- **Now:** “Leave. Your answers are kept. (what the × says to a screen reader); Stop reading (Read this to me, while it reads)”
+- **Why:** The session's top row (sessions design, sections 5 and 12): the × leaves and keeps their answers; Read this to me becomes Stop reading while it reads. Found missing by plan 4's final review.
+- **Agreed so far:** owner (sessions design approved 2026-11-26); pending the author, 2026-11-27
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### pp.done.image
+
+- **Was:** (a new line)
+- **Now:** “My why, in my own words (the heading on the saved picture); That picture couldn’t be saved here. Use Copy instead.”
+- **Why:** Save as an image (sessions design, sections 9 and 11): the picture's heading above their sentence, and her line for a file that could not be saved (“That file couldn’t be saved here. Use Copy instead.”) said of the picture. Found missing by plan 4's final review.
+- **Agreed so far:** owner (sessions design approved 2026-11-26); pending the author, 2026-11-27
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### pp.session.novoice
+
+- **Was:** (a new line)
+- **Now:** “This phone has no voice to read with. You can add one in its settings.”
+- **Why:** Read this to me reads only with the phone's own voice (sessions design, section 12); when the phone has none, this line says why nothing was read instead of the button going back without a word (plan 4's second review).
+- **Agreed so far:** owner (sessions design approved 2026-11-26); pending the author, 2026-11-27
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## Values
+
+### vl.all.open
+
+- **Was:** “Tap to open”
+- **Now:** (taken out)
+- **Why:** Each group of values is a native disclosure, which shows its own open marker and is named for screen readers; the guide's line above already says "Tap a group to open it". Each group's heading shows how many are picked in it instead.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## Goals
+
+### gl.done.line.ready
+
+- **Was:** “I’ll check in i’ll come back when I’m ready. Your goals become your Roadmap later.”
+- **Now:** “Come back when you’re ready. Your goals become your Roadmap later.”
+- **Why:** Her closing line is built as "I’ll check in " + the check-in choice in lower case, which reads as nonsense for the last choice.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### gl.date
+
+- **Was:** “(today plus three calendar months, which can run past a month's end: 30 November gives 2 March)”
+- **Now:** “(the same day three months on, or that month's last day: 30 November gives 28 February)”
+- **Why:** No wording changed. A ruling on how her date is worked out, recorded here so she can see it.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## Strengths and skills
+
+### st.cs.hint
+
+- **Was:** “Hover or long-press for what each C means: Calm (staying steady when things get busy); Curiosity (wanting to learn and asking questions); …”
+- **Now:** (taken out)
+- **Why:** A phone has no hover, and a long press does something else. Each C's meaning is shown under its name instead, in her own words for it.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## Stretches
+
+### sx.voice.others
+
+- **Was:** “Your other voices: . We’ll work with one at a time, starting with this one.”
+- **Now:** “We’ll work with one at a time, starting with this one.”
+- **Why:** With no other voices her line prints an empty list. With other voices it reads as she wrote it.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### sx.support.gentle
+
+- **Was:** (a new line)
+- **Now:** “Thanks for telling us. That sounds like a lot to carry. This part stays with work and study, so here are people who can help with the rest.”
+- **Why:** New. When a listed word (abuse, assault, rape, trauma, self-harm, suicide, overdose, bingeing, numb and their forms) is typed in one of Stretches' two text boxes, Ask for support opens by itself with this line first (design section 6). The line and the word list are not hers: both need her and the person who reviews Stretches (design open decision 7) before release.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### sx.consent.gate
+
+- **Was:** (a new line)
+- **Now:** “This part needs your yes first. Go to the question.”
+- **Why:** New. A later screen of Stretches opened by its address before the yes is given (after "Not now") shows only this link back to her first screen, so nothing in the area is reached without consent.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## Roadmap
+
+### rm.unlocked
+
+- **Was:** “Trial mode: in the real version, the Roadmap opens once all five foundations are done.”
+- **Now:** “Best after your foundations. You can start here, and it gets better as you finish them.”
+- **Why:** The Roadmap is not locked (design section 5, open decision 4): her testers never met the lock, and a locked door the day before an interview is the worst moment to fail someone. Shown only while a foundation is still to do.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### rm.resume.summary
+
+- **Was:** “Motivated and reliable young person with experience in , looking for casual or part-time work as a team member.”
+- **Now:** “Motivated and reliable young person, looking for casual or part-time work as a team member.”
+- **Why:** With no skills ticked yet her starting summary names an empty list. "with experience in …" is left out until there is a skill to name; with skills it reads as she wrote it.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### rm.resume.contact
+
+- **Was:** (a new line)
+- **Now:** “These details stay on this phone.”
+- **Why:** New, beside the resume's contact fields (design section 7, open decision 9): a signed-out person may type their name, phone, email and suburb, and is told where they are kept.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### rm.resume.labels
+
+- **Was:** “(the skills and strengths chips, and the referees choice, had no label of their own)”
+- **Now:** “Core skills / Professional strengths / Referees (heard by a screen reader, not shown)”
+- **Why:** Each group of buttons needs a name for a screen reader; her own section titles are used.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### rm.linkedin.headline
+
+- **Was:** “Customer service | Looking for casual  work  /  … | Looking for casual i’m not sure work”
+- **Now:** “Customer service | Looking for casual work”
+- **Why:** With no industry picked her headline has a double space, and with "I’m not sure" it prints those words as the industry. The industry is left out when there is none to name. With an industry it reads as she wrote it.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### rm.linkedin.about
+
+- **Was:** “What drives me: i want to help customers… / I’m looking for undefined roles where I can learn and grow.”
+- **Now:** “What drives me: I want to help customers… / I’m looking for entry-level roles where I can learn and grow.”
+- **Why:** Her code lower-cases the first letter of "I want to", and with no role picked prints "undefined" (an empty list is not missing, so her "entry-level" is never reached). Both are fixed; nothing else in the About changes.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### rm.tracker.full
+
+- **Was:** (a new line)
+- **Now:** “Remove a job you’ve finished with to add another.”
+- **Why:** New. The tracker holds up to 100 jobs; at 100 a new one is not added and this line says why. Her trial has no limit.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### rm.followup.date
+
+- **Was:** “…on 18/11/2026 and wanted to check in.”
+- **Now:** “…on 18 November 2026 and wanted to check in.”
+- **Why:** Her follow-up message writes the date in the phone's short form, which differs between phones. It is written out in full.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### rm.tracker.checklist
+
+- **Was:** “(four tick boxes)”
+- **Now:** “(the same four lines as buttons that stay pressed)”
+- **Why:** No wording changed: her checklist is drawn with the same pressed-button control as the fit check above it, which has a larger tap target.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## The end of an area
+
+### done.copy
+
+- **Was:** (a new line)
+- **Now:** “Copy”
+- **Why:** Her document says every keep card can be copied.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### done.next
+
+- **Was:** (a new line)
+- **Now:** “Next: (the next foundation's name)”
+- **Why:** New. After a foundation is finished, a button goes straight on to the first foundation not yet done; her trial returns to the map each time.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### done.download
+
+- **Was:** (a new line)
+- **Now:** “Download / Saved to your downloads.”
+- **Why:** New. Every keep card can be saved as a text file as well as copied (design section 5). When it cannot be saved the page uses her own line: "That file couldn’t be saved here. Use Copy instead."
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## The certificate
+
+### certificate.all
+
+- **Was:** (a new line)
+- **Now:** “Foundations certificate / (name) / has lit up all five foundations of their Eluvo map: / (the five area names) / (the date the last was finished) / Kept on this phone. Eluvo has not checked it. / Print or save / Back to my map; and on the map: Certificate / Your foundations are lit up. / See your certificate”
+- **Why:** New. Her document names a Foundations certificate and her trial has none. It shows none of the person's answers, because it is made to be shown to an employer. The "not checked" line stays until the server records the certificate (a later plan).
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## Across the app
+
+### trial.tools
+
+- **Was:** “Trial tools / Trial mode / Fill in example answers (Sam) / Start again”
+- **Now:** “(not shown)”
+- **Why:** Testing aids; the owner and admins get them in a later plan. "Clear my answers from this phone" is under More.
+- **Agreed so far:** owner (design approved 2026-11-25); pending the author, 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
