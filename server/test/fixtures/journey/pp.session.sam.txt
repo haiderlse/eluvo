@@ -1,5 +1,5 @@
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 Purpose
 Your why
@@ -22,7 +22,7 @@ Test it in real life
 [Start]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 Your why
 Do you already know why you want to work?
@@ -34,7 +34,7 @@ Do you already know why you want to work?
 [Next]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 Your why right now
 What are your reasons for wanting work right now? Pick as many as are true. Then tell me which matters most.
@@ -56,7 +56,7 @@ Something else:
 [Next]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 Your why right now
 Which matters most right now?
@@ -66,7 +66,7 @@ Which matters most right now?
 [Next]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 What gives you energy
 Think about times you lost track of time because you were into something. What were you doing? Pick up to three. One is fine.
@@ -91,7 +91,7 @@ Something else:
 [Next]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 What gives you energy
 Anything that drains you every time? (optional)
@@ -111,7 +111,7 @@ Anything that drains you every time? (optional)
 [Next]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 Who you’d like to help
 Most work helps someone. If you could make things a bit better for someone, who would it be? Up to three.
@@ -137,7 +137,7 @@ Something else:
 [Next]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 What people come to you for
 What do friends or family come to you for? Up to three.
@@ -162,7 +162,7 @@ Something else:
 [Next]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 What I’m noticing
 Here’s what I’m noticing, Sam.
@@ -175,7 +175,7 @@ Does that sound like you?
 [Next]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 Your purpose in a sentence
 Now let’s put it into one sentence about why you want to work right now. A simple shape works well: To [do what] for [whom], so that [your why]. It’s a draft, not a promise.
@@ -201,7 +201,7 @@ So that… (your why, from your top reason): I can pay my own way
 [Next]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 Your purpose in a sentence
 Read it back. Is it yours? Does it give you energy? Would it help you choose between two jobs?
@@ -212,7 +212,7 @@ Read it back. Is it yours? Does it give you energy? Would it help you choose bet
 [Next]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 What spoke up
 Writing something like that can stir up a voice in your head. Did one speak up just now?
@@ -230,7 +230,7 @@ Noticing which voice shows up now helps with the stretches part later.
 [Next]
 ---
 [Leave. Your answers are kept.]
-[ ] Read this to me
+[Read this to me]
 [Ask for support]
 Test it in real life
 Your why gets clearer from doing, not only thinking. Want to try one small thing in the next week? It’s optional.

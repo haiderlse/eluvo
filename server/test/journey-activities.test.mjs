@@ -1,7 +1,7 @@
 // The session's activities (journey/activities/*.mjs): one screen pattern each, drawn from a screen's view.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fakeDocument, all, byClass, byTag, fire } from './helpers/fake-dom.mjs';
+import { fakeDocument, all, byClass, byTag, fire, tapIn } from './helpers/fake-dom.mjs';
 import { SAM, NOT_SURE, begun, view, answer, onward, sessionWalk } from './helpers/session-walk.mjs';
 import { ACTIVITIES } from '../../journey/activities/index.mjs';
 import { ACTIVITY_NAMES } from '../../journey/session.mjs';
@@ -214,4 +214,23 @@ test('watch: a screen reader hears each name once: nothing is labelled with word
   const d = draw(view(begun()));
   const twice = all(d.node, (e) => Boolean(e.getAttribute('aria-label')) && e.textContent.includes(e.getAttribute('aria-label')));
   assert.deepEqual(twice.map((e) => e.getAttribute('aria-label')), []);
+});
+
+// Plan 4's final review: a click on the sheet's text took focus off it, to the page behind; then Tab left the sheet and
+// Escape did nothing. The sheet itself takes focus (a click on its text lands it there), and keys pressed there reach it.
+test('build: the sheet itself can hold focus, so after a click on its text Escape still closes it and Tab stays in it', () => {
+  const d = draw(view(atSentence()));
+  const help = button(d.node, 'Help me word it');
+  d.doc.activeElement = help;
+  fire(help, 'click');
+  const sheet = byClass(d.node, 'jr-drawer-sheet')[0];
+  assert.equal(sheet.getAttribute('tabindex'), '-1', 'a click on its text puts focus on the sheet, not the page behind');
+  d.doc.activeElement = sheet;
+  const tab = tapIn(d.node, sheet, 'keydown', { key: 'Tab' });
+  assert.equal(tab.defaultPrevented, true);
+  assert.equal(d.doc.activeElement, button(sheet, 'Close'), 'Tab stays in the sheet');
+  d.doc.activeElement = sheet;
+  tapIn(d.node, sheet, 'keydown', { key: 'Escape' });
+  assert.equal(byClass(d.node, 'jr-drawer').length, 0, 'Escape closes it');
+  assert.equal(d.doc.activeElement, help);
 });

@@ -11,7 +11,8 @@ export function openDrawer(doc, host, { title, body, onClose }) {
   const id = 'jr-drawer-title-' + (made += 1);
   let open = true;
   const close = el(doc, 'button', { class: 'app-btn app-btn-plum jr-drawer-close', attrs: { type: 'button' }, on: { click: () => shut() } }, 'Close');
-  const sheet = el(doc, 'div', { class: 'jr-drawer-sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': id } },
+  // tabindex -1: a click on its text puts focus on the sheet, so its keys (Tab, Escape) still reach it
+  const sheet = el(doc, 'div', { class: 'jr-drawer-sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': id, tabindex: '-1' } },
     el(doc, 'h2', { class: 'jr-drawer-title', attrs: { id }, text: title }), body, close);
   const scrim = el(doc, 'button', { class: 'jr-drawer-scrim', attrs: { type: 'button', 'aria-label': 'Close', tabindex: '-1' }, on: { click: () => shut() } });
   const node = el(doc, 'div', { class: 'jr-drawer', on: { keydown: (e) => {

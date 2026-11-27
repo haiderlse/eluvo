@@ -30,11 +30,12 @@ export function drawSession(doc, first, actions, hooks = {}) {
   let view = first, sent = false;   // sent: it was pressed and the page has not answered yet
   let reading = false, readingId = 0;
 
-  const read = hooks.speak ? el(doc, 'button', { class: 'jr-s-read', attrs: { type: 'button', 'aria-pressed': 'false' }, on: { click: toggleRead } }) : null;
+  // its label says what a press does (Read this to me, Stop reading), so it has no pressed state as well
+  const read = hooks.speak ? el(doc, 'button', { class: 'jr-s-read', attrs: { type: 'button' }, on: { click: toggleRead } }) : null;
   function syncRead() {
     if (!read) return;
     read.textContent = reading ? 'Stop reading' : 'Read this to me';
-    read.setAttribute('aria-pressed', String(reading));
+    read.className = reading ? 'jr-s-read jr-reading' : 'jr-s-read';
   }
   function hush() {
     readingId += 1;   // a reading stopped here never resets the button later

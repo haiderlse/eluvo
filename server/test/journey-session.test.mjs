@@ -159,18 +159,21 @@ test('Back on a later screen hands back(), after hushing', () => {
   assert.deepEqual(f.calls, [['hush'], ['back']]);
 });
 
+// Changed on purpose 2026-11-27 (plan 4's final review): its label changes, so it carries no pressed state as well (a
+// toggle keeps one label); the reading look is a class.
 test('read aloud: what the screen says goes to speak; the button says Stop reading until pressed again or the reading ends', () => {
   const f = frame(view(onQuestion()));
   const read = () => byClass(f.node, 'jr-s-read')[0];
+  const state = () => [read().textContent, read().getAttribute('aria-pressed'), read().className];
   fire(read(), 'click');
   assert.deepEqual(f.calls, [['speak', QUESTION_SPEECH]]);
-  assert.deepEqual([read().textContent, read().getAttribute('aria-pressed')], ['Stop reading', 'true']);
+  assert.deepEqual(state(), ['Stop reading', null, 'jr-s-read jr-reading']);
   fire(read(), 'click');
   assert.deepEqual(f.calls.at(-1), ['hush']);
-  assert.deepEqual([read().textContent, read().getAttribute('aria-pressed')], ['Read this to me', 'false']);
+  assert.deepEqual(state(), ['Read this to me', null, 'jr-s-read']);
   fire(read(), 'click');
   f.ended.fn();
-  assert.deepEqual([read().textContent, read().getAttribute('aria-pressed')], ['Read this to me', 'false'], 'the reading ended by itself');
+  assert.deepEqual(state(), ['Read this to me', null, 'jr-s-read'], 'the reading ended by itself');
 });
 
 test('with no speak hook there is no read-aloud button', () => {
