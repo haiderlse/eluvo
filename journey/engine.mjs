@@ -74,11 +74,14 @@ function shownBlocks(step, answers, ctx) {
     .map((b) => (typeof b.key === 'function' || typeof b.at === 'function' ? { ...b, key: called(b.key, answers, ctx), at: called(b.at, answers, ctx) } : b));
 }
 
+// The screens a block is on: block.screen is a number, or a list for a block shown on more than one (0 when unmarked).
+export const blockScreens = (b) => (Array.isArray(b.screen) ? b.screen : [Number.isInteger(b.screen) ? b.screen : 0]);
+
 // The screens of a step that show for these answers, in order: those with a block that shows, or with her lines of
 // their own. A step without `screens` has one, 0.
 export function screensOf(step, answers, ctx) {
   if (!Array.isArray(step.screens) || !step.screens.length) return [0];
-  const used = new Set(shownBlocks(step, answers, ctx).map((b) => (Number.isInteger(b.screen) ? b.screen : 0)));
+  const used = new Set(shownBlocks(step, answers, ctx).flatMap(blockScreens));
   const shown = step.screens.map((s, n) => n).filter((n) => used.has(n) || (Array.isArray(step.screens[n].say) && step.screens[n].say.length > 0));
   return shown.length ? shown : [0];
 }

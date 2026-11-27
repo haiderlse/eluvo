@@ -103,8 +103,9 @@ const steps = [
       { kind: 'text', key: 'doWhat', label: 'Do what? Start with a verb, like “help customers in a busy shop”' },
       { kind: 'text', key: 'whom', label: 'For whom? (optional)' },
       { kind: 'text', key: 'why', label: 'So that… (your why, from your top reason)' },
-      { kind: 'label', small: true, text: 'Your sentence' },
-      { kind: 'sentence', text: (a) => custom(a) || purposeSentence(a), empty: 'Your sentence will appear here.' },
+      // on both screens: "Read it back. Is it yours?" comes with the sentence, as on her page
+      { kind: 'label', small: true, screen: [0, 1], text: 'Your sentence' },
+      { kind: 'sentence', screen: [0, 1], text: (a) => custom(a) || purposeSentence(a), empty: 'Your sentence will appear here.' },
       { kind: 'details', summary: 'Examples', text: '“To help customers in a busy shop, so that I can pay my own way.” • “To fix and build things for people in my area, so that I can save for my first car.” • “To look after older people, so that I can help my family.”' },
       { kind: 'ai', task: 'purpose_sentences', label: 'Suggest two sentences' },
       { kind: 'label', screen: 1, text: 'Read it back. Is it yours? Does it give you energy? Would it help you choose between two jobs?' },

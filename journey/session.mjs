@@ -2,14 +2,13 @@
 // design, sections 5 and 8). Pure functions over the engine's answers, as journey/engine.mjs is: nothing here draws.
 //   def.sessions   [{ id, title, minutes, leave, steps: [step ids] }]
 //   step.screens   [{ activity, say (her lines on this screen, by number), done (may they move on), nextLabel, look }]
-//   block.screen   the screen it is on (0 when unmarked)
-import { viewStep, screensOf, screenDone, screenAt } from './engine.mjs';
+//   block.screen   the screen it is on (0 when unmarked), or a list of them
+import { viewStep, screensOf, screenDone, screenAt, blockScreens } from './engine.mjs';
 import { chipOptions } from './text.mjs';
 
 // The activities a screen may name: one file each under journey/activities/.
 export const ACTIVITY_NAMES = Object.freeze(['watch', 'one', 'few', 'podium', 'reveal', 'build', 'commit']);
 
-const onScreen = (b) => (Number.isInteger(b.screen) ? b.screen : 0);
 
 // The session a step is in, with where the step sits in it; null when the area has no session holding it.
 export function sessionOf(def, stepId) {
@@ -35,7 +34,7 @@ export function viewScreen(def, area, ctx) {
   return {
     areaId: base.areaId, areaTitle: base.areaTitle, stepId: base.stepId, index: base.index, title: base.title, time: base.time,
     say, why: first && base.why ? base.why : null,
-    blocks: base.blocks.filter((b) => onScreen(b) === screen),
+    blocks: base.blocks.filter((b) => blockScreens(b).includes(screen)),
     canNext: screenDone(step, screen, area.answers, ctx),
     nextLabel: label || (last ? base.nextLabel : 'Next'),
     screen, first, last, opening: first && Boolean(session) && session.part === 1,

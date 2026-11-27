@@ -234,3 +234,17 @@ test('build: the sheet itself can hold focus, so after a click on its text Escap
   assert.equal(byClass(d.node, 'jr-drawer').length, 0, 'Escape closes it');
   assert.equal(d.doc.activeElement, help);
 });
+
+// The screen after the sentence: their sentence first, highlighted, as on the build screen; the question after it.
+test('one: when the screen holds their sentence, it comes first in its card, highlighted; other screens have no card', () => {
+  let j = atSentence();
+  for (const [key, value] of [['doWhat', 'help customers in a busy cafe'], ['whom', ''], ['why', 'I can pay my own way']]) j = answer(j, key, value);
+  const d = draw(view(onward(j)));
+  const card = byClass(d.node, 'jr-build-preview');
+  assert.equal(card.length, 1);
+  assert.equal(d.node.childNodes[0], card[0], 'first');
+  assert.deepEqual(byClass(card[0], 'jr-small').map(text), ['Your sentence']);
+  assert.deepEqual(byClass(card[0], 'jr-mark').map(text), ['To help customers in a busy cafe, so that I can pay my own way.']);
+  assert.ok(byTag(d.node, 'button').some((b) => b.textContent === 'Yes'), 'the question follows');
+  assert.equal(byClass(draw(view(onward(begun()))).node, 'jr-build-preview').length, 0, 'a screen without their sentence');
+});

@@ -255,3 +255,17 @@ test('speechOf reads what each voice says, not only its name', () => {
   assert.deepEqual(lines.slice(lines.indexOf('Over-thinker'), lines.indexOf('Over-thinker') + 4),
     ['Over-thinker', '“I just need to think about this a little more.”', 'Overwhelmed', '“It’s all too much right now.”']);
 });
+
+// Found 2026-11-27 reading what Read this to me says on every screen: "Read it back. Is it yours?" came on a screen of its
+// own, without the sentence (in her trial they share a page). Her "Your sentence" and the sentence are on both screens.
+test('the screen after the sentence shows their sentence above “Read it back”, and reads it', () => {
+  let { j } = sessionWalk(SAM, 'pp.sentence');
+  const said = (at, key, value) => reduce(at, { type: 'answer', area: 'pp', key, value }, DEFS, 4);
+  j = onward(said(said(said(j, 'doWhat', 'help customers in a busy cafe'), 'whom', ''), 'why', 'I can pay my own way'));
+  const check = view(j);
+  assert.equal(check.screen, 1);
+  assert.deepEqual(check.blocks.map((b) => [b.kind, b.text || b.key]), [
+    ['label', 'Your sentence'], ['sentence', 'To help customers in a busy cafe, so that I can pay my own way.'],
+    ['label', 'Read it back. Is it yours? Does it give you energy? Would it help you choose between two jobs?'], ['choice', 'tests']]);
+  assert.match(speechOf(check), /Your sentence\nTo help customers in a busy cafe, so that I can pay my own way\.\nRead it back\./);
+});

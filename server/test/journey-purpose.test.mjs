@@ -192,7 +192,10 @@ test('every Purpose block sits on a screen its step declares, and every screen n
   for (const step of purpose.steps) {
     assert.ok(Array.isArray(step.screens) && step.screens.length, step.id);
     for (const s of step.screens) assert.ok(ACTIVITY_NAMES.includes(s.activity), step.id + ': ' + s.activity);
-    for (const b of step.blocks) assert.ok(Number.isInteger(b.screen ?? 0) && (b.screen ?? 0) < step.screens.length, step.id + ' ' + b.kind);
+    for (const b of step.blocks) {
+      const on = Array.isArray(b.screen) ? b.screen : [b.screen ?? 0];
+      assert.ok(on.length && on.every((n) => Number.isInteger(n) && n >= 0 && n < step.screens.length), step.id + ' ' + b.kind);
+    }
   }
 });
 
