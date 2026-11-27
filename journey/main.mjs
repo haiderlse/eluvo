@@ -1,5 +1,5 @@
 // The map page's own script: hands the browser to journey/page.mjs. Nothing else lives here.
-import { pickVoice } from './voice.mjs';
+import { withVoice } from './voice.mjs';
 import { createPage } from './page.mjs';
 import { CARD, cardPlan } from './card.mjs';
 
@@ -26,19 +26,26 @@ const saveFile = (name, data, type) => new Promise((resolve) => {
 
 // "Read this to me" (the sessions design, section 12): the phone's own voice, Australian English when it has one.
 const synth = win.speechSynthesis && typeof win.SpeechSynthesisUtterance === 'function' ? win.speechSynthesis : null;
-if (synth) synth.getVoices();   // some browsers load their voices only once asked
+if (synth) synth.getVoices();   // some browsers list their voices only once asked
+let turn = 0;   // a reading stopped before its voice was found never starts
 function speak(text, done) {
   synth.cancel();
+  const mine = (turn += 1);
   const end = () => { if (done) done(); };
-  const voices = synth.getVoices(), voice = pickVoice(voices);
-  if (!voice && voices.length) { end(); return; }   // only voices from the internet: their words stay on the phone
-  const say = new win.SpeechSynthesisUtterance(text);
-  if (voice) say.voice = voice;
-  say.lang = voice ? voice.lang : 'en-AU';
-  say.onend = end;
-  say.onerror = end;
-  synth.speak(say);
+  withVoice(synth, (fn, ms) => win.setTimeout(fn, ms), (voice) => {
+    if (mine !== turn) return;
+    if (!voice) { end(); return; }   // no voice of the phone's own: their words stay on the phone
+    const say = new win.SpeechSynthesisUtterance(text);
+    say.voice = voice;
+    say.lang = voice.lang;
+    say.onend = end;
+    say.onerror = end;
+    synth.speak(say);
+  });
 }
+function hush() { turn += 1; synth.cancel(); }
+// leaving the page for another (a tab at the bottom, a link) stops the reading: some browsers read on otherwise
+if (synth) win.addEventListener('pagehide', hush);
 
 // The purpose card as a picture: their sentence on yellow bands, in Look C's colours (journey/card.mjs lays it out).
 async function saveImage(sentence) {
@@ -88,7 +95,7 @@ const page = createPage({
   print: () => win.print(),
   saveFile,
   speak: synth ? speak : undefined,
-  hush: synth ? () => synth.cancel() : undefined,
+  hush: synth ? hush : undefined,
   saveImage,
   fetchJson: (path) => (base === null ? Promise.resolve(null)
     : win.fetch(base + path, { cache: 'no-store', credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)),

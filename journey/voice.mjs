@@ -6,3 +6,20 @@ export function pickVoice(voices) {
   const lang = (v) => v.lang.replace('_', '-').toLowerCase();
   return own.find((v) => lang(v) === 'en-au') || own.find((v) => lang(v).startsWith('en')) || null;
 }
+
+// The phone's own voice, once the browser has listed its voices: some list them only a moment after they are first asked
+// for (voiceschanged). Calls got once, with the voice or null: null when the list has no voice of the phone's own or has
+// not come in time. Nothing is read without one (fails closed).
+//   synth: the browser's speechSynthesis · wait(fn, ms): the page's setTimeout
+export function withVoice(synth, wait, got, ms = 1500) {
+  if (synth.getVoices().length) { got(pickVoice(synth.getVoices())); return; }
+  let done = false;
+  const ready = () => {
+    if (done) return;
+    done = true;
+    if (synth.removeEventListener) synth.removeEventListener('voiceschanged', ready);
+    got(pickVoice(synth.getVoices()));
+  };
+  if (synth.addEventListener) synth.addEventListener('voiceschanged', ready);
+  wait(ready, ms);
+}
