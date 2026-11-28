@@ -135,7 +135,10 @@ them.
 
 ## Soon after launch
 
-- A content security policy for the static pages. The server already sends one for the account pages.
+- A content security policy: **done for the map page** (28 November), the app itself. It allows only Eluvo's own
+  scripts, styles, fonts and requests. All the release checks pass under it in Chromium, WebKit and Firefox, and an
+  injected script or inline style is refused in all three. The other pages still have their own inline styles and
+  scripts, so each needs its own policy.
 - The call page's layout shift, once the decision about Kim is made.
 - Counting visits, which needs a privacy decision first (open decision 5 in the sessions design).
 - The pilot review's smaller points:
