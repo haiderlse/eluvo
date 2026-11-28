@@ -505,6 +505,19 @@ test('the part of the session they are on is told apart by its shape as well as 
   assert.match(css, /\.jr-segs i\.jr-seg-now\{[^}]*flex-grow:2/, 'the part they are on takes two');
 });
 
+// The phone checks of 2026-11-28 (the launch checklist's double tap on Next): Safari on an iPhone turns double-tap zoom
+// off only at the page's first zoom (WebKit, "More responsive tapping on iOS"). Zoomed in with a pinch, a quick second tap
+// on Next can zoom the page instead. Controls take touch-action:manipulation, as sanitize.css does: a tap is a tap at any
+// zoom, and pinching to zoom still works (nothing asks for more than manipulation).
+test('on a phone, a quick second tap on a control is a tap, never a zoom, and pinch-zoom still works', () => {
+  const css = read('app.css');
+  const rule = /(?:^|\})([^{}]+)\{[^}]*touch-action:manipulation/.exec(css);
+  assert.ok(rule, 'app.css gives the controls touch-action:manipulation');
+  const selectors = rule[1].split(',').map((s) => s.trim());
+  for (const tag of ['a', 'button', 'input', 'label', 'select', 'summary', 'textarea']) assert.ok(selectors.includes(tag), tag + ' is one of them');
+  for (const file of ['app.css', 'journey.css']) assert.doesNotMatch(read(file), /touch-action:(?!manipulation)/, file + ' blocks no pinch or pan');
+});
+
 // Lighthouse on 2026-11-27 (the launch review): the Verified tag on Professionals was 4.23:1 and the "Coming soon"
 // store badges on About 4.19:1 (12 px bold, so 4.5:1 is needed). Read from the pages' own styles and tokens.
 test('the small labels on Professionals and About pass 4.5:1', () => {

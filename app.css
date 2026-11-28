@@ -13,6 +13,7 @@
 }
 html{height:100%;background:var(--app-cream);-webkit-text-size-adjust:100%}
 html,body.app{overflow:hidden;overscroll-behavior:none}
+a,button,input,label,select,summary,textarea{touch-action:manipulation}   /* a tap is a tap at any zoom; pinch-zoom still works */
 body.app{
   position:relative;margin:0 auto;width:100%;max-width:var(--app-w);height:100vh;height:100dvh;
   display:flex;flex-direction:column;background:var(--app-cream);color:var(--app-ink);
