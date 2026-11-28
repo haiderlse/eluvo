@@ -31,7 +31,7 @@ them.
 - [x] There is a release check to run before each push: `tools/e2e/journey.e2e.mjs`.
 - [x] **Kim at launch (you, 28 November):** host her publicly later. For this launch the public call page says Kim isn't switched on for this site.
 - [x] **The forms (you, 28 November):** the coach waitlist and the pilot request are off their pages (hidden, not deleted) until you choose where they send.
-- [ ] **Her:** agree the 40 new or changed lines, on her private page (link from you) or on the sheet `docs/journey/wording-to-agree.md`.
+- [x] **Her (28 November):** she agreed all 40 new or changed lines on her sign-off page. `journey/wording-changes.json` records it.
 - [ ] **You and an adviser:** the privacy notice. The draft is `docs/launch/privacy-notice-draft.md`.
 - [ ] **You:** try it on a real Android phone and an iPhone: listen to "Read this to me", use "Save as an image", and double-tap Next.
 - [ ] **You:** the pilot with five young people, if you want it before launch. The guide is `docs/journey/testing/2026-11-27-pilot-test-guide.md`.
@@ -104,7 +104,7 @@ them.
 
    Until then, "Try Coach Kim's AI" on Professionals and "Try the check yourself" on Providers also lead to that
    message.
-2. **Her agreement to the new wording.** All 40 entries in `journey/wording-changes.json` say "pending the author".
+2. **Her agreement to the new wording (done 28 November).** She agreed all 40 entries in `journey/wording-changes.json`.
    The sheet to read and tick is `docs/journey/wording-to-agree.md` (written by `node tools/wording-sheet.mjs`).
 3. **The pilot first?** The sessions design says to test Purpose with five young people before the other areas become
    sessions. The guide is `docs/journey/testing/2026-11-27-pilot-test-guide.md`. Before that, try it on a real Android

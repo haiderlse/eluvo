@@ -5,7 +5,7 @@
     "now": "",
     "reason": "The app is not the trial.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "welcome.saved",
@@ -13,7 +13,7 @@
     "now": "Your answers stay on this phone until you sign in.",
     "reason": "Answers are kept in this browser, not by Claude; says so in one line (design section 5).",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "welcome.kim",
@@ -21,7 +21,7 @@
     "now": "Talk to Kim",
     "reason": "The welcome offers two ways in (design section 5).",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "welcome.ages",
@@ -29,7 +29,7 @@
     "now": "41 and over",
     "reason": "The trial's ages overlap (\"26 to 40\", \"40 and over\"); the data dictionary's are used (design open decision 10).",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "welcome.notyet.call",
@@ -37,7 +37,7 @@
     "now": "Call Kids Helpline 1800 55 1800",
     "reason": "A tap-to-call link under her sentence, which already gives the number.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "map.tag.soon",
@@ -45,7 +45,7 @@
     "now": "Coming next",
     "reason": "The Roadmap areas are not locked (design section 5); areas not built yet say so.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "map.unsaved",
@@ -53,7 +53,7 @@
     "now": "Your answers can’t be saved on this phone right now.",
     "reason": "Shown only when the browser refuses to save.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "pp.noticing.say",
@@ -61,7 +61,7 @@
     "now": "(no line)",
     "reason": "An empty speech bubble is a visible fault.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "done.copy",
@@ -69,7 +69,7 @@
     "now": "Copy",
     "reason": "Her document says every keep card can be copied.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "trial.tools",
@@ -77,7 +77,7 @@
     "now": "(not shown)",
     "reason": "Testing aids; the owner and admins get them in a later plan. \"Clear my answers from this phone\" is under More.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "vl.all.open",
@@ -85,7 +85,7 @@
     "now": "",
     "reason": "Each group of values is a native disclosure, which shows its own open marker and is named for screen readers; the guide's line above already says \"Tap a group to open it\". Each group's heading shows how many are picked in it instead.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "gl.done.line.ready",
@@ -93,7 +93,7 @@
     "now": "Come back when you’re ready. Your goals become your Roadmap later.",
     "reason": "Her closing line is built as \"I’ll check in \" + the check-in choice in lower case, which reads as nonsense for the last choice.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "gl.date",
@@ -101,7 +101,7 @@
     "now": "(the same day three months on, or that month's last day: 30 November gives 28 February)",
     "reason": "No wording changed. A ruling on how her date is worked out, recorded here so she can see it.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "st.cs.hint",
@@ -109,7 +109,7 @@
     "now": "",
     "reason": "A phone has no hover, and a long press does something else. Each C's meaning is shown under its name instead, in her own words for it.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "sx.voice.others",
@@ -117,7 +117,7 @@
     "now": "We’ll work with one at a time, starting with this one.",
     "reason": "With no other voices her line prints an empty list. With other voices it reads as she wrote it.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "sx.support.gentle",
@@ -125,7 +125,7 @@
     "now": "Thanks for telling us. That sounds like a lot to carry. This part stays with work and study, so here are people who can help with the rest.",
     "reason": "New. When a listed word (abuse, assault, rape, trauma, self-harm, suicide, overdose, bingeing, numb and their forms) is typed in one of Stretches' two text boxes, Ask for support opens by itself with this line first (design section 6). The line and the word list are not hers: both need her and the person who reviews Stretches (design open decision 7) before release.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "sx.consent.gate",
@@ -133,7 +133,7 @@
     "now": "This part needs your yes first. Go to the question.",
     "reason": "New. A later screen of Stretches opened by its address before the yes is given (after \"Not now\") shows only this link back to her first screen, so nothing in the area is reached without consent.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "done.next",
@@ -141,7 +141,7 @@
     "now": "Next: (the next foundation's name)",
     "reason": "New. After a foundation is finished, a button goes straight on to the first foundation not yet done; her trial returns to the map each time.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "map.checkin",
@@ -149,7 +149,7 @@
     "now": "Check-in / Time to check in on your goals. / See my goals / Later",
     "reason": "New. Her Goals area says \"I’ll check in in a week\" and her trial never does. The map shows this card from the day they chose; \"Later\" puts it off a week.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "certificate.all",
@@ -157,7 +157,7 @@
     "now": "Foundations certificate / (name) / has lit up all five foundations of their Eluvo map: / (the five area names) / (the date the last was finished) / Kept on this phone. Eluvo has not checked it. / Print or save / Back to my map; and on the map: Certificate / Your foundations are lit up. / See your certificate",
     "reason": "New. Her document names a Foundations certificate and her trial has none. It shows none of the person's answers, because it is made to be shown to an employer. The \"not checked\" line stays until the server records the certificate (a later plan).",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "done.download",
@@ -165,7 +165,7 @@
     "now": "Download / Saved to your downloads.",
     "reason": "New. Every keep card can be saved as a text file as well as copied (design section 5). When it cannot be saved the page uses her own line: \"That file couldn’t be saved here. Use Copy instead.\"",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "rm.unlocked",
@@ -173,7 +173,7 @@
     "now": "Best after your foundations. You can start here, and it gets better as you finish them.",
     "reason": "The Roadmap is not locked (design section 5, open decision 4): her testers never met the lock, and a locked door the day before an interview is the worst moment to fail someone. Shown only while a foundation is still to do.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "map.thisweek",
@@ -181,7 +181,7 @@
     "now": "This week / (n) of (x) searches • (m) of (y) applications / Open my tracker / Check in",
     "reason": "New. Design section 5: the Roadmap's weekly check-in is what brings a person back, shown on the map as \"This week\", with no streaks, points or guilt. While it shows, the goals check-in card does not: one reminder at a time.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "rm.resume.summary",
@@ -189,7 +189,7 @@
     "now": "Motivated and reliable young person, looking for casual or part-time work as a team member.",
     "reason": "With no skills ticked yet her starting summary names an empty list. \"with experience in …\" is left out until there is a skill to name; with skills it reads as she wrote it.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "rm.resume.contact",
@@ -197,7 +197,7 @@
     "now": "These details stay on this phone.",
     "reason": "New, beside the resume's contact fields (design section 7, open decision 9): a signed-out person may type their name, phone, email and suburb, and is told where they are kept.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "rm.resume.labels",
@@ -205,7 +205,7 @@
     "now": "Core skills / Professional strengths / Referees (heard by a screen reader, not shown)",
     "reason": "Each group of buttons needs a name for a screen reader; her own section titles are used.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "rm.linkedin.headline",
@@ -213,7 +213,7 @@
     "now": "Customer service | Looking for casual work",
     "reason": "With no industry picked her headline has a double space, and with \"I’m not sure\" it prints those words as the industry. The industry is left out when there is none to name. With an industry it reads as she wrote it.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "rm.linkedin.about",
@@ -221,7 +221,7 @@
     "now": "What drives me: I want to help customers… / I’m looking for entry-level roles where I can learn and grow.",
     "reason": "Her code lower-cases the first letter of \"I want to\", and with no role picked prints \"undefined\" (an empty list is not missing, so her \"entry-level\" is never reached). Both are fixed; nothing else in the About changes.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "rm.tracker.full",
@@ -229,7 +229,7 @@
     "now": "Remove a job you’ve finished with to add another.",
     "reason": "New. The tracker holds up to 100 jobs; at 100 a new one is not added and this line says why. Her trial has no limit.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "rm.followup.date",
@@ -237,7 +237,7 @@
     "now": "…on 18 November 2026 and wanted to check in.",
     "reason": "Her follow-up message writes the date in the phone's short form, which differs between phones. It is written out in full.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "rm.tracker.checklist",
@@ -245,7 +245,7 @@
     "now": "(the same four lines as buttons that stay pressed)",
     "reason": "No wording changed: her checklist is drawn with the same pressed-button control as the fit check above it, which has a larger tap target.",
     "date": "2026-11-25",
-    "agreedBy": "owner (design approved 2026-11-25); pending the author"
+    "agreedBy": "owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "pp.reasons.podium",
@@ -253,7 +253,7 @@
     "now": "Matters most",
     "reason": "Purpose's \"which matters most\" is drawn as a podium (sessions design, section 9): the one picked rises to the top and is labelled.",
     "date": "2026-11-27",
-    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+    "agreedBy": "owner (sessions design approved 2026-11-26); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "pp.sentence.help",
@@ -261,7 +261,7 @@
     "now": "(the same three examples, under \"Examples\", in a sheet opened by \"Help me word it\")",
     "reason": "Build it keeps the sentence screen to the sentence and its boxes; her examples are one tap away under Help me word it (sessions design, section 6). No wording changed.",
     "date": "2026-11-27",
-    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+    "agreedBy": "owner (sessions design approved 2026-11-26); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "pp.done.earned",
@@ -269,7 +269,7 @@
     "now": "Save as an image, beside Copy and Download; and \"That’s enough for today\" beside the next area's Start",
     "reason": "The end of a session (sessions design, sections 5 and 9): the purpose card can be saved as an image, and stopping is an equal choice to going on.",
     "date": "2026-11-27",
-    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+    "agreedBy": "owner (sessions design approved 2026-11-26); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "map.why",
@@ -277,7 +277,7 @@
     "now": "Your why, in your words",
     "reason": "The map shows their purpose sentence under its heading once they have one, in their words (Look C, chosen 2026-11-27).",
     "date": "2026-11-27",
-    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+    "agreedBy": "owner (sessions design approved 2026-11-26); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "pp.session.card",
@@ -285,7 +285,7 @@
     "now": "Your why · About 12 minutes. You’ll leave with your purpose in one sentence. · Start / Carry on where you left off. Your answers are kept. · Carry on",
     "reason": "The home card for the next session: its name, its minutes and what they will leave with (sessions design, section 5).",
     "date": "2026-11-27",
-    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+    "agreedBy": "owner (sessions design approved 2026-11-26); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "pp.session.start",
@@ -293,7 +293,7 @@
     "now": "About 12 minutes; You’ll leave with your purpose in one sentence.; Eluvo guide; In this session; Start; Later",
     "reason": "The opening screen of the Purpose session (sessions design, sections 5 and 9): its minutes, what they will leave with, the guide's words under \"Eluvo guide\" (open 5 of the approved design), the steps it holds, and Start or Later.",
     "date": "2026-11-27",
-    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+    "agreedBy": "owner (sessions design approved 2026-11-26); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "pp.session.frame",
@@ -301,7 +301,7 @@
     "now": "Leave. Your answers are kept. (what the × says to a screen reader); Stop reading (Read this to me, while it reads)",
     "reason": "The session's top row (sessions design, sections 5 and 12): the × leaves and keeps their answers; Read this to me becomes Stop reading while it reads. Found missing by plan 4's final review.",
     "date": "2026-11-27",
-    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+    "agreedBy": "owner (sessions design approved 2026-11-26); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "pp.done.image",
@@ -309,7 +309,7 @@
     "now": "My why, in my own words (the heading on the saved picture); That picture couldn’t be saved here. Use Copy instead.",
     "reason": "Save as an image (sessions design, sections 9 and 11): the picture's heading above their sentence, and her line for a file that could not be saved (“That file couldn’t be saved here. Use Copy instead.”) said of the picture. Found missing by plan 4's final review.",
     "date": "2026-11-27",
-    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+    "agreedBy": "owner (sessions design approved 2026-11-26); the author agreed 2026-11-28 (her sign-off page)"
   },
   {
     "id": "pp.session.novoice",
@@ -317,6 +317,6 @@
     "now": "This phone has no voice to read with. You can add one in its settings.",
     "reason": "Read this to me reads only with the phone's own voice (sessions design, section 12); when the phone has none, this line says why nothing was read instead of the button going back without a word (plan 4's second review).",
     "date": "2026-11-27",
-    "agreedBy": "owner (sessions design approved 2026-11-26); pending the author"
+    "agreedBy": "owner (sessions design approved 2026-11-26); the author agreed 2026-11-28 (her sign-off page)"
   }
 ]
