@@ -605,3 +605,19 @@ test('the coach waitlist and the pilot request are off their pages, and nothing 
     assert.ok(links.length > 0 && links.every((a) => /\shidden(\s|>)/.test(a)), file + ': every link to #' + id + ' is hidden too');
   }
 });
+
+// The launch review's "soon after launch" list, 2026-11-28: the map page (the app itself) carries a content security
+// policy. Everything it loads is this site's own (scripts, styles, fonts, pictures, the worker), nothing is written into
+// the page, so the policy is strict: no inline script or style, no other site. GitHub Pages cannot send headers, so it
+// is a meta tag; the server's own policy for the account pages is the model.
+test('the map page allows only this site’s own scripts, styles, fonts and requests', () => {
+  const index = read('index.html');
+  const meta = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(index);
+  assert.ok(meta, 'a content security policy');
+  assert.ok(index.indexOf(meta[0]) < index.indexOf('<link rel="stylesheet"'), 'before anything it governs is loaded');
+  const policy = Object.fromEntries(meta[1].split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
+  for (const k of ['default-src', 'script-src', 'style-src', 'font-src', 'connect-src']) assert.deepEqual(policy[k], ["'self'"], k);
+  assert.deepEqual(policy['object-src'], ["'none'"]);
+  assert.deepEqual(policy['base-uri'], ["'none'"]);
+  assert.ok(!/unsafe-inline|unsafe-eval/.test(meta[1]), 'nothing inline, nothing evaluated');
+});
