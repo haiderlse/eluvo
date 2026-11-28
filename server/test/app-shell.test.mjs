@@ -593,3 +593,15 @@ test('the help lines on More and the call page say whom each is for or when it a
     assert.match(text, /headspace · ages 12 to 25, 3pm to 10pm 1800 650 890/, f);
   }
 });
+
+// The owner, 2026-11-28: the coach waitlist (Professionals) and the pilot request (Providers) sent nothing ("This form is
+// not connected in the mockup"), so they are off the pages until there is somewhere for them to send. Each section is
+// hidden, not deleted (taking hidden off brings it back), and nothing on the page still points to it.
+test('the coach waitlist and the pilot request are off their pages, and nothing points to them', () => {
+  for (const [file, id] of [['coaches.html', 'join'], ['providers.html', 'contact']]) {
+    const html = read(file);
+    assert.match(html, new RegExp('<section class="cta" id="' + id + '" hidden>'), file + ': the form’s section is hidden');
+    const links = [...html.matchAll(new RegExp('<a [^>]*href="#' + id + '"[^>]*>', 'g'))].map((m) => m[0]);
+    assert.ok(links.length > 0 && links.every((a) => /\shidden(\s|>)/.test(a)), file + ': every link to #' + id + ' is hidden too');
+  }
+});
