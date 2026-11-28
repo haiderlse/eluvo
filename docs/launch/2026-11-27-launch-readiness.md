@@ -63,7 +63,7 @@ them.
 | Lighthouse (best practices) | 100 on every page |
 | Lighthouse (SEO) | 90 to 100. The only point lost on any page is the "More" tab's one-word link, which stays: it is a tab name |
 | Speed on a slow phone connection (slow 4G, a 4× slower phone CPU, served like GitHub Pages: HTTP/2, compressed) | Map: largest paint about 1.8 s (good is under 2.5 s). The other pages take about 1 s |
-| Layout shift | None on the map, More, About or Professionals. The call page on the Eluvo server shifts 0.17 when its invitation box appears; to be fixed with the decision about Kim |
+| Layout shift | None on the map, More, About or Professionals. The public call page (live site, 28 November) scores 0.02, which is good (under 0.1). Only on your own server does it shift 0.17, when the invitation box appears; fix that when Kim is hosted |
 | Help lines | Checked against official sources: Lifeline 13 11 14 (24/7), Kids Helpline 1800 55 1800 (24/7, ages 5 to 25), eheadspace 1800 650 890 (ages 12 to 25, 3pm to 10pm local time, not a crisis service), 000. The lists on More and the call page now give headspace's ages and hours |
 | Other areas (the older step screen) at 360 × 640 | Values, Goals, Strengths and Stretches walked step by step: 27 steps, nothing too wide, no tap target under 44 px, no page errors |
 | Privacy | No page contacts another site when it opens; the fonts are now served by Eluvo, not Google. The journey's answers stay in the phone's browser. Under-18s see "Not yet, but soon", with a careers adviser and Kids Helpline. No secrets are in the repository |
@@ -139,7 +139,7 @@ them.
   scripts, styles, fonts and requests. All the release checks pass under it in Chromium, WebKit and Firefox, and an
   injected script or inline style is refused in all three. The other pages still have their own inline styles and
   scripts, so each needs its own policy.
-- The call page's layout shift, once the decision about Kim is made.
+- The call page's layout shift on your own server (the invitation box), when Kim is hosted. The public call page scores 0.02.
 - Counting visits, which needs a privacy decision first (open decision 5 in the sessions design).
 - The pilot review's smaller points:
   - ~~a single very long word runs off the saved picture~~: fixed on 28 November (it is broken where the line ends);
