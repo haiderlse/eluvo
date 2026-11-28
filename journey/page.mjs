@@ -28,6 +28,7 @@ import { drawDone } from './screens/done.mjs';
 import { drawSupport, kimState, soundsStuck, soundsHeavy } from './screens/support.mjs';
 import { drawCertificate } from './screens/certificate.mjs';
 import { drawHub } from './roadmap/all.mjs';
+import { SETTLE_MS } from './screens/sync.mjs';
 import { daysOn, dayKey } from './dates.mjs';
 import { momentsOf } from './proof.mjs';
 
@@ -41,6 +42,7 @@ export function createPage(env) {
   let visited = false;   // has a screen been drawn yet in this visit
   let shown = null;      // { key, step? }: what is on screen, so the same step is updated and not redrawn
   let gentle = null;     // the words the support sheet is being opened for by the page itself (typed in Stretches), or null
+  let droppedAt = -Infinity;   // the last Remove in the plan: the list closes up, so a Remove just after it is a double tap's second half
   const offered = new Set();   // the words it has been shown for, so it opens once for them and not each time the box is left
   const said = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'status' } });
 
@@ -204,7 +206,8 @@ export function createPage(env) {
     // The first tap after that draws today's page and changes nothing; the tap after it is today's.
     const act = (type, extra) => { if (shown && shown.day !== dayKey(env.now())) { render(); return; } store.dispatch({ type, area: id, ...extra }); };
     const hub = drawHub(doc, view, {
-      put: (path, value) => act('put', { path, value }), add: (path, row, first) => act('add', { path, row, first }), drop: (path, index) => act('drop', { path, index }),
+      put: (path, value) => act('put', { path, value }), add: (path, row, first) => act('add', { path, row, first }),
+      drop: (path, index) => { const t = env.now(); if (t - droppedAt < SETTLE_MS) return; droppedAt = t; act('drop', { path, index }); },
       go: (tab) => go(tab === 'home' ? { name: 'home' } : { name: 'sheet', area: id, tab }), copy: copied, save: saveFile, say: (text) => { said.textContent = text; },
     });
     frame(key, id, hub.node);

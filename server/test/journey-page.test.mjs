@@ -815,6 +815,21 @@ test('the review left open over the 1st becomes the new month\'s review', () => 
   assert.equal(byTag(env.main, 'textarea')[0].value, '');
 });
 
+// The review of the tap fix (2026-11-28): Remove takes a job or a row out at once and the list closes up, so the second
+// half of a double tap landed on the next Remove and took that one out too. In the first moment after a removal, another
+// is that second half and does nothing. A Remove after that moment is a real one.
+test('a double tap on Remove in the plan takes out one job, not the next one as well', () => {
+  const jobs = [{ title: 'Barista', employer: 'Bean Bar' }, { title: 'Picker', employer: 'Big Shed' }, { title: 'Cook', employer: 'Grill' }];
+  const env = sheetPage('#/rm/tracker', { tracker: jobs }, new Date(2026, 10, 28, 10, 0).getTime());
+  tap(env, 'Remove');
+  env.clock.t += 150;
+  tap(env, 'Remove');
+  assert.deepEqual(rmOf(env).tracker.map((j) => j.title), ['Picker', 'Cook'], 'the second half of the double tap took nothing out');
+  env.clock.t += 1000;
+  tap(env, 'Remove');
+  assert.deepEqual(rmOf(env).tracker.map((j) => j.title), ['Cook'], 'a Remove a moment later is a real one');
+});
+
 // ---------- found by plan 4's final review (2026-11-27) ----------
 // Review Focus 4: two real clicks 120 ms apart on Next saved "Learning skills for my future", which nobody chose.
 test('a double tap on Next whose second half lands on the next screen’s option saves nothing', () => {
