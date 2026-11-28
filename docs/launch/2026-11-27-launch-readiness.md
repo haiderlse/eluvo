@@ -36,7 +36,13 @@ them.
 - [ ] **You:** try it on a real Android phone and an iPhone: listen to "Read this to me", use "Save as an image", and double-tap Next.
 - [ ] **You:** the pilot with five young people, if you want it before launch. The guide is `docs/journey/testing/2026-11-27-pilot-test-guide.md`.
 - [x] **Merged into `main`** on this computer (you, 28 November).
-- [ ] **You:** push `main`, once she has agreed the wording and the privacy notice is settled. GitHub Pages then publishes it.
+- [x] **Pushed and live (you, 28 November):** `main` was pushed to GitHub, and the site is live at
+  https://haiderlse.github.io/eluvo/. Results on the live site:
+  - every release check passes, run as an Android touch phone, including opening offline from the installed copy;
+  - Lighthouse on the home page: accessibility 100, best practices 100, SEO 91.
+
+  It went out, by your choice, before her sign-off and the privacy review, so the live site has her 40 lines as
+  they stand and the current privacy notice on More. Pushing any later change needs your go-ahead.
 
 ## What would launch
 
