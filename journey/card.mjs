@@ -10,11 +10,24 @@ export const CARD = Object.freeze({ width: 1080, height: 1350, margin: 80, top: 
 const WIDTH = CARD.width - 2 * CARD.margin;
 const BIGGEST = 88, SMALLEST = 40, STEP = 4, HEADING = 60;
 
-// Greedy: as many words on each line as fit. A word too wide for any line has a line of its own.
+// A word too wide for a line of its own (a long link, names run together) is broken where the line ends.
+function pieces(word, size, measure) {
+  const out = [];
+  let rest = word;
+  while (rest.length > 1 && measure(rest, size) > WIDTH) {
+    let n = rest.length - 1;
+    while (n > 1 && measure(rest.slice(0, n), size) > WIDTH) n -= 1;
+    out.push(rest.slice(0, n));
+    rest = rest.slice(n);
+  }
+  return [...out, rest];
+}
+
+// Greedy: as many words on each line as fit.
 function wrap(words, size, measure) {
   const lines = [];
   let line = '';
-  for (const word of words) {
+  for (const word of words.flatMap((w) => pieces(w, size, measure))) {
     const longer = line ? line + ' ' + word : word;
     if (!line || measure(longer, size) <= WIDTH) line = longer;
     else { lines.push(line); line = word; }

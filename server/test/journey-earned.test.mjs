@@ -98,3 +98,12 @@ test('Earned: a tap in its first moment does nothing, so a double tap on Finish 
   tapIn(node, button(node, 'Copy'));
   assert.deepEqual(calls, ['copy']);
 });
+
+// The pilot review's deferred point (2026-11-27): a single word wider than the card (a long link, names run together)
+// ran off the saved picture. It is broken where the line ends, and nothing of it is lost.
+test('cardPlan: a word too long for a line is broken where the line ends, so nothing runs off the card', () => {
+  const sentence = 'To help ' + 'x'.repeat(120) + ' every day.';
+  const plan = cardPlan(sentence, measure);
+  assert.ok(plan.lines.every((l) => l.width <= CARD.width - 2 * CARD.margin), plan.lines.map((l) => l.width).join(', '));
+  assert.equal(plan.lines.map((l) => l.text).join('').replace(/ /g, ''), sentence.replace(/ /g, ''), 'every letter is on the card, in order');
+});
