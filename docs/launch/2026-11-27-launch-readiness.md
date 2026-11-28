@@ -79,7 +79,7 @@ them.
 
 | Check | Result |
 |---|---|
-| Automated tests | 1,595 of 1,595 pass (28 November); 95.7% of lines covered |
+| Automated tests | 1,596 of 1,596 pass (28 November); 95.7% of lines covered |
 | Chrome for Android (Android emulator, Pixel 6, Android 15, Chrome 124), on the live site | Every check passes: reading aloud with the phone's own voice, the saved picture, a real double tap on Next, the keyboard, offline, installable, the dialler |
 | Browser checks before a release (`node tools/e2e/journey.e2e.mjs`) | Every check passes: Sam's whole session, double taps on Next and Finish, the phone's Back and Forward, keyboard focus never hidden under the foot, the foot at the bottom at two phone sizes, the help sheet by keyboard, no page contacting another site, and the installed app opening offline with its fonts |
 | Browser engines (`E2E_BROWSER=chromium`, `webkit` or `firefox`) | Chromium 153: every check passes. WebKit 27.2 (Safari's engine, as on an iPhone), run as a touch phone: every check passes. Firefox 159: every check passes. Playwright can emulate a reload with no connection only in Chromium; in WebKit and Firefox the installed copy is checked instead |
@@ -116,6 +116,9 @@ them.
   `node tools/wording-sheet.mjs`) and a draft public privacy notice (`docs/launch/privacy-notice-draft.md`).
 - **A quick second tap is a tap at any zoom (28 November):** Safari on an iPhone turns double-tap zoom off only at
   the page's first zoom. Buttons and links now take `touch-action: manipulation`, and pinch-zoom still works (`86abf4b`).
+- **A double tap on Remove in the plan (28 November):** Remove takes a job or a row out at once and the list closes up,
+  so the second half of a double tap could land on the next Remove. In the first moment after a removal, another one
+  now does nothing, as for Next (`a4e8e09`). Found by the review of the tap fix.
 - **The pilot guide (28 November):** brought up to date with the live site, after a practice run.
 - **Tried and dropped:** preloading the journey's modules. Measured over HTTP/2 with compression it made no
   difference (about 1.8 s with and without), so it was not kept.
@@ -168,6 +171,11 @@ them.
   injected script or inline style is refused in all three. The other pages still have their own inline styles and
   scripts, so each needs its own policy.
 - The call page's layout shift on your own server (the invitation box), when Kim is hosted. The public call page scores 0.02.
+- **Before accounts or Kim go public:** some "tap again" buttons take a double tap as both the first tap and the
+  "yes": Clear and Remove on Your profile (`account/profile.page.js`), "Clear free chat" (`live.js`), and "Start over"
+  on the call page (`artifact/c-quest.html`). None of them is on the static site. Each should ignore a "yes" in the
+  first 400 ms after it asks, as Remove in the plan now does. No test runs these scripts yet, so add one with the fix
+  (the review of 28 November).
 - Counting visits, which needs a privacy decision first (open decision 5 in the sessions design).
 - The pilot review's smaller points:
   - ~~a single very long word runs off the saved picture~~: fixed on 28 November (it is broken where the line ends);
