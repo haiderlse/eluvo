@@ -142,7 +142,7 @@ them.
 - The call page's layout shift, once the decision about Kim is made.
 - Counting visits, which needs a privacy decision first (open decision 5 in the sessions design).
 - The pilot review's smaller points:
-  - a single very long word runs off the saved picture;
+  - ~~a single very long word runs off the saved picture~~: fixed on 28 November (it is broken where the line ends);
   - the podium's text is fixed, and Values will need its own;
   - phones that ran an earlier build keep "started" after only looking at the opening;
   - one old commit fails its tests, which matters only when searching history.
