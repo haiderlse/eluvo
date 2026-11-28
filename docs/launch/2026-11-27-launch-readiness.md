@@ -1,6 +1,6 @@
 # Eluvo: launch readiness
 
-**Date:** 27 November 2026. **Branch:** `feat/journey` (it goes into `main` as a fast-forward, with no conflicts).
+**Date:** 27 November 2026, with your decisions of 28 November. **Branch:** `feat/journey` (it goes into `main` as a fast-forward, with no conflicts).
 **What was checked:** the whole site as GitHub Pages would publish it, plus the journey's Purpose session.
 
 ## In short
@@ -29,13 +29,14 @@ them.
 - [x] On the static site, the call page explains that Kim isn't switched on instead of blaming the visitor's connection.
 - [x] The help lines are checked against official sources (27 November 2026).
 - [x] There is a release check to run before each push: `tools/e2e/journey.e2e.mjs`.
-- [ ] **You:** decide what the public sees for Kim (decision 1). Leaving it as it is now is a valid choice.
-- [ ] **You:** decide where the coach waitlist and pilot request send (decision 7).
-- [ ] **Her:** agree the 40 new or changed lines. The sheet is `docs/journey/wording-to-agree.md`.
+- [x] **Kim at launch (you, 28 November):** host her publicly later. For this launch the public call page says Kim isn't switched on for this site.
+- [x] **The forms (you, 28 November):** the coach waitlist and the pilot request are off their pages (hidden, not deleted) until you choose where they send.
+- [ ] **Her:** agree the 40 new or changed lines, on her private page (link from you) or on the sheet `docs/journey/wording-to-agree.md`.
 - [ ] **You and an adviser:** the privacy notice. The draft is `docs/launch/privacy-notice-draft.md`.
 - [ ] **You:** try it on a real Android phone and an iPhone: listen to "Read this to me", use "Save as an image", and double-tap Next.
 - [ ] **You:** the pilot with five young people, if you want it before launch. The guide is `docs/journey/testing/2026-11-27-pilot-test-guide.md`.
-- [ ] **You:** merge into `main` and push. GitHub Pages then publishes it.
+- [x] **Merged into `main`** on this computer (you, 28 November).
+- [ ] **You:** push `main`, once she has agreed the wording and the privacy notice is settled. GitHub Pages then publishes it.
 
 ## What would launch
 
@@ -88,15 +89,15 @@ them.
 
 ## Decisions only you (or she) can make before launch
 
-1. **Kim on the public site.** Choose one:
-   - (a) Keep the Kim tab; the call page says Kim isn't switched on for this site. This is how it is now, and it needs no work.
-   - (b) Hide the Kim tab and "Talk to Kim" on the public site. This is a small change, but a change to the design.
-   - (c) Run the server publicly. That needs a host with a graphics card, an Anthropic API key (your Claude
-     subscription is for you only; see `server/README.md`), a privacy notice that names the AI services and the
-     countries they run in, and a check against eSafety's codes for AI chatbots.
+1. **Kim on the public site (decided 28 November: host her publicly later).** For this launch the public call page
+   says Kim isn't switched on for this site. Hosting her publicly will need:
+   - a host with a graphics card;
+   - an Anthropic API key (your Claude subscription is for you only; see `server/README.md`);
+   - a privacy notice that names the AI services and the countries they run in;
+   - a check against eSafety's codes for AI chatbots.
 
-   I would choose (a) for a first launch. If the public wording should be friendlier than "Video calls need the
-   Eluvo server, and this site has not been pointed at one", tell me the words.
+   Until then, "Try Coach Kim's AI" on Professionals and "Try the check yourself" on Providers also lead to that
+   message.
 2. **Her agreement to the new wording.** All 40 entries in `journey/wording-changes.json` say "pending the author".
    The sheet to read and tick is `docs/journey/wording-to-agree.md` (written by `node tools/wording-sheet.mjs`).
 3. **The pilot first?** The sessions design says to test Purpose with five young people before the other areas become
@@ -119,12 +120,9 @@ them.
    is not committed.
 6. **"No, let me change it"** on the "Read it back" screen moves on like "Yes"; the boxes are one screen back. This is
    her flow to decide, and the pilot guide watches it.
-7. **The coach waitlist (Professionals) and the pilot request (Providers) are still mockups.** After sending, they say
-   "Thanks. This form is not connected in the mockup, so nothing was sent." That is honest, but a coach or provider
-   who finds the site cannot reach you. Choose where these go:
-   - an email address (the simplest: a mail link, nothing to host; a few minutes' work once you give the address);
-   - a form service (a third party, to be named in the privacy notice);
-   - the Eluvo server (needs hosting).
+7. **The coach waitlist and the pilot request (decided 28 November: off the pages for now).** Both sections, and the
+   buttons that jumped to them, are hidden. When you choose where they send (an email address, a form service, or
+   the server), I wire them up and take `hidden` off.
 8. **eheadspace on the support screen.** The lists on More and the call page now give its ages and hours. The
    support screen's list is her wording ("headspace", with no hours), so it waits for her. It is open 3pm to 10pm and
    is not a crisis line.
