@@ -2,7 +2,9 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -25,6 +27,73 @@ function serve() {
     child.once('exit', (c) => reject(new Error('server exited early: ' + c)));
   });
 }
+
+// One request with exactly these headers. The answer is given as it travelled: a packed file is not unpacked.
+function ask(port, pathname, headers = {}, method = 'GET') {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, method, headers }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+// Nothing between the server and the phone may alter a file (no-transform, below), so nothing in between packs it
+// either. The server does: on a slow connection the map's files are a third of the size.
+test('a text file travels packed when the browser takes it (Brotli, else gzip), and whole when it does not', async () => {
+  const port = await serve();
+  const whole = fs.readFileSync(path.join(ROOT, 'app.css'));
+  const unpack = { br: zlib.brotliDecompressSync, gzip: zlib.gunzipSync };
+  for (const [accept, want] of [['gzip, deflate, br', 'br'], ['gzip, deflate', 'gzip'], ['br;q=0, gzip', 'gzip'], ['identity', undefined], [undefined, undefined]]) {
+    const r = await ask(port, '/app.css', accept === undefined ? {} : { 'accept-encoding': accept });
+    assert.equal(r.status, 200, String(accept));
+    assert.equal(r.headers['content-encoding'], want, 'accept-encoding: ' + accept);
+    assert.equal(r.headers.vary, 'Accept-Encoding', 'a cache keeps the packed answer and the whole one apart');
+    assert.ok((want ? unpack[want](r.body) : r.body).equals(whole), 'the same file arrives: ' + accept);
+    if (want) assert.ok(r.body.length < whole.length / 2, `${want}: ${r.body.length} of ${whole.length} bytes travel`);
+  }
+  for (const f of ['index.html', 'journey/page.mjs', 'manifest.webmanifest', 'sw.js']) assert.equal((await ask(port, '/' + f, { 'accept-encoding': 'br' })).headers['content-encoding'], 'br', f);
+  // pictures and fonts are packed already
+  for (const f of ['og.png', 'fonts/bricolage-grotesque-latin.woff2']) {
+    const r = await ask(port, '/' + f, { 'accept-encoding': 'gzip, br' });
+    assert.deepEqual([r.status, r.headers['content-encoding'], r.headers.vary], [200, undefined, undefined], f);
+  }
+  // HEAD says what GET says and sends no file
+  const head = await ask(port, '/app.css', { 'accept-encoding': 'br' }, 'HEAD');
+  assert.deepEqual([head.status, head.headers['content-encoding'], head.body.length], [200, 'br', 0]);
+});
+
+// GitHub showed 404.html for a missing address. The server does the same since it became the public site (2026-11-30).
+test('a missing address shows the site\'s own page to a browser, at any depth, and stays a short answer for a script', async () => {
+  const port = await serve();
+  const browser = { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' };
+  for (const p of ['/no-such-page.html', '/no-such-page', '/a/b/no-such-page', '/account/signin.html']) {
+    const r = await ask(port, p, browser);
+    assert.deepEqual([r.status, r.headers['content-type']], [404, 'text/html; charset=utf-8'], p);
+    const html = r.body.toString();
+    assert.ok(html.includes('<title>Page not found · Eluvo</title>') && html.includes('Go to your map'), p);
+    // its links work from any depth: they start at the site root, and the skip link stays inside the page
+    assert.ok(html.includes('<link rel="stylesheet" href="/app.css">') && html.includes('href="/index.html"') && html.includes('<script src="/app.js">'), p);
+    assert.ok(html.includes('<a class="app-skip" href="#main">'), p);
+    assert.doesNotMatch(html, /\b(href|src)="(?![a-z][a-z0-9+.-]*:|[#/])/i, p + ': no link is left relative');
+  }
+  // what is not part of the site is still never sent: the answer is the "not found" page, whatever was asked for
+  for (const p of ['/server/.env', '/.git/config', '/live/models/avatars/kim.png', '/docs/launch/privacy-notice-draft.md', '/server/server.mjs']) {
+    const r = await ask(port, p, browser);
+    assert.equal(r.status, 404, p);
+    assert.ok(r.body.toString().includes('<title>Page not found · Eluvo</title>'), p);
+  }
+  // a script or a picture that is missing gets the short answer, as before
+  for (const accept of ['*/*', undefined]) {
+    const r = await ask(port, '/no-such-file.js', accept ? { accept } : {});
+    assert.deepEqual([r.status, r.headers['content-type'], r.body.toString()], [404, 'application/json; charset=utf-8', '{"error":"not_found"}']);
+  }
+  const head = await ask(port, '/no-such-page', browser, 'HEAD');
+  assert.deepEqual([head.status, head.headers['content-type'], head.body.length], [404, 'text/html; charset=utf-8', 0]);
+});
 
 test('wasm, onnx and mjs files are served with their types', async () => {
   fs.mkdirSync(DIR, { recursive: true });

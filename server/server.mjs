@@ -6,8 +6,10 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import { pipeline } from "node:stream";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
+import { PACKED, encodingFor, packer } from "./pack.mjs";
 import { attachLive } from "./live/ws.mjs";
 import { isLocalRequest, clientKey, hostIsLocal, createCodeGate } from "./live/access.mjs";
 import { createBrain, isPersona, PERSONAS } from "./live/brain.mjs";
@@ -39,7 +41,7 @@ const OA_BASE = trimSlash(env.OPENAI_BASE_URL || "https://api.openai.com");
 const STT_PROVIDER = (env.STT_PROVIDER || (EL_KEY ? "elevenlabs" : OA_KEY ? "openai" : "")).toLowerCase();
 const ACCESS_CODE = env.ACCESS_CODE || "";
 const TRUST_PROXY = env.TRUST_PROXY === "cloudflare" ? "cloudflare" : "xff"; // which proxy header names the visitor
-const ORIGINS = (env.ALLOWED_ORIGINS || "https://haiderlse.github.io").split(",").map((s) => s.trim()).filter(Boolean);
+const ORIGINS = (env.ALLOWED_ORIGINS || "https://eluvo.theclarus.org").split(",").map((s) => s.trim()).filter(Boolean);
 const DAILY_LIMIT = Number(env.DAILY_LIMIT || 600); // all requests, all visitors, per day
 // Accounts are on exactly when OWNER_EMAIL is set. Then Kim needs a signed-in person (see auth/routes.mjs).
 const OWNER_EMAIL = normalizeEmail(env.OWNER_EMAIL);
@@ -394,6 +396,17 @@ const ACCOUNT_PAGE_HEADERS = {
   "referrer-policy": "no-referrer",
   "x-content-type-options": "nosniff",
 };
+// A missing address. A browser that asks for a page gets the site's own "not found" page (404.html), as it did on
+// GitHub; anything else gets a short answer. The page's links are written from the site root, so here they are made
+// to start at it: they work whatever the depth of the address that was asked for. Nothing asked for is echoed back.
+function notFound(req, res) {
+  const page = path.join(siteRoot, "404.html");
+  const asksForPage = (req.method === "GET" || req.method === "HEAD") && /\btext\/html\b/i.test(req.headers.accept || "");
+  if (!asksForPage || !fs.existsSync(page)) return send(res, 404, { error: "not_found" });
+  const html = fs.readFileSync(page, "utf8").replace(/\b(href|src)="(?![a-z][a-z0-9+.-]*:|[#/])/gi, '$1="/');
+  res.writeHead(404, { "content-type": TYPES[".html"], "cache-control": "no-store, no-transform" });
+  res.end(req.method === "HEAD" ? undefined : html);
+}
 function serveFile(req, res, pathname) {
   let rel;
   try {
@@ -404,12 +417,13 @@ function serveFile(req, res, pathname) {
   if (rel.endsWith("/")) rel += "index.html";
   const parts = rel.split("/").filter(Boolean);
   // never serve dotfiles (such as .env), the server folder, or anything outside the site
-  if (!parts.length || parts.some((p) => p.startsWith(".") || p === "..") || PRIVATE.has(parts[0])) return send(res, 404, { error: "not_found" });
+  if (!parts.length || parts.some((p) => p.startsWith(".") || p === "..") || PRIVATE.has(parts[0])) return notFound(req, res);
   // nor the avatar's models and full portraits (live/models): the picker has its own thumbnails
-  if (parts[0].toLowerCase() === "live" && parts[1]?.toLowerCase() === "models") return send(res, 404, { error: "not_found" });
+  if (parts[0].toLowerCase() === "live" && parts[1]?.toLowerCase() === "models") return notFound(req, res);
   const file = path.join(siteRoot, ...parts);
-  const type = TYPES[path.extname(file).toLowerCase()];
-  if (!type || !file.startsWith(siteRoot + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: "not_found" });
+  const ext = path.extname(file).toLowerCase();
+  const type = TYPES[ext];
+  if (!type || !file.startsWith(siteRoot + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return notFound(req, res);
   // The account pages (sign-in, your profile, the owner's page) are never kept by a browser or anything in between,
   // and are sent with a strict content policy: no script but this site's own files (none written in a page), styles
   // from this site's own files only (app.css, account/account.css; none written in a page or on an element), no font
@@ -417,10 +431,15 @@ function serveFile(req, res, pathname) {
   // address of theirs is passed on to another site (referrer-policy).
   const account = parts[0].toLowerCase() === "account";
   // no-transform: nothing between this server and the phone may alter a file. The site is reached through Cloudflare,
-  // which adds scripts of its own to a page that does not say so.
-  res.writeHead(200, { "content-type": type, "cache-control": (account ? "no-store" : "no-cache") + ", no-transform", ...(account ? ACCOUNT_PAGE_HEADERS : {}) });
+  // which adds scripts of its own to a page that does not say so. So nothing in between packs a file either: the
+  // text files are packed here, for a browser that takes it (pack.mjs).
+  const encoding = PACKED.has(ext) ? encodingFor(req.headers["accept-encoding"]) : null;
+  const vary = PACKED.has(ext) ? { vary: [res.getHeader("vary"), "Accept-Encoding"].filter(Boolean).join(", ") } : {};
+  res.writeHead(200, { "content-type": type, "cache-control": (account ? "no-store" : "no-cache") + ", no-transform", ...vary, ...(encoding ? { "content-encoding": encoding } : {}), ...(account ? ACCOUNT_PAGE_HEADERS : {}) });
   if (req.method === "HEAD") return res.end();
-  fs.createReadStream(file).pipe(res);
+  const done = (err) => { if (err) res.destroy(); };   // a file that cannot be read to its end closes the answer
+  if (encoding) pipeline(fs.createReadStream(file), packer(encoding), res, done);
+  else pipeline(fs.createReadStream(file), res, done);
 }
 
 // ---------- routing ----------

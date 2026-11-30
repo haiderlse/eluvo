@@ -1195,7 +1195,7 @@ test('with accounts on, the video routes and the live socket need a signed-in pe
   // the socket
   await signedOut(connect(s.ws, { origin: s.base })); // no cookie
   assert.equal(await connect(s.ws, { headers: { cookie: owner } }).opened, 403, 'no Origin');
-  assert.equal(await connect(s.ws, { headers: { cookie: owner }, origin: 'https://haiderlse.github.io' }).opened, 403, 'a listed site is not this site');
+  assert.equal(await connect(s.ws, { headers: { cookie: owner }, origin: 'https://eluvo.theclarus.org' }).opened, 403, 'a listed site is not this site');
   await signedOut(connect(s.ws, { headers: { cookie: 'eluvo_sid=made-up' }, origin: s.base }));
 
   // the owner's call runs on Claude Code (no API key is set), and is saved against the owner

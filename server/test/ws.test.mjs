@@ -238,7 +238,7 @@ test('socket with wrong origin is rejected', async () => {
   assert.equal(status, 403);
   const same = connect(server.ws, { origin: `http://127.0.0.1:${server.port}` });
   await same.opened;
-  const listed = connect(server.ws, { origin: 'https://haiderlse.github.io' });
+  const listed = connect(server.ws, { origin: 'https://eluvo.theclarus.org' });   // the launch address, listed when ALLOWED_ORIGINS is not set
   await listed.opened;
 });
 

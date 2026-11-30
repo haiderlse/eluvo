@@ -42,7 +42,7 @@ The site on GitHub Pages cannot run this program, so it needs a host that runs N
 1. Create a web service from this repository with the root directory set to `server`, build command `npm install`, start command `npm start`.
 2. Add the same settings as in `.env` using the host's environment-variable screen. Do not upload the `.env` file.
 3. Set `ACCESS_CODE` to something only your testers know.
-4. Set `ALLOWED_ORIGINS` to the address of the website, for example `https://haiderlse.github.io`.
+4. Set `ALLOWED_ORIGINS` to the address of the website, for example `https://eluvo.theclarus.org`.
 5. Put the service's address in `config.js` at the top of the repository:
    `window.ELUVO_API = "https://your-service.example.com";`
 6. Commit and push `config.js`. The website's "Call an AI professional" page will now use the server.
