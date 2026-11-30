@@ -167,6 +167,22 @@ test('the share picture is 1200 by 630 and under 300 KB', () => {
   assert.ok(fs.statSync(path.join(ROOT, 'og.png')).size < 300_000);
 });
 
+// The launch address since 30 November 2026 (the owner): a Cloudflare tunnel to the owner's computer, not GitHub.
+test('the pages name the launch address in their sharing tags, and no page names the old GitHub address', () => {
+  const SITE = 'https://eluvo.theclarus.org/';
+  const pages = fs.readdirSync(ROOT).filter((f) => f.endsWith('.html'));
+  assert.ok(pages.length >= 10, 'the pages at the site root');
+  for (const f of pages) {
+    const html = read(f);
+    assert.doesNotMatch(html, /haiderlse\.github\.io/, f);
+    for (const m of html.matchAll(/<meta property="og:(?:image|url)" content="([^"]*)"|<link rel="canonical" href="([^"]*)"/g)) assert.ok((m[1] || m[2]).startsWith(SITE), f + ': ' + (m[1] || m[2]));
+  }
+  assert.ok(read('index.html').includes('<link rel="canonical" href="' + SITE + '">'), 'the map is the front page');
+  assert.ok(read('index.html').includes('<meta property="og:image" content="' + SITE + 'og.png">'));
+  assert.ok(read('about.html').includes('<link rel="canonical" href="' + SITE + 'about.html">'));
+  assert.doesNotMatch(read('tools/build-site.mjs'), /haiderlse\.github\.io/, 'the build writes the launch address into quest.html');
+});
+
 test('app.css: a 430 px column, 44 px targets, safe areas, a phone frame on wide screens, and reduced motion', () => {
   const css = read('app.css');
   assert.match(css, /--app-w:430px/);

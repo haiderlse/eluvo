@@ -81,7 +81,7 @@ const page = `<!doctype html>
 <meta property="og:site_name" content="Eluvo">
 <meta property="og:title" content="${TITLE}">
 <meta property="og:description" content="A video call with Kim, Eluvo's AI professional. Speak or type, any hour.">
-<meta property="og:image" content="https://haiderlse.github.io/eluvo/og.png">
+<meta property="og:image" content="https://eluvo.theclarus.org/og.png">
 <meta name="twitter:card" content="summary_large_image">
 ${fonts}
 <link rel="stylesheet" href="app.css">

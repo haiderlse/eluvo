@@ -2,7 +2,7 @@
 
 Grow forward.
 
-Eluvo is an app for your working life: "Elevating lives". You call Kim, an AI professional, on a video call (speak or type), or talk to a human professional. Every page is a phone-width app screen, and the site installs as an app that opens on Kim's screen. Live at https://haiderlse.github.io/eluvo/.
+Eluvo is an app for your working life: "Elevating lives". You call Kim, an AI professional, on a video call (speak or type), or talk to a human professional. Every page is a phone-width app screen, and the site installs as an app that opens on Kim's screen. Live at https://eluvo.theclarus.org/.
 
 Kim is an AI modelled on Kim's coaching approach. She is not Kim herself, and the pages say so.
 
