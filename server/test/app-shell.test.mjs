@@ -393,7 +393,7 @@ test('the server serves the manifest and the service worker with their types, fr
   const config = await fetch(`http://127.0.0.1:${port}/config.js`);
   assert.equal(config.status, 200);
   assert.equal(config.headers.get('content-type'), 'text/javascript; charset=utf-8');
-  assert.equal(config.headers.get('cache-control'), 'no-cache');
+  assert.equal(config.headers.get('cache-control'), 'no-cache, no-transform', 'like the files of the site: nothing in between may alter it');
   const served = { window: {} };
   vm.runInNewContext(await config.text(), served);
   assert.equal(served.window.ELUVO_API, '', 'the server names itself');

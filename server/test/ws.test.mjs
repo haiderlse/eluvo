@@ -1128,6 +1128,7 @@ test('the call page gets a small thumbnail of Kim\'s face, made at start-up from
   const r = await fetch(server.http + '/live/thumbs/kim.jpg');
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'image/jpeg');
+  assert.equal(r.headers.get('cache-control'), 'no-cache, no-transform', 'like the files of the site: nothing in between may alter the picture');
   const { jpegSize } = await import('../live/portraits.mjs');
   assert.deepEqual(jpegSize(Buffer.from(await r.arrayBuffer())), { width: 160, height: 160 });
   for (const p of ['/live/thumbs/ali.jpg', '/live/thumbs/KIM.jpg', '/live/thumbs/kim.png', '/live/models/avatars/kim.png']) {

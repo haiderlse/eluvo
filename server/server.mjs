@@ -383,7 +383,7 @@ const THUMBS = LIVE
 function serveThumb(req, res, pathname) {
   const id = /^\/live\/thumbs\/([a-z0-9_-]+)\.jpg$/.exec(pathname)?.[1];
   if (!id || !Object.hasOwn(THUMBS, id)) return send(res, 404, { error: "not_found" });
-  res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-cache" });
+  res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-cache, no-transform" });
   if (req.method === "HEAD") return res.end();
   fs.createReadStream(path.join(THUMBS_DIR, `${id}.jpg`)).on("error", () => res.destroy()).pipe(res);
 }
@@ -493,7 +493,7 @@ const server = http.createServer(async (req, res) => {
       if (pathname.startsWith("/live/thumbs/")) return serveThumb(req, res, pathname);
       // where the server lives: here. The committed config.js says null (a static copy has no server).
       if (pathname === "/config.js") {
-        res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" });
+        res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache, no-transform" });
         return res.end(req.method === "HEAD" ? undefined : '// Written by the Eluvo server: this site is the server.\nwindow.ELUVO_API = "";\n');
       }
       return serveFile(req, res, pathname);
