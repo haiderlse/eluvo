@@ -19,7 +19,7 @@ Then her, on her own, as the author of the words.
 
 ## Before each person
 
-- Open **haiderlse.github.io/eluvo** on their phone, in the phone's own browser (Safari on an iPhone, Chrome on
+- Open **eluvo.theclarus.org** on their phone, in the phone's own browser (Safari on an iPhone, Chrome on
   Android). Check it starts at the welcome. If it opens somewhere else, the phone has been used for this before: open
   More, press "Clear my answers from this phone", then "Yes, clear them", and reload.
 - Tell them, in your own words:
@@ -36,8 +36,9 @@ you've finished."**
 Then stay quiet. If they are stuck for more than a minute, ask "What are you looking for?" and note it. Help only if
 they ask twice or are clearly upset; note when you helped.
 
-"Talk to Kim" (on the welcome and in the bottom bar) is not part of this test: on the site it says "Kim isn't switched
-on for this site yet". If they open it, note that they did, then bring them back with the Map tab.
+"Talk to Kim" (on the welcome and in the bottom bar) is not part of this test: on the site it says "This preview is by
+invitation" and asks for an access code. Do not give the code. If they open it, note that they did, then bring them
+back with the Map tab.
 
 ## What to watch for
 

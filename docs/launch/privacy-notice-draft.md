@@ -1,10 +1,11 @@
 # Privacy notice for the public site: a draft
 
 **Status:** a draft for you and an adviser, written 27 November 2026 and reviewed against the live site and the law on
-28 November (the notes at the end). It is not on the site, and it is not legal advice.
-Square brackets mark the answers only you can give. It is written for the static site, as it would launch on GitHub
-Pages: the map, More and the information pages, with Kim not switched on. If calls with Kim or accounts go public, the
-parts marked "if switched on" apply too.
+28 November. It was brought up to date on 30 November, when the site moved from GitHub to Eluvo's own computer behind
+Cloudflare and Kim became reachable by invitation (the notes at the end). It is not on the site, and it is not legal
+advice. Square brackets mark the answers only you can give. It is written for the site as it runs at
+eluvo.theclarus.org: the map, More and the information pages are open to everyone, and calls with Kim are for people
+who were given an access code. If accounts go public, a second notice applies (see the notes).
 
 ---
 
@@ -24,15 +25,23 @@ you save goes to your phone's downloads. Eluvo never keeps calls, camera picture
 **No tracking.** Eluvo does not use cookies, analytics or advertising, and no page loads anything from another site.
 
 **Who else is involved.**
-- The site is served by GitHub Pages (GitHub, Inc., in the United States). Like any website host, GitHub records the
-  address of each device that visits, for security. See the GitHub Privacy Statement.
+- The site runs on a computer that Eluvo looks after, in [the country the computer is in]. That computer keeps no
+  record of your visit.
+- The site reaches you through Cloudflare (Cloudflare, Inc., in the United States, with data centres in many
+  countries). Cloudflare carries every page between that computer and your phone. Like any such service, it records
+  the address of each device that visits, for security. On some visits your browser also sends Cloudflare a technical
+  report: which of the site's files a page used, or that a page failed to load. See Cloudflare's Privacy Policy.
 - When you book a session with Kim Ali, the booking page is run by Cal.com (Cal.com, Inc., in the United States).
   What you enter there goes to Cal.com and to Kim Ali under Cal.com's terms.
-- *If calls with Kim are switched on:* what you say or type in a call, and still pictures from your camera, are sent to
-  Anthropic (in the United States) so that Kim can reply. [Speech is turned into text by: the service, and the country it
-  runs in.] Pictures and sound are not kept.
+- *If you were given an access code to call Kim:* Kim in a call is a computer program. She is not Kim Ali, the coach
+  you can book on Professionals. A call connects your phone to Eluvo's computer. What you say is turned into text
+  there. That text, what you type, and still pictures from your camera are sent to Anthropic (in the United States) so
+  that Kim can reply. Her voice and her face are made on Eluvo's computer. Eluvo does not keep the sound, the pictures
+  or the words of a call. Anthropic handles what it receives under its own privacy policy.
 
-**Overseas.** Because of the services above, information about your visit can be handled in the United States.
+**Overseas.** Because of the services above, information about your visit can be handled in the United States [and in
+the country the computer is in, if that is not Australia]. In a call, what you say and show is handled on Eluvo's
+computer and by Anthropic in the United States.
 
 **Seeing, changing or clearing what you told us.** Your map's answers are on your phone, so you can see, change or clear
 them at any time. For anything else, email us at [an address].
@@ -51,13 +60,30 @@ suggests a careers adviser at school and Kids Helpline (1800 55 1800).
 
 ## Notes for you and the adviser
 
-- **Only you can fill in:** who runs Eluvo (a person or business, and an ABN if there is one) and the email for
-  privacy questions and complaints. These two are what still stop the notice going on the site.
-- **Checked against the live site, 28 November 2026.** Each claim above was checked, on the site itself and on Chrome
-  for Android:
-  - the static site has no server to send answers to (its `config.js` names none), and the map's content security
-    policy lets it contact only its own site;
-  - no page contacts another site when it opens, the fonts are Eluvo's own, and GitHub Pages sets no cookies;
+- **Only you can fill in:** who runs Eluvo (a person or business, and an ABN if there is one), the email for privacy
+  questions and complaints, and the country the computer is in. These three are what still stop the notice going on
+  the site.
+- **Checked again on 30 November 2026, at eluvo.theclarus.org** (how the hosting works is in
+  `docs/launch/2026-11-30-hosting.md`):
+  - Eluvo's computer keeps no record of visits: the server writes its start-up lines and its errors to a log, and no
+    line about a visit;
+  - a visit to the map sends the server one question, whether Kim is switched on, and none of the person's answers;
+  - no cookie was set on the map, More, Professionals or the call page;
+  - each page arrives exactly as the server sends it, and no page contacts another site. This holds only while the
+    server sends its files with `no-transform`: without it, Cloudflare added a visitor-analytics script and a bot
+    check to every page of the domain, and "No tracking" would be untrue. A test keeps the header in place;
+  - Cloudflare still asks the browser for technical reports: when a page fails to load, and on a share of page loads
+    a list of the files the page ran. You can switch these off for the whole domain in your Cloudflare dashboard
+    (Network Error Logging, and client-side script monitoring); then that sentence of the notice can go;
+  - Kim refuses anyone without the access code (her routes answer 401);
+  - in a call, speech is turned into text on Eluvo's computer, Kim's brain is started so that it keeps no record of
+    the conversation, and nothing in the call's code writes to the disk.
+- **Kim's brain runs on your personal Claude subscription today.** Its consumer terms are not the terms of
+  Anthropic's paid API: how long Anthropic keeps a conversation, and whether it may be used to improve its models,
+  depend on that account's settings. Before the access code goes to anyone but you, move her to an Anthropic API key
+  (`LLM_BACKEND=anthropic`), and ask the adviser to read Anthropic's commercial terms for the notice.
+- **Checked against the live site, 28 November 2026,** on the site itself and on Chrome for Android. These still hold:
+  - the map's content security policy lets it contact only its own site, and the fonts are Eluvo's own;
   - the offline copy works: with the phone in airplane mode, the map and More still open;
   - "Read this to me" read with the phone's own "English Australia" voice, and never picks a voice from the internet;
   - "Save as an image" put the picture in the phone's Downloads;
@@ -66,7 +92,10 @@ suggests a careers adviser at school and Kids Helpline (1800 55 1800).
 - **Does the Privacy Act apply?** Many small businesses (turnover under $3 million) are exempt, but some kinds of
   business are not. As of 28 November 2026 that exemption is still law. The second round of Privacy Act reforms is
   still only an exposure draft, and commentators differ on whether it removes the exemption. Whether or not the
-  Act applies, a notice like this is good practice, and GitHub asks Pages sites to publish one.
+  Act applies, a notice like this is good practice.
+- **Information handled outside Australia.** If the computer is outside Australia, a call is handled outside
+  Australia on Eluvo's own computer as well as by Anthropic. Ask the adviser what APP 8 (sending personal information
+  overseas) asks of Eluvo for calls.
 - **What APP 1.4 asks a privacy policy to cover, and where this draft does it:**
   - the kinds of information kept ("Your map stays on your phone", "What else is kept");
   - how it is collected and held (the same);
@@ -82,8 +111,9 @@ suggests a careers adviser at school and Kids Helpline (1800 55 1800).
   - The OAIC must register the Children's Online Privacy Code by then. Its exposure draft came out on 31 March 2026; no
     registered code was found on 28 November. Eluvo turns under-18s away and keeps the map on the phone. Read the code
     once it is registered.
-- **If calls with Kim are switched on later,** the notice should say plainly that Kim in a call is a computer program,
-  and how that differs from booking Kim Ali, the coach, on Professionals.
+- **Calls with Kim are on, by invitation, since 30 November.** The notice now says plainly that Kim in a call is a
+  computer program, and how that differs from booking Kim Ali, the coach, on Professionals. Before calls open to
+  everyone, the notice, the eSafety rules for AI companions and the call page's own wording need the adviser.
 - **The accounts' notice (`server/profile/privacy-v2.txt`)** is shown only when accounts are switched on. It is headed
   "Draft. Needs legal review before any pilot." and still says "C-Quest privacy notice", an older name. Update it before
   accounts go public. Its terms (`terms-v2.txt`) need the same review.
@@ -91,7 +121,7 @@ suggests a careers adviser at school and Kids Helpline (1800 55 1800).
   details go, when you choose where they send.
 
 **Sources:**
-- [GitHub Pages: data collection](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
+- [Cloudflare: privacy policy](https://www.cloudflare.com/privacypolicy/)
 - [OAIC: lodge a privacy complaint](https://www.oaic.gov.au/privacy/privacy-complaints/lodge-a-privacy-complaint-with-us)
 - [OAIC: guide to developing an APP privacy policy](https://www.oaic.gov.au/privacy/privacy-guidance-for-organisations-and-government-agencies/more-guidance/guide-to-developing-an-app-privacy-policy)
 - [OAIC: APP 1 guidelines](https://www.oaic.gov.au/privacy/australian-privacy-principles/australian-privacy-principles-guidelines/chapter-1-app-1-open-and-transparent-management-of-personal-information)

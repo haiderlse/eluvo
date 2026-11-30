@@ -1,16 +1,30 @@
 # Eluvo: launch readiness
 
-**Date:** 27 November 2026, with your decisions of 28 November and the phone checks of 28 November. **Branch:** `feat/journey` (it goes into `main` as a fast-forward, with no conflicts).
-**What was checked:** the whole site as GitHub Pages would publish it, plus the journey's Purpose session, and then
-the live site on Chrome for Android.
+**Date:** 27 November 2026, with your decisions of 28 November, the phone checks of 28 November, and the move to
+your own computer on 30 November. **Branch:** `feat/journey` (it goes into `main` as a fast-forward, with no conflicts).
+**What was checked:** the whole site as GitHub Pages would publish it, plus the journey's Purpose session, then
+the live site on Chrome for Android, and on 30 November the site at its new address.
 
 ## In short
 
-The site is live as a static site. Every page and every session screen that was checked passes the automated
-accessibility audit. Pages load quickly on a slow phone connection. No page contacts another site when it opens. The
-journey's answers never leave the phone. On Chrome for Android, reading aloud, saving the picture and a double tap on
-Next all work. Three things still need people: two answers from you for the privacy notice (who runs Eluvo, and an
-email) and then an adviser; a try on an iPhone; and the pilot, which can cover the iPhone too.
+**The launch address is https://eluvo.theclarus.org** (you, 30 November). The site runs on your computer and reaches
+people through a Cloudflare tunnel. The GitHub site is switched off. How it works is in
+`docs/launch/2026-11-30-hosting.md`.
+
+Every release check passes at the new address, as an Android phone and as an iPhone. Every page and every session
+screen that was checked passes the automated accessibility audit. No page contacts another site when it opens. The
+journey's answers never leave the phone. Kim answers only people who have the access code.
+
+Two things changed for the worse with the move, and both are known:
+
+- **A first visit is slower.** On a slow phone connection the map takes about 3.2 s here and took about 2.2 s on
+  GitHub, measured from this computer. From Australia it will be slower again if this computer is far away, because
+  every file is fetched from it. Later visits open from the phone's saved copy. Two fixes are listed under "Soon
+  after launch".
+- **The site is up only while this computer is on and online.**
+
+Three things still need people: three answers from you for the privacy notice (who runs Eluvo, an email, and the
+country this computer is in) and then an adviser; a try on an iPhone; and the pilot, which can cover the iPhone too.
 
 ## Launch checklist
 
@@ -29,16 +43,29 @@ them.
 - [x] A missing address shows Eluvo's own page.
 - [x] On the static site, the call page explains that Kim isn't switched on instead of blaming the visitor's connection.
 - [x] The help lines are checked against official sources (27 November 2026).
-- [x] There is a release check to run before each push: `tools/e2e/journey.e2e.mjs`.
-- [x] **Kim at launch (you, 28 November):** host her publicly later. For this launch the public call page says Kim isn't switched on for this site.
+- [x] There is a release check to run before each release: `tools/e2e/journey.e2e.mjs`.
+- [x] **The launch address (you, 30 November):** https://eluvo.theclarus.org, a permanent Cloudflare tunnel to the
+  site on your computer, started by two services that come back by themselves after a restart. At that address:
+  - every release check passes, as an Android phone (35 of 35) and as an iPhone (34 of 34);
+  - each page arrives exactly as the server sends it. Cloudflare had been adding a visitor-analytics script and a
+    bot check to every page of the domain; the server now tells it not to alter anything;
+  - a missing address shows Eluvo's own page, and the files travel packed, as they did on GitHub;
+  - Kim refuses anyone without the access code.
+- [x] **The GitHub site is switched off (you, 30 November).** `haiderlse.github.io/eluvo` answers "not found". The
+  code stays on GitHub. A push publishes nothing now.
+- [x] **Kim at launch (you, 30 November):** she stays behind the access code at the new address. Before the code
+  goes to anyone new, she needs an Anthropic API key in place of your Claude subscription, which may answer for you
+  only. This replaces the choice of 28 November, when the GitHub site said she wasn't switched on.
 - [x] **The forms (you, 28 November):** the coach waitlist and the pilot request are off their pages (hidden, not deleted) until you choose where they send.
 - [x] **Her (28 November):** she agreed all 40 new or changed lines on her sign-off page. `journey/wording-changes.json` records it.
 - [x] **The privacy notice, reviewed (28 November):** every claim in the draft was checked against the live site and
   Chrome for Android, and the notes now give the law as it stands on 28 November (the small-business exemption, APP 1.7
   to 1.9 from 10 December, the Children's Online Privacy Code not yet registered). Three small corrections were made
   to the draft.
-- [ ] **You, then an adviser:** the privacy notice. Two answers only you can give: who runs Eluvo (and an ABN if
-  there is one), and the email for privacy questions and complaints. The draft is `docs/launch/privacy-notice-draft.md`.
+- [ ] **You, then an adviser:** the privacy notice. Three answers only you can give: who runs Eluvo (and an ABN if
+  there is one), the email for privacy questions and complaints, and the country this computer is in. The draft is
+  `docs/launch/privacy-notice-draft.md`. It was rewritten on 30 November for the new hosting: Cloudflare in place
+  of GitHub, and calls with Kim for people who have the code.
 - [x] **Chrome for Android (28 November),** on the live site, in the Android emulator (a Pixel 6 with Android 15, Chrome
   124 and Google's own voices; not a physical phone):
   - "Read this to me" read the whole screen with the phone's own "English Australia" voice, then the button went back;
@@ -59,38 +86,38 @@ them.
   to keep the sentence, and records each person's phone.
 - [ ] **You:** the pilot with five young people, if you want it before launch. The guide is `docs/journey/testing/2026-11-27-pilot-test-guide.md`.
 - [x] **Merged into `main`** on this computer (you, 28 November).
-- [x] **Pushed and live (you, 28 November):** `main` was pushed to GitHub, and the site is live at
-  https://haiderlse.github.io/eluvo/. Results on the live site:
-  - every release check passes, run as an Android touch phone, including opening offline from the installed copy;
-  - Lighthouse on the home page: accessibility 100, best practices 100, SEO 91.
+- [x] **Pushed and live on GitHub (you, 28 November), until 30 November.** `main` was pushed to GitHub and the site
+  was live at `haiderlse.github.io/eluvo`. Every release check passed there, and Lighthouse on the home page gave
+  accessibility 100, best practices 100, SEO 91. It was switched off on 30 November (above). Pushing any later change
+  to GitHub still needs your go-ahead; it now only backs the code up.
 
-  It went out, by your choice, before her sign-off and the privacy review, so the live site has her 40 lines as
-  they stand and the current privacy notice on More. Pushing any later change needs your go-ahead.
+## What is launched
 
-## What would launch
-
-- **On GitHub Pages (a static site):** the map, with Purpose as a guided session and the other areas as before;
-  More; Professionals; Providers; About; and pages for offline and for a missing address.
-- **Kim (live video calls)** needs the Eluvo server on your computer, with its graphics card, and stays by invitation.
-  On the static site, the call page now says "Kim isn't switched on for this site yet". Before this review it said
-  "Kim can't be reached right now… Check your internet connection", which blamed the visitor.
+- **At https://eluvo.theclarus.org, open to everyone:** the map, with Purpose as a guided session and the other areas
+  as before; More; Professionals; Providers; About; and pages for offline and for a missing address.
+- **Kim (live video calls)** runs on the same computer, with its graphics card, and stays by invitation. Her page says
+  "This preview is by invitation" and asks for an access code. She takes one caller at a time.
+- **A static copy** (any plain web host, as GitHub was) still works without the server. There the call page says "Kim
+  isn't switched on for this site yet".
 
 ## Where it stands
 
 | Check | Result |
 |---|---|
-| Automated tests | 1,596 of 1,596 pass (28 November); 95.7% of lines covered |
+| Automated tests | 1,603 of 1,603 pass (30 November); 95.7% of lines covered |
+| The new address, https://eluvo.theclarus.org (30 November) | Release checks: 35 of 35 as an Android phone, 34 of 34 as an iPhone. Pages arrive unchanged through Cloudflare (compared byte for byte). No cookie is set. A visit sends the server one question (is Kim on?) and none of the person's answers. Kim's routes answer 401 without the access code |
+| Speed at the new address, first visit, slow phone connection (1.6 Mbit/s, 150 ms delay, a 4× slower phone CPU; measured from this computer on 30 November, the middle of three runs) | Map: largest paint 3.2 s here, 2.2 s on GitHub the same day by the same method (good is under 2.5 s). More, Professionals and the call page: 0.7 to 0.8 s here, 0.5 s on GitHub. A first visit to the map asks for 62 small script files. Here each one is fetched from this computer, and Cloudflare keeps no copy; on GitHub they came from a copy near the visitor |
 | Chrome for Android (Android emulator, Pixel 6, Android 15, Chrome 124), on the live site | Every check passes: reading aloud with the phone's own voice, the saved picture, a real double tap on Next, the keyboard, offline, installable, the dialler |
 | Browser checks before a release (`node tools/e2e/journey.e2e.mjs`) | Every check passes: Sam's whole session, double taps on Next and Finish, the phone's Back and Forward, keyboard focus never hidden under the foot, the foot at the bottom at two phone sizes, the help sheet by keyboard, no page contacting another site, and the installed app opening offline with its fonts |
 | Browser engines (`E2E_BROWSER=chromium`, `webkit` or `firefox`) | Chromium 153: every check passes. WebKit 27.2 (Safari's engine, as on an iPhone), run as a touch phone: every check passes. Firefox 159: every check passes. Playwright can emulate a reload with no connection only in Chromium; in WebKit and Firefox the installed copy is checked instead |
 | Lighthouse, phone (accessibility) | 100 on every page: map, welcome, More, Professionals, Providers, About, the call page, Talk to a person, offline. Also 100 on the session's reasons and sentence screens, on its end screen and on the finished map |
 | Lighthouse (best practices) | 100 on every page |
 | Lighthouse (SEO) | 90 to 100. The only point lost on any page is the "More" tab's one-word link, which stays: it is a tab name |
-| Speed on a slow phone connection (slow 4G, a 4× slower phone CPU, served like GitHub Pages: HTTP/2, compressed) | Map: largest paint about 1.8 s (good is under 2.5 s). The other pages take about 1 s |
-| Layout shift | None on the map, More, About or Professionals. The public call page (live site, 28 November) scores 0.02, which is good (under 0.1). Only on your own server does it shift 0.17, when the invitation box appears; fix that when Kim is hosted |
+| Speed before the move (27 November: Lighthouse's simulated slow 4G and 4× slower CPU, served like GitHub Pages) | Map: largest paint about 1.8 s. The other pages about 1 s. The row above replaces this for the new address |
+| Layout shift | None on the map, More, About or Professionals. At the new address the call page, with its invitation box, scores 0.01 (30 November), which is good (under 0.1) |
 | Help lines | Checked against official sources: Lifeline 13 11 14 (24/7), Kids Helpline 1800 55 1800 (24/7, ages 5 to 25), eheadspace 1800 650 890 (ages 12 to 25, 3pm to 10pm local time, not a crisis service), 000. The lists on More and the call page now give headspace's ages and hours |
 | Other areas (the older step screen) at 360 × 640 | Values, Goals, Strengths and Stretches walked step by step: 27 steps, nothing too wide, no tap target under 44 px, no page errors |
-| Privacy | No page contacts another site when it opens; the fonts are now served by Eluvo, not Google. The journey's answers stay in the phone's browser. Under-18s see "Not yet, but soon", with a careers adviser and Kids Helpline. No secrets are in the repository |
+| Privacy | No page contacts another site when it opens; the fonts are now served by Eluvo, not Google. The journey's answers stay in the phone's browser. This computer keeps no record of visits. Cloudflare carries every request and, on some visits, asks the browser for a technical report (the privacy draft says so). Under-18s see "Not yet, but soon", with a careers adviser and Kids Helpline. No secrets are in the repository |
 | Offline | The installed app opens with no connection, fonts included. A new release replaces the old copy at once |
 
 ## Fixed in this review
@@ -122,18 +149,30 @@ them.
 - **The pilot guide (28 November):** brought up to date with the live site, after a practice run.
 - **Tried and dropped:** preloading the journey's modules. Measured over HTTP/2 with compression it made no
   difference (about 1.8 s with and without), so it was not kept.
+- **The move to your computer (30 November),** found by running the release checks at the new address:
+  - **Cloudflare was adding two scripts to every page:** a visitor-analytics script and a bot check, on every page
+    of your domain. The server now sends its files with `no-transform`, and each page arrives unchanged (`3cb1e67`,
+    `8aec073`).
+  - **Files travel packed again:** with `no-transform` nothing in between packs a file, so the server does (Brotli,
+    or gzip). Text files travel at about a third of their size (`19c30a0`).
+  - **A missing address shows Eluvo's own page again,** at any depth. GitHub did this for the static site; the
+    server answered with a line of code (`19c30a0`).
+  - **The pages name the new address** when they are shared (`2de8800`).
+  - **The release checks note Cloudflare's report-only policy** instead of failing on it. Nothing is blocked by it
+    (`d79ab84`).
+  - An independent review of these changes found nothing serious. One small point was fixed (`8aec073`).
 
 ## Decisions only you (or she) can make before launch
 
-1. **Kim on the public site (decided 28 November: host her publicly later).** For this launch the public call page
-   says Kim isn't switched on for this site. Hosting her publicly will need:
-   - a host with a graphics card;
-   - an Anthropic API key (your Claude subscription is for you only; see `server/README.md`);
-   - a privacy notice that names the AI services and the countries they run in;
-   - a check against eSafety's codes for AI chatbots.
-
-   Until then, "Try Coach Kim's AI" on Professionals and "Try the check yourself" on Providers also lead to that
-   message.
+1. **Kim on the public site (decided 30 November: behind the access code).** Her page asks for the code, and "Try
+   Coach Kim's AI" on Professionals and "Try the check yourself" on Providers lead to it. Opening her to everyone
+   will need:
+   - an Anthropic API key (your Claude subscription is for you only; see `server/README.md`). This is also needed
+     before the code goes to anyone new;
+   - a relay for her video, so her face connects on mobile networks;
+   - a privacy notice that an adviser has read (the draft now covers calls);
+   - a check against eSafety's codes for AI chatbots;
+   - more than one caller at a time, which this computer cannot do today.
 2. **Her agreement to the new wording (done 28 November).** She agreed all 40 entries in `journey/wording-changes.json`.
    The sheet to read and tick is `docs/journey/wording-to-agree.md` (written by `node tools/wording-sheet.mjs`).
 3. **The pilot first?** The sessions design says to test Purpose with five young people before the other areas become
@@ -141,8 +180,9 @@ them.
    November in the Android emulator. An iPhone is still to try ("Read this to me", "Save as an image", a double tap on
    Next), and the pilot covers it if one of the five has an iPhone.
 4. **Privacy and legal.** This is not legal advice; please ask an adviser. A draft public notice is in
-   `docs/launch/privacy-notice-draft.md`, checked against the live site on 28 November. It covers GitHub as host,
-   Cal.com, overseas handling and complaints. Two gaps are yours to fill: who runs Eluvo, and a contact email.
+   `docs/launch/privacy-notice-draft.md`, checked against the site on 28 November and rewritten on 30 November for
+   the new hosting. It covers your computer and Cloudflare as host, calls with Kim, Cal.com, overseas handling and
+   complaints. Three gaps are yours to fill: who runs Eluvo, a contact email, and the country this computer is in.
    - Who is responsible for the data, and whether the Privacy Act applies to Eluvo (small businesses are often
      exempt).
    - If Kim or accounts go public: the privacy notice must name the AI services and the countries their servers are
@@ -151,10 +191,10 @@ them.
      covers services likely to be used by children. Eluvo already turns under-18s away and keeps the journey on the
      phone, so read the code once it is registered.
    - eSafety's industry codes have covered AI chatbots since 9 March 2026. They matter if Kim goes public.
-5. **Publishing.** Merge `feat/journey` into `main` and push; I do not push. GitHub Pages publishes every committed
-   file, including `docs/` (designs, plans and the pilot guide) and an old process report under `.superpowers/`. That
-   is fine if the repository is public anyway, but move or remove anything you would rather not show. Her trial copy
-   is not committed.
+5. **Publishing (changed 30 November).** A release now goes to the launch copy on this computer; the steps are in
+   `docs/launch/2026-11-30-hosting.md`. A push to GitHub only backs the code up, and I still do not push without your
+   go-ahead. The repository is public, so anyone can read `docs/` (designs, plans and the pilot guide) there. The
+   site itself never serves `docs/`. Her trial copy is not committed.
 6. **"No, let me change it"** on the "Read it back" screen moves on like "Yes"; the boxes are one screen back. This is
    her flow to decide, and the pilot guide watches it.
 7. **The coach waitlist and the pilot request (decided 28 November: off the pages for now).** Both sections, and the
@@ -170,7 +210,15 @@ them.
   scripts, styles, fonts and requests. All the release checks pass under it in Chromium, WebKit and Firefox, and an
   injected script or inline style is refused in all three. The other pages still have their own inline styles and
   scripts, so each needs its own policy.
-- The call page's layout shift on your own server (the invitation box), when Kim is hosted. The public call page scores 0.02.
+- **A faster first visit at the new address.** The map takes about 3.2 s on a slow connection, against 2.2 s on
+  GitHub. Two things to try, each measured before it is kept:
+  - let Cloudflare keep the site's files near the visitor for a few minutes (a cache rule for this address in your
+    Cloudflare dashboard), with the server stamping each file so a check for a newer one is cheap;
+  - send the map's 62 script files as one file.
+- **Cloudflare's technical reports.** To stop them, switch off Network Error Logging and client-side script
+  monitoring for the domain in your Cloudflare dashboard. That also switches them off for your other sites there.
+- **Kim's video on mobile networks:** add a relay (TURN) before her code goes to people outside your own network.
+- The call page's layout shift: measured at the new address on 30 November, with the invitation box: 0.01. Nothing to fix.
 - **Before accounts or Kim go public:** some "tap again" buttons take a double tap as both the first tap and the
   "yes": Clear and Remove on Your profile (`account/profile.page.js`), "Clear free chat" (`live.js`), and "Start over"
   on the call page (`artifact/c-quest.html`). None of them is on the static site. Each should ignore a "yes" in the
@@ -191,6 +239,9 @@ node tools/e2e/journey.e2e.mjs [address]      # the browser checks (the site run
 ```
 
 Then run Lighthouse in phone mode on the map, More, Professionals, About and the call page.
+
+A release goes to the launch copy on this computer, not to GitHub. The steps, and the two commands that check the
+new address as an Android phone and as an iPhone, are in `docs/launch/2026-11-30-hosting.md`.
 
 ## Sources
 
