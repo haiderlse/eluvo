@@ -27,6 +27,7 @@ const PHONE = process.env.E2E_PHONE === '1' && ENGINE !== 'firefox' ? { isMobile
 process.stdout.write(`${ENGINE} ${browser.version()}${PHONE.isMobile ? ', as a touch phone' : ''}\n`);
 const closeBrowser = () => Promise.race([browser.close(), new Promise((r) => setTimeout(r, 10000))]);
 const failed = [];
+let hostReports = 0;   // lines a host's own report-only policy logged (see phone())
 const report = (what, ok, detail = '') => {
   process.stdout.write((ok ? 'ok   ' : 'FAIL ') + what + (ok || !detail ? '' : '  (' + detail + ')') + '\n');
   if (!ok) failed.push(what);
@@ -38,7 +39,10 @@ async function phone({ width = 390, height = 844, worker = false, welcome = true
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  // A host may put a report-only content policy of its own on a page load (Cloudflare does on a small share of loads,
+  // to list the files a page runs). Safari's engine logs every file under it as an error though nothing is blocked.
+  // Those lines are the host's, not the page's: they are counted and shown at the end, and do not fail a check.
+  page.on('console', (m) => { if (m.type() !== 'error') return; if (m.text().startsWith('[Report Only]')) hostReports += 1; else errors.push(m.text()); });
   const wait = (ms) => page.waitForTimeout(ms);
   const p = {
     context, page, errors, wait,
@@ -239,5 +243,6 @@ for (const [name, check] of CHECKS.filter(([n]) => !ONLY || ONLY.includes(n))) {
   try { await check(); } catch (e) { report(name + ' ran to the end', false, e.message.split('\n')[0]); }
 }
 await closeBrowser();
+if (hostReports) process.stdout.write(`note the host put its own report-only policy on a page load: ${hostReports} lines, nothing blocked\n`);
 process.stdout.write(failed.length ? `\n${failed.length} failed\n` : '\nall passed\n');
 process.exit(failed.length ? 1 : 0);
