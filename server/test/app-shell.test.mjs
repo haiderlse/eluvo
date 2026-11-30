@@ -370,7 +370,7 @@ test('the server serves the manifest and the service worker with their types, fr
     const r = await fetch(`http://127.0.0.1:${port}/${f}`);
     assert.equal(r.status, 200, f);
     assert.equal(r.headers.get('content-type'), type, f);
-    assert.equal(r.headers.get('cache-control'), 'no-cache', f + ': the browser always checks for a new one');
+    assert.equal(r.headers.get('cache-control'), 'no-cache, no-transform', f + ': the browser always checks for a new one, and nothing in between may alter it');
     await r.arrayBuffer();
   }
   // the server is the server: it answers config.js itself with "" (this site), whatever the committed file says

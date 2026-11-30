@@ -417,7 +417,8 @@ test('nothing in the accounts area may be kept by a browser or a proxy: every an
     for (const cookie of [sam.cookie, undefined]) {
       const r = await fetch(s.base + pathname, { method, redirect: 'manual', headers: { origin: s.base, ...(cookie ? { cookie } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
       await r.arrayBuffer();
-      assert.equal(r.headers.get('cache-control'), 'no-store', `${method} ${pathname} ${cookie ? 'signed in' : 'signed out'} (${r.status})`);
+      // a page or file of the site also says no-transform: nothing in between may alter it (static.test.mjs)
+      assert.match(r.headers.get('cache-control'), /^no-store(, no-transform)?$/, `${method} ${pathname} ${cookie ? 'signed in' : 'signed out'} (${r.status})`);
     }
   }
   // the ones that end the sign-in, last
@@ -428,7 +429,7 @@ test('nothing in the accounts area may be kept by a browser or a proxy: every an
     assert.equal(r.headers.get('cache-control'), 'no-store', pathname);
   }
   // the rest of the site is as before
-  assert.equal((await fetch(`${s.base}/index.html`)).headers.get('cache-control'), 'no-cache');
+  assert.equal((await fetch(`${s.base}/index.html`)).headers.get('cache-control'), 'no-cache, no-transform');
 });
 
 test('M-1: once the owner account exists, start-up says OWNER_SETUP_TOKEN can be removed, and never prints it', async () => {

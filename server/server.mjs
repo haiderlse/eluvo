@@ -416,7 +416,9 @@ function serveFile(req, res, pathname) {
   // from anywhere (they use the device's own), pictures and requests to this site only, never inside a frame, and no
   // address of theirs is passed on to another site (referrer-policy).
   const account = parts[0].toLowerCase() === "account";
-  res.writeHead(200, { "content-type": type, "cache-control": account ? "no-store" : "no-cache", ...(account ? ACCOUNT_PAGE_HEADERS : {}) });
+  // no-transform: nothing between this server and the phone may alter a file. The site is reached through Cloudflare,
+  // which adds scripts of its own to a page that does not say so.
+  res.writeHead(200, { "content-type": type, "cache-control": (account ? "no-store" : "no-cache") + ", no-transform", ...(account ? ACCOUNT_PAGE_HEADERS : {}) });
   if (req.method === "HEAD") return res.end();
   fs.createReadStream(file).pipe(res);
 }

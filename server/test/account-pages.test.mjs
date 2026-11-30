@@ -727,7 +727,7 @@ test('Low 7: the account pages are sent with a strict content policy and no refe
     for (const p of ['/account/', '/account/index.html', '/account/signup.html', '/account/legal.html', '/account/account.css', '/account/account.js', '/account/profile.html', '/account/profile.page.js', '/account/upload.js', '/account/admin.html', '/account/admin.page.js', '/account/reset.html', '/account/reset.page.js', '/account/index.page.js', '/account/signup.page.js', '/account/legal.page.js']) {
       const r = await fetch(s.base + p);
       await r.arrayBuffer();
-      assert.deepEqual([r.status, r.headers.get('content-security-policy'), r.headers.get('referrer-policy'), r.headers.get('x-content-type-options'), r.headers.get('cache-control')], [200, CSP, 'no-referrer', 'nosniff', 'no-store'], p);
+      assert.deepEqual([r.status, r.headers.get('content-security-policy'), r.headers.get('referrer-policy'), r.headers.get('x-content-type-options'), r.headers.get('cache-control')], [200, CSP, 'no-referrer', 'nosniff', 'no-store, no-transform'], p);
     }
     assert.equal((await fetch(`${s.base}/account/index.page.js`)).headers.get('content-type'), 'text/javascript; charset=utf-8');
     // the rest of the site is as it was: the policy is the account pages' own
