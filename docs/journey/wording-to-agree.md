@@ -237,7 +237,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** (a new line)
 - **Now:** “Collect what matters; About 10 minutes; You’ll leave with the values that feel true for you.; Choose your top three; About 10 minutes; You’ll leave with your top three and what each means to you.”
 - **Why:** Values is two guided sessions (sessions design, section 9): each has a name, its minutes and what they will leave with, on its opening screen and on the home card. Her ten steps and their order are unchanged.
-- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author has not seen it yet, 2026-12-01
+- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author agreed 2026-12-02 (her second sign-off page), 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -248,7 +248,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “There’s no good or bad set of values, and you can’t get this wrong. Do you already know your values?”
 - **Now:** “There’s no good or bad set of values, and you can’t get this wrong. / (next screen) Do you already know your values?”
 - **Why:** Her question at the end of the opening line stands on the next screen, above her three answers, as Purpose’s does. No letter of hers is changed; the step-by-step view still shows the line whole.
-- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author has not seen it yet, 2026-12-01
+- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author agreed 2026-12-02 (her second sign-off page), 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -259,7 +259,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “Tap any that feel true for you now:”
 - **Now:** “Keep; Not me; Undo; See all as a list; One at a time; See the groups; “3 of 19”; Kept; Take it out”
 - **Why:** A moment’s values, and the full list, are shown one card at a time (sessions design, section 8: “Keep / Not me, swipe or tap, undo, See all as a list”). Her “Tap any that feel true for you now:” still shows with the list. “One at a time” and “See the groups” go back from the list and from a group; “3 of 19” says where they are. A card for a value already kept says “Kept”, and its second button then reads “Take it out”, so a value kept earlier is never taken out by mistake.
-- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
+- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author agreed 2026-12-02 (her second sign-off page), 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -270,7 +270,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “1. / 2. / 3. (three pick-lists)”
 - **Now:** “Tap one, then tap another to swap them.”
 - **Why:** Her three pick-lists are three numbered seats, each with what the value means, and the rest of the shortlist below (sessions design, section 9: “her pick-lists become buttons”). Her line above says “You can swap any of them”; this line says how.
-- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
+- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author agreed 2026-12-02 (her second sign-off page), 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -305,7 +305,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** (a new line)
 - **Now:** “Your next three months; About 12 minutes; You’ll leave with a goal, a first step and a plan for when it gets hard.”
 - **Why:** Goals is one guided session (sessions design, section 9), with its name, its minutes and what they will leave with on its opening screen and on the home card. Her nine steps and their order are unchanged.
-- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author has not seen it yet, 2026-12-01
+- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author agreed 2026-12-02 (her second sign-off page), 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -316,7 +316,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “… by around 1 March 2027. Do you already have a goal in mind?”
 - **Now:** “… by around 1 March 2027. / (next screen) Do you already have a goal in mind?”
 - **Why:** Her question at the end of the opening line stands on the next screen, above her three answers. No letter of hers is changed; the step-by-step view still shows the line whole.
-- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author has not seen it yet, 2026-12-01
+- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author agreed 2026-12-02 (her second sign-off page), 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -327,7 +327,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** (a new line)
 - **Now:** “Today”
 - **Why:** The runway, Goals’ drawing: a line from “Today” to the date three months on, with the goal above it and the first step on it, in their own words (the sample the owner approved on 2026-12-01).
-- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
+- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author agreed 2026-12-02 (her second sign-off page), 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -338,7 +338,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “Your goals are the smaller steps that connect you to your why: “(their sentence)”. … Just what you’d like to be different with work, study or skills by around (the date).”
 - **Now:** “(spoken) Your goals are the smaller steps that connect you to your why. [pause: their sentence shows, highlighted] … Just what you’d like to be different with work, study or skills. [pause: “by around” and the date show, the date highlighted]”
 - **Why:** A recorded voice cannot say a person’s own sentence or a date that changes each day. The clip says only the words that are the same for everyone, exactly as she wrote them, and falls silent where her line holds the person’s own words: those show on screen, highlighted, while the voice waits. With no why yet, the pause is passed over. Her line on screen is whole. The owner asked for the best solution (2026-12-01); this is it, for her to agree or change.
-- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
+- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author saw it 2026-12-02 (her second sign-off page), gave no answer and wrote “Use AI voice to generate it”: not agreed yet, 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -362,7 +362,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** (a new line)
 - **Now:** “What you can do. About 12 minutes. You’ll leave with your skills, and which you can do on your own. / You at your best. About 12 minutes. You’ll leave with your strengths and up to three SER examples.”
 - **Why:** Strengths and skills is two guided sessions, as the sessions design sets out (section 9): her first six steps, then her last four. The titles, minutes and “You’ll leave with” lines are the design’s. None of her steps or lines changes.
-- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author agreed 2026-12-02 (her second sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -373,7 +373,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “(one screen for each of her steps)”
 - **Now:** “Her question “Do you already know your skills and strengths?” has its own screen after her two opening lines. Each part of life picked has its own screen. “How confident are you?”, the energy check and the six moments show one at a time. Each SER example has its own screen.”
 - **Why:** The same steps, lines and answers, a screenful at a time (sessions design, section 9). Nothing she wrote is changed or left out; “See all as a list” shows a step as she laid it out.
-- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author agreed 2026-12-02 (her second sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -384,7 +384,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** (a new line)
 - **Now:** “I’ve done this; Not yet”
 - **Why:** The skills are shown one card at a time, by her four groups. The two buttons use the design’s words for this deck (section 9) in place of “Keep” and “Not me”; a skill already ticked is marked “I’ve done this”. “Take it out”, “Undo”, “See the groups” and “See all as a list” are as in Values.
-- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author agreed 2026-12-02 (her second sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -395,7 +395,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** (a new line)
 - **Now:** “1 of 3; Previous; See all as a list; One at a time”
 - **Why:** Where a step asks the same question of each skill, or six moments in a row, one is shown at a time. The count says where they are, “Previous” goes back one, and after the last one all of them show as her list.
-- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author agreed 2026-12-02 (her second sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -441,7 +441,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** (a new line)
 - **Now:** “Meet your loudest voice. About 10 minutes. You’ll leave with the name of your loudest voice, and how it has helped you. / Lead it. About 12 minutes. You’ll leave with a kind reply to your voice.”
 - **Why:** Stretches is two guided sessions, as the sessions design sets out (section 9): her first four steps, then her last six. The design gives no “You’ll leave with” line for the first session, so this one is new; the rest are the design’s. Her yes still comes first, and nothing after it opens without it.
-- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author agreed 2026-12-02 (her second sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -452,7 +452,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “(one screen for each of her steps)”
 - **Now:** “Her line “This part is a bit more personal, so it gets its own yes…” stands with her two answers on a screen of its own, after her first two lines. The two scenes of “See it at work” have a screen each. The keep card can be copied or downloaded, and is never saved as an image.”
 - **Why:** The same steps, lines and answers, a screenful at a time (sessions design, section 9; “never saved as an image” is the design’s rule for Stretches).
-- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author agreed 2026-12-02 (her second sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -625,7 +625,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** (a new line)
 - **Now:** “Play; Pause; Play again; “18 seconds”; Read it instead; The sound couldn’t be played. Here are the words.”
 - **Why:** Each session opens with a clip of the guide’s words (sessions design, section 5: “Read it instead”, never plays by itself). For now a clip is sound with the words lighting up as they are said (the owner, 2026-12-01), in a computer voice: a British woman’s for now, the nearest this computer has to the Australian woman’s voice the owner asked for (2026-12-01), until a recording or an Australian voice is chosen. Her lines are under “Read it instead”, and are shown with the last line when the sound cannot be fetched.
-- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
+- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author agreed 2026-12-02 (her second sign-off page), 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -636,7 +636,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** (a new line)
 - **Now:** “(spoken) the two opening lines of Strengths and skills; her line “Now the being part. In Eluvo, your strengths are the 8 C’s. Six quick moments will show which ones you lean on. Pick what you’d usually do.”; the first two opening lines of Stretches”
 - **Why:** Three more opening clips, made the same way as the first three: her lines, every word and nothing added, with the words lighting up, and under “Read it instead”. The voice is still the stand-in (a British woman’s computer voice); the owner put off the Australian woman’s voice until after the first version (2026-12-02). Her line about the yes in Stretches is not spoken: it is on the screen that asks.
-- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author agreed 2026-12-02 (her second sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
