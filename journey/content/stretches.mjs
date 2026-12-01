@@ -179,8 +179,9 @@ const called = (value, a, ctx) => (typeof value === 'function' ? value(a, ctx) :
 const behindYes = (step) => ({
   ...step,
   say: (a, ctx) => (agreed(a) ? called(step.say, a, ctx) : []),
-  why: step.why,
-  blocks: (a, ctx) => (agreed(a) ? called(step.blocks, a, ctx) : GATE),
+  why: (a) => (agreed(a) ? step.why : null),
+  // the way back is on every screen of the step, so none is left empty
+  blocks: (a, ctx) => (agreed(a) ? called(step.blocks, a, ctx) : GATE.map((g) => ({ ...g, screen: step.screens.map((s, n) => n) }))),
   complete: (a, ctx) => agreed(a) && step.complete(a, ctx),
   // no screen of the step lets them on without the yes
   screens: step.screens.map((s) => ({ ...s, done: (a, ctx) => agreed(a) && (typeof s.done === 'function' ? Boolean(s.done(a, ctx)) : true) })),

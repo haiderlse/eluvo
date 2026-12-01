@@ -414,3 +414,4 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-act-rounds .jr-heading{display:block;font-size:22px;line-height:1.2;font-weight:800}
 .jr-act-rounds .jr-chips{display:grid;gap:8px}
 .jr-act-rounds .jr-chip{min-height:56px;padding:12px 16px;border-radius:16px;font-size:16.5px;line-height:1.25;text-align:left;justify-content:flex-start}
+.jr-act-rounds .jr-link:disabled{color:var(--app-slate);text-decoration:none;opacity:.6;cursor:default}

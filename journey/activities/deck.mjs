@@ -21,7 +21,9 @@ const isList = (b) => (b.kind === 'chips' || b.kind === 'picks') && !b.single &&
 
 export function drawDeck(doc, first, io) {
   const top = el(doc, 'div', { class: 'jr-stack' });
-  const syncer = blockSyncer(doc, top, { answer: io.answer, hooks: io.hooks, now: io.now, fallback: io.fallback });
+  // a tap in the first moment after a card was decided is that same tap: the last card puts her list under the finger
+  const answer = (key, value, where) => { if (io.now() - changedAt < SAME_TAP) return; if (where === undefined) io.answer(key, value); else io.answer(key, value, where); };
+  const syncer = blockSyncer(doc, top, { answer, hooks: io.hooks, now: io.now, fallback: io.fallback });
   const context = el(doc, 'p', { class: 'jr-deck-context' });
   const inGroup = el(doc, 'p', { class: 'jr-deck-in' });
   const name = el(doc, 'p', { class: 'jr-deck-name' });

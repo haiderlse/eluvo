@@ -89,7 +89,8 @@ test('without the yes, every later screen shows only the way back to the questio
     for (let screen = 0; screen < step.screens.length; screen += 1) {
       const v = viewScreen(stretches, { ...areaOf(j, 'sx'), started: true, step: n + 1, screen }, contextOf(j, 2));
       assert.deepEqual([v.say, v.canNext], [[], false], step.id + '/' + screen);
-      assert.ok(v.blocks.every((b) => b.kind === 'link' && b.jump === 'sx.consent'), step.id + '/' + screen);
+      assert.deepEqual(v.blocks.map((b) => [b.kind, b.jump]), [['link', 'sx.consent']], step.id + '/' + screen + ': the way back, and nothing else');
+      assert.equal(v.why, null, step.id + '/' + screen + ': not her why either');
     }
     const first = viewScreen(stretches, { ...areaOf(j, 'sx'), started: true, step: n + 1, screen: 0 }, contextOf(j, 2));
     assert.equal(first.blocks.length, 1, step.id);

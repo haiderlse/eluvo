@@ -135,3 +135,53 @@ test('deck by group: a group is named by its heading when her list has one', () 
   const d = draw(skills([], ['Using tools']));
   assert.deepEqual(shown(d.node, 'jr-deck-group').map(text), ['People', 'Practical (1)']);
 });
+
+// ---------- found in review of plan 6 (2026-12-02) ----------
+// A page with a clock the test holds: answers are applied and the activity updated, as the page does.
+function timed(v, apply) {
+  const doc = fakeDocument(), calls = [], clock = { t: 0 };
+  let view = v, act = null;
+  const io = { hooks: {}, now: () => clock.t, leave() {}, answer: (key, value, where) => { calls.push(where === undefined ? [key, value] : [key, value, where]); view = apply(view, key, value, where); act.update(view); } };
+  act = ACTIVITIES[v.activity].draw(doc, v, io);
+  return { node: act.node, calls, clock };
+}
+
+test('rounds: a double tap on the last row does not land on the first row of her list', () => {
+  const had = { 'Customer service': 'On my own', Teamwork: 'On my own' };
+  const d = timed(rows(had), keeping(had));
+  d.clock.t = 5000;
+  fire(byClass(d.node, 'jr-chip')[1], 'click');
+  assert.equal(byClass(d.node, 'jr-chip').length, 9, 'her list');
+  d.clock.t = 5100;
+  fire(byClass(d.node, 'jr-chip')[1], 'click');
+  assert.deepEqual(d.calls, [['conf', 'With some help', 'Listening']]);
+  d.clock.t = 6000;
+  fire(byClass(d.node, 'jr-chip')[1], 'click');
+  assert.deepEqual(d.calls.at(-1), ['conf', 'With some help', 'Customer service'], 'a later tap is a tap');
+});
+
+test('rounds: a double tap on Previous goes back one row', () => {
+  const had = { 'Customer service': 'On my own', Teamwork: 'On my own' };
+  const d = timed(rows(had), keeping(had));
+  d.clock.t = 5000;
+  fire(button(d.node, 'Previous'), 'click');
+  d.clock.t = 5100;
+  fire(button(d.node, 'Previous'), 'click');
+  assert.equal(at(d), '2 of 3');
+});
+
+test('deck: a double tap on the last card does not land on a value in her list', () => {
+  const make = (coll) => ({ activity: 'deck', look: null, blocks: [{ kind: 'chips', key: 'coll', label: 'A', options: ['Honesty', 'Courage'], most: 9, other: false, value: coll }] });
+  const d = timed(make([]), (view, key, value) => make(value));
+  d.clock.t = 5000;
+  fire(button(d.node, 'Not me'), 'click');
+  d.clock.t = 6000;
+  fire(button(d.node, 'Not me'), 'click');   // the last card: her list opens
+  assert.equal(byClass(d.node, 'jr-chip').length, 2);
+  d.clock.t = 6100;
+  fire(byClass(d.node, 'jr-chip')[0], 'click');
+  assert.deepEqual(d.calls, []);
+  d.clock.t = 7000;
+  fire(byClass(d.node, 'jr-chip')[0], 'click');
+  assert.deepEqual(d.calls, [['coll', ['Honesty']]]);
+});

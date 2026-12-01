@@ -6,7 +6,7 @@
 // An area:    { step, hist, started, done, doneAt, answers }, and `screen` while it is on a step's second screen or later
 // An area's definition (journey/content/*.mjs): { id, title, steps, doneTitle, doneLine, keep, summary }.
 // (An area may instead be a sheet, { id, title, sheet: true, schema, lit, seed, summary }: one document, journey/sheet.mjs.)
-// A step:     { id, title, time, say, why, blocks, complete, and optionally enter, leave, next, skip, after, returned,
+// A step:     { id, title, time, say, why (her words, or a function of the answers), blocks, complete, and optionally enter, leave, next, skip, after, returned,
 //               nextLabel }. Every function in a step or a block is given (answers, ctx): ctx is contextOf() below.
 //   blocks     a list, or a function giving one          skip       true: Next passes over this step
 //   enter      a patch when the step opens               leave      a patch when Next leaves it
@@ -275,7 +275,7 @@ export function viewStep(def, area, ctx) {
   const last = area.step === def.steps.length - 1;
   return {
     areaId: def.id, areaTitle: def.title, stepId: step.id, index: area.step, total: def.steps.length,
-    title: step.title, time: step.time, say: called(step.say, answers, ctx) || [], why: step.why,
+    title: step.title, time: step.time, say: called(step.say, answers, ctx) || [], why: called(step.why, answers, ctx) || null,
     blocks: shownBlocks(step, answers, ctx).map((b) => viewBlock(b, answers, ctx)),
     canNext: Boolean(step.complete(answers, ctx)),
     nextLabel: called(step.nextLabel, answers, ctx) || (last ? 'Finish' : 'Next'),

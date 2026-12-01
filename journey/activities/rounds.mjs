@@ -19,15 +19,13 @@ export function drawRounds(doc, first, io) {
 
   // the answer goes on as it is; a tap in the first moment of a new row is the tap that answered the row before
   function answer(key, value, where) {
-    if (mode === 'one') {
-      if (io.now() - changedAt < SAME_TAP) return;
-      waiting = rows[index] ? idOf(rows[index]) : null;
-    }
+    if (io.now() - changedAt < SAME_TAP) return;   // in her list too: the last row's answer puts the list under the finger
+    if (mode === 'one') waiting = rows[index] ? idOf(rows[index]) : null;
     if (where === undefined) io.answer(key, value); else io.answer(key, value, where);
   }
   const syncer = blockSyncer(doc, body, { answer, hooks: io.hooks, now: io.now, fallback: io.fallback });
   const button = (label, onClick) => el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: onClick } }, label);
-  const previous = button('Previous', () => { if (mode === 'one' && index > 0) { index -= 1; draw(false); } });
+  const previous = button('Previous', () => { if (mode === 'one' && index > 0 && io.now() - changedAt >= SAME_TAP) { changedAt = io.now(); index -= 1; draw(false); } });
   const list = button('See all as a list', () => { if (mode === 'list') { mode = 'one'; index = Math.max(0, rows.findIndex((r) => !answered(r))); } else mode = 'list'; draw(false); });
   const node = el(doc, 'div', { class: 'jr-act-rounds' }, at, body, el(doc, 'div', { class: 'jr-row' }, previous, list));
 
