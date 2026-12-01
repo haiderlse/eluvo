@@ -389,7 +389,18 @@ function serveThumb(req, res, pathname) {
 }
 
 // ---------- the site's own files ----------
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ico": "image/x-icon", ".wasm": "application/wasm", ".onnx": "application/octet-stream", ".mjs": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json; charset=utf-8" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ico": "image/x-icon", ".wasm": "application/wasm", ".onnx": "application/octet-stream", ".mjs": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json; charset=utf-8", ".mp3": "audio/mpeg" };
+const IN_PARTS = new Set([".mp3"]);   // sound: a phone may ask for part of the file (an iPhone always does)
+// The part of a file a Range header asks for: { start, end }, "none" when it is past the end, or null for the whole
+// file (no header, more than one part, or anything not understood).
+function partOf(range, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(range || "").trim());
+  if (!m || (m[1] === "" && m[2] === "")) return null;
+  if (m[1] === "") { const n = Number(m[2]); return n > 0 ? { start: Math.max(0, size - n), end: size - 1 } : null; }
+  const start = Number(m[1]), end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  if (start >= size) return "none";
+  return end < start ? null : { start, end };
+}
 const PRIVATE = new Set(["server", "tools", "node_modules", "docs"]);   // docs: designs, plans and sources, never part of the site
 const ACCOUNT_PAGE_HEADERS = {
   "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -435,9 +446,18 @@ function serveFile(req, res, pathname) {
   // text files are packed here, for a browser that takes it (pack.mjs).
   const encoding = PACKED.has(ext) ? encodingFor(req.headers["accept-encoding"]) : null;
   const vary = PACKED.has(ext) ? { vary: [res.getHeader("vary"), "Accept-Encoding"].filter(Boolean).join(", ") } : {};
+  const done = (err) => { if (err) res.destroy(); };   // a file that cannot be read to its end closes the answer
+  if (IN_PARTS.has(ext)) {
+    const size = fs.statSync(file).size, part = partOf(req.headers.range, size);
+    const common = { "content-type": type, "cache-control": "no-cache, no-transform", "accept-ranges": "bytes" };
+    if (part === "none") { res.writeHead(416, { ...common, "content-range": `bytes */${size}` }); return res.end(); }
+    if (part) res.writeHead(206, { ...common, "content-range": `bytes ${part.start}-${part.end}/${size}`, "content-length": part.end - part.start + 1 });
+    else res.writeHead(200, { ...common, "content-length": size });
+    if (req.method === "HEAD") return res.end();
+    return pipeline(fs.createReadStream(file, part ? { start: part.start, end: part.end } : {}), res, done);
+  }
   res.writeHead(200, { "content-type": type, "cache-control": (account ? "no-store" : "no-cache") + ", no-transform", ...vary, ...(encoding ? { "content-encoding": encoding } : {}), ...(account ? ACCOUNT_PAGE_HEADERS : {}) });
   if (req.method === "HEAD") return res.end();
-  const done = (err) => { if (err) res.destroy(); };   // a file that cannot be read to its end closes the answer
   if (encoding) pipeline(fs.createReadStream(file), packer(encoding), res, done);
   else pipeline(fs.createReadStream(file), res, done);
 }

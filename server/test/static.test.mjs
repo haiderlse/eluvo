@@ -134,3 +134,37 @@ test('the avatar models and full portraits under live/models are never served', 
   assert.equal(ok.status, 200);
   await ok.arrayBuffer();
 });
+
+// A clip (journey/clips/*.mp3). An iPhone asks for a sound file in parts and will not play one from a server that
+// cannot send a part, so a part is sent when one is asked for.
+test('a sound file is served as audio, whole, or in the part asked for', async () => {
+  const dir = path.join(ROOT, 'static-test-sound');
+  fs.mkdirSync(dir, { recursive: true });
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'a.mp3'), '0123456789');
+  const port = await serve();
+  const whole = await ask(port, '/static-test-sound/a.mp3');
+  assert.deepEqual([whole.status, whole.headers['content-type'], whole.headers['accept-ranges'], whole.headers['content-length'], String(whole.body)],
+    [200, 'audio/mpeg', 'bytes', '10', '0123456789']);
+  assert.equal(whole.headers['content-encoding'], undefined, 'never packed');
+  const part = await ask(port, '/static-test-sound/a.mp3', { range: 'bytes=2-5' });
+  assert.deepEqual([part.status, part.headers['content-range'], part.headers['content-length'], String(part.body)], [206, 'bytes 2-5/10', '4', '2345']);
+  const rest = await ask(port, '/static-test-sound/a.mp3', { range: 'bytes=7-' });
+  assert.deepEqual([rest.status, rest.headers['content-range'], String(rest.body)], [206, 'bytes 7-9/10', '789']);
+  const last = await ask(port, '/static-test-sound/a.mp3', { range: 'bytes=-3' });
+  assert.deepEqual([last.status, last.headers['content-range'], String(last.body)], [206, 'bytes 7-9/10', '789']);
+  const past = await ask(port, '/static-test-sound/a.mp3', { range: 'bytes=5-99' });
+  assert.deepEqual([past.status, past.headers['content-range'], String(past.body)], [206, 'bytes 5-9/10', '56789']);
+  const beyond = await ask(port, '/static-test-sound/a.mp3', { range: 'bytes=10-12' });
+  assert.deepEqual([beyond.status, beyond.headers['content-range']], [416, 'bytes */10']);
+  for (const odd of ['bytes=0-1,3-4', 'lines=1-2', 'bytes=x-y', 'bytes=5-2']) {
+    const r = await ask(port, '/static-test-sound/a.mp3', { range: odd });
+    assert.deepEqual([r.status, String(r.body)], [200, '0123456789'], odd + ': the whole file');
+  }
+  const head = await ask(port, '/static-test-sound/a.mp3', { range: 'bytes=0-1' }, 'HEAD');
+  assert.deepEqual([head.status, head.headers['content-length'], head.body.length], [206, '2', 0]);
+  // a page is never sent in parts
+  fs.writeFileSync(path.join(dir, 'p.html'), '<p>hello</p>');
+  const page = await ask(port, '/static-test-sound/p.html', { range: 'bytes=0-1' });
+  assert.deepEqual([page.status, page.headers['accept-ranges'], String(page.body)], [200, undefined, '<p>hello</p>']);
+});
