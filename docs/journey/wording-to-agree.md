@@ -1,6 +1,6 @@
 # Wording for her to agree
 
-Every line of Eluvo that is not in her trial word for word, or that changed from it: 40 in all, from
+Every line of Eluvo that is not in her trial word for word, or that changed from it: 49 in all, from
 `journey/wording-changes.json`. Each one shows what it was (nothing when the line is new), what it is now, and why.
 Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run it again when the record changes.
 
@@ -232,6 +232,50 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - [ ] Change it to: ____________________
 - [ ] Take it out
 
+### vl.sessions
+
+- **Was:** (a new line)
+- **Now:** “Collect what matters; About 10 minutes; You’ll leave with the values that feel true for you.; Choose your top three; About 10 minutes; You’ll leave with your top three and what each means to you.”
+- **Why:** Values is two guided sessions (sessions design, section 9): each has a name, its minutes and what they will leave with, on its opening screen and on the home card. Her ten steps and their order are unchanged.
+- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author has not seen it yet, 2026-12-01
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### vl.know.question
+
+- **Was:** “There’s no good or bad set of values, and you can’t get this wrong. Do you already know your values?”
+- **Now:** “There’s no good or bad set of values, and you can’t get this wrong. / (next screen) Do you already know your values?”
+- **Why:** Her question at the end of the opening line stands on the next screen, above her three answers, as Purpose’s does. No letter of hers is changed; the step-by-step view still shows the line whole.
+- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author has not seen it yet, 2026-12-01
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### vl.deck
+
+- **Was:** “Tap any that feel true for you now:”
+- **Now:** “Keep; Not me; Undo; See all as a list; One at a time; See the groups; “3 of 19””
+- **Why:** A moment’s values, and the full list, are shown one card at a time (sessions design, section 8: “Keep / Not me, swipe or tap, undo, See all as a list”). Her “Tap any that feel true for you now:” still shows with the list. “One at a time” and “See the groups” go back from the list and from a group; “3 of 19” says where they are.
+- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### vl.top.seats
+
+- **Was:** “1. / 2. / 3. (three pick-lists)”
+- **Now:** “Tap one, then tap another to swap them.”
+- **Why:** Her three pick-lists are three numbered seats, each with what the value means, and the rest of the shortlist below (sessions design, section 9: “her pick-lists become buttons”). Her line above says “You can swap any of them”; this line says how.
+- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
 ## Goals
 
 ### gl.done.line.ready
@@ -251,6 +295,50 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Now:** “(the same day three months on, or that month's last day: 30 November gives 28 February)”
 - **Why:** No wording changed. A ruling on how her date is worked out, recorded here so she can see it.
 - **Agreed so far:** owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page), 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### gl.session
+
+- **Was:** (a new line)
+- **Now:** “Your next three months; About 12 minutes; You’ll leave with a goal, a first step and a plan for when it gets hard.”
+- **Why:** Goals is one guided session (sessions design, section 9), with its name, its minutes and what they will leave with on its opening screen and on the home card. Her nine steps and their order are unchanged.
+- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author has not seen it yet, 2026-12-01
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### gl.start.question
+
+- **Was:** “… by around 1 March 2027. Do you already have a goal in mind?”
+- **Now:** “… by around 1 March 2027. / (next screen) Do you already have a goal in mind?”
+- **Why:** Her question at the end of the opening line stands on the next screen, above her three answers. No letter of hers is changed; the step-by-step view still shows the line whole.
+- **Agreed so far:** owner (sessions design approved 2026-11-26; yes to the sample, 2026-12-01); the author has not seen it yet, 2026-12-01
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### gl.runway
+
+- **Was:** (a new line)
+- **Now:** “Today”
+- **Why:** The runway, Goals’ drawing: a line from “Today” to the date three months on, with the goal above it and the first step on it, in their own words (the sample the owner approved on 2026-12-01).
+- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### gl.clip.pauses
+
+- **Was:** “Your goals are the smaller steps that connect you to your why: “(their sentence)”. … Just what you’d like to be different with work, study or skills by around (the date).”
+- **Now:** “(spoken) Your goals are the smaller steps that connect you to your why. [pause: their sentence shows, highlighted] … Just what you’d like to be different with work, study or skills. [pause: “by around (the date)” shows, highlighted]”
+- **Why:** A recorded voice cannot say a person’s own sentence or a date that changes each day. The clip says only the words that are the same for everyone, exactly as she wrote them, and falls silent where her line holds the person’s own words: those show on screen, highlighted, while the voice waits. With no why yet, the pause is passed over. Her line on screen is whole. The owner asked for the best solution (2026-12-01); this is it, for her to agree or change.
+- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -461,6 +549,17 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Now:** “(not shown)”
 - **Why:** Testing aids; the owner and admins get them in a later plan. "Clear my answers from this phone" is under More.
 - **Agreed so far:** owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page), 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### trial.clip
+
+- **Was:** (a new line)
+- **Now:** “Play; Pause; Play again; “18 seconds”; Read it instead; The sound couldn’t be played. Here are the words.”
+- **Why:** Each session opens with a clip of the guide’s words (sessions design, section 5: “Read it instead”, never plays by itself). For now a clip is sound with the words lighting up as they are said (the owner, 2026-12-01), in a computer voice until she chooses who speaks. Her lines are under “Read it instead”, and are shown with the last line when the sound cannot be fetched.
+- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________

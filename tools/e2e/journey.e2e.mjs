@@ -230,11 +230,87 @@ async function fontsAndOffline() {
   await p.close('fonts and offline');
 }
 
+// Values and Goals as sessions, and the clips (plan 5): what the unit tests cannot see (a real sound, the drawings, widths).
+async function sessions() {
+  const p = await phone();
+  const page = p.page, stage = page.locator('.jr-clip');
+  const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.mp3')).length);
+  const wide = () => page.evaluate(() => [...document.querySelectorAll('#main *')].some((e) => e.getBoundingClientRect().right > innerWidth + 1));
+  let tooWide = '';
+  const look = async (name) => { if (await wide()) tooWide += name + ' '; };
+  report('a clip fetches no sound until Play is tapped', (await stage.count()) === 1 && (await fetched()) === 0);
+  await page.locator('.jr-clip-play').click(); await p.wait(2600);
+  report('Play plays the clip and its words light up', (await stage.getAttribute('data-state')) === 'playing' && (await fetched()) === 1 && (await page.locator('.jr-clip-words .jr-said').count()) > 2,
+    (await stage.getAttribute('data-state')) + ', ' + (await page.locator('.jr-clip-words .jr-said').count()) + ' words');
+  await page.locator('.jr-clip-play').click(); await p.wait(200);
+  report('Pause pauses it', (await stage.getAttribute('data-state')) === 'paused');
+  await page.locator('.jr-readit summary').click(); await p.wait(200);
+  report('Read it instead shows her lines', await page.locator('.jr-guidecard').isVisible());
+  // Purpose as done, then Values
+  await page.evaluate(() => { const j = JSON.parse(localStorage.getItem('eluvo-journey-v1')); j.areas.pp = { step: 0, hist: [], started: true, done: true, doneAt: 1, answers: { sentence: 'To help kids, so that I can help my family.' } }; localStorage.setItem('eluvo-journey-v1', JSON.stringify(j)); });
+  await page.goto(at('./#/vl')); await page.reload(); await p.wait(500);
+  report('Values opens on its first session', (await p.h1()) === 'Collect what matters' && (await stage.count()) === 1);
+  await look('values opening');
+  await p.next(); await p.tap('Not yet'); await p.next();
+  for (const moment of ['I helped someone', 'I was treated unfairly', 'Close family and friends']) {
+    await p.tap(moment); await p.next(); await look('deck');
+    const first = await page.locator('.jr-deck-name').textContent();
+    await p.tap('Keep');
+    if (moment === 'I helped someone') {
+      report('Keep moves to the next card and the hand holds the one kept', (await page.locator('.jr-deck-name').textContent()) !== first && (await page.locator('.jr-hand span').first().textContent()) === first);
+      await p.tap('Undo');
+      report('Undo returns to the card and takes it back out', (await page.locator('.jr-deck-name').textContent()) === first && (await page.locator('.jr-hand span').count()) === 0);
+      await p.tap('Keep');
+    }
+    await p.tap('Keep'); await p.next();
+  }
+  report('the full list is her ten groups as tiles', (await page.locator('.jr-deck-group').count()) === 10);
+  await look('groups');
+  await page.locator('.jr-deck-group').nth(3).click(); await p.wait(450); await p.tap('Keep'); await p.tap('See the groups'); await p.next();
+  report('the second session opens on its own screen', (await p.h1()) === 'Choose your top three' && (await page.locator('.jr-s-foot .jr-link').textContent()) === 'Later');
+  await p.next(); await look('shortlist'); await p.next();
+  await look('pairs');
+  for (let n = 0; n < 15; n += 1) { const o = page.locator('.jr-act-pair .jr-opt'); if (!(await o.count())) break; await o.first().click(); await p.wait(450); }
+  await p.next();
+  const third = await page.locator('.jr-seat-name').nth(2).textContent();
+  await page.locator('.jr-seat').nth(2).click(); await p.wait(200); await page.locator('.jr-seat').nth(0).click(); await p.wait(300);
+  report('a tap on the third seat, then the first, swaps them', (await page.locator('.jr-seat-name').nth(0).textContent()) === third && new Set(await page.locator('.jr-seat-name').allTextContents()).size === 3);
+  await look('seats');
+  await p.next();
+  for (const n of [0, 1, 2]) { await page.locator('.jr-act-build .jr-chips').nth(n).locator('button').first().click(); await p.wait(150); }
+  await look('yours');
+  await p.next(); await p.tap('Yes, these are mine'); await p.next();
+  report('Values ends on Earned with the top three', (await p.hash()) === '#/vl/done' && (await page.locator('.jr-keepcard .jr-strong').count()) === 3);
+  // Goals
+  await page.goto(at('./#/gl')); await page.reload(); await p.wait(500);
+  await page.locator('.jr-clip-play').click(); await p.wait(8600);
+  report('the Goals clip pauses on their own why, highlighted', (await page.locator('.jr-clip-words .jr-mark').allTextContents()).join('') === 'To help kids, so that I can help my family',
+    (await page.locator('.jr-clip-words').textContent()) || '');
+  await look('goals opening');
+  await p.next();
+  report('Start stops the clip’s screen and asks her question', (await p.hash()) === '#/gl/1/2' && (await stage.count()) === 0);
+  await p.tap('I have a rough idea'); await p.next(); await p.tap('Getting work'); await p.next(); await p.tap('I got a job'); await p.next();
+  report('the goal sits on the runway, in their words', (await page.locator('.jr-runway-goal .jr-mark').textContent()) === (await page.locator('#jr-g0text').inputValue()));
+  await look('goal');
+  await p.next(); await p.tap('Yes'); await p.next(); await p.tap('It moves me toward my why'); await p.next();
+  await page.locator('.jr-opt', { hasText: 'Doubter' }).click(); await p.wait(450); await p.next(); await p.next();
+  await page.fill('#jr-g0first', 'Ask at the cafe'); await p.tap('Tomorrow'); await look('first step');
+  report('the first step lands on the runway', (await page.locator('.jr-runway-step').textContent()) === 'Ask at the cafe');
+  await p.next(); await page.locator('.jr-num').nth(4).click(); await p.wait(450); await p.tap('Make it smaller');
+  report('Make it smaller returns to the goal', (await p.h1()) === 'Your goal' && (await p.hash()) === '#/gl/4');
+  for (let n = 0; n < 6; n += 1) await p.next();
+  await page.locator('.jr-num').nth(7).click(); await p.wait(450); await p.next();
+  await p.tap('That’s enough for now'); await p.tap('In a week'); await p.next();
+  report('Goals ends on Earned', (await p.hash()) === '#/gl/done');
+  report('Values and Goals: nothing wider than the column', !tooWide, tooWide);
+  await p.close('Values and Goals');
+}
+
 // E2E_ONLY=name,name runs only those checks (their names are below)
 // fontsAndOffline runs first: in Playwright's WebKit, a worker started in a new browser right after the walk did not answer
 // (2026-11-27; not the walk's download), while it answers on a clean start and after the other checks.
 const CHECKS = [['fontsAndOffline', fontsAndOffline], ['walk', walk], ['doubleTaps', doubleTaps], ['backAndForward', backAndForward],
-  ['foot390', () => footAndWidth(390, 844)], ['foot360', () => footAndWidth(360, 640)], ['keyboardFocus', keyboardFocus], ['sheet', sheet]];
+  ['foot390', () => footAndWidth(390, 844)], ['foot360', () => footAndWidth(360, 640)], ['keyboardFocus', keyboardFocus], ['sheet', sheet], ['sessions', sessions]];
 const ONLY = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
 let first = true;
 for (const [name, check] of CHECKS.filter(([n]) => !ONLY || ONLY.includes(n))) {

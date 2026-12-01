@@ -6,6 +6,10 @@
 // those pairs were made from); top (three places); phr (what each of the three means to them, by value); review.
 // A later step never trusts an earlier answer to still hold: the shortlist is read as what is still collected, and
 // the top three as what is still shortlisted.
+//
+// `sessions`, each step's `screens` and a block's `screen` say how the session player shows her steps (plan 5; the
+// sessions design, section 9): two sessions, and an activity on every screen. They change nothing she wrote. A block's
+// `deck` says where the card deck shows it (journey/activities/deck.mjs).
 import { has } from '../engine.mjs';
 import { VALS, VALUE_DESC, VALUE_GROUP } from './values-data.mjs';
 
@@ -42,18 +46,21 @@ function topOf(a) {
   return out;
 }
 
-const count = (a) => ({ kind: 'label', small: true, id: 'count', text: collOf(a).length + ' collected' });
+const count = (a, screen = 0) => ({ kind: 'label', small: true, id: 'count', screen, text: collOf(a).length + ' collected' });
+const KNOW_Q = 'Do you already know your values?';
 
 function momentStep(id, title, say, why, moments, key) {
   return { id, title, time: 'about 3 minutes', say: [say], why,
+    // the moments first; then their values as a deck, one card at a time
+    screens: [{ activity: 'few', done: (a) => list(a[key]).length > 0 }, { activity: 'deck' }],
     blocks: (a) => [
       { kind: 'chips', key, options: moments.map((m) => m.t), max: 2, other: false },
       ...moments.filter((m) => list(a[key]).includes(m.t)).flatMap((m) => [
-        { kind: 'info', id: key + ':says:' + m.t, text: m.r || m.s || '' },
-        { kind: 'label', small: true, id: key + ':tap:' + m.t, text: 'Tap any that feel true for you now:' },
-        { kind: 'chips', id: key + ':values:' + m.t, key: 'coll', label: m.t, options: m.v.filter((v) => has(VALUE_DESC, v)), most: 134, other: false },
+        { kind: 'info', id: key + ':says:' + m.t, screen: 1, deck: 'context', text: m.r || m.s || '' },
+        { kind: 'label', small: true, id: key + ':tap:' + m.t, screen: 1, deck: 'list', text: 'Tap any that feel true for you now:' },
+        { kind: 'chips', id: key + ':values:' + m.t, key: 'coll', screen: 1, label: m.t, options: m.v.filter((v) => has(VALUE_DESC, v)), desc: VALUE_DESC, most: 134, other: false },
       ]),
-      count(a),
+      count(a, 1),
     ],
     complete: (a) => list(a[key]).length > 0 };
 }
@@ -79,10 +86,12 @@ function picked(a) {
 const steps = [
   { id: 'vl.know', title: 'What we’re looking for', time: 'about 3 minutes',
     say: ['Your values are the things you believe are important in how you live and work. When what you do matches them, life usually feels right.', 'One important thing. We’re looking for the values you have right now, the ones already steering your choices. Not the ones you’d like to have one day, and not the ones other people think you should have.', 'There’s no good or bad set of values, and you can’t get this wrong. Do you already know your values?'],
+    // her question stands on the second screen; the clip says the rest, her three tests with it
+    screens: [{ activity: 'watch', say: [0, 1, { line: 2, before: KNOW_Q }], nextLabel: 'Start', clip: 'vl' }, { activity: 'one', say: [{ line: 2, from: KNOW_Q }] }],
     blocks: [
       { kind: 'label', small: true, text: 'Three tests for a value that’s really yours' },
       ...VALS.criteria.map(([lead, text], i) => ({ kind: 'info', id: 'test' + i, lead: (i + 1) + '. ' + lead + ' ', text })),
-      { kind: 'choice', key: 'know', options: ['Yes, I know them', 'I have a rough idea', 'Not yet'] },
+      { kind: 'choice', key: 'know', screen: 1, options: ['Yes, I know them', 'I have a rough idea', 'Not yet'] },
     ],
     complete: (a) => Boolean(a.know) },
   momentStep('vl.peak', 'A time you felt proud', 'Think of a time you felt really good about yourself, or proud. What kind of moment was it? Pick up to two.', 'Moments when you felt proud usually have one of your values underneath them.', VALS.peak, 'peak'),
@@ -90,6 +99,7 @@ const steps = [
   momentStep('vl.must', 'What you must have', 'Apart from the basics, what must you have in your life to feel okay? Pick up to two.', 'The things you can’t do without point straight to your values.', VALS.must, 'must'),
   { id: 'vl.all', title: 'Look through all the values', time: 'about 5 minutes',
     say: ['Here’s the full list, in groups. Tap a group to open it, and tap any value that’s true for you right now. Words can mean different things to different people, so each one has a short description.'],
+    screens: [{ activity: 'deck', look: { groups: true } }],
     blocks: (a) => [count(a), ...VALS.themes.map((t) => ({ kind: 'picks', id: 'group:' + t.id, key: 'coll', summary: t.label, options: t.v, desc: t.d, most: 134 }))],
     nextLabel: (a) => (collOf(a).length < 3 ? 'Collect at least 3' : 'Next'),
     complete: (a) => collOf(a).length >= 3 },
@@ -98,13 +108,16 @@ const steps = [
       ? ['You collected ' + collOf(a).length + '. Let’s keep the six that pass the three tests best: you already live it, it hurts when it’s missing, and you’d keep it even at a cost.']
       : ['Here are the values you collected. Untick any that don’t pass the three tests.']),
     enter: (a) => ({ short: a.short == null ? collOf(a).slice(0, 6) : shortOf(a) }),
-    blocks: (a) => [{ kind: 'picks', key: 'short', options: collOf(a), desc: VALUE_DESC, max: 6 }],
+    // the second session opens here, on a screen of its own
+    screens: [{ activity: 'watch', open: true, nextLabel: 'Start' }, { activity: 'few', say: [0] }],
+    blocks: (a) => [{ kind: 'picks', key: 'short', screen: 1, options: collOf(a), desc: VALUE_DESC, max: 6 }],
     nextLabel: (a) => (shortOf(a).length < 3 ? 'Keep at least 3' : 'Next'),
     complete: (a) => shortOf(a).length >= 3 },
   { id: 'vl.compare', title: 'Compare them', time: 'about 4 minutes',
     say: ['Now two at a time. Which matters more to you right now? Go with your gut.'],
     why: 'Comparing two at a time is easier than ranking a whole list, and it shows what really comes first.',
     enter: (a) => { const short = shortOf(a); return { short, pairsFor: madeFrom(short), picks: picksOf(a, short), pick: null }; },
+    screens: [{ activity: 'pair', look: (a) => { const short = shortOf(a); return { done: picksOf(a, short).length, total: pairsOf(short).length }; } }],
     blocks: compareBlocks,
     after: (a, key) => (key === 'pick' ? picked(a) : {}),
     leave: (a) => ({ top: topThree(shortOf(a), picksOf(a, shortOf(a))) }),
@@ -112,11 +125,13 @@ const steps = [
   { id: 'vl.top', title: 'Your top three', time: 'about 1 minute',
     say: ['Here are your top three. Does the order feel right? You can swap any of them.'],
     enter: (a) => ({ short: shortOf(a), top: topOf(a) }),
+    screens: [{ activity: 'seats', look: (a) => ({ means: Object.fromEntries(shortOf(a).map((v) => [v, means(v)])) }) }],
     blocks: (a) => topOf(a).map((v, i) => ({ kind: 'select', key: 'top', at: i, label: (i + 1) + '.', options: shortOf(a) })),
     complete: (a) => { const top = topOf(a); return top.length === 3 && new Set(top).size === 3; } },
   { id: 'vl.yours', title: 'Make them yours', time: 'about 3 minutes',
     say: ['Values can mean different things to different people. Let’s say what each one means to you. Tap a phrase or write your own.'],
     enter: (a) => ({ top: topOf(a) }),
+    screens: [{ activity: 'build' }],
     blocks: (a) => topOf(a).flatMap((v) => [
       { kind: 'text', key: 'phr', at: v, label: v + ': ' + means(v) },
       { kind: 'suggest', key: 'phr', at: v, options: (VALS.statements[VALUE_GROUP[v]] || []).slice(0, 4) },
@@ -124,6 +139,7 @@ const steps = [
     complete: (a) => topOf(a).every((v) => has(a.phr, v) && String(a.phr[v]).trim()) },
   { id: 'vl.review', title: 'Review with fresh eyes', time: 'now or later',
     say: ['Some people like to sleep on it and look again with fresh eyes. Others are happy to check now. Both are fine. Read them out loud. Do they feel like you today?'],
+    screens: [{ activity: 'one' }],
     blocks: [{ kind: 'choice', key: 'review', options: ['Yes, these are mine', 'I’ll come back later to check', 'Let me change something'] }],
     next: (a, index) => (a.review === 'Let me change something' ? 'vl.top' : index + 1),
     complete: (a) => Boolean(a.review) },
@@ -133,6 +149,11 @@ export const values = {
   id: 'vl',
   title: 'Values',
   steps,
+  // As guided sessions (the sessions design, section 9): collecting, then choosing.
+  sessions: [
+    { id: 'collect', title: 'Collect what matters', minutes: 10, leave: 'the values that feel true for you', steps: ['vl.know', 'vl.peak', 'vl.upset', 'vl.must', 'vl.all'] },
+    { id: 'top', title: 'Choose your top three', minutes: 10, leave: 'your top three and what each means to you', steps: ['vl.short', 'vl.compare', 'vl.top', 'vl.yours', 'vl.review'] },
+  ],
   doneTitle: () => 'Your top three values.',
   doneLine: () => 'These help you choose jobs that fit, and they become V moments on your map when you live them at work.',
   keep: (a) => topOf(a).flatMap((v, i) => [{ kind: 'strong', text: (i + 1) + '. ' + v }, { kind: 'small', text: has(a.phr, v) ? String(a.phr[v]) : '' }]),

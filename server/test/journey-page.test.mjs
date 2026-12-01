@@ -85,7 +85,7 @@ test('an address for a step, before starting, shows the welcome and is put right
 });
 
 // Changed on purpose 2026-11-27 (plan 4): Purpose is a session; these tests walk its screens. The step screen's own
-// behaviour is proved on Values below.
+// behaviour is proved on Strengths below.
 test('opening Purpose shows the opening screen at #/pp/1; Start moves to #/pp/1/2; each Next moves screen by screen', () => {
   const env = page();
   begin(env);
@@ -426,11 +426,11 @@ test('a second tap that lands on the next screen’s Next within a moment does n
   assert.equal(env.hash, '#/pp/3');
 });
 
-// The step screen, still used by the areas that are not sessions yet: proved on Values (these were proved on Purpose).
-test('the step screen, on Values: an answer updates the step in place, and the heading and the buttons are the same nodes', () => {
+// The step screen, still used by the areas that are not sessions yet: proved on Strengths (these were proved on Purpose, then on Values until plan 5 made Values sessions).
+test('the step screen, on Strengths: an answer updates the step in place, and the heading and the buttons are the same nodes', () => {
   const env = page();
   begin(env);
-  env.go('#/vl/1');
+  env.go('#/st/1');
   const heading = byTag(env.main, 'h1')[0], opts = byClass(env.main, 'jr-opt');
   tap(env, 'Not yet');
   assert.equal(byTag(env.main, 'h1')[0], heading);
@@ -438,44 +438,44 @@ test('the step screen, on Values: an answer updates the step in place, and the h
   assert.equal(opts.find((b) => b.textContent === 'Not yet').getAttribute('aria-pressed'), 'true');
 });
 
-test('the step screen, on Values: the phone’s Back button shows the earlier step with its answer kept', () => {
+test('the step screen, on Strengths: the phone’s Back button shows the earlier step with its answer kept', () => {
   const env = page();
   begin(env);
-  env.go('#/vl/1');
+  env.go('#/st/1');
   tap(env, 'Not yet');
   tap(env, 'Next');
-  assert.equal(env.hash, '#/vl/2');
-  env.go('#/vl/1');
-  assert.equal(h1(env), 'What we’re looking for');
+  assert.equal(env.hash, '#/st/2');
+  env.go('#/st/1');
+  assert.equal(h1(env), 'The doing and the being');
   assert.equal(byClass(env.main, 'jr-opt').find((b) => b.textContent === 'Not yet').getAttribute('aria-pressed'), 'true');
   tap(env, 'Next');
-  assert.equal(env.hash, '#/vl/2');
+  assert.equal(env.hash, '#/st/2');
 });
 
-test('the step screen, on Values: Back at the first step, and Save and leave, return to the map', () => {
+test('the step screen, on Strengths: Back at the first step, and Save and leave, return to the map', () => {
   const env = page();
   begin(env);
-  env.go('#/vl/1');
+  env.go('#/st/1');
   tap(env, 'Back to map');
   assert.equal(env.hash, '#/');
-  env.go('#/vl/1');
+  env.go('#/st/1');
   tap(env, 'Save and leave');
   assert.equal(env.hash, '#/');
 });
 
-test('the step screen, on Values: a second tap that lands on the next step’s Next within a moment does not skip that step', () => {
+test('the step screen, on Strengths: a second tap that lands on the next step’s Next within a moment does not skip that step', () => {
   const env = page();
   begin(env);
-  env.go('#/vl/1');
+  env.go('#/st/1');
   tap(env, 'Not yet');
   tap(env, 'Next');
   env.clock.hold = true;
-  env.page.store.dispatch({ type: 'answer', area: 'vl', key: 'peak', value: ['I helped someone'] });
+  env.page.store.dispatch({ type: 'answer', area: 'st', key: 'areas', value: ['School or study'] });
   tap(env, 'Next');
-  assert.equal(env.hash, '#/vl/2', 'still on step 2');
+  assert.equal(env.hash, '#/st/2', 'still on step 2');
   env.clock.hold = false;
   tap(env, 'Next');
-  assert.equal(env.hash, '#/vl/3');
+  assert.equal(env.hash, '#/st/3');
 });
 
 // ---------- plan 4: the Review Focus ----------
@@ -879,18 +879,18 @@ test('the phone’s Forward after its Back keeps them on their screen', () => {
 });
 
 // Plan 4's final review: the step screen, still used by the other areas, has the same gap on a new step's first draw.
-test('the step screen, on Values: a double tap on Next whose second half lands on the next step’s option saves nothing', () => {
+test('the step screen, on Strengths: a double tap on Next whose second half lands on the next step’s option saves nothing', () => {
   const env = page();
   begin(env);
-  env.go('#/vl/1');
+  env.go('#/st/1');
   tap(env, 'Not yet');
   tap(env, 'Next');            // step 2 is drawn
   env.clock.hold = true;       // the second half of the same double tap
-  tapIn(env.main, button(env.main, 'I helped someone'));
-  assert.equal(env.page.store.get().areas.vl.answers.peak, undefined, 'nothing saved');
+  tapIn(env.main, button(env.main, 'School or study'));
+  assert.equal(env.page.store.get().areas.st.answers.areas, undefined, 'nothing saved');
   env.clock.hold = false;
-  tapIn(env.main, button(env.main, 'I helped someone'));
-  assert.deepEqual(env.page.store.get().areas.vl.answers.peak, ['I helped someone']);
+  tapIn(env.main, button(env.main, 'School or study'));
+  assert.deepEqual(env.page.store.get().areas.st.answers.areas, ['School or study']);
 });
 
 // Plan 4's final review: Later on the opening left Purpose "in progress", and the map then said "Carry on where you left
@@ -911,4 +911,23 @@ test('Later on the opening leaves Purpose as it was: the map offers Start and it
   env.go('#/');
   assert.deepEqual([byClass(card(), 'jr-next-l')[0].textContent, byTag(card(), 'a')[0].textContent],
     ['Carry on where you left off. Your answers are kept.', 'Carry on']);
+});
+
+// ---------- clips (plan 5) ----------
+function sound() {
+  const a = { src: null, currentTime: 0, plays: 0, pauses: 0, play() { a.plays += 1; return Promise.resolve(); }, pause() { a.pauses += 1; }, addEventListener() {} };
+  return a;
+}
+test('a clip plays only where the browser gives the page sound, and the phone’s own Back stops it', () => {
+  const quiet = page();
+  begin(quiet);
+  assert.equal(byClass(quiet.main, 'jr-clip-play').length, 0, 'no sound to play with: her lines as text');
+  const a = sound();
+  const env = page({ extra: { audio: (src) => { a.src = src; return a; }, frame: () => () => {} } });
+  begin(env);
+  fire(byClass(env.main, 'jr-clip-play')[0], 'click');
+  assert.deepEqual([a.src, a.plays, a.pauses], ['journey/clips/pp.mp3', 1, 0]);
+  env.go('#/');
+  assert.equal(a.pauses, 1, 'the map is drawn over it: the sound stops');
+  assert.match(h1(env), /^Hi Sam\./);
 });

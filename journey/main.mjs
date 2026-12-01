@@ -97,6 +97,9 @@ const page = createPage({
   speak: synth ? speak : undefined,
   hush: synth ? hush : undefined,
   saveImage,
+  // a clip (journey/activities/watch.mjs): nothing is fetched until it is played
+  audio: typeof win.Audio === 'function' ? (src) => { const a = new win.Audio(); a.preload = 'none'; a.src = src; return a; } : undefined,
+  frame: (fn) => { let id = win.requestAnimationFrame(function again() { fn(); id = win.requestAnimationFrame(again); }); return () => win.cancelAnimationFrame(id); },
   fetchJson: (path) => (base === null ? Promise.resolve(null)
     : win.fetch(base + path, { cache: 'no-store', credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
   now: () => Date.now(),

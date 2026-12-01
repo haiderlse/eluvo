@@ -222,12 +222,13 @@ test('map: once Purpose has a sentence, it shows under Your why, in your words',
   assert.deepEqual(byClass(why, 'jr-mark').map(text), ['To help kids, so that I can help my family.']);
 });
 
-test('map: after Purpose, the next card is Values as before', () => {
+// Changed on purpose 2026-12-01 (plan 5): Values is two sessions, so its card is a session card.
+test('map: after Purpose, the next card is the first Values session', () => {
   const map = drawMap(fakeDocument(), finished(), { saving: true });
-  assert.equal(byClass(map, 'jr-next').length, 0, 'Values has no sessions yet');
-  const card = byClass(map, 'jr-card').find((c) => byTag(c, 'h2')[0] && byTag(c, 'h2')[0].textContent === 'Values');
-  assert.ok(card, 'the next step card is Values');
-  assert.equal(byTag(card, 'a')[0].getAttribute('href'), '#/vl');
+  const card = byClass(map, 'jr-next')[0];
+  assert.deepEqual(byTag(card, 'p').map((p) => p.textContent), ['Values', 'About 10 minutes. You’ll leave with the values that feel true for you.']);
+  assert.equal(byTag(card, 'h2')[0].textContent, 'Collect what matters');
+  assert.deepEqual([byTag(card, 'a')[0].textContent, byTag(card, 'a')[0].getAttribute('href')], ['Start', '#/vl']);
 });
 
 test('map: a finished Purpose row shows the sentence and Done, and the heading says 1 of 5 foundations done.', () => {
@@ -237,7 +238,6 @@ test('map: a finished Purpose row shows the sentence and Done, and the heading s
   assert.equal(byClass(row, 'jr-sum')[0].textContent, 'To help customers in a busy cafe, so that I can pay my own way.');
   assert.equal(byClass(row, 'jr-tag')[0].textContent, 'Done');
   assert.equal(row.getAttribute('href'), '#/pp/done');
-  assert.match(text(node), /Next step\s*Values/);
   // Changed on purpose 2026-11-25 (plan 2): Values is built, so it can be started from here.
   assert.equal(byTag(node, 'a').find((x) => x.textContent === 'Start').getAttribute('href'), '#/vl');
 });

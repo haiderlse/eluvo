@@ -93,7 +93,7 @@ test('cardOf: Start before Purpose begins, Carry on once it has, nothing once it
   assert.deepEqual(cardOf(purpose, areaOf(reduce(begun(), NEXT, DEFS, 3), 'pp')),
     { kicker: 'Purpose', title: 'Your why', line: 'Carry on where you left off. Your answers are kept.', button: 'Carry on' });
   assert.equal(cardOf(purpose, areaOf(sessionWalk(SAM).j, 'pp')), null);
-  assert.equal(cardOf(values, areaOf(fresh, 'vl')), null);
+  assert.equal(cardOf(DEFS.st, areaOf(fresh, 'st')), null);
 });
 
 // ---------- the frame (journey/screens/session.mjs) ----------

@@ -1,13 +1,27 @@
 // A session: some of an area's steps, shown one screen at a time, each screen drawn by an activity (the sessions
 // design, sections 5 and 8). Pure functions over the engine's answers, as journey/engine.mjs is: nothing here draws.
 //   def.sessions   [{ id, title, minutes, leave, steps: [step ids] }]
-//   step.screens   [{ activity, say (her lines on this screen, by number), done (may they move on), nextLabel, look }]
+//   step.screens   [{ activity, say (her lines on this screen), done (may they move on), nextLabel, look, clip, open }]
+//     say    each entry a line's number, or part of a line: { line, before: text } (up to that text) or { line, from: text }
+//     look   how the activity draws it, or a function (answers, ctx) giving that     clip   the clip its Watch plays
+//     open   it shows even with no blocks and no lines (a later session's opening)
 //   block.screen   the screen it is on (0 when unmarked), or a list of them
 import { viewStep, screensOf, screenDone, screenAt, blockScreens } from './engine.mjs';
 import { chipOptions } from './text.mjs';
 
 // The activities a screen may name: one file each under journey/activities/.
-export const ACTIVITY_NAMES = Object.freeze(['watch', 'one', 'few', 'podium', 'reveal', 'build', 'commit']);
+export const ACTIVITY_NAMES = Object.freeze(['watch', 'one', 'few', 'podium', 'reveal', 'build', 'commit', 'deck', 'pair', 'seats', 'dial']);
+
+// One entry of a screen's `say`: her whole line, or the part of it before or from some of her words. Her question at
+// the end of a line can so stand on the next screen, with no letter of hers changed.
+function lineOf(lines, entry) {
+  if (Number.isInteger(entry)) return lines[entry];
+  if (!entry || typeof lines[entry.line] !== 'string') return undefined;
+  const line = lines[entry.line];
+  if (typeof entry.before === 'string') { const at = line.indexOf(entry.before); return at < 0 ? line : line.slice(0, at).trim(); }
+  if (typeof entry.from === 'string') { const at = line.indexOf(entry.from); return at < 0 ? '' : line.slice(at); }
+  return undefined;
+}
 
 
 // The session a step is in, with where the step sits in it; null when the area has no session holding it.
@@ -28,7 +42,7 @@ export function viewScreen(def, area, ctx) {
   const first = screen === shown[0], last = screen === shown[shown.length - 1];
   // her lines: those this screen names; when no screen names any, all of them on the first screen
   const named = screens.some((s) => Array.isArray(s.say));
-  const say = named ? (Array.isArray(own.say) ? own.say.map((i) => base.say[i]).filter((line) => typeof line === 'string') : []) : first ? base.say : [];
+  const say = named ? (Array.isArray(own.say) ? own.say.map((entry) => lineOf(base.say, entry)).filter((line) => typeof line === 'string' && line) : []) : first ? base.say : [];
   const session = sessionOf(def, step.id);
   const label = typeof own.nextLabel === 'function' ? own.nextLabel(area.answers, ctx) : own.nextLabel;
   return {
@@ -39,7 +53,8 @@ export function viewScreen(def, area, ctx) {
     nextLabel: label || (last ? base.nextLabel : 'Next'),
     screen, first, last, opening: first && Boolean(session) && session.part === 1,
     activity: own.activity || null,
-    look: own.look || null,   // how the activity draws her options (quiet: the ones drawn quieter)
+    look: (typeof own.look === 'function' ? own.look(area.answers, ctx) : own.look) || null,   // how the activity draws it (quiet: options drawn quieter; art: a drawing)
+    clip: own.clip || null,
     session,
   };
 }
@@ -58,6 +73,10 @@ export function speechOf(view) {
     else if (b.kind === 'starters') lines.push(...b.options);
     else if (b.kind === 'text') lines.push(b.label);
     else if (b.kind === 'sentence') lines.push(b.text || b.empty);
+    else if (b.kind === 'picks') lines.push(b.summary, ...b.options.flatMap((o) => [o, b.desc && Object.hasOwn(b.desc, o) ? b.desc[o] : '']));
+    else if (b.kind === 'select') lines.push(b.label + ' ' + (b.value || ''));
+    else if (b.kind === 'suggest') lines.push(...b.options);
+    else if (b.kind === 'link') lines.push(b.label);
   }
   return lines.filter((line) => typeof line === 'string' && line).join('\n');
 }

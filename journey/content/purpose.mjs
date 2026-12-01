@@ -40,7 +40,7 @@ const voiceKey = (name) => VOICE_ORDER.find((k) => voiceName(k) === name);
 const steps = [
   { id: 'pp.know', title: 'Your why', time: 'about 2 minutes',
     say: ['Today we’re working on your purpose: why you want to work right now. It comes first, because your why is what keeps you going when things get hard.', 'Lots of people your age don’t know theirs yet, and that’s completely normal. Four short questions, then we’ll put it into one sentence.', 'Do you already know why you want to work?'],
-    screens: [{ activity: 'watch', say: [0, 1], nextLabel: 'Start' }, { activity: 'one', say: [2] }],
+    screens: [{ activity: 'watch', say: [0, 1], nextLabel: 'Start', clip: 'pp' }, { activity: 'one', say: [2] }],
     blocks: [
       { kind: 'choice', key: 'know', screen: 1, options: ['Yes, I know it', 'I have a rough idea', 'Not yet', 'What does that mean?'] },
       { kind: 'info', screen: 1, when: (a) => a.know === 'What does that mean?', text: 'It’s the reason behind wanting a job. For example: “I want my own money so I can help my family.” There’s no wrong answer.' },
@@ -50,7 +50,8 @@ const steps = [
   { id: 'pp.reasons', title: 'Your why right now', time: 'about 2 minutes',
     say: ['What are your reasons for wanting work right now? Pick as many as are true. Then tell me which matters most.'],
     why: 'Your reasons for working today are real and they matter. They’re the heart of your purpose for now.',
-    screens: [{ activity: 'few', done: (a) => (a.reasons || []).length > 0 }, { activity: 'podium' }],
+    // the compass (plan 5): the reason that matters most sits at its centre
+    screens: [{ activity: 'few', done: (a) => (a.reasons || []).length > 0 }, { activity: 'podium', look: (a) => ({ art: 'compass', centre: real(a.reasons).includes(a.top) ? a.top : '' }) }],
     blocks: [
       { kind: 'chips', key: 'reasons', options: REASONS, notSure: true },
       { kind: 'label', screen: 1, when: (a) => real(a.reasons).length > 1, text: 'Which matters most right now?' },

@@ -8,11 +8,14 @@
 //     speak(text, done) read the words aloud; done() when the reading ends by itself, done('no voice') when the
 //                       phone has no voice of its own to read with                     (optional)
 //     hush()            stop reading                                                    (optional)
-// Leaving, Back and Next all hush first: a reading never carries on over another screen.
+//     audio(src), frame(fn)   the page's Audio and animation frame, for a clip (journey/activities/watch.mjs)  (optional)
+// Leaving, Back and Next all hush first: a reading, or a clip, never carries on over another screen. hush() is given back
+// too, for the page to call when it replaces the screen itself (the phone's own Back).
 import { el, fill, svg, firstTag } from '../dom.mjs';
 import { blockSyncer, ignoreFirstMoment, SETTLE_MS } from './sync.mjs';
 import { speechOf } from '../session.mjs';
 import { ACTIVITIES } from '../activities/index.mjs';
+import { drawArt } from '../activities/art.mjs';
 
 const cross = (doc) => svg(doc, 'svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' },
   svg(doc, 'path', { d: 'M6 6l12 12M18 6L6 18', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.6', 'stroke-linecap': 'round' }));
@@ -29,7 +32,7 @@ export function drawSession(doc, first, actions, hooks = {}) {
   const now = hooks.now || Date.now;
   const drawnAt = now();            // the main button is ignored for a moment after this: the second half of a double tap
   let view = first, sent = false;   // sent: it was pressed and the page has not answered yet
-  let reading = false, readingId = 0;
+  let reading = false, readingId = 0, activity = null;
 
   // its label says what a press does (Read this to me, Stop reading), so it has no pressed state as well
   const read = hooks.speak ? el(doc, 'button', { class: 'jr-s-read', attrs: { type: 'button' }, on: { click: toggleRead } }) : null;
@@ -45,6 +48,7 @@ export function drawSession(doc, first, actions, hooks = {}) {
     reading = false;
     syncRead();
     if (hooks.hush) hooks.hush();
+    if (activity && activity.hush) activity.hush();   // a clip that is playing
   }
   function toggleRead() {
     if (reading) { hush(); return; }
@@ -80,7 +84,9 @@ export function drawSession(doc, first, actions, hooks = {}) {
     leave, hooks, now,
     fallback: () => title || firstTag(activity.node, 'h1'),
   };
-  const activity = act.draw(doc, first, io);
+  activity = act.draw(doc, first, io);
+  // the screen's drawing (journey/activities/art.mjs), above the activity; Watch draws its own, on its stage
+  const art = first.activity !== 'watch' ? drawArt(doc, first.look) : null;
 
   function head() {
     const s = view.session;
@@ -114,6 +120,7 @@ export function drawSession(doc, first, actions, hooks = {}) {
     view.session ? segs : null,
     title ? el(doc, 'div', { class: 'jr-s-head' }, title, lines) : null,
     whySlot,
+    art ? art.node : null,
     el(doc, 'div', { class: 'jr-s-act' }, activity.node),
     el(doc, 'div', { class: 'jr-s-foot' }, back, main));
   ignoreFirstMoment(node, now, drawnAt);
@@ -121,7 +128,8 @@ export function drawSession(doc, first, actions, hooks = {}) {
   return {
     node,
     key: 'screen:' + first.stepId + ':' + first.screen,
-    update(nextView) { view = nextView; sent = false; head(); activity.update(nextView); },
+    update(nextView) { view = nextView; sent = false; head(); if (art) art.update(nextView.look); activity.update(nextView); },
+    hush,
     focus() { const h = title || firstTag(activity.node, 'h1'); if (h) h.focus({ preventScroll: true }); },
   };
 }

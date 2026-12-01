@@ -12,6 +12,7 @@
 //   env.now()
 //   env.speak(text, done) / env.hush()   read words aloud with the phone's own voice, and stop (optional)
 //   env.saveImage(sentence) -> Promise<boolean>   the purpose card as a picture in their downloads (optional)
+//   env.audio(src) / env.frame(fn) -> stop()   a sound not yet fetched, and fn on every animation frame: a clip (optional)
 // An area with sessions (Purpose) is drawn screen by screen by the session player; the others by the step screen.
 import { el, fill, firstTag } from './dom.mjs';
 import { areaOf, viewStep, tooYoung, contextOf, statusOf, screenAt } from './engine.mjs';
@@ -59,6 +60,7 @@ export function createPage(env) {
 
   function frame(key, area, screen, withSupport = true) {
     if (env.hush) env.hush();   // a new screen: nothing read aloud carries on over it
+    if (shown && shown.session) shown.session.hush();   // nor a clip that was playing
     shown = { key };
     fill(doc, main, el(doc, 'div', { class: 'app-pad jr-page' },
       withSupport ? el(doc, 'div', { class: 'jr-top' }, el(doc, 'a', { class: 'jr-support', attrs: { href: supportHref(area) } }, 'Ask for support')) : null,
@@ -149,6 +151,12 @@ export function createPage(env) {
         go(store.get() === before ? { name: 'home' } : place());
       },
       leave: () => { if (!heldBack(areaId)) go({ name: 'home' }); },
+      // a link inside a step ("Make it smaller"): to the first screen of the step it names
+      jump(to) {
+        const before = store.get();
+        moving(() => act('jump', { to }));
+        if (store.get() !== before) go(place());
+      },
     };
   }
 
@@ -166,10 +174,12 @@ export function createPage(env) {
     const view = viewScreen(def, areaOf(store.get(), id), ctx());
     const key = 'screen:' + view.stepId + ':' + view.screen;
     if (shown && shown.key === key && shown.session) { shown.session.update(view); return; }
-    const session = drawSession(doc, view, sessionActions(id), {
-      stuck: soundsStuck, support: () => go(supportHref(id)), copy: copied, now: env.now, heavy: soundsHeavy,
+    const actions = sessionActions(id);
+    const session = drawSession(doc, view, actions, {
+      jump: actions.jump, stuck: soundsStuck, support: () => go(supportHref(id)), copy: copied, now: env.now, heavy: soundsHeavy,
       gentle: (key2, text) => { openGently(id, key2, text); }, supportHref: supportHref(id),
       ...(env.speak ? { speak: (words, done) => env.speak(words, done), hush: () => { if (env.hush) env.hush(); } } : {}),
+      ...(env.audio && env.frame ? { audio: (src) => env.audio(src), frame: (fn) => env.frame(fn) } : {}),
     });
     const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });
     frame(key, id, [warn, session.node], false);
