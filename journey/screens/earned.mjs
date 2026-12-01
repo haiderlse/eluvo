@@ -1,6 +1,7 @@
 // The end of a session, "what you earned" (the sessions design, section 5): the area lit up, her closing title, the keep
 // card with their sentence highlighted (to save as an image or copy), her closing line, then what is next beside
 // "That’s enough for today" as an equal choice, and a way to go through it again.
+// An area marked noImage (Stretches) is copied or downloaded only: its card is never saved as a picture.
 //   actions.copy(text) · actions.saveImage(sentence) or null · actions.download(fileName, text) or none · actions.restart()
 //   actions.next: { id, name, blurb } or null · actions.now: the clock, for the double-tap rule (journey/screens/sync.mjs)
 import { el } from '../dom.mjs';
@@ -21,7 +22,7 @@ export function drawEarned(doc, def, area, ctx, actions) {
     keep.length ? el(doc, 'section', { class: 'jr-keepcard', attrs: { 'aria-label': 'Your keep card' } },
       keep.map(line),
       el(doc, 'div', { class: 'jr-row' },
-        actions.saveImage && sentence ? button('Save as an image', () => actions.saveImage(sentence)) : null,
+        actions.saveImage && sentence && !def.noImage ? button('Save as an image', () => actions.saveImage(sentence)) : null,
         button('Copy', () => actions.copy(copyText)),
         actions.download ? button('Download', () => actions.download('Eluvo-' + def.title.replaceAll(' ', '-') + '.txt', copyText + '\n')) : null)) : null,
     def.doneLine ? el(doc, 'p', { class: 'jr-lede', text: def.doneLine(area.answers, ctx) }) : null,

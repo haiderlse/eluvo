@@ -10,7 +10,7 @@ import { viewStep, screensOf, screenDone, screenAt, blockScreens } from './engin
 import { chipOptions } from './text.mjs';
 
 // The activities a screen may name: one file each under journey/activities/.
-export const ACTIVITY_NAMES = Object.freeze(['watch', 'one', 'few', 'podium', 'reveal', 'build', 'commit', 'deck', 'pair', 'seats', 'dial']);
+export const ACTIVITY_NAMES = Object.freeze(['watch', 'one', 'few', 'podium', 'reveal', 'build', 'commit', 'deck', 'pair', 'seats', 'dial', 'rounds']);
 
 // One entry of a screen's `say`: her whole line, or the part of it before or from some of her words. Her question at
 // the end of a line can so stand on the next screen, with no letter of hers changed.
@@ -44,10 +44,12 @@ export function viewScreen(def, area, ctx) {
   const named = screens.some((s) => Array.isArray(s.say));
   const say = named ? (Array.isArray(own.say) ? own.say.map((entry) => lineOf(base.say, entry)).filter((line) => typeof line === 'string' && line) : []) : first ? base.say : [];
   const session = sessionOf(def, step.id);
+  // her why is on the first screen that asks something: a session's opening screen (open) only says what is coming
+  const whyAt = shown.find((n) => !(screens[n] && screens[n].open)) ?? shown[0];
   const label = typeof own.nextLabel === 'function' ? own.nextLabel(area.answers, ctx) : own.nextLabel;
   return {
     areaId: base.areaId, areaTitle: base.areaTitle, stepId: base.stepId, index: base.index, title: base.title, time: base.time,
-    say, why: first && base.why ? base.why : null,
+    say, why: screen === whyAt && base.why ? base.why : null,
     blocks: base.blocks.filter((b) => blockScreens(b).includes(screen)),
     canNext: screenDone(step, screen, area.answers, ctx),
     nextLabel: label || (last ? base.nextLabel : 'Next'),

@@ -1,6 +1,6 @@
 # Wording for her to agree
 
-Every line of Eluvo that is not in her trial word for word, or that changed from it: 49 in all, from
+Every line of Eluvo that is not in her trial word for word, or that changed from it: 56 in all, from
 `journey/wording-changes.json`. Each one shows what it was (nothing when the line is new), what it is now, and why.
 Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run it again when the record changes.
 
@@ -357,6 +357,50 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - [ ] Change it to: ____________________
 - [ ] Take it out
 
+### st.sessions
+
+- **Was:** (a new line)
+- **Now:** “What you can do. About 12 minutes. You’ll leave with your skills, and which you can do on your own. / You at your best. About 12 minutes. You’ll leave with your strengths and up to three SER examples.”
+- **Why:** Strengths and skills is two guided sessions, as the sessions design sets out (section 9): her first six steps, then her last four. The titles, minutes and “You’ll leave with” lines are the design’s. None of her steps or lines changes.
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### st.screens
+
+- **Was:** “(one screen for each of her steps)”
+- **Now:** “Her question “Do you already know your skills and strengths?” has its own screen after her two opening lines. Each part of life picked has its own screen. “How confident are you?”, the energy check and the six moments show one at a time. Each SER example has its own screen.”
+- **Why:** The same steps, lines and answers, a screenful at a time (sessions design, section 9). Nothing she wrote is changed or left out; “See all as a list” shows a step as she laid it out.
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### st.deck
+
+- **Was:** (a new line)
+- **Now:** “I’ve done this; Not yet”
+- **Why:** The skills are shown one card at a time, by her four groups. The two buttons use the design’s words for this deck (section 9) in place of “Keep” and “Not me”; a skill already ticked is marked “I’ve done this”. “Take it out”, “Undo”, “See the groups” and “See all as a list” are as in Values.
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### st.rounds
+
+- **Was:** (a new line)
+- **Now:** “1 of 3; Previous; See all as a list; One at a time”
+- **Why:** Where a step asks the same question of each skill, or six moments in a row, one is shown at a time. The count says where they are, “Previous” goes back one, and after the last one all of them show as her list.
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
 ## Stretches
 
 ### sx.voice.others
@@ -387,6 +431,28 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Now:** “This part needs your yes first. Go to the question.”
 - **Why:** New. A later screen of Stretches opened by its address before the yes is given (after "Not now") shows only this link back to her first screen, so nothing in the area is reached without consent.
 - **Agreed so far:** owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page), 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### sx.sessions
+
+- **Was:** (a new line)
+- **Now:** “Meet your loudest voice. About 10 minutes. You’ll leave with the name of your loudest voice, and how it has helped you. / Lead it. About 12 minutes. You’ll leave with a kind reply to your voice.”
+- **Why:** Stretches is two guided sessions, as the sessions design sets out (section 9): her first four steps, then her last six. The design gives no “You’ll leave with” line for the first session, so this one is new; the rest are the design’s. Her yes still comes first, and nothing after it opens without it.
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### sx.screens
+
+- **Was:** “(one screen for each of her steps)”
+- **Now:** “Her line “This part is a bit more personal, so it gets its own yes…” stands with her two answers on a screen of its own, after her first two lines. The two scenes of “See it at work” have a screen each. The keep card can be copied or downloaded, and is never saved as an image.”
+- **Why:** The same steps, lines and answers, a screenful at a time (sessions design, section 9; “never saved as an image” is the design’s rule for Stretches).
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -560,6 +626,17 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Now:** “Play; Pause; Play again; “18 seconds”; Read it instead; The sound couldn’t be played. Here are the words.”
 - **Why:** Each session opens with a clip of the guide’s words (sessions design, section 5: “Read it instead”, never plays by itself). For now a clip is sound with the words lighting up as they are said (the owner, 2026-12-01), in a computer voice: a British woman’s for now, the nearest this computer has to the Australian woman’s voice the owner asked for (2026-12-01), until a recording or an Australian voice is chosen. Her lines are under “Read it instead”, and are shown with the last line when the sound cannot be fetched.
 - **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### trial.clip.more
+
+- **Was:** (a new line)
+- **Now:** “(spoken) the two opening lines of Strengths and skills; her line “Now the being part. In Eluvo, your strengths are the 8 C’s. Six quick moments will show which ones you lean on. Pick what you’d usually do.”; the first two opening lines of Stretches”
+- **Why:** Three more opening clips, made the same way as the first three: her lines, every word and nothing added, with the words lighting up, and under “Read it instead”. The voice is still the stand-in (a British woman’s computer voice); the owner put off the Australian woman’s voice until after the first version (2026-12-02). Her line about the yes in Stretches is not spoken: it is on the screen that asks.
+- **Agreed so far:** owner (asked for what is next to be built, 2026-12-02); the author has not seen it yet, 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________

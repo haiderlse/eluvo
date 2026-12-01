@@ -409,3 +409,8 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
   .jr-seat,.jr-hand span{transition:transform .2s}
 }
 @keyframes jr-deal{from{transform:translateY(8px) rotate(-1.2deg);opacity:.5}}
+/* plan 6: one at a time (how confident, the energy check, the six moments) */
+.jr-act-rounds{display:grid;gap:14px}
+.jr-act-rounds .jr-heading{display:block;font-size:22px;line-height:1.2;font-weight:800}
+.jr-act-rounds .jr-chips{display:grid;gap:8px}
+.jr-act-rounds .jr-chip{min-height:56px;padding:12px 16px;border-radius:16px;font-size:16.5px;line-height:1.25;text-align:left;justify-content:flex-start}

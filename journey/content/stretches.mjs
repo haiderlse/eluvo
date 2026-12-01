@@ -6,6 +6,10 @@
 // What is kept: consent, skipped; qi (which of the seven moments is open); q0 to q6 (a voice's key, 'leader' or
 // 'none') and qo0 to qo6 (the order the thoughts were shown in, set once); voice, voicePick; vname; when; job; fear;
 // reply and replyFor (the voice the reply was written for); scene0, scene1; loud.
+//
+// `sessions`, each step's `screens` and a block's `screen` say how the session player shows her steps (plan 6; the
+// sessions design, section 9): two sessions, and an activity on every screen. They change nothing she wrote. The keep
+// card is never saved as an image (`noImage`).
 import { DONE } from '../engine.mjs';
 import { listJoin } from '../text.mjs';
 import { shuffled } from '../shuffle.mjs';
@@ -85,12 +89,13 @@ function voiceBlocks(a) {
 function sceneBlocks(a) {
   const k = voiceOf(a);
   return M.filter((m) => m.a[k]).slice(0, 2).flatMap((m, i) => [
-    { kind: 'label', id: 'scene' + i, text: m.q },
-    { kind: 'choice', key: 'scene' + i, options: [[V(a).n + ': “' + m.a[k] + '”', '', 'voice'], ['Leader: “' + m.leader + '”', '', 'leader']] },
-    ...(a['scene' + i] === 'voice' ? [{ kind: 'info', id: 'said' + i, text: 'That’s honest. Try your reply: “' + (a.reply || '') + '” Now what would your Leader do?' }] : []),
-    ...(a['scene' + i] === 'leader' ? [{ kind: 'info', id: 'led' + i, tone: 'ok', text: 'That’s your Leader leading. That’s a ' + cToBuild(k) + ' moment.' }] : []),
+    { kind: 'label', id: 'scene' + i, screen: i, text: m.q },
+    { kind: 'choice', key: 'scene' + i, screen: i, options: [[V(a).n + ': “' + m.a[k] + '”', '', 'voice'], ['Leader: “' + m.leader + '”', '', 'leader']] },
+    ...(a['scene' + i] === 'voice' ? [{ kind: 'info', id: 'said' + i, screen: i, text: 'That’s honest. Try your reply: “' + (a.reply || '') + '” Now what would your Leader do?' }] : []),
+    ...(a['scene' + i] === 'leader' ? [{ kind: 'info', id: 'led' + i, screen: i, tone: 'ok', text: 'That’s your Leader leading. That’s a ' + cToBuild(k) + ' moment.' }] : []),
   ]);
 }
+const sceneDone = (a, i) => a['scene' + i] === 'voice' || a['scene' + i] === 'leader';
 
 const jobs = (a) => [V(a).job, 'Keep me from being embarrassed', 'Protect me from being hurt', NOT_SURE];
 const fears = (a) => V(a).fear.split('•').map((s) => s.trim()).filter(Boolean).concat([NOT_SURE]);
@@ -103,7 +108,9 @@ function replyFor(a) {
 const steps = [
   { id: 'sx.consent', title: 'What sometimes gets in your way', time: 'about 3 minutes',
     say: ['When something matters, like applying for a job, more than one voice speaks up inside. One says think about it more. Another says you won’t get it. Another says do it later.', 'These voices aren’t your enemies, and they aren’t flaws. Each one formed to protect you. They just sometimes work too hard. Underneath them, everyone also has a calm, steady side that can lead. We call it the Leader.', 'This part is a bit more personal, so it gets its own yes. It’s not therapy, and we’ll keep it to work and study.'],
-    blocks: [{ kind: 'choice', key: 'consent', options: [YES, NOT_NOW] }],
+    // her line about the yes stands with her two answers, on the second screen; the clip says the two lines before it
+    screens: [{ activity: 'watch', say: [0, 1], nextLabel: 'Start', clip: 'sx' }, { activity: 'one', say: [2] }],
+    blocks: [{ kind: 'choice', key: 'consent', screen: 1, options: [YES, NOT_NOW] }],
     leave: (a) => ({ skipped: a.consent === NOT_NOW }),
     next: (a, index) => (a.consent === NOT_NOW ? DONE : index + 1),
     complete: (a) => a.consent === YES || a.consent === NOT_NOW },
@@ -111,35 +118,43 @@ const steps = [
     say: ['Seven quick moments from looking for work. Tap the thought closest to what you’d really think. Not the one that sounds best.'],
     // the order of each moment's thoughts is set once, from the day this person started: the same when they come back
     enter: (a, ctx) => Object.fromEntries(M.map((m, i) => ['qo' + i, Array.isArray(a['qo' + i]) ? orderOf(a, i) : [...shuffled([...Object.keys(m.a), 'leader'], ctx.created + i), 'none']])),
+    screens: [{ activity: 'one' }],
     blocks: quizBlocks,
     after: (a, key) => (key === 'q' + moment(a) && answerOf(a, moment(a)) && moment(a) < M.length - 1 ? { qi: moment(a) + 1 } : {}),
     complete: allAnswered },
   { id: 'sx.voice', title: 'Your loudest voice', time: 'about 3 minutes',
     say: (a) => { const tied = loudest(a); return tied.length === 0 ? ['Your Leader answered a lot. Lovely. Which voice still feels most familiar?'] : tied.length > 1 ? ['Two voices came out equally loud: ' + listJoin(tied.map(voiceName)) + '. Which feels more like you?'] : ['Your loudest voice is the ' + V(a).n + '.']; },
     enter: (a) => ({ voice: settled(a) }),
+    screens: [{ activity: 'reveal' }],
     blocks: voiceBlocks,
     after: (a, key) => (key === 'voicePick' && choices(a).includes(keyOfName(a.voicePick)) ? { voice: keyOfName(a.voicePick) } : {}),
     complete: (a) => Boolean(voiceOf(a)) && voiceOf(a) === settled(a) },
   { id: 'sx.name', title: 'Give it a name', time: 'optional',
     say: (a) => ['Some people like to give their ' + V(a).n + ' a name, like “the critic” or “Nervous Ned”. It can make it easier to talk back to. Totally optional.'],
+    screens: [{ activity: 'build' }],
     blocks: [{ kind: 'text', key: 'vname', label: 'Name (optional)', gentle: true }],
     complete: () => true },
   { id: 'sx.when', title: 'When it shows up', time: 'about 2 minutes',
     say: (a) => ['When does your ' + named(a) + ' speak up most?'],
-    blocks: [{ kind: 'chips', key: 'when', options: ['Applying for jobs', 'Phone calls', 'Interviews', 'Starting something new', 'Around other people', 'When I’m tired', 'When things go wrong'], notSure: true }],
+    // the second session opens here, on a screen of its own
+    screens: [{ activity: 'watch', open: true, nextLabel: 'Start' }, { activity: 'few', say: [0] }],
+    blocks: [{ kind: 'chips', key: 'when', screen: 1, options: ['Applying for jobs', 'Phone calls', 'Interviews', 'Starting something new', 'Around other people', 'When I’m tired', 'When things go wrong'], notSure: true }],
     complete: (a) => Array.isArray(a.when) && a.when.length > 0 },
   { id: 'sx.job', title: 'What it’s trying to do for you', time: 'about 2 minutes',
     say: (a) => ['If your ' + named(a) + ' could talk, what would it say it’s trying to do for you?'],
     why: 'Every voice is trying to help, even when it gets in the way. Knowing its job makes it easier to work with.',
+    screens: [{ activity: 'one' }],
     blocks: [{ kind: 'choice', key: 'job', options: jobs }],
     complete: (a) => jobs(a).includes(a.job) },
   { id: 'sx.fear', title: 'What it’s worried about', time: 'about 2 minutes',
     say: ['What do you think it’s worried would happen if it stopped?'],
+    screens: [{ activity: 'one' }],
     blocks: [{ kind: 'choice', key: 'fear', options: fears }],
     complete: (a) => fears(a).includes(a.fear) },
   { id: 'sx.reply', title: 'Your kind reply', time: 'about 3 minutes',
     say: ['Here’s the thing. You don’t have to fight it or obey it. You can thank it, and lead. Here’s a kind reply you can use. Change it so it sounds like you.'],
     enter: replyFor,
+    screens: [{ activity: 'build' }],
     blocks: [
       { kind: 'text', key: 'reply', label: 'Your kind reply', multi: true, gentle: true },
       { kind: 'info', lead: 'The C to build: ', text: (a) => V(a).c + '. Each time you lead with it, it grows on your map.' },
@@ -147,10 +162,13 @@ const steps = [
     complete: (a) => said(a.reply) },
   { id: 'sx.scenes', title: 'See it at work', time: 'about 4 minutes',
     say: ['Two quick scenes. Who leads: your voice, or your Leader?'],
+    // a scene to a screen
+    screens: [{ activity: 'one', say: [0], done: (a) => sceneDone(a, 0) }, { activity: 'one' }],
     blocks: sceneBlocks,
     complete: (a) => M.filter((m) => m.a[voiceOf(a)]).slice(0, 2).every((_, i) => a['scene' + i] === 'voice' || a['scene' + i] === 'leader') },
   { id: 'sx.loud', title: 'How loud is it now?', time: 'about 1 minute',
     say: (a) => ['After all that, how loud does your ' + named(a) + ' feel right now?'],
+    screens: [{ activity: 'one' }],
     blocks: [{ kind: 'choice', key: 'loud', options: ['Quiet', 'Noticeable', 'Loud'] }],
     complete: (a) => Boolean(a.loud) },
 ];
@@ -164,6 +182,8 @@ const behindYes = (step) => ({
   why: step.why,
   blocks: (a, ctx) => (agreed(a) ? called(step.blocks, a, ctx) : GATE),
   complete: (a, ctx) => agreed(a) && step.complete(a, ctx),
+  // no screen of the step lets them on without the yes
+  screens: step.screens.map((s) => ({ ...s, done: (a, ctx) => agreed(a) && (typeof s.done === 'function' ? Boolean(s.done(a, ctx)) : true) })),
 });
 
 // The voice they met, for the Roadmap: its name, what they call it, and their reply. null when none was met.
@@ -175,6 +195,12 @@ export const stretches = {
   id: 'sx',
   title: 'Stretches',
   steps: [steps[0], ...steps.slice(1).map(behindYes)],
+  // As guided sessions (the sessions design, section 9): meeting the voice, then leading it.
+  sessions: [
+    { id: 'meet', title: 'Meet your loudest voice', minutes: 10, leave: 'the name of your loudest voice, and how it has helped you', steps: ['sx.consent', 'sx.quiz', 'sx.voice', 'sx.name'] },
+    { id: 'lead', title: 'Lead it', minutes: 12, leave: 'a kind reply to your voice', steps: ['sx.when', 'sx.job', 'sx.fear', 'sx.reply', 'sx.scenes', 'sx.loud'] },
+  ],
+  noImage: true,
   doneTitle: (a) => (met(a) ? 'You’ve met your ' + V(a).n + '.' : 'That’s completely fine.'),
   doneLine: (a) => (met(a)
     ? 'It comes with you onto your Roadmap. Each time it shows up and you lead anyway, that’s a C moment. Other voices can come next, one at a time.'

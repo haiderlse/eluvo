@@ -7,6 +7,9 @@
 // three words); tickets; cm0 to cm5 (the six moments); cs (up to three C's); others; ser0skill, ser0ex, ser0res to
 // ser2… (three examples). A later step reads only the skills still ticked: an old entry for a skill since unticked is
 // ignored, never shown.
+//
+// `sessions`, each step's `screens` and a block's `screen` say how the session player shows her steps (plan 6; the
+// sessions design, section 9): two sessions, and an activity on every screen. They change nothing she wrote.
 import { at } from '../engine.mjs';
 import { safeName } from '../records.mjs';
 import { listJoin } from '../text.mjs';
@@ -31,7 +34,9 @@ const ENERGY = ['Gives me energy', 'Neutral', 'Drains me'];
 const SER = [0, 1, 2];
 const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 const said = (v) => typeof v === 'string' && v.trim() !== '';
-const areasOf = (a) => Object.keys(EXP).filter((x) => list(a.areas).includes(x));
+const PARTS = Object.keys(EXP);
+const partScreen = (x) => PARTS.indexOf(x) + 1;
+const areasOf = (a) => PARTS.filter((x) => list(a.areas).includes(x));
 
 // Every skill ticked, each once, in her group order. A name that cannot be kept in a record is left out.
 export function allSkills(a) {
@@ -59,52 +64,65 @@ function serSkills(a, i) {
   const mine = example(a, i).skill;
   return said(mine) && !base.includes(mine) ? [...base, mine] : base;
 }
+const someWhole = (a) => examples(a).some((x) => said(x.skill) && said(x.ex) && said(x.res));
 
 const steps = [
   { id: 'st.both', title: 'The doing and the being', time: 'about 2 minutes',
     say: ['This part is about what you’re good at. There are two sides to it.', 'Skills are the doing: things you’ve learned to do, like customer service or using a till. Strengths are the being: who you are when you’re at your best, like staying calm or being curious.', 'Do you already know your skills and strengths?'],
-    blocks: [{ kind: 'choice', key: 'know', options: ['Yes, I know them', 'I have a rough idea', 'Not yet'] }],
+    // her question stands on the second screen; the clip says her two lines before it
+    screens: [{ activity: 'watch', say: [0, 1], nextLabel: 'Start', clip: 'st' }, { activity: 'one', say: [2] }],
+    blocks: [{ kind: 'choice', key: 'know', screen: 1, options: ['Yes, I know them', 'I have a rough idea', 'Not yet'] }],
     complete: (a) => Boolean(a.know) },
   { id: 'st.done', title: 'What you’ve done', time: 'about 4 minutes',
     say: ['Everything counts here, not just paid work. Which parts of your life have you done things in?'],
     why: 'Skills come from everything you’ve done. Caring for family, sport and volunteering build real skills employers look for.',
+    // the parts of life first, then a screen for each part picked (a part's screen is its place in her list)
+    screens: [{ activity: 'few', say: [0], done: (a) => areasOf(a).length > 0 }, ...PARTS.map(() => ({ activity: 'few' }))],
     blocks: (a) => [
-      { kind: 'chips', key: 'areas', options: Object.keys(EXP), other: false, most: 8 },
-      ...areasOf(a).map((x) => ({ kind: 'chips', key: 'exp', at: x, heading: x, options: EXP[x] })),
-      ...(areasOf(a).includes('Caring for family') ? [{ kind: 'info', text: 'Caring for family can be a lot to carry, and it builds real skills. If you’re a young carer, support exists for you too. Ask for support is always at the top.' }] : []),
+      { kind: 'chips', key: 'areas', options: PARTS, other: false, most: 8 },
+      ...areasOf(a).map((x) => ({ kind: 'chips', key: 'exp', at: x, heading: x, screen: partScreen(x), options: EXP[x] })),
+      ...(areasOf(a).includes('Caring for family') ? [{ kind: 'info', screen: partScreen('Caring for family'), text: 'Caring for family can be a lot to carry, and it builds real skills. If you’re a young carer, support exists for you too. Ask for support is always at the top.' }] : []),
     ],
     complete: (a) => areasOf(a).length > 0 },
   { id: 'st.skills', title: 'Skills you used', time: 'about 3 minutes',
     say: ['Here are skills that usually go with what you’ve done. Tap the ones you’ve actually used.'],
     why: 'Naming skills in the words employers use makes them easier to put on a resume and talk about in an interview.',
+    screens: [{ activity: 'deck', look: { groups: true, keep: 'I’ve done this', pass: 'Not yet' } }],
     blocks: GROUPS.map((g) => ({ kind: 'chips', key: 'sk' + g, heading: g, options: SKILLS[g] })),
     complete: (a) => allSkills(a).length > 0 },
   { id: 'st.conf', title: 'How confident are you?', time: 'about 2 minutes',
     say: ['For each skill, how confident are you using it?'],
+    screens: [{ activity: 'rounds' }],
     blocks: (a) => rows('conf', allSkills(a), CONF),
     complete: (a) => allSkills(a).every((s) => CONF.includes(at(a.conf, s))) },
   { id: 'st.energy', title: 'Energy check', time: 'about 2 minutes',
     say: ['For each skill you can do on your own, does using it give you energy or drain you?'],
     why: 'Some things we’re good at wear us out. The ones that are good and energising point to your strengths.',
     skip: (a) => ownSkills(a).length === 0,
+    screens: [{ activity: 'rounds' }],
     blocks: (a) => rows('en', ownSkills(a), ENERGY),
     complete: (a) => ownSkills(a).every((s) => ENERGY.includes(at(a.en, s))) },
   { id: 'st.tickets', title: 'Tickets and licences', time: 'about 1 minute',
     say: ['Do you have any of these? They’re often asked for in entry-level jobs.'],
+    screens: [{ activity: 'few' }],
     blocks: [{ kind: 'chips', key: 'tickets', options: TICKETS }],
     complete: (a) => list(a.tickets).length > 0 },
   { id: 'st.moments', title: 'Six quick moments', time: 'about 3 minutes',
     say: ['Now the being part. In Eluvo, your strengths are the 8 C’s. Six quick moments will show which ones you lean on. Pick what you’d usually do.'],
     why: 'Asking what you do in real moments is more accurate than asking you to rate yourself.',
-    blocks: CMOM.map(([question, options], i) => ({ kind: 'chips', key: 'cm' + i, heading: question, single: true, other: false, options: options.map((o) => o[0]) })),
+    // the second session opens here, with her line; the six moments follow, one at a time
+    screens: [{ activity: 'watch', open: true, say: [0], nextLabel: 'Start', clip: 'sb' }, { activity: 'rounds' }],
+    blocks: CMOM.map(([question, options], i) => ({ kind: 'chips', key: 'cm' + i, heading: question, screen: 1, single: true, other: false, options: options.map((o) => o[0]) })),
     complete: (a) => CMOM.every((_, i) => Boolean(a['cm' + i])) },
   { id: 'st.cs', title: 'Your strengths', time: 'about 2 minutes',
     say: (a) => ['From your answers, you seem to lean on ' + listJoin(leanOn(a)) + '.', 'Which feel most like you? Pick up to three. One is fine.'],
     enter: (a) => (a.cs == null ? { cs: leanOn(a) } : {}),
+    screens: [{ activity: 'reveal' }],
     blocks: [{ kind: 'picks', key: 'cs', options: CS, desc: C_DESC, max: 3, notSure: true }],
     complete: (a) => list(a.cs).length > 0 },
   { id: 'st.others', title: 'What others see', time: 'optional',
     say: ['It’s hard to see your own strengths. Want to ask two or three people? Here’s a message you can copy and send however you like.'],
+    screens: [{ activity: 'build' }],
     blocks: [
       { kind: 'copy', text: 'Hi! I’m doing an exercise about my strengths. Could you tell me about a time you saw me at my best? A sentence or two is plenty. Thanks!', label: 'Copy message' },
       { kind: 'text', key: 'others', label: 'When replies come back, paste them here (optional)', multi: true },
@@ -114,19 +132,26 @@ const steps = [
   { id: 'st.ser', title: 'Your SER examples', time: 'about 6 minutes',
     say: ['Last step: an example for your best skills. We use SER: the Skill, an Example of when you used it, and the Result. Aim for three. You can save fewer and finish later.'],
     why: 'SER examples go straight onto your resume and become your answers in interviews.',
+    // an example to a screen; the first screen is left once one example is whole, and the other two may be passed
+    screens: [{ activity: 'build', say: [0], done: someWhole }, { activity: 'build' }, { activity: 'build' }],
     blocks: (a) => SER.flatMap((i) => [
-      { kind: 'label', id: 'ser' + i, text: 'Example ' + (i + 1) },
-      { kind: 'select', key: 'ser' + i + 'skill', label: 'Skill', placeholder: 'Choose a skill', options: serSkills(a, i) },
-      { kind: 'text', key: 'ser' + i + 'ex', label: 'Example: when did you use it?', multi: true, placeholder: 'At the cafe on busy Saturdays, I…' },
-      { kind: 'text', key: 'ser' + i + 'res', label: 'Result: what happened because of it?', placeholder: 'My manager put me on our busiest shifts.' },
+      { kind: 'label', id: 'ser' + i, screen: i, text: 'Example ' + (i + 1) },
+      { kind: 'select', key: 'ser' + i + 'skill', screen: i, label: 'Skill', placeholder: 'Choose a skill', options: serSkills(a, i) },
+      { kind: 'text', key: 'ser' + i + 'ex', screen: i, label: 'Example: when did you use it?', multi: true, placeholder: 'At the cafe on busy Saturdays, I…' },
+      { kind: 'text', key: 'ser' + i + 'res', screen: i, label: 'Result: what happened because of it?', placeholder: 'My manager put me on our busiest shifts.' },
     ]),
-    complete: (a) => examples(a).some((x) => said(x.skill) && said(x.ex) && said(x.res)) },
+    complete: someWhole },
 ];
 
 export const strengths = {
   id: 'st',
   title: 'Strengths and skills',
   steps,
+  // As guided sessions (the sessions design, section 9): the doing, then the being.
+  sessions: [
+    { id: 'do', title: 'What you can do', minutes: 12, leave: 'your skills, and which you can do on your own', steps: ['st.both', 'st.done', 'st.skills', 'st.conf', 'st.energy', 'st.tickets'] },
+    { id: 'be', title: 'You at your best', minutes: 12, leave: 'your strengths and up to three SER examples', steps: ['st.moments', 'st.cs', 'st.others', 'st.ser'] },
+  ],
   doneTitle: () => 'Your skills and strengths.',
   doneLine: () => 'Your SER examples go into your resume and interview answers later.',
   keep: (a) => [

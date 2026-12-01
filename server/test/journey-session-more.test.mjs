@@ -75,3 +75,15 @@ test('speechOf reads a list to pick from with what each one means, ideas to tap,
   ] });
   assert.equal(said, 'T\nLine.\nPeople\nLove\nDeep care\nLoyalty\n1. Love\nto show up\nToo hard to choose, skip this one');
 });
+
+// Seen in the browser (plan 6): "Why I’m asking" stood above the heading of a session's opening screen.
+test('her why shows on the first screen that asks something, never on a session’s opening screen', () => {
+  const withWhy = { ...def, steps: [def.steps[0], { ...def.steps[1], why: 'Because it helps.' }] };
+  let j = next(answer(next(start()), 'pick', 'Yes'));
+  const at = (journey) => viewScreen(withWhy, areaOf(journey, 'zz'), contextOf(journey, 2));
+  assert.deepEqual([at(j).screen, at(j).opening, at(j).why], [0, true, null]);
+  j = next(j);
+  assert.deepEqual([at(j).screen, at(j).why], [1, 'Because it helps.']);
+  const plain = { ...def, steps: [{ ...def.steps[0], why: 'Because.' }, def.steps[1]] };
+  assert.equal(viewScreen(plain, areaOf(start(), 'zz'), contextOf(start(), 2)).why, 'Because.', 'a first screen that is not marked open keeps it');
+});

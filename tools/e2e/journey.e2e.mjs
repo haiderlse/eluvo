@@ -306,11 +306,77 @@ async function sessions() {
   await p.close('Values and Goals');
 }
 
+// Strengths and Stretches as sessions (plan 6): the parts of life, the skills deck, one question at a time, the yes.
+async function moreSessions() {
+  const p = await phone();
+  const page = p.page, stage = page.locator('.jr-clip'), at1 = () => page.locator('.jr-deck-at').textContent();
+  const wide = () => page.evaluate(() => [...document.querySelectorAll('#main *')].some((e) => e.getBoundingClientRect().right > innerWidth + 1));
+  let tooWide = '';
+  const look = async (name) => { if (await wide()) tooWide += name + ' '; };
+  await page.goto(at('./#/st')); await page.reload(); await p.wait(500);
+  report('Strengths opens on its first session, with its clip', (await p.h1()) === 'What you can do' && (await stage.count()) === 1);
+  await look('strengths opening');
+  await p.next(); await p.tap('I have a rough idea'); await p.next();
+  await p.tap('Paid work, any kind'); await p.tap('Caring for family'); await look('parts'); await p.next();
+  report('a part of life picked has a screen of its own', (await p.hash()) === '#/st/2/2' && (await page.locator('.jr-heading').first().textContent()) === 'Paid work, any kind');
+  await p.tap('Served customers'); await p.next(); await p.tap('Cooked for the household'); await look('a part');
+  report('her note for carers is on the caring screen', (await page.locator('.jr-s-act').textContent()).includes('If you’re a young carer, support exists for you too.'));
+  await p.next();
+  report('the skills are her four groups as tiles', (await page.locator('.jr-deck-group').count()) === 4);
+  await page.locator('.jr-deck-group').first().click(); await p.wait(450); await look('skill card');
+  await p.tap('I’ve done this'); await p.tap('I’ve done this'); await p.tap('Not yet'); await p.tap('See the groups');
+  report('two skills ticked show on their group’s tile', (await page.locator('.jr-deck-group').first().textContent()) === 'People (2)');
+  await p.next();
+  report('confidence is asked one skill at a time', (await at1()) === '1 of 2' && (await page.locator('.jr-act-rounds .jr-chip').count()) === 3);
+  await look('one at a time');
+  await p.tap('On my own');
+  report('an answer brings the next skill', (await at1()) === '2 of 2');
+  await p.tap('With some help');
+  report('after the last skill, every answer shows as her list', (await page.locator('.jr-act-rounds .jr-chip').count()) === 6 && (await page.locator('.jr-act-rounds .jr-chip[aria-pressed="true"]').count()) === 2);
+  await p.next(); await p.tap('Gives me energy'); await p.next(); await p.tap('White Card'); await p.next();
+  report('Strengths’ second session opens on its own screen', (await p.h1()) === 'You at your best' && (await page.locator('.jr-s-foot .jr-link').textContent()) === 'Later' && (await stage.count()) === 1);
+  await p.next();
+  for (const moment of ['Stay steady', 'Keep my head', 'Ask lots of questions', 'Check in on them', 'Calming things down', 'Do it anyway']) await p.tap(moment);
+  await p.next();
+  report('what they lean on is said back to them', (await page.locator('.jr-act-reveal').textContent()).includes('you seem to lean on Calm, Curiosity and Compassion.'));
+  await look('strengths');
+  await p.next(); await p.next();
+  await page.locator('#jr-ser0skill').selectOption({ index: 1 }); await page.fill('#jr-ser0ex', 'At the cafe on busy Saturdays, I kept the queue moving.'); await page.fill('#jr-ser0res', 'My manager put me on our busiest shifts.'); await p.wait(300);
+  await look('an example');
+  await p.next(); await p.next(); await p.next();
+  report('Strengths ends on Earned', (await p.hash()) === '#/st/done');
+  // Stretches
+  await page.goto(at('./#/sx')); await page.reload(); await p.wait(500);
+  report('Stretches opens on its first session, with its clip', (await p.h1()) === 'Meet your loudest voice' && (await stage.count()) === 1);
+  await p.next();
+  report('her yes is asked on its own screen, and Next waits for it', (await p.hash()) === '#/sx/1/2' && (await page.locator('.jr-s-next').isDisabled()));
+  await look('the yes');
+  await p.tap('I’m okay to look at what holds me back'); await p.next();
+  for (let n = 0; n < 7; n += 1) { await page.locator('.jr-act-one .jr-opt').first().click(); await p.wait(500); }
+  await p.next();
+  if (await page.locator('.jr-act-reveal .jr-opt').count()) { await page.locator('.jr-act-reveal .jr-opt').first().click(); await p.wait(450); }
+  report('the loudest voice is shown with what it says', (await p.h1()) === 'Your loudest voice' && (await page.locator('.jr-act-reveal').textContent()).includes('It says: '));
+  await look('the voice');
+  await p.next(); await p.next();
+  report('Stretches’ second session opens on its own screen', (await p.h1()) === 'Lead it' && (await page.locator('.jr-s-foot .jr-link').textContent()) === 'Later');
+  await p.next(); await p.tap('Interviews'); await p.next();
+  await page.locator('.jr-opt').first().click(); await p.wait(450); await p.next();
+  await page.locator('.jr-opt').nth(1).click(); await p.wait(450); await p.next();
+  await look('the reply'); await p.next();
+  await page.locator('.jr-opt').first().click(); await p.wait(450); await look('a scene');
+  report('a scene answered as the voice gives her reply to try', (await page.locator('.jr-s-act').textContent()).includes('That’s honest. Try your reply:'));
+  await p.next(); await page.locator('.jr-opt').nth(1).click(); await p.wait(450); await p.next();
+  await p.tap('Noticeable'); await p.next();
+  report('Stretches ends on Earned, and its card is never offered as an image', (await p.hash()) === '#/sx/done' && (await page.getByRole('button', { name: 'Copy', exact: true }).count()) === 1 && (await page.getByRole('button', { name: 'Save as an image' }).count()) === 0);
+  report('Strengths and Stretches: nothing wider than the column', !tooWide, tooWide);
+  await p.close('Strengths and Stretches');
+}
+
 // E2E_ONLY=name,name runs only those checks (their names are below)
 // fontsAndOffline runs first: in Playwright's WebKit, a worker started in a new browser right after the walk did not answer
 // (2026-11-27; not the walk's download), while it answers on a clean start and after the other checks.
 const CHECKS = [['fontsAndOffline', fontsAndOffline], ['walk', walk], ['doubleTaps', doubleTaps], ['backAndForward', backAndForward],
-  ['foot390', () => footAndWidth(390, 844)], ['foot360', () => footAndWidth(360, 640)], ['keyboardFocus', keyboardFocus], ['sheet', sheet], ['sessions', sessions]];
+  ['foot390', () => footAndWidth(390, 844)], ['foot360', () => footAndWidth(360, 640)], ['keyboardFocus', keyboardFocus], ['sheet', sheet], ['sessions', sessions], ['moreSessions', moreSessions]];
 const ONLY = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
 let first = true;
 for (const [name, check] of CHECKS.filter(([n]) => !ONLY || ONLY.includes(n))) {

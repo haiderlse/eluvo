@@ -14,6 +14,7 @@ import { drawDeck } from './deck.mjs';
 import { drawPair } from './pair.mjs';
 import { drawSeats } from './seats.mjs';
 import { drawDial } from './dial.mjs';
+import { drawRounds } from './rounds.mjs';
 
 export const ACTIVITIES = Object.freeze({
   watch: Object.freeze({ draw: drawWatch, ownHead: true }),
@@ -27,4 +28,5 @@ export const ACTIVITIES = Object.freeze({
   pair: Object.freeze({ draw: drawPair, ownHead: false }),
   seats: Object.freeze({ draw: drawSeats, ownHead: false }),
   dial: Object.freeze({ draw: drawDial, ownHead: false }),
+  rounds: Object.freeze({ draw: drawRounds, ownHead: false }),
 });

@@ -85,7 +85,7 @@ test('an address for a step, before starting, shows the welcome and is put right
 });
 
 // Changed on purpose 2026-11-27 (plan 4): Purpose is a session; these tests walk its screens. The step screen's own
-// behaviour is proved on Strengths below.
+// behaviour is proved in journey-screens.test.mjs.
 test('opening Purpose shows the opening screen at #/pp/1; Start moves to #/pp/1/2; each Next moves screen by screen', () => {
   const env = page();
   begin(env);
@@ -426,11 +426,17 @@ test('a second tap that lands on the next screen’s Next within a moment does n
   assert.equal(env.hash, '#/pp/3');
 });
 
-// The step screen, still used by the areas that are not sessions yet: proved on Strengths (these were proved on Purpose, then on Values until plan 5 made Values sessions).
-test('the step screen, on Strengths: an answer updates the step in place, and the heading and the buttons are the same nodes', () => {
-  const env = page();
+// Every area is a session now (plan 6): what the step screen proved on Strengths (and before that on Purpose and Values)
+// is proved here on Strengths' session screens. The step screen's own drawing is in journey-screens.test.mjs.
+function atStrengthsQuestion(env) {
   begin(env);
   env.go('#/st/1');
+  press(env);                  // Start
+  assert.deepEqual(where(env), ['#/st/1/2', 'The doing and the being']);
+}
+test('a session screen, on Strengths: an answer updates the screen in place, and the heading and the options are the same nodes', () => {
+  const env = page();
+  atStrengthsQuestion(env);
   const heading = byTag(env.main, 'h1')[0], opts = byClass(env.main, 'jr-opt');
   tap(env, 'Not yet');
   assert.equal(byTag(env.main, 'h1')[0], heading);
@@ -438,44 +444,43 @@ test('the step screen, on Strengths: an answer updates the step in place, and th
   assert.equal(opts.find((b) => b.textContent === 'Not yet').getAttribute('aria-pressed'), 'true');
 });
 
-test('the step screen, on Strengths: the phone’s Back button shows the earlier step with its answer kept', () => {
+test('a session screen, on Strengths: the phone’s Back button shows the earlier screen with its answer kept', () => {
   const env = page();
-  begin(env);
-  env.go('#/st/1');
+  atStrengthsQuestion(env);
   tap(env, 'Not yet');
-  tap(env, 'Next');
+  press(env);
   assert.equal(env.hash, '#/st/2');
-  env.go('#/st/1');
+  env.go('#/st/1/2');
   assert.equal(h1(env), 'The doing and the being');
   assert.equal(byClass(env.main, 'jr-opt').find((b) => b.textContent === 'Not yet').getAttribute('aria-pressed'), 'true');
-  tap(env, 'Next');
+  press(env);
   assert.equal(env.hash, '#/st/2');
 });
 
-test('the step screen, on Strengths: Back at the first step, and Save and leave, return to the map', () => {
+test('a session screen, on Strengths: Later on the opening, and the cross on a later screen, return to the map', () => {
   const env = page();
   begin(env);
   env.go('#/st/1');
-  tap(env, 'Back to map');
+  tap(env, 'Later');
   assert.equal(env.hash, '#/');
   env.go('#/st/1');
-  tap(env, 'Save and leave');
+  press(env);
+  fire(byClass(env.main, 'jr-s-x')[0], 'click');
   assert.equal(env.hash, '#/');
 });
 
-test('the step screen, on Strengths: a second tap that lands on the next step’s Next within a moment does not skip that step', () => {
+test('a session screen, on Strengths: a second tap that lands on the next screen’s Next within a moment does not skip that screen', () => {
   const env = page();
-  begin(env);
-  env.go('#/st/1');
+  atStrengthsQuestion(env);
   tap(env, 'Not yet');
-  tap(env, 'Next');
+  press(env);
   env.clock.hold = true;
   env.page.store.dispatch({ type: 'answer', area: 'st', key: 'areas', value: ['School or study'] });
-  tap(env, 'Next');
-  assert.equal(env.hash, '#/st/2', 'still on step 2');
+  press(env);
+  assert.equal(env.hash, '#/st/2', 'still on the parts of life');
   env.clock.hold = false;
-  tap(env, 'Next');
-  assert.equal(env.hash, '#/st/3');
+  press(env);
+  assert.equal(env.hash, '#/st/2/3', 'the screen for School or study');
 });
 
 // ---------- plan 4: the Review Focus ----------
@@ -678,7 +683,7 @@ function lazyAddress(env) {
   env.go = (next) => { env.hash = next; waiting.push(next); };
   return () => { while (waiting.length) { waiting.shift(); env.onHash(); } };
 }
-for (const [label, press] of [['Next', (env) => tap(env, 'Next')], ['Back', (env) => tap(env, 'Back')], ['Save and leave', (env) => tap(env, 'Save and leave')]]) {
+for (const [label, press] of [['Next', (env) => tap(env, 'Next')], ['Back', (env) => tap(env, 'Back')], ['the cross', (env) => fire(byClass(env.main, 'jr-s-x')[0], 'click')]]) {
   test('a listed word in a gentle box, left by tapping ' + label + ': the support sheet still opens, and the tap does not carry them past it', () => {
     const env = page({ hash: '#/sx/8', storage: memory({ [KEY]: saved({ sx: STRETCHES_AT_REPLY }) }) });
     const settle = lazyAddress(env);
@@ -878,13 +883,12 @@ test('the phone’s Forward after its Back keeps them on their screen', () => {
   assert.equal(env.page.store.get().areas.pp.screen, 1);
 });
 
-// Plan 4's final review: the step screen, still used by the other areas, has the same gap on a new step's first draw.
-test('the step screen, on Strengths: a double tap on Next whose second half lands on the next step’s option saves nothing', () => {
+// Plan 4's final review found this gap on the step screen; every area is a session now, so it is proved on Strengths' session.
+test('a session screen, on Strengths: a double tap on Next whose second half lands on the next screen’s option saves nothing', () => {
   const env = page();
-  begin(env);
-  env.go('#/st/1');
+  atStrengthsQuestion(env);
   tap(env, 'Not yet');
-  tap(env, 'Next');            // step 2 is drawn
+  press(env);                  // the parts of life are drawn
   env.clock.hold = true;       // the second half of the same double tap
   tapIn(env.main, button(env.main, 'School or study'));
   assert.equal(env.page.store.get().areas.st.answers.areas, undefined, 'nothing saved');

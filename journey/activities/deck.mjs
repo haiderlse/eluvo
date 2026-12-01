@@ -6,6 +6,8 @@
 //   after it; one marked deck: 'list' shows only with the list. Any other block shows always (her count line).
 //   look.groups: her groups are tiles first, with how many are kept in each; a tile opens that group's cards, and its
 //   last card returns to the tiles. Without groups, the last card opens the list.
+//   look.keep, look.pass: the session's own words for the two buttons ("I’ve done this", "Not yet"); a card already
+//   kept is then marked in the words of look.keep.
 // A card already kept says Kept, and its second button is then "Take it out". Undo takes back its own card only.
 // Where they are in the cards is not saved: the list is.
 import { el, fill, holds } from '../dom.mjs';
@@ -25,11 +27,11 @@ export function drawDeck(doc, first, io) {
   const name = el(doc, 'p', { class: 'jr-deck-name' });
   const means = el(doc, 'p', { class: 'jr-deck-means' });
   const at = el(doc, 'p', { class: 'jr-deck-at' });
-  const keptMark = el(doc, 'p', { class: 'jr-deck-kept', text: 'Kept' });
+  const keptMark = el(doc, 'p', { class: 'jr-deck-kept' });
   const card = el(doc, 'div', { class: 'jr-deck-card', attrs: { 'aria-live': 'polite' } }, inGroup, name, means, keptMark, at);
   const button = (cls, label, onClick) => el(doc, 'button', { class: cls, attrs: { type: 'button' }, on: { click: onClick } }, label);
-  const keepButton = button('jr-deck-keep', 'Keep', () => decide(true));
-  const noButton = button('jr-deck-no', 'Not me', () => decide(false));
+  const keepButton = button('jr-deck-keep', '', () => decide(true));
+  const noButton = button('jr-deck-no', '', () => decide(false));
   const undoButton = button('jr-link', 'Undo', undo);
   const groupsButton = button('jr-link', 'See the groups', () => { mode = 'groups'; draw(); });
   const listButton = button('jr-link', 'See all as a list', () => { mode = mode === 'list' ? back() : 'list'; draw(); });
@@ -41,6 +43,8 @@ export function drawDeck(doc, first, io) {
   let view = first, lists = [], mode = 'cards', group = 0, index = 0, changedAt = -Infinity;
   const undone = [];   // [{ group, index, key, option, change }] the cards decided, newest last
 
+  const words = () => { const l = view.look || {}; return { keep: l.keep || 'Keep', pass: l.pass || 'Not me', kept: l.keep || 'Kept' }; };
+  const titleOf = (b) => b.summary || b.label || b.heading || '';
   const grouped = () => Boolean(view.look && view.look.groups) && lists.length > 1;
   const back = () => (grouped() ? 'groups' : 'cards');
   // the cards being gone through: one group's, or every list's in order
@@ -112,21 +116,23 @@ export function drawDeck(doc, first, io) {
       const { option, list } = cards[Math.min(index, cards.length - 1)];
       const desc = list.block.desc && Object.hasOwn(list.block.desc, option) ? list.block.desc[option] : '';
       context.textContent = list.context; context.hidden = !list.context;
-      inGroup.textContent = grouped() ? list.block.summary || list.block.label || '' : ''; inGroup.hidden = !inGroup.textContent;
+      inGroup.textContent = grouped() ? titleOf(list.block) : ''; inGroup.hidden = !inGroup.textContent;
       name.textContent = option;
       means.textContent = desc; means.hidden = !desc;
       at.textContent = (index + 1) + ' of ' + cards.length;
       const kept = asList(list.block.value).includes(option);
       if (kept) card.setAttribute('data-kept', '1'); else card.removeAttribute('data-kept');
       keptMark.hidden = !kept;
-      const no = kept ? 'Take it out' : 'Not me';
+      const w = words(), no = kept ? 'Take it out' : w.pass;
       if (noButton.textContent !== no) noButton.textContent = no;
+      if (keepButton.textContent !== w.keep) keepButton.textContent = w.keep;
+      if (keptMark.textContent !== w.kept) keptMark.textContent = w.kept;
     }
     tiles.hidden = !inGroups;
     if (inGroups) {
       lists.forEach((l, n) => {
         const kept = l.block.options.filter((o) => asList(l.block.value).includes(o)).length;
-        const label = (l.block.summary || l.block.label || '') + (kept ? ' (' + kept + ')' : '');
+        const label = titleOf(l.block) + (kept ? ' (' + kept + ')' : '');
         if (tile(n).textContent !== label) tile(n).textContent = label;
       });
       if (tiles.childNodes.length !== lists.length) fill(doc, tiles, lists.map((l, n) => tile(n)));

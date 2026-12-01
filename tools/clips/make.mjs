@@ -1,7 +1,7 @@
-// Makes the opening clips (plan 5): her opening lines, taken from the journey's own files and never retyped, spoken by a
+// Makes the opening clips (plans 5 and 6): her opening lines, taken from the journey's own files and never retyped, spoken by a
 // local voice, with the time of each word. Three steps, from the repository's top folder:
 //   node tools/clips/make.mjs beats <work folder>      what to say, one file per clip
-//   python -I tools/clips/speak.py <work folder> bf_emma 0.9 pp vl gl      the voice and the word times
+//   python -I tools/clips/speak.py <work folder> bf_emma 0.9 pp vl gl st sb sx      the voice and the word times
 //   node tools/clips/make.mjs data <work folder>       journey/clips/<id>.mp3 (ffmpeg) and journey/clips/data.mjs
 // The voice is a stand-in: a British woman's (Kokoro's bf_emma), the nearest this computer has to the Australian woman's
 // voice the owner asked for on 1 December 2026. Kokoro has no Australian voice; that needs a recording or another maker.
@@ -14,6 +14,8 @@ import { purpose } from '../../journey/content/purpose.mjs';
 import { values } from '../../journey/content/values.mjs';
 import { goals } from '../../journey/content/goals.mjs';
 import { VALS } from '../../journey/content/values-data.mjs';
+import { strengths } from '../../journey/content/strengths.mjs';
+import { stretches } from '../../journey/content/stretches.mjs';
 
 const [, , what, workArg] = process.argv;
 if (!['beats', 'data'].includes(what) || !workArg) throw new Error('usage: node tools/clips/make.mjs beats|data <work folder>');
@@ -28,6 +30,9 @@ const LINES = {
   vl: [values.steps[0].say[0], values.steps[0].say[1], upTo(values.steps[0].say[2], 'Do you already know your values?'),
     'Three tests for a value that’s really yours', ...VALS.criteria.map(([lead, text], i) => (i + 1) + '. ' + lead + ' ' + text)],
   gl: [glSay[0], upTo(glSay[1], 'Do you already have a goal in mind?')],
+  st: strengths.steps[0].say.slice(0, 2),
+  sb: [strengths.steps[6].say[0]],
+  sx: stretches.steps[0].say.slice(0, 2),
 };
 // A sentence that ends in the person's own words: it is said up to these words, then the voice waits this long.
 const OWN = { gl: [{ ends: 'connect you to your why', gap: 3.2 }, { ends: 'study or skills', gap: 2.4, then: 'by around' }] };

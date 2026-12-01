@@ -161,9 +161,11 @@ test('settle: a screen that does not show for their answers gives the shown one 
   assert.deepEqual(settle({ name: 'step', area: 'pp', step: null, screen: null }, unpicked, DEFS), { name: 'step', area: 'pp', step: 1, screen: 0 });
 });
 
+// Every area of the app is a session now (plan 6), so this is proved on a made-up area with her steps and no sessions.
 test('settle: an area without sessions takes no screen', () => {
-  assert.deepEqual(settle(parseRoute('#/st/1/2'), sam(), DEFS), { name: 'step', area: 'st', step: 0 });
-  assert.equal(formatRoute(settle(parseRoute('#/st/1/2'), sam(), DEFS)), '#/st/1');
+  const plain = { ...DEFS, st: { ...DEFS.st, sessions: undefined, steps: DEFS.st.steps.map((s) => ({ ...s, screens: undefined })) } };
+  assert.deepEqual(settle(parseRoute('#/st/1/2'), sam(), plain), { name: 'step', area: 'st', step: 0 });
+  assert.equal(formatRoute(settle(parseRoute('#/st/1/2'), sam(), plain)), '#/st/1');
 });
 
 // Plan 4's final review: an address past where they can go gave their step's first screen, moving them back a screen.
