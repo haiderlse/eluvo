@@ -163,6 +163,10 @@ test('a sound file is served as audio, whole, or in the part asked for', async (
   }
   const head = await ask(port, '/static-test-sound/a.mp3', { range: 'bytes=0-1' }, 'HEAD');
   assert.deepEqual([head.status, head.headers['content-length'], head.body.length], [206, '2', 0]);
+  // an empty file has no part to send
+  fs.writeFileSync(path.join(dir, 'empty.mp3'), '');
+  const none = await ask(port, '/static-test-sound/empty.mp3', { range: 'bytes=-5' });
+  assert.deepEqual([none.status, none.headers['content-range']], [416, 'bytes */0']);
   // a page is never sent in parts
   fs.writeFileSync(path.join(dir, 'p.html'), '<p>hello</p>');
   const page = await ask(port, '/static-test-sound/p.html', { range: 'bytes=0-1' });

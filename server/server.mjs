@@ -396,6 +396,7 @@ const IN_PARTS = new Set([".mp3"]);   // sound: a phone may ask for part of the 
 function partOf(range, size) {
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(range || "").trim());
   if (!m || (m[1] === "" && m[2] === "")) return null;
+  if (size === 0) return "none";
   if (m[1] === "") { const n = Number(m[2]); return n > 0 ? { start: Math.max(0, size - n), end: size - 1 } : null; }
   const start = Number(m[1]), end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
   if (start >= size) return "none";

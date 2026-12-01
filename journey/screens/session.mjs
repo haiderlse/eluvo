@@ -52,6 +52,7 @@ export function drawSession(doc, first, actions, hooks = {}) {
   }
   function toggleRead() {
     if (reading) { hush(); return; }
+    if (activity && activity.hush) activity.hush();   // not two voices at once: a clip stops for the reading
     const id = (readingId += 1);
     reading = true;
     syncRead();

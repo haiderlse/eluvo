@@ -64,10 +64,21 @@ test('deck: Keep adds the value and shows the next card; Not me only moves on; t
   assert.ok(button(d.node, 'One at a time'));
 });
 
-test('deck: Not me on a value already kept takes it out; a kept card says so', () => {
+// Changed after review (2026-12-01): values kept in an earlier moment come round again as cards, and a reflex "Not me"
+// or a swipe took them out with only a colour to say they had been kept.
+test('deck: a card already kept says Kept; its second button is Take it out; a swipe left only moves on', () => {
   const d = draw(moments(['Honesty']), withColl(moments));
   assert.equal(byClass(d.node, 'jr-deck-card')[0].getAttribute('data-kept'), '1');
-  fire(button(d.node, 'Not me'), 'click');
+  assert.deepEqual(shown(d.node, 'jr-deck-kept').map(text), ['Kept']);
+  assert.equal(button(d.node, 'Not me'), undefined);
+  const c = byClass(d.node, 'jr-deck-card')[0];
+  fire(c, 'pointerdown', { clientX: 200 }); fire(c, 'pointerup', { clientX: 100 });
+  assert.deepEqual(d.calls, [], 'a swipe left passes a kept card and keeps it');
+  assert.equal(card(d).name, 'Courage');
+  assert.equal(shown(d.node, 'jr-deck-kept').length, 0);
+  assert.ok(button(d.node, 'Not me'));
+  fire(button(d.node, 'Undo'), 'click');
+  fire(button(d.node, 'Take it out'), 'click');
   assert.deepEqual(d.calls, [['coll', []]]);
 });
 
@@ -84,6 +95,46 @@ test('deck: Undo goes back a card and puts the list back as it was', () => {
   fire(button(d.node, 'Undo'), 'click');
   assert.equal(d.calls.length, before, 'nothing changed, so nothing to put back');
   assert.equal(card(d).name, 'Honesty');
+});
+
+// Found in review (2026-12-01): Undo wrote back the whole list as it was, losing a value picked in the list since.
+test('deck: Undo takes back only its own card, and keeps what was picked in the list meanwhile', () => {
+  const d = draw(moments([]), withColl(moments));
+  fire(button(d.node, 'Keep'), 'click');
+  fire(button(d.node, 'See all as a list'), 'click');
+  fire(byClass(d.node, 'jr-chip')[2], 'click');
+  assert.deepEqual(d.calls.at(-1), ['coll', ['Honesty', 'Fun']]);
+  fire(button(d.node, 'One at a time'), 'click');
+  fire(button(d.node, 'Undo'), 'click');
+  assert.deepEqual(d.calls.at(-1), ['coll', ['Fun']]);
+  assert.equal(card(d).name, 'Honesty');
+});
+
+test('deck: focus is never left on a control that has gone: the last card, the last Undo, a group opened or left', () => {
+  const d = draw(moments([]), withColl(moments));
+  button(d.node, 'Keep').focus();
+  fire(button(d.node, 'Keep'), 'click');
+  button(d.node, 'Undo').focus();
+  fire(button(d.node, 'Undo'), 'click');
+  assert.equal(d.doc.activeElement, button(d.node, 'Keep'), 'Undo has nothing left to undo');
+  for (let n = 0; n < 3; n += 1) fire(button(d.node, 'Not me'), 'click');
+  assert.equal(d.doc.activeElement, button(d.node, 'One at a time'), 'the cards are done: her list');
+  const g = draw(groups([]), withColl(groups));
+  shown(g.node, 'jr-deck-group')[1].focus();
+  fire(shown(g.node, 'jr-deck-group')[1], 'click');
+  assert.equal(g.doc.activeElement, button(g.node, 'Keep'), 'a group opened');
+  button(g.node, 'See the groups').focus();
+  fire(button(g.node, 'See the groups'), 'click');
+  assert.equal(g.doc.activeElement, shown(g.node, 'jr-deck-group')[1], 'back on the group they were in');
+});
+
+test('deck: a list that has become shorter than where they were shows its last card', () => {
+  const d = draw(moments([]), withColl(moments));
+  fire(button(d.node, 'Not me'), 'click'); fire(button(d.node, 'Not me'), 'click');
+  const shorter = moments([]);
+  shorter.blocks = shorter.blocks.slice(0, 3).concat(shorter.blocks.slice(-1));
+  d.act.update(shorter);
+  assert.equal(card(d).at, '2 of 2');
 });
 
 test('deck: a swipe right keeps, a swipe left passes, and a small movement does neither', () => {
@@ -243,6 +294,20 @@ test('seats: a seat tapped, then one from below, also swaps them', () => {
   fire(byClass(d.node, 'jr-seat')[0], 'click');
   fire(byClass(d.node, 'jr-bench-one')[0], 'click');
   assert.deepEqual(d.calls, [['top', 'Calm', 0]]);
+});
+
+// Found in review (2026-12-01): every tap drew the seats again, so a keyboard user lost their place.
+test('seats: focus stays on the seat or the value tapped, through a pick-up and a swap', () => {
+  const d = draw(seatsView(['Honesty', 'Courage', 'Fun']), reseat);
+  byClass(d.node, 'jr-seat')[2].focus();
+  fire(byClass(d.node, 'jr-seat')[2], 'click');
+  assert.equal(d.doc.activeElement, byClass(d.node, 'jr-seat')[2]);
+  byClass(d.node, 'jr-seat')[0].focus();
+  fire(byClass(d.node, 'jr-seat')[0], 'click');
+  assert.equal(d.doc.activeElement, byClass(d.node, 'jr-seat')[0]);
+  byClass(d.node, 'jr-bench-one')[0].focus();
+  fire(byClass(d.node, 'jr-bench-one')[0], 'click');
+  assert.equal(d.doc.activeElement, byClass(d.node, 'jr-bench-one')[0]);
 });
 
 // ---------- the dial, and Build it without a sentence ----------

@@ -931,3 +931,17 @@ test('a clip plays only where the browser gives the page sound, and the phone’
   assert.equal(a.pauses, 1, 'the map is drawn over it: the sound stops');
   assert.match(h1(env), /^Hi Sam\./);
 });
+
+// Found in review (2026-12-01): when a screen could not be drawn, the map took its place and a clip played on unseen.
+test('a clip stops when the page falls back to the map because a screen could not be drawn', () => {
+  const a = sound();
+  const env = page({ extra: { audio: () => a, frame: () => () => {} } });
+  begin(env);
+  fire(byClass(env.main, 'jr-clip-play')[0], 'click');
+  const setTitle = env.setTitle;
+  let broken = true;
+  env.setTitle = (t) => { if (broken) { broken = false; throw new Error('cannot draw'); } setTitle(t); };
+  env.page.render();
+  assert.match(h1(env), /^Hi Sam\./);
+  assert.equal(a.pauses, 1);
+});

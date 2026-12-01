@@ -60,7 +60,7 @@ test('the clip says only what is the same for everyone: their why and the date a
   const c = captionsOf(CLIPS.gl, watchTexts(W.view(W.begin(sam()))));
   assert.ok(c, 'the recording fits her lines');
   const theirs = c.beats.flatMap((b) => b.spans.filter((s) => s.theirs).map((s) => s.text));
-  assert.deepEqual(theirs, [WHY.slice(0, -1), 'by around 25 February 2027'], 'the full stop of their sentence is with the marks after it');
+  assert.deepEqual(theirs, [WHY.slice(0, -1), '25 February 2027'], 'the full stop of their sentence is with the marks after it');
   assert.deepEqual(c.skips, []);
   const said = c.beats.flatMap((b) => b.spans.filter((s) => !s.theirs && s.at[1] > s.at[0]).map((s) => s.text)).join(' ');
   assert.equal(said, 'Today we’re working on your career goals for the next three months. Your goals are the smaller steps that connect you to your why Not your whole life plan. Just what you’d like to be different with work, study or skills');
@@ -71,7 +71,7 @@ test('a person with no why yet: her line ends at "your why.", and the pause kept
   const v = W.view(W.begin(person()));
   assert.equal(v.say[0], 'Today we’re working on your career goals for the next three months. Your goals are the smaller steps that connect you to your why.');
   const c = captionsOf(CLIPS.gl, watchTexts(v));
-  assert.deepEqual(c.beats.flatMap((b) => b.spans.filter((s) => s.theirs).map((s) => s.text)), ['by around 25 February 2027']);
+  assert.deepEqual(c.beats.flatMap((b) => b.spans.filter((s) => s.theirs).map((s) => s.text)), ['25 February 2027']);
   assert.equal(c.skips.length, 1);
 });
 

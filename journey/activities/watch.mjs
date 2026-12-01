@@ -59,7 +59,7 @@ function drawStage(doc, view, captions, clip, io, onFail) {
     if (state === 'playing') { if (!stop) stop = io.hooks.frame(tick); } else if (stop) { stop(); stop = null; }
   }
   function pause() { if (audio && state === 'playing') { audio.pause(); set('paused'); } }
-  function failed() { if (stop) { stop(); stop = null; } state = 'failed'; node.hidden = true; onFail(); }
+  function failed() { if (stop) { stop(); stop = null; } state = 'failed'; const had = doc.activeElement === play; node.hidden = true; onFail(had); }
   function toggle() {
     if (state === 'playing') { pause(); return; }
     if (!audio) {
@@ -71,7 +71,8 @@ function drawStage(doc, view, captions, clip, io, onFail) {
     if (io.hooks.hush) io.hooks.hush();
     set('playing');
     const started = audio.play();
-    if (started && typeof started.catch === 'function') started.catch(failed);
+    // a play cut short by Pause before the sound had loaded (AbortError) is a pause; any other refusal is a failure
+    if (started && typeof started.catch === 'function') started.catch((e) => { if (e && e.name === 'AbortError') { if (state === 'playing') set('paused'); } else failed(); });
   }
   show(0);
   light(-1);
@@ -97,8 +98,10 @@ export function drawWatch(doc, first, io) {
   const clip = first.clip && Object.hasOwn(clips, first.clip) && io.hooks.audio && io.hooks.frame ? clips[first.clip] : null;
   const captions = clip ? captionsOf(clip, watchTexts(first)) : null;
   const sorry = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'status' } });
-  const readIt = captions ? el(doc, 'details', { class: 'jr-readit' }, el(doc, 'summary', { text: 'Read it instead' }), card) : null;
-  const stage = captions ? drawStage(doc, first, captions, clip, io, () => { readIt.setAttribute('open', ''); sorry.textContent = NO_SOUND; }) : null;
+  const summary = el(doc, 'summary', { text: 'Read it instead' });
+  const readIt = captions ? el(doc, 'details', { class: 'jr-readit' }, summary, card) : null;
+  // the sound failed: her lines open, and focus, when it was on the button that has gone, goes to them
+  const stage = captions ? drawStage(doc, first, captions, clip, io, (hadFocus) => { readIt.setAttribute('open', ''); sorry.textContent = NO_SOUND; if (hadFocus) summary.focus(); }) : null;
 
   const node = el(doc, 'div', { class: 'jr-act-watch' },
     el(doc, 'p', { class: 'jr-eyebrow', text: first.areaTitle }),

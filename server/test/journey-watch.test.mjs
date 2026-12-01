@@ -109,6 +109,30 @@ test('a sound that cannot be fetched: the stage goes, her lines open, and a line
   assert.equal(d.frames.length, 0);
 });
 
+// Found in review (2026-12-01): on a slow connection Pause can be tapped before the sound has loaded; the browser then
+// refuses the play that was under way (AbortError), which is not a sound that cannot be played.
+test('Pause tapped before the sound has loaded is a pause, not a failure; a play the phone refuses shows her lines', async () => {
+  const d = draw(made('To help'));
+  d.audio.play = () => { d.audio.plays += 1; return Promise.reject(Object.assign(new Error('interrupted'), { name: 'AbortError' })); };
+  fire(d.play(), 'click');
+  fire(d.play(), 'click');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(byClass(d.node, 'jr-clip')[0].hidden, false);
+  assert.equal(text(d.play()), 'Play');
+  d.audio.play = () => Promise.reject(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+  fire(d.play(), 'click');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(byClass(d.node, 'jr-clip')[0].hidden, true);
+});
+
+test('when the stage goes while its button has focus, focus moves to Read it instead', () => {
+  const d = draw(made('To help'));
+  fire(d.play(), 'click');
+  d.play().focus();
+  d.audio.emit('error');
+  assert.equal(d.doc.activeElement, byTag(d.node, 'summary')[0]);
+});
+
 test('hush stops the sound; a newer view keeps the stage and brings the lines up to date', () => {
   const d = draw(made('To help'));
   d.act.hush();
@@ -188,11 +212,11 @@ test('the frame draws a screen’s drawing above its activity, and keeps it up t
   assert.equal(byClass(frameOf(back).s.node, 'jr-art').length, 0, 'a screen with no look has none');
 });
 
-test('Next, Back, × and the page’s own hush all stop a clip that is playing', () => {
+test('Next, Back, ×, Read this to me and the page’s own hush all stop a clip that is playing', () => {
   for (const [how, press] of [['next', (s) => fire(byClass(s.node, 'jr-s-next')[0], 'click')], ['later', (s) => fire(byClass(s.node, 'jr-link')[0], 'click')],
-    ['x', (s) => fire(byClass(s.node, 'jr-s-x')[0], 'click')], ['page', (s) => s.hush()]]) {
+    ['x', (s) => fire(byClass(s.node, 'jr-s-x')[0], 'click')], ['page', (s) => s.hush()], ['read aloud', (s) => fire(byClass(s.node, 'jr-s-read')[0], 'click')]]) {
     const audio = fakeAudio();
-    const { s } = frameOf(view(begun()), { audio: () => audio, frame: () => () => {} });
+    const { s } = frameOf(view(begun()), { audio: () => audio, frame: () => () => {}, speak() {}, hush() {} });
     fire(byClass(s.node, 'jr-clip-play')[0], 'click');
     press(s);
     assert.equal(audio.pauses, 1, how);

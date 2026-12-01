@@ -2,7 +2,7 @@
 // buttons"). Her three pick-lists (select blocks, one per place) are three numbered seats, the first the largest, each
 // with what the value means (look.means); the rest of the shortlist waits below. A tap picks one up; a tap on another
 // swaps the two. A swap between two seats is two answers, worked out before the first is sent, so no value is ever
-// left in two places once both are in.
+// left in two places once both are in. Focus stays on the seat or the value tapped.
 import { el, fill } from '../dom.mjs';
 import { blockSyncer } from '../screens/sync.mjs';
 
@@ -39,6 +39,8 @@ export function drawSeats(doc, first, io) {
 
   function draw() {
     const seats = blocks(), seated = seats.map((b) => b.value);
+    // the buttons are drawn again: note which one had focus, by its place or its value, to put focus back
+    const active = doc.activeElement, seatHad = Array.from(row.childNodes).indexOf(active), benchHad = Array.from(bench.childNodes).includes(active) ? active.textContent : null;
     fill(doc, row, seats.map((b, n) => {
       const means = meansOf(b.value);
       return el(doc, 'button', { class: n === 0 ? 'jr-seat jr-seat-first' : 'jr-seat', attrs: { type: 'button', 'aria-pressed': String(Boolean(held && held.seat === n)),
@@ -49,6 +51,11 @@ export function drawSeats(doc, first, io) {
     const rest = seats.length ? seats[0].options.filter((v) => !seated.includes(v)) : [];
     fill(doc, bench, rest.map((v) => el(doc, 'button', { class: 'jr-bench-one', attrs: { type: 'button', 'aria-pressed': String(Boolean(held && held.value === v)) }, on: { click: () => tap({ value: v }) } }, v)));
     bench.hidden = !rest.length;
+    if (seatHad >= 0 && row.childNodes[seatHad]) row.childNodes[seatHad].focus();
+    else if (benchHad !== null) {
+      const to = Array.from(bench.childNodes).find((b) => b.textContent === benchHad) || row.childNodes[seated.indexOf(benchHad)] || row.childNodes[0];
+      if (to) to.focus();
+    }
   }
 
   function sync(next, firstTime) {

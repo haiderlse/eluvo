@@ -257,8 +257,8 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 ### vl.deck
 
 - **Was:** “Tap any that feel true for you now:”
-- **Now:** “Keep; Not me; Undo; See all as a list; One at a time; See the groups; “3 of 19””
-- **Why:** A moment’s values, and the full list, are shown one card at a time (sessions design, section 8: “Keep / Not me, swipe or tap, undo, See all as a list”). Her “Tap any that feel true for you now:” still shows with the list. “One at a time” and “See the groups” go back from the list and from a group; “3 of 19” says where they are.
+- **Now:** “Keep; Not me; Undo; See all as a list; One at a time; See the groups; “3 of 19”; Kept; Take it out”
+- **Why:** A moment’s values, and the full list, are shown one card at a time (sessions design, section 8: “Keep / Not me, swipe or tap, undo, See all as a list”). Her “Tap any that feel true for you now:” still shows with the list. “One at a time” and “See the groups” go back from the list and from a group; “3 of 19” says where they are. A card for a value already kept says “Kept”, and its second button then reads “Take it out”, so a value kept earlier is never taken out by mistake.
 - **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
 
 - [ ] Agree
@@ -336,7 +336,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 ### gl.clip.pauses
 
 - **Was:** “Your goals are the smaller steps that connect you to your why: “(their sentence)”. … Just what you’d like to be different with work, study or skills by around (the date).”
-- **Now:** “(spoken) Your goals are the smaller steps that connect you to your why. [pause: their sentence shows, highlighted] … Just what you’d like to be different with work, study or skills. [pause: “by around (the date)” shows, highlighted]”
+- **Now:** “(spoken) Your goals are the smaller steps that connect you to your why. [pause: their sentence shows, highlighted] … Just what you’d like to be different with work, study or skills. [pause: “by around” and the date show, the date highlighted]”
 - **Why:** A recorded voice cannot say a person’s own sentence or a date that changes each day. The clip says only the words that are the same for everyone, exactly as she wrote them, and falls silent where her line holds the person’s own words: those show on screen, highlighted, while the voice waits. With no why yet, the pause is passed over. Her line on screen is whole. The owner asked for the best solution (2026-12-01); this is it, for her to agree or change.
 - **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
 
@@ -558,7 +558,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 
 - **Was:** (a new line)
 - **Now:** “Play; Pause; Play again; “18 seconds”; Read it instead; The sound couldn’t be played. Here are the words.”
-- **Why:** Each session opens with a clip of the guide’s words (sessions design, section 5: “Read it instead”, never plays by itself). For now a clip is sound with the words lighting up as they are said (the owner, 2026-12-01), in a computer voice until she chooses who speaks. Her lines are under “Read it instead”, and are shown with the last line when the sound cannot be fetched.
+- **Why:** Each session opens with a clip of the guide’s words (sessions design, section 5: “Read it instead”, never plays by itself). For now a clip is sound with the words lighting up as they are said (the owner, 2026-12-01), in a computer voice: a British woman’s for now, the nearest this computer has to the Australian woman’s voice the owner asked for (2026-12-01), until a recording or an Australian voice is chosen. Her lines are under “Read it instead”, and are shown with the last line when the sound cannot be fetched.
 - **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author has not seen it yet, 2026-12-01
 
 - [ ] Agree

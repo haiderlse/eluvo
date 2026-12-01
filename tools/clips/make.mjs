@@ -1,9 +1,10 @@
 // Makes the opening clips (plan 5): her opening lines, taken from the journey's own files and never retyped, spoken by a
 // local voice, with the time of each word. Three steps, from the repository's top folder:
 //   node tools/clips/make.mjs beats <work folder>      what to say, one file per clip
-//   python -I tools/clips/speak.py <work folder> af_heart 0.86 pp vl gl      the voice and the word times
+//   python -I tools/clips/speak.py <work folder> bf_emma 0.9 pp vl gl      the voice and the word times
 //   node tools/clips/make.mjs data <work folder>       journey/clips/<id>.mp3 (ffmpeg) and journey/clips/data.mjs
-// The voice is a stand-in until the author chooses who speaks (the sessions design, open decision 5).
+// The voice is a stand-in: a British woman's (Kokoro's bf_emma), the nearest this computer has to the Australian woman's
+// voice the owner asked for on 1 December 2026. Kokoro has no Australian voice; that needs a recording or another maker.
 // A clip says only what is the same for everyone. Where her line holds the person's own words (their why, a date), the
 // sentence is cut there (OWN), the voice pauses, and the screen shows those words (journey/clip.mjs).
 import fs from 'node:fs';
@@ -29,7 +30,8 @@ const LINES = {
   gl: [glSay[0], upTo(glSay[1], 'Do you already have a goal in mind?')],
 };
 // A sentence that ends in the person's own words: it is said up to these words, then the voice waits this long.
-const OWN = { gl: [{ ends: 'connect you to your why', gap: 3.2 }, { ends: 'study or skills', gap: 2.4 }] };
+const OWN = { gl: [{ ends: 'connect you to your why', gap: 3.2 }, { ends: 'study or skills', gap: 2.4, then: 'by around' }] };
+// then: her words that lead into theirs in the pause: shown on screen, not said.
 const BETWEEN_SENTENCES = 0.45, BETWEEN_LINES = 0.8;
 
 function beatsOf(id) {
@@ -38,7 +40,7 @@ function beatsOf(id) {
     return sentences.map((sentence, k) => {
       const own = (OWN[id] || []).find((o) => sentence.includes(o.ends));
       const text = own ? sentence.slice(0, sentence.indexOf(own.ends) + own.ends.length) : sentence;
-      return { line: n, text, say: /[.?!]$/.test(text) ? text : text + '.', own: Boolean(own), gap: own ? own.gap : k === sentences.length - 1 ? BETWEEN_LINES : BETWEEN_SENTENCES };
+      return { line: n, text, say: /[.?!]$/.test(text) ? text : text + '.', own: Boolean(own), ...(own && own.then ? { then: own.then } : {}), gap: own ? own.gap : k === sentences.length - 1 ? BETWEEN_LINES : BETWEEN_SENTENCES };
     });
   });
 }
@@ -51,9 +53,10 @@ if (what === 'beats') {
   fs.mkdirSync(out, { recursive: true });
   const clips = {};
   for (const id of Object.keys(LINES)) {
-    const t = JSON.parse(fs.readFileSync(path.join(work, 'timeline-' + id + '.json'), 'utf8'));
+    const t = JSON.parse(fs.readFileSync(path.join(work, 'timeline-' + id + '.json'), 'utf8')), beats = beatsOf(id);
+    if (t.parts.length !== beats.length || t.parts.some((p, n) => p.text !== beats[n].text)) throw new Error(id + ': the recording is not of today’s lines; run beats and speak again');
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(work, 'voice-' + id + '.wav'), '-ac', '1', '-ar', '24000', '-b:a', '48k', '-map_metadata', '-1', path.join(out, id + '.mp3')]);
-    clips[id] = { src: 'journey/clips/' + id + '.mp3', seconds: t.seconds, parts: t.parts.map((p) => ({ line: p.line, text: p.text, times: p.times, ...(p.own ? { own: true } : {}) })) };
+    clips[id] = { src: 'journey/clips/' + id + '.mp3', seconds: t.seconds, parts: t.parts.map((p, n) => ({ line: p.line, text: p.text, times: p.times, ...(p.own ? { own: true } : {}), ...(beats[n].then ? { then: beats[n].then } : {}) })) };
   }
   const body = Object.entries(clips).map(([id, c]) => '  ' + id + ': { src: ' + JSON.stringify(c.src) + ', seconds: ' + c.seconds + ', parts: [\n'
     + c.parts.map((p) => '    ' + JSON.stringify(p) + ',').join('\n') + '\n  ] },').join('\n');

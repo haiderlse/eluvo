@@ -6,8 +6,9 @@
 //   after it; one marked deck: 'list' shows only with the list. Any other block shows always (her count line).
 //   look.groups: her groups are tiles first, with how many are kept in each; a tile opens that group's cards, and its
 //   last card returns to the tiles. Without groups, the last card opens the list.
-// Where they are in the cards is not saved: the list is, and a card already kept says so.
-import { el, fill } from '../dom.mjs';
+// A card already kept says Kept, and its second button is then "Take it out". Undo takes back its own card only.
+// Where they are in the cards is not saved: the list is.
+import { el, fill, holds } from '../dom.mjs';
 import { blockSyncer } from '../screens/sync.mjs';
 import { asList } from '../kinds-base.mjs';
 
@@ -24,7 +25,8 @@ export function drawDeck(doc, first, io) {
   const name = el(doc, 'p', { class: 'jr-deck-name' });
   const means = el(doc, 'p', { class: 'jr-deck-means' });
   const at = el(doc, 'p', { class: 'jr-deck-at' });
-  const card = el(doc, 'div', { class: 'jr-deck-card', attrs: { 'aria-live': 'polite' } }, inGroup, name, means, at);
+  const keptMark = el(doc, 'p', { class: 'jr-deck-kept', text: 'Kept' });
+  const card = el(doc, 'div', { class: 'jr-deck-card', attrs: { 'aria-live': 'polite' } }, inGroup, name, means, keptMark, at);
   const button = (cls, label, onClick) => el(doc, 'button', { class: cls, attrs: { type: 'button' }, on: { click: onClick } }, label);
   const keepButton = button('jr-deck-keep', 'Keep', () => decide(true));
   const noButton = button('jr-deck-no', 'Not me', () => decide(false));
@@ -37,7 +39,7 @@ export function drawDeck(doc, first, io) {
   const node = el(doc, 'div', { class: 'jr-act-deck' }, top, stage, tiles, el(doc, 'div', { class: 'jr-row' }, undoButton, groupsButton, listButton), hand);
 
   let view = first, lists = [], mode = 'cards', group = 0, index = 0, changedAt = -Infinity;
-  let undone = [];   // [{ group, index, key, before }] the cards decided, newest last
+  const undone = [];   // [{ group, index, key, option, change }] the cards decided, newest last
 
   const grouped = () => Boolean(view.look && view.look.groups) && lists.length > 1;
   const back = () => (grouped() ? 'groups' : 'cards');
@@ -55,31 +57,37 @@ export function drawDeck(doc, first, io) {
       else if (isList(b)) lists.push({ block: b, context: saying });
     }
     if (group >= lists.length) group = 0;
+    index = Math.max(0, Math.min(index, run().length - 1));   // a list that became shorter
   }
 
-  function decide(keep) {
+  // The card is decided. A swipe left on a card already kept only moves on: taking a value out needs its button.
+  function decide(keep, swipe = false) {
     const cards = run(), now = io.now();
     if (mode !== 'cards' || index >= cards.length || now - changedAt < SAME_TAP) return;
     changedAt = now;
     const { option, list } = cards[index], had = asList(list.block.value), has = had.includes(option);
-    undone.push({ group, index, key: list.block.key, before: has === keep ? null : had });
+    const change = keep === has || (swipe && has) ? null : keep ? 'added' : 'removed';
+    undone.push({ group, index, key: list.block.key, option, change });
     index += 1;
     if (index >= cards.length) { mode = grouped() ? 'groups' : 'list'; index = 0; }
     draw();
-    if (has !== keep) io.answer(list.block.key, keep ? [...had, option] : had.filter((v) => v !== option));
+    if (change) io.answer(list.block.key, keep ? [...had, option] : had.filter((v) => v !== option));
   }
+  // Undo takes back its own card only: what was picked in the list meanwhile stays.
   function undo() {
     const last = undone.pop();
     if (!last) return;
     changedAt = io.now();
     group = last.group; index = last.index; mode = 'cards';
+    const list = lists.find((l) => l.block.key === last.key), now = list ? asList(list.block.value) : [];
     draw();
-    if (last.before) io.answer(last.key, last.before);
+    if (last.change === 'added' && now.includes(last.option)) io.answer(last.key, now.filter((v) => v !== last.option));
+    if (last.change === 'removed' && !now.includes(last.option)) io.answer(last.key, [...now, last.option]);
   }
   // A swipe. A mouse or a pen: pointer events. A finger: touch events, which the browser still sends while it decides
   // whether the page is being scrolled (it would cancel a pointer). Mostly sideways, or it is a scroll and not a swipe.
   let downAt = null;
-  const swiped = (dx, dy) => { if (Math.abs(dx) >= SWIPE && Math.abs(dx) > 2 * Math.abs(dy)) decide(dx > 0); };
+  const swiped = (dx, dy) => { if (Math.abs(dx) >= SWIPE && Math.abs(dx) > 2 * Math.abs(dy)) decide(dx > 0, true); };
   const point = (e) => { const t = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0] : e; return { x: t.clientX, y: t.clientY || 0 }; };
   const down = (e) => { downAt = point(e); };
   const up = (e) => { if (!downAt) return; const from = downAt, to = point(e); downAt = null; swiped(to.x - from.x, to.y - from.y); };
@@ -108,7 +116,11 @@ export function drawDeck(doc, first, io) {
       name.textContent = option;
       means.textContent = desc; means.hidden = !desc;
       at.textContent = (index + 1) + ' of ' + cards.length;
-      if (asList(list.block.value).includes(option)) card.setAttribute('data-kept', '1'); else card.removeAttribute('data-kept');
+      const kept = asList(list.block.value).includes(option);
+      if (kept) card.setAttribute('data-kept', '1'); else card.removeAttribute('data-kept');
+      keptMark.hidden = !kept;
+      const no = kept ? 'Take it out' : 'Not me';
+      if (noButton.textContent !== no) noButton.textContent = no;
     }
     tiles.hidden = !inGroups;
     if (inGroups) {
@@ -126,6 +138,10 @@ export function drawDeck(doc, first, io) {
     const kept = [...new Set(lists.flatMap((l) => asList(l.block.value)))].filter((v) => mine.includes(v));
     fill(doc, hand, kept.slice(-HAND).map((v) => el(doc, 'span', { text: v })));
     hand.hidden = inList || !kept.length;
+    // focus is never left on a control that has gone (hidden, or Undo with nothing to undo)
+    const active = doc.activeElement;
+    const gone = active && holds(node, active) && (active.hidden || active.disabled || (stage.hidden && holds(stage, active)) || (tiles.hidden && holds(tiles, active)));
+    if (gone) (inCards ? keepButton : inGroups ? tile(group) : listButton).focus();
   }
 
   read(first);

@@ -14,7 +14,7 @@ const clip = { src: 'x.mp3', seconds: 10, parts: [
   { line: 0, text: 'It leads to your why', times: [[1.8, 2], [2, 2.2], [2.2, 2.4], [2.4, 2.6], [2.6, 3]], own: true },
   { line: 1, text: 'By then.', times: [[6, 6.4], [6.4, 7]] },
 ] };
-const texts = (why) => ['Hello there. It leads to your why' + (why ? ': “' + why + '”' : '') + '.', 'By then. Do you know?'];
+const texts = (why) => ['Hello there. It leads to your why' + (why ? ': “' + why + '”' : '') + '.', 'By then.'];
 const words = (beat) => beat.spans.map((s) => s.text);
 
 test('each sentence is a beat, each word a span with its time, and a beat lasts until the next begins', () => {
@@ -41,9 +41,27 @@ test('with no words of their own the pause is skipped, and the full stop still s
   assert.ok(c.skips[0][0] > 3 && c.skips[0][1] < 6 && c.skips[0][1] > 5, JSON.stringify(c.skips));
 });
 
-test('words on screen that the clip does not say (her question, on the next screen) are no part of it', () => {
-  const c = captionsOf(clip, texts(''));
-  assert.deepEqual(words(c.beats[2]), ['By', 'then.']);
+// Found in review (2026-12-01): the fit only looked for each sentence somewhere after the last, so words added to a
+// line were shown as if said, or left off, and the clip was still offered.
+test('words on screen that the voice does not say mean no clip: before a sentence, between two, after the last, or a line of their own', () => {
+  const two = { src: 'x', seconds: 5, parts: [{ line: 0, text: 'One.', times: [[0, 1]] }, { line: 0, text: 'Two.', times: [[2, 3]] }] };
+  assert.ok(captionsOf(two, ['One. Two.']));
+  assert.equal(captionsOf(two, ['Hi Sam. One. Two.']), null, 'before');
+  assert.equal(captionsOf(two, ['One. And more. Two.']), null, 'between');
+  assert.equal(captionsOf(two, ['One. Two. Do you know?']), null, 'after');
+  assert.equal(captionsOf(two, ['One. Two.', 'A new line.']), null, 'a line with nothing said');
+});
+
+test('a sentence is matched as whole words, never inside a longer word', () => {
+  const one = { src: 'x', seconds: 2, parts: [{ line: 0, text: 'hurts.', times: [[0, 1]] }] };
+  assert.equal(captionsOf(one, ['shurts.']), null);
+  assert.ok(captionsOf(one, ['hurts.']));
+});
+
+test('her own words that come before theirs in a pause (“by around”) are shown plain, and only theirs are highlighted', () => {
+  const c = captionsOf({ src: 'x', seconds: 6, parts: [{ line: 0, text: 'Done with work or skills', times: [[0, 0.4], [0.4, 0.8], [0.8, 1.2], [1.2, 1.6], [1.6, 2]], own: true, then: 'by around' }] }, ['Done with work or skills by around 1 March 2027.']);
+  assert.deepEqual(c.beats[0].spans.slice(5).map((s) => [s.text, s.theirs]), [['by around', false], ['1 March 2027', true], ['.', false]]);
+  assert.equal(captionsOf({ src: 'x', seconds: 6, parts: [{ line: 0, text: 'Done with work or skills', times: [[0, 0.4], [0.4, 0.8], [0.8, 1.2], [1.2, 1.6], [1.6, 2]], own: true, then: 'by around' }] }, ['Done with work or skills until 1 March 2027.']), null, 'her words there have changed');
 });
 
 test('a number before a sentence that the voice does not say is shown with that sentence', () => {

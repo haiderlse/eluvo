@@ -265,6 +265,7 @@ export function createPage(env) {
   // A screen could not be drawn (a saved answer this version cannot show). Never a blank page: the map, with a line
   // saying so; and if even the map cannot be drawn, the way to support and to More, where the phone can be cleared.
   function rescue() {
+    if (shown && shown.session) shown.session.hush();   // a clip must not play on under the map
     shown = null;
     env.replace('#/');
     env.setTitle(TITLES.home);
