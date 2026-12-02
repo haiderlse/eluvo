@@ -1,4 +1,4 @@
-// One job's card in the tracker: its title, her six stages, and what she offers at each stage. In the wording of the
+// One job, opened from the board (plan 7: it is drawn in a sheet over the board): its title, her six stages, and what she offers at each stage. In the wording of the
 // trial (version 1794966428-ef0b, lines 1193 to 1220). The part under the stages is drawn again only when the stage
 // (or what it shows) changes, so a box being typed in is never replaced.
 //   drawJob(doc, i, view, actions) -> { node, update(view) }      i: the job's place in the tracker
@@ -49,11 +49,26 @@ const STAGE = {
 const shows = (job, view) => [job.status, job.status === 'Applied' ? applied(job) + ':' + dayKey(view.now) : '', job.title, job.employer, view.built.iv, nameOf(view),
   (metVoice(answersOf(view.ctx, 'sx')) || {}).reply, topValues(answersOf(view.ctx, 'vl')).join()].join('|');
 
+// The stage a job is at, and a name for it on the board. A job kept without a stage or an id (an older save) is at
+// her first stage and named by its place.
+export const stageOf = (job) => (STATUSES.includes(job && job.status) ? job.status : STATUSES[0]);
+export const keyOf = (job, i) => (job && typeof job.id === 'string' && job.id ? job.id : 'n' + i);
+// A job moved to a stage: the stage, and the day it first got there.
+export function moveJob(actions, i, job, status, now) {
+  actions.put(['tracker', i, 'status'], status);
+  if (!(job.dates && job.dates[status])) actions.put(['tracker', i, 'dates', status], dayKey(now));
+}
+// How long since they applied, in her words for it (trial line 1205); a day ahead (the clock was set back) is today.
+export function appliedAgo(job, now) {
+  const days = daysBetween(applied(job), now), future = applied(job) > dayKey(now);
+  return { days: future ? 0 : days, words: 'Applied ' + (days && !future ? days + ' day' + (days > 1 ? 's' : '') + ' ago' : 'today') };
+}
+
 export function drawJob(doc, i, first, actions) {
   let view = first, job = first.answers.tracker[i], under = null, shown = null;
   const head = el(doc, 'div', { class: 'jr-jobhead' });
   const extras = el(doc, 'div', { class: 'jr-stack' });
-  const move = (status) => { actions.put(['tracker', i, 'status'], status); if (!(job.dates && job.dates[status])) actions.put(['tracker', i, 'dates', status], dayKey(view.now)); };
+  const move = (status) => moveJob(actions, i, job, status, view.now);
   const stages = STATUSES.map((s) => button(doc, 'jr-chip', s, () => move(s)));
   function update(next) {
     view = next;
@@ -61,7 +76,7 @@ export function drawJob(doc, i, first, actions) {
     const link = safeLink(job.link), title = [job.title, job.employer, job.link].join('\n');
     if (head.shown !== title) {
       head.shown = title;
-      fill(doc, head, el(doc, 'div', { class: 'jr-jobname' }, el(doc, 'b', { text: job.title }), job.employer ? el(doc, 'span', { class: 'jr-small', text: ' • ' + job.employer }) : null),
+      fill(doc, head, el(doc, 'div', { class: 'jr-jobname' }, el(doc, 'b', { text: job.title }), job.employer ? el(doc, 'span', { class: 'jr-small jr-jobsep', text: ' • ' }) : null, job.employer ? el(doc, 'span', { class: 'jr-small', text: job.employer }) : null),
         // only a plain web address is a link; anything else they typed is shown as the text it is
         link ? el(doc, 'a', { class: 'jr-link', attrs: { href: link, target: '_blank', rel: 'noopener noreferrer' } }, 'Open ad') : job.link ? el(doc, 'p', { class: 'jr-small', text: job.link }) : null);
     }

@@ -1,36 +1,21 @@
-// The kit's second section: the resume. Her nine sections, her closing card and a preview that follows every
-// keystroke, in the wording of the trial (version 1794966428-ef0b, lines 1084 to 1120). What the page shows is
+// The kit's second section: the resume, a section to a screen (plan 7) with its page above, growing as they go and
+// following every keystroke; then the whole page with her closing card, in the wording of the trial (version 1794966428-ef0b, lines 1084 to 1120). What the page shows is
 // resumeOf(): the saved fields over a draft from their answers; only what they type is saved.
 import { el, fill } from '../dom.mjs';
 import { answersOf } from '../engine.mjs';
 import { button } from '../kinds-base.mjs';
-import { BLANK, LIMITS, resumeOf, resumeLines, linesText, serBullets, strengthChoices, fileName } from '../content/resume.mjs';
+import { BLANK, LIMITS, RESUME_PARTS, resumeOf, resumeLines, linesText, serBullets, strengthChoices, fileName } from '../content/resume.mjs';
 import { allSkills } from '../content/strengths.mjs';
 import { docx, DOCX_TYPE } from '../docx.mjs';
-import { field, pick, ticks, toggle, section, rowsPart } from './parts.mjs';
+import { field, pick, ticks, toggle, rowsPart } from './parts.mjs';
+import { pages } from './pages.mjs';
+import { drawPaper } from './paper.mjs';
 import { addSection } from './kit.mjs';
 
 const READY = 'Your resume is ready. Update it any time you get a new shift, course or skill.';
 const NOT_YET = 'Most of your resume is already written from what you’ve told me. Check every line is true and sounds like you. I never add experience you don’t have.';
 const NO_WORD = 'Word download isn’t available here. Use Copy as text.';
 const small = (doc, text) => el(doc, 'p', { class: 'jr-small', text });
-const KIND = { name: 'jr-rs-name', contact: 'jr-rs-line', head: 'jr-rs-head', role: 'jr-rs-role', p: 'jr-rs-line' };
-
-function drawPreview(doc) {
-  const node = el(doc, 'div', { class: 'jr-resume', attrs: { 'aria-label': 'Resume preview', role: 'region' } });
-  function set(lines) {
-    const out = [];
-    let list = null;
-    for (const [kind, text] of lines) {
-      if (kind !== 'bul') list = null;
-      if (kind === 'bul') { if (!list) { list = el(doc, 'ul', { class: 'jr-rs-list' }); out.push(list); } list.appendChild(el(doc, 'li', { text })); continue; }
-      out.push(el(doc, 'div', { class: KIND[kind] + (/\[.*\]/.test(text) ? ' jr-rs-ph' : ''), text }));
-    }
-    fill(doc, node, out);
-  }
-  return { node, set };
-}
-
 // One role's three bullets, and her SER examples to tap into them.
 function bulletsOf(doc, i, row, examples, actions) {
   const at = (j) => ['resume', 'exp', i, 'bullets', j];
@@ -66,12 +51,14 @@ function drawResume(doc, first, outer) {
   const refMode = pick(doc, { label: 'Referees', quiet: true, path: ['resume', 'refMode'], options: [['Available upon request', 'request'], ['List my referees', 'list']], value: R.refMode }, actions);
   const refList = el(doc, 'div', { class: 'jr-stack' }, refs.node, small(doc, 'Always ask your referees first.'));
   const says = el(doc, 'p', { class: 'jr-bubble' });
-  const preview = drawPreview(doc);
+  const preview = drawPaper(doc);
+  let pager = null;
   // "ready" is the resume they have read: every line is kept as it is shown, and no longer follows their answers
   const ready = () => outer.put(['resume'], { ...R, ready: true });
   const download = () => Promise.resolve().then(() => actions.save(fileName(R), docx(resumeLines(R)), DOCX_TYPE, NO_WORD))
     .then((ok) => { if (ok) { ready(); actions.say('Resume saved. Your kit is lighting up.'); } }, () => actions.say(NO_WORD));
-  const act = (cls, label, fn) => el(doc, 'button', { class: cls, attrs: { type: 'button' }, on: { click: fn } }, label);
+  // her closing buttons take Next's place on the last screen: not on the second half of a double tap on Next
+  const act = (cls, label, fn) => el(doc, 'button', { class: cls, attrs: { type: 'button' }, on: { click: () => { if (!(pager && pager.same())) fn(); } } }, label);
 
   function update(next) {
     view = next;
@@ -85,25 +72,39 @@ function drawResume(doc, first, outer) {
     refList.hidden = R.refMode !== 'list';
     const line = R.ready ? READY : NOT_YET;
     if (says.textContent !== line) says.textContent = line;
-    preview.set(resumeLines(R));
+    show();
   }
+  const stack = (...kids) => el(doc, 'div', { class: 'jr-stack' }, kids);
+  const bodies = [
+    stack(small(doc, 'These details stay on this phone.'), boxes.name.node, boxes.suburb.node, boxes.state.node, boxes.postcode.node, boxes.phone.node, boxes.email.node, boxes.keyline.node),
+    stack(boxes.summary.node),
+    stack(small(doc, 'Six to eight, with the most relevant to your target role first.'), skills.node),
+    stack(small(doc, 'Paid work, work experience, volunteering, freelance work and family support roles all count. Most recent first.'), exp.node),
+    stack(edu.node, eduFirst.node),
+    stack(lic.node),
+    stack(small(doc, 'From your top C’s and values. Tap to add or remove. Five or six is best.'), strengths.node),
+    stack(boxes.extra.node),
+    stack(refMode.node, refList),
+  ];
+  const WHOLE = bodies.length;   // the screen after her nine sections: the whole page, and her closing card
+  const closing = stack(el(doc, 'div', { class: 'jr-row' }, act('app-btn app-btn-plum', 'Download as Word', download), act('app-btn app-btn-line', 'Copy as text', () => actions.copy(linesText(resumeLines(R)))),
+    act('app-btn app-btn-line', 'Mark as ready', () => { ready(); actions.say('Marked as ready.'); })),
+  small(doc, 'A4, one column, no tables: easy for online application systems to read.'));
+  const desk = el(doc, 'div', { class: 'jr-rm-paper' }, preview.node);
+  const guide = el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'), el(doc, 'div', { class: 'jr-bubbles' }, says));
+  // the page as far as the section on screen, that section marked; on the last screen, the whole page
+  function show() {
+    const at = pager ? pager.at() : 0;
+    preview.set(resumeLines(R), at < WHOLE ? at : undefined);
+    desk.className = at < WHOLE ? 'jr-rm-paper jr-rm-live' : 'jr-rm-paper';
+    guide.hidden = at !== 0 && at !== WHOLE;   // her line opens the resume and closes it; it is not said above every section
+  }
+  const memo = first.memo || {};
+  pager = pages(doc, [...bodies.map((node, i) => ({ title: RESUME_PARTS[i], node })), { title: 'Read every line. Is it true? Does it sound like you?', node: stack() }],
+    { start: R.ready ? WHOLE : memo.resumeAt, end: closing, now: actions.now, onShow: (n) => { memo.resumeAt = n; show(); } });
   update(first);
-  const form = el(doc, 'div', { class: 'jr-stack' },
-    el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'), el(doc, 'div', { class: 'jr-bubbles' }, says)),
-    section(doc, 'Contact details', true, small(doc, 'These details stay on this phone.'), boxes.name.node, boxes.suburb.node, boxes.state.node, boxes.postcode.node, boxes.phone.node, boxes.email.node, boxes.keyline.node),
-    section(doc, 'Professional summary', false, boxes.summary.node),
-    section(doc, 'Core skills', false, small(doc, 'Six to eight, with the most relevant to your target role first.'), skills.node),
-    section(doc, 'Professional experience', false, small(doc, 'Paid work, work experience, volunteering, freelance work and family support roles all count. Most recent first.'), exp.node),
-    section(doc, 'Education', false, edu.node, eduFirst.node),
-    section(doc, 'Licences, checks and certifications', false, lic.node),
-    section(doc, 'Professional strengths', false, small(doc, 'From your top C’s and values. Tap to add or remove. Five or six is best.'), strengths.node),
-    section(doc, 'Additional information (optional)', false, boxes.extra.node),
-    section(doc, 'Referees', false, refMode.node, refList),
-    el(doc, 'div', { class: 'jr-card' }, el(doc, 'p', { class: 'jr-q', text: 'Read every line. Is it true? Does it sound like you?' }),
-      el(doc, 'div', { class: 'jr-row' }, act('app-btn app-btn-plum', 'Download as Word', download), act('app-btn app-btn-line', 'Copy as text', () => actions.copy(linesText(resumeLines(R)))),
-        act('app-btn app-btn-line', 'Mark as ready', () => { ready(); actions.say('Marked as ready.'); })),
-      small(doc, 'A4, one column, no tables: easy for online application systems to read.')));
-  return { node: el(doc, 'div', { class: 'jr-split' }, form, preview.node), update };
+  return { node: el(doc, 'div', { class: 'jr-stack' },
+    guide, desk, pager.node), update };
 }
 
 addSection('resume', drawResume);

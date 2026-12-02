@@ -1,7 +1,3 @@
-[ ] ✓ What you’re aiming for
-[ ] Your resume
-[x] LinkedIn (optional)
-[ ] Cover letter starter
 LinkedIn is like an online resume where employers can find you. It helps most for office, admin, tech, health and community jobs. For hospitality, retail and trades it matters less, but it doesn’t hurt. Do you have a profile?
 [ ] Yes
 [x] No, let’s set one up

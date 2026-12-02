@@ -6,7 +6,7 @@
 //   #/pp/done     the area's finished screen
 //   #/support     Ask for support (#/support/pp: opened from that area)
 //   #/certificate the Foundations certificate, once all five foundations are done
-//   #/rm/tracker  a tab of the Roadmap, which is one page and not a run of steps (#/rm: the kit, where they left it)
+//   #/rm/tracker  a screen of the Roadmap, which is one page and not a run of steps (#/rm: its home; #/rm/kit: the kit, where they left it)
 // parseRoute never trusts the address, and settle() turns any route into one this person may see.
 import { areaOf, furthest, ready, contextOf, screensOf, screenAt } from './engine.mjs';
 import { allLit } from './areas.mjs';
@@ -70,8 +70,10 @@ export function settle(route, journey, defs, now = 0) {
   if ((route.name !== 'step' && route.name !== 'done' && route.name !== 'sheet') || !built(route.area)) return { ...HOME };
   const def = defs[route.area], area = areaOf(journey, route.area);
   if (def.sheet) {
-    // one page with tabs: any address without a tab (or with `kit`) opens the kit where they left it
-    const tab = route.name === 'sheet' && route.tab !== 'kit' ? route.tab : def.opens(area.answers);
+    // one page of several screens: an address without one opens its home (the kit where they left it, for a page
+    // with no home); `kit` opens the kit where they left it
+    const left = () => def.opens(area.answers);
+    const tab = route.name !== 'sheet' ? def.home || left() : route.tab === 'kit' ? left() : route.tab;
     return def.tabs.includes(tab) ? { name: 'sheet', area: route.area, tab } : { ...HOME };
   }
   if (route.name === 'sheet') return { ...HOME };

@@ -218,7 +218,7 @@ export function createPage(env) {
     const hub = drawHub(doc, view, {
       put: (path, value) => act('put', { path, value }), add: (path, row, first) => act('add', { path, row, first }),
       drop: (path, index) => { const t = env.now(); if (t - droppedAt < SETTLE_MS) return; droppedAt = t; act('drop', { path, index }); },
-      go: (tab) => go(tab === 'home' ? { name: 'home' } : { name: 'sheet', area: id, tab }), copy: copied, save: saveFile, say: (text) => { said.textContent = text; },
+      go: (tab) => go(tab === 'home' ? { name: 'home' } : { name: 'sheet', area: id, tab }), copy: copied, save: saveFile, say: (text) => { said.textContent = text; }, now: () => env.now(),
     });
     frame(key, id, hub.node);
     shown.hub = hub;

@@ -18,49 +18,29 @@ function recorder() {
 const tabs = (node) => all(node, (e) => e.getAttribute('role') === 'tab');
 const text = (n) => n.textContent;
 
-test('the hub: her eyebrow, heading and line; five tabs in a tab list with one selected; the kit and tracker counts', () => {
-  const hub = drawHub(fakeDocument(), view({ answers: SAM_RM }), recorder());
-  assert.equal(byClass(hub.node, 'jr-eyebrow')[0].textContent, 'Your Roadmap • home base');
-  assert.equal(byTag(hub.node, 'h1')[0].textContent, 'Your job-ready kit');
+test('the page is headed by the screen that is open, with the way back to its home; the home has her eyebrow and line', () => {
+  const a = recorder();
+  const hub = drawHub(fakeDocument(), view({ tab: 'base', answers: SAM_RM }), a);
+  assert.equal(byClass(hub.node, 'jr-eyebrow')[0].hidden, false);
+  assert.equal(byTag(hub.node, 'h1')[0].textContent, 'Roadmap');
   assert.match(text(hub.node), /Everything you’ve done so far goes into this\. Your SER examples become your resume, your why and values help you choose jobs, and your voice gets a plan for application day\./);
-  const list = all(hub.node, (e) => e.getAttribute('role') === 'tablist')[0];
-  assert.ok(list.getAttribute('aria-label'));
-  assert.deepEqual(tabs(list).map(text), ['Job-ready kit (2/3)', 'This month', 'Tracker (5)', 'Check-in', 'Monthly review']);
-  assert.deepEqual(tabs(list).map((t) => [t.getAttribute('aria-selected'), t.getAttribute('tabindex')]), [['true', '0'], ['false', '-1'], ['false', '-1'], ['false', '-1'], ['false', '-1']]);
-  const panel = all(hub.node, (e) => e.getAttribute('role') === 'tabpanel')[0];
-  assert.equal(panel.getAttribute('aria-labelledby'), tabs(list)[0].id);
-  const other = drawHub(fakeDocument(), view({ tab: 'tracker' }), recorder());
-  assert.equal(byTag(other.node, 'h1')[0].textContent, 'Tracker');
-  assert.deepEqual(tabs(other.node).map(text), ['Job-ready kit (0/3)', 'This month', 'Tracker', 'Check-in', 'Monthly review']);
-  assert.equal(tabs(other.node)[2].getAttribute('aria-selected'), 'true');
-});
-
-test('arrow keys move between the tabs, and a press opens one', () => {
-  const doc = fakeDocument(), a = recorder();
-  const hub = drawHub(doc, view(), a);
-  const t = tabs(hub.node);
-  t[0].focus();
-  assert.equal(fire(t[0], 'keydown', { key: 'ArrowRight' }).defaultPrevented, true);
-  assert.equal(doc.activeElement, t[1]);
-  fire(t[1], 'keydown', { key: 'ArrowLeft' });
-  fire(t[0], 'keydown', { key: 'ArrowLeft' });
-  assert.equal(doc.activeElement, t[4], 'round to the last');
-  fire(t[4], 'keydown', { key: 'Home' });
-  assert.equal(doc.activeElement, t[0]);
-  fire(t[0], 'keydown', { key: 'End' });
-  assert.equal(doc.activeElement, t[4]);
-  assert.deepEqual(a.log, [], 'moving opens nothing');
-  fire(t[2], 'click');
-  fire(t[0], 'click');
-  assert.deepEqual(a.log, [['go', 'tracker'], ['go', 'kit']]);
+  assert.equal(tabs(hub.node).length, 0, 'the five tabs have gone (plan 7)');
+  const back = (h) => byTag(h.node, 'button').find((b) => b.textContent === 'Back to Roadmap');
+  assert.equal(back(hub).hidden, true);
+  const heads = ['aim', 'resume', 'linkedin', 'cover', 'month', 'tracker', 'checkin', 'review'].map((tab) => { hub.update(view({ tab })); return byTag(hub.node, 'h1')[0].textContent; });
+  assert.deepEqual(heads, ['What you’re aiming for', 'Your resume', 'LinkedIn (optional)', 'Cover letter starter', 'This month', 'Your jobs', 'Check-in', 'Monthly review']);
+  assert.deepEqual([back(hub).hidden, byClass(hub.node, 'jr-eyebrow')[0].hidden, byClass(hub.node, 'jr-lede')[0].hidden], [false, true, true]);
+  fire(back(hub), 'click');
+  assert.deepEqual(a.log.at(-1), ['go', 'base']);
 });
 
 test('with foundations missing the page says "Best after your foundations" and is not locked; with all five lit it does not say it', () => {
-  const some = drawHub(fakeDocument(), view({ lit: false }), recorder());
+  const some = drawHub(fakeDocument(), view({ tab: 'base', lit: false }), recorder());
   assert.match(text(some.node), /Best after your foundations\. You can start here, and it gets better as you finish them\./);
-  assert.equal(tabs(some.node).length, 5);
   assert.ok(!/Best after your foundations|Trial mode/.test(text(drawHub(fakeDocument(), view(), recorder()).node)));
-  some.update(view({ lit: true }));
+  some.update(view({ tab: 'tracker', lit: false }));
+  assert.equal(byClass(some.node, 'jr-note').filter((n) => !n.hidden && !some.noteHidden()).length, 0, 'said once, on the home: not again on every screen');
+  some.update(view({ tab: 'base', lit: true }));
   assert.ok(!/Best after your foundations/.test(text(some.node)));
 });
 
@@ -89,11 +69,11 @@ test('a change from inside a tab updates the tab in place: the same nodes; a cha
   hub.update(view({ tab: 'aim', answers: { cover: { text: 'Dear' } } }));
   assert.deepEqual(drawn, ['month', 'kit']);
   assert.notEqual(byTag(hub.node, 'input')[0], input);
-  assert.equal(byTag(hub.node, 'h1')[0].textContent, 'Your job-ready kit');
+  assert.equal(byTag(hub.node, 'h1')[0].textContent, 'What you’re aiming for');
   hub.update(view({ tab: 'resume' }));
   assert.deepEqual(drawn, ['month', 'kit'], 'another section of the kit is the kit\'s own business');
   hub.update(view({ tab: 'review' }));
-  assert.equal(all(hub.node, (e) => e.getAttribute('role') === 'tabpanel')[0].childNodes.length, 0, 'a tab not built yet shows nothing');
+  assert.equal(byClass(hub.node, 'jr-rm-panel')[0].childNodes.length, 0, 'a screen not built yet shows nothing');
 });
 
 // ---------- the bound inputs ----------

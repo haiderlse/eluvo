@@ -415,3 +415,72 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-act-rounds .jr-chips{display:grid;gap:8px}
 .jr-act-rounds .jr-chip{min-height:56px;padding:12px 16px;border-radius:16px;font-size:16.5px;line-height:1.25;text-align:left;justify-content:flex-start}
 .jr-act-rounds .jr-link:disabled{color:var(--app-slate);text-decoration:none;opacity:.6;cursor:default}
+/* ---------- plan 7: the Roadmap redrawn (a home base, the jobs as a board, screens one at a time) ---------- */
+.jr-rm{gap:16px}
+.jr-rm-back{justify-self:start}
+.jr-rm-panel{gap:18px}
+.jr-rm-home{gap:26px}
+.jr-rm-block{gap:12px}
+.jr-rm-h{margin:0;font:800 21px/1.2 var(--app-display);letter-spacing:-.01em;overflow-wrap:anywhere}
+.jr-rm-desk{display:grid;gap:12px;padding:16px;border-radius:24px;background:var(--app-tint)}
+.jr-rm-desk>*{min-width:0}
+.jr-rm-paper .jr-resume{border:0;box-shadow:0 10px 24px -16px var(--app-ink)}
+.jr-rm-home .jr-rm-paper .jr-resume,.jr-rm-live .jr-resume{padding:16px;font-size:12px;line-height:1.4;overflow:hidden}
+.jr-rm-home .jr-rm-paper .jr-resume{max-height:260px}
+.jr-rm-home .jr-rs-name,.jr-rm-live .jr-rs-name{font-size:17px}
+.jr-rm-home .jr-rs-head,.jr-rm-live .jr-rs-head{margin-top:9px}
+.jr-rm-live{padding:12px;border-radius:24px;background:var(--app-tint)}
+.jr-rm-live .jr-resume{max-height:210px}
+.jr-rs-part{border-radius:4px}
+.jr-rs-now{background:var(--app-gold);box-shadow:0 0 0 4px var(--app-gold)}
+.jr-rs-now .jr-rs-head{margin-top:0;border-color:var(--app-ink)}
+.jr-rm-todos{display:flex;flex-wrap:wrap;gap:6px}
+.jr-rm-todo{padding:4px 10px;border:1.5px dashed var(--app-slate);border-radius:8px;color:var(--app-slate);font-size:13.5px;font-weight:700}
+.jr-rm-caprow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.jr-rm-caprow>*{min-width:0}
+.jr-rm-cap{font-size:17px}
+.jr-rm-week{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.jr-rm-count{display:grid;gap:2px;padding:12px 14px;border:2px solid var(--app-lilac);border-radius:16px;background:#fff;min-width:0}
+.jr-rm-n{font:800 28px/1.05 var(--app-display);font-variant-numeric:tabular-nums}
+.jr-rm-pips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.jr-rm-pips i{width:18px;height:8px;border-radius:4px;background:var(--app-tint)}
+.jr-rm-pips i.jr-rm-pip-on{background:var(--app-plum)}
+.jr-rm-stages{display:flex;flex-wrap:wrap;gap:8px}
+.jr-rm-stage{min-height:44px;padding:8px 14px;border:2px solid var(--app-lilac);border-radius:999px;background:#fff;color:var(--app-ink);font:700 15px/1.2 var(--app-text);cursor:pointer}
+.jr-rm-stage[aria-pressed="true"]{border-color:var(--app-ink);background:var(--app-ink);color:#fff}
+.jr-rm-go{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 14px;border:2px solid var(--app-lilac);border-radius:16px;background:#fff;color:var(--app-ink);font:inherit;text-align:left;cursor:pointer}
+.jr-rm-go-t{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.jr-rm-go-t b{font-size:16.5px}
+.jr-rm-badge{flex:none;padding:4px 10px;border-radius:12px;background:var(--app-tint);font-size:13px;font-weight:800}
+.jr-rm-badge.jr-rm-done{background:var(--app-ink);color:#fff}
+.jr-rm-job{display:grid;gap:10px;padding:14px;border:2px solid var(--app-lilac);border-radius:18px;background:#fff}
+.jr-rm-job>*{min-width:0}
+.jr-rm-job .jr-jobname{display:grid;gap:2px}
+.jr-rm-nudge{margin:0;justify-self:start;padding:5px 10px;border-radius:8px;background:var(--app-gold);color:var(--app-ink);font-weight:700;font-size:15px}
+.jr-rm-empty{margin:0;padding:16px;border:2px dashed var(--app-lilac);border-radius:18px;color:var(--app-slate)}
+.jr-rm-sheethead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.jr-rm-sheethead .jr-drawer-title{min-width:0;overflow-wrap:anywhere}
+.jr-rm-pages{gap:16px}
+.jr-rm-screen{gap:14px}
+.jr-rm-foot{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding-top:4px}
+.jr-rm-next{margin-left:auto;min-width:148px}
+.jr-rm-end{margin-left:auto;min-width:0}
+.jr-rm-faces{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.jr-rm-face{display:grid;justify-items:center;gap:6px;min-height:44px;padding:14px 6px;border:2px solid var(--app-lilac);border-radius:18px;background:#fff;color:var(--app-ink);font:800 16px/1.2 var(--app-text);cursor:pointer}
+.jr-rm-face svg{width:60px;height:60px}
+.jr-rm-face[aria-pressed="true"]{border-color:var(--app-plum);background:var(--app-tint)}
+.jr-rm-face-bg{fill:var(--app-gold);stroke:var(--app-ink);stroke-width:3}
+.jr-rm-face-eye{fill:var(--app-ink)}
+.jr-rm-face-mouth{fill:none;stroke:var(--app-ink);stroke-width:3.5;stroke-linecap:round}
+.jr-rm-bigs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.jr-rm-big{display:grid;gap:4px;padding:16px 14px;border-radius:18px;background:var(--app-tint);min-width:0;overflow-wrap:anywhere}
+.jr-rm-big b{font:800 42px/1 var(--app-display);font-variant-numeric:tabular-nums}
+.jr-rm-big span{font-weight:700}
+.jr-rm-big:nth-child(3),.jr-rm-big:nth-child(6){background:var(--app-gold);color:var(--app-ink)}
+.jr-rm-big:nth-child(4){background:var(--app-ink);color:#fff}
+.jr-jobsep{white-space:pre}
+.jr-drawer-sheet .jr-job{padding:0;border:0}
+.jr-drawer-sheet .jr-jobname b,.jr-drawer-sheet .jr-jobsep{display:none}
+.jr-rm-behind{gap:18px}
+.jr-rm-screen:focus{outline:none}
+.jr-resume{position:relative}

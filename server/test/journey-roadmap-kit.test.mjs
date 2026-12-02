@@ -39,17 +39,6 @@ test('nodeText writes a drawn screen as lines: pressed and unpressed buttons, bo
   assert.equal(nodeText(node), ['A heading', 'Your why: to help', '[x] On', '[ ] Off', '[Save]', '[Home]', 'Name: Sam', '> More', 'inside', ''].join('\n'));
 });
 
-test('the four section chips, in her order, with a tick on each one that is done', () => {
-  const a = recorder();
-  const kit = drawKit(fakeDocument(), view({ roles: ['Barista'], cover: { ready: true }, linkedin: { status: 'done' } }), a);
-  const nav = byClass(kit.node, 'jr-chips')[0];
-  assert.deepEqual(byTag(nav, 'button').map((b) => [b.textContent, b.getAttribute('aria-pressed')]), [['✓ What you’re aiming for', 'true'], ['Your resume', 'false'], ['✓ LinkedIn (optional)', 'false'], ['✓ Cover letter starter', 'false']]);
-  fire(byTag(nav, 'button')[3], 'click');
-  assert.deepEqual(a.log, [['go', 'cover']]);
-  kit.update(view({ resume: { ready: true } }));
-  assert.deepEqual(byTag(nav, 'button').map((b) => b.textContent), ['What you’re aiming for', '✓ Your resume', 'LinkedIn (optional)', 'Cover letter starter']);
-});
-
 test('the aim for Sam matches rm.aim.sam.txt', () => {
   matches('rm.aim.sam.txt', nodeText(drawKit(fakeDocument(), view(AIM), recorder()).node));
 });

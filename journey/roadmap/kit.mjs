@@ -1,10 +1,9 @@
-// The job-ready kit: her four sections as chips, and the first of them, "What you're aiming for". In the wording of
+// The job-ready kit: her four sections, and the first of them, "What you're aiming for". In the wording of
 // the trial (version 1794966428-ef0b, lines 1006 to 1028). The other three sections are their own files.
 import { el, fill } from '../dom.mjs';
 import { answersOf } from '../engine.mjs';
 import { NOT_SURE } from '../text.mjs';
-import { button } from '../kinds-base.mjs';
-import { SECTIONS, WORK_TYPES, TRAVEL, kitStatus } from '../content/roadmap.mjs';
+import { WORK_TYPES, TRAVEL } from '../content/roadmap.mjs';
 import { INDUSTRIES } from '../content/roadmap-data.mjs';
 import { topValues } from '../content/values.mjs';
 import { guide, pick, ticks } from './parts.mjs';
@@ -51,23 +50,16 @@ const DRAWERS = { aim: drawAim };
 // The other sections add themselves here (journey/roadmap/resume.mjs, letters.mjs).
 export const addSection = (id, draw) => { DRAWERS[id] = draw; };
 
+// The kit's section that is open. Each is opened from the Roadmap's home (plan 7), so there is no row of chips here.
 export function drawKit(doc, first, actions) {
   let open = null;   // { id, node, update } for the section now drawn
   const slot = el(doc, 'div', { class: 'jr-stack' });
-  const chips = SECTIONS.map(([id]) => button(doc, 'jr-chip', '', () => actions.go(id)));
   function update(view) {
-    const a = view.answers, kit = kitStatus(a);
-    const done = { aim: list(a.roles).length > 0, resume: kit.resume, linkedin: kit.linkedin, cover: kit.cover };
-    SECTIONS.forEach(([id, label], i) => {
-      const text = (done[id] ? '✓ ' : '') + label;
-      if (chips[i].textContent !== text) chips[i].textContent = text;
-      chips[i].setAttribute('aria-pressed', String(view.tab === id));
-    });
     if (open && open.id === view.tab) { open.update(view); return; }
     const drawn = Object.hasOwn(DRAWERS, view.tab) ? DRAWERS[view.tab](doc, view, actions) : null;
     open = drawn ? { id: view.tab, ...drawn } : { id: view.tab, update() {} };
     fill(doc, slot, drawn ? drawn.node : null);
   }
   update(first);
-  return { node: el(doc, 'div', { class: 'jr-stack' }, el(doc, 'div', { class: 'jr-chips', attrs: { role: 'group', 'aria-label': 'Parts of your kit' } }, chips), slot), update };
+  return { node: slot, update };
 }

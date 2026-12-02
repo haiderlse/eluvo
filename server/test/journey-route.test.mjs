@@ -118,10 +118,12 @@ test('the Roadmap\'s addresses parse and format; a tab that does not exist is ho
   assert.deepEqual(parseRoute('#/rm/tracker/x'), { name: 'home' });
 });
 
-test('settle: #/rm, #/rm/kit, #/rm/done and #/rm/3 open the kit section last open (the aim at first); nobody without a name and an age sees it', () => {
-  for (const hash of ['#/rm', '#/rm/kit', '#/rm/done', '#/rm/3']) assert.deepEqual(settle(parseRoute(hash), sam(), DEFS), { name: 'sheet', area: 'rm', tab: 'aim' }, hash);
+test('settle: #/rm, #/rm/done and #/rm/3 open the Roadmap’s home (plan 7); #/rm/kit opens the kit section last open (the aim at first); nobody without a name and an age sees it', () => {
+  for (const hash of ['#/rm', '#/rm/done', '#/rm/3', '#/rm/base']) assert.deepEqual(settle(parseRoute(hash), sam(), DEFS), { name: 'sheet', area: 'rm', tab: 'base' }, hash);
+  assert.deepEqual(settle(parseRoute('#/rm/kit'), sam(), DEFS), { name: 'sheet', area: 'rm', tab: 'aim' });
   const later = run(sam(), { type: 'put', area: 'rm', path: ['sec'], value: 'cover' });
-  assert.deepEqual(settle(parseRoute('#/rm'), later, DEFS), { name: 'sheet', area: 'rm', tab: 'cover' });
+  assert.deepEqual(settle(parseRoute('#/rm'), later, DEFS), { name: 'sheet', area: 'rm', tab: 'base' });
+  assert.deepEqual(settle(parseRoute('#/rm/kit'), later, DEFS), { name: 'sheet', area: 'rm', tab: 'cover' });
   assert.deepEqual(settle(parseRoute('#/rm/tracker'), newJourney(0), DEFS), { name: 'welcome' });
 });
 

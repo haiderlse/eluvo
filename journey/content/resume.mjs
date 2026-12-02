@@ -61,6 +61,16 @@ export function resumeOf(a, ctx) {
   return { ...draftResume(ctx, a), ...saved };
 }
 
+// Her nine sections, in her order (trial lines 1084 to 1120), and which of the first eight have something in them
+// (the last, Referees, always says something). For the Roadmap's home: "5 of 8 sections".
+export const RESUME_PARTS = Object.freeze(['Contact details', 'Professional summary', 'Core skills', 'Professional experience', 'Education', 'Licences, checks and certifications', 'Professional strengths', 'Additional information (optional)', 'Referees']);
+const said = (v) => typeof v === 'string' && v.trim() !== '';
+const rowsOf = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
+export function filledParts(R) {
+  return [said(R.name) && (said(R.phone) || said(R.email)), said(R.summary), arr(R.skills).length > 0, rowsOf(R.exp).some((x) => said(x.title) || said(x.employer)), rowsOf(R.edu).some((x) => said(x.qual)),
+    rowsOf(R.lic).some((x) => said(x.item)), arr(R.strengths).length > 0, said(R.extra)].map(Boolean);
+}
+
 // The resume as lines of [kind, text], used by the preview, the text copy and the Word file.
 export function resumeLines(R) {
   const L = [];

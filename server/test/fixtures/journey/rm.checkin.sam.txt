@@ -7,19 +7,4 @@ What got in the way? Was it your Nervous Ned? Your reply: “Thanks for keeping 
 [ ] Keep my targets
 [ ] Make them smaller
 [ ] Ask someone to help
-Did you show one of your C’s or values since last time?
-Your C’s
-[ ] Calm
-[ ] Curiosity
-[ ] Clarity
-[ ] Compassion
-[ ] Confidence
-[ ] Courage
-[ ] Creativity
-[ ] Connectedness
-Your values
-[ ] Love
-[ ] Honesty
-[ ] Loyalty
-What happened? (optional): 
-[Save check-in]
+[Next]

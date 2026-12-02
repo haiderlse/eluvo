@@ -22,8 +22,18 @@ const JOBS = [
 ];
 const DOC = { resume: { name: 'Sam Lee' }, plans: { '2026-11': { searches: 2, apps: 3, set: true } }, searches: ['2026-11-23'], tracker: JOBS };
 const jobs = (s) => s.answers().tracker || [];
-const card = (s, title) => byClass(s.panel(), 'jr-job').find((c) => byTag(c, 'b')[0].textContent === title);
 const tap = (node, label) => fire(byTag(node, 'button').find((b) => b.textContent === label), 'click');
+// A job is opened from the board as a sheet (plan 7): this opens it (at its stage) and gives the job as drawn there.
+const sheetJob = (s) => byClass(s.panel(), 'jr-job')[0];
+const card = (s, title) => {
+  const open = sheetJob(s);
+  if (open && byTag(open, 'b')[0].textContent === title) return open;
+  if (open) tap(s.panel(), 'Close');
+  const job = jobs(s).find((j) => j.title === title);
+  fire(byClass(s.panel(), 'jr-rm-stage').find((b) => b.textContent.startsWith(job.status + ' (')), 'click');
+  tap(byClass(s.panel(), 'jr-rm-job').find((c) => byTag(c, 'b')[0].textContent === title), 'Open');
+  return sheetJob(s);
+};
 
 test('the tracker for Sam (a job at each stage) matches rm.tracker.sam.txt', () => {
   matches('rm.tracker.sam.txt', screen('tracker', DOC, SAM).text());
@@ -87,6 +97,7 @@ test('a link is an href only when it starts with http:// or https://', () => {
 
 test('Applied today and Applied three days ago show her waiting line; seven days shows the follow-up with the job, the employer, the date and their name', () => {
   const s = screen('tracker', { resume: { name: 'Sam Lee' }, tracker: [{ id: 'a', title: 'Barista', employer: 'Bean There', status: 'Applied', dates: { Applied: '2026-11-25' } }] }, NEW);
+  card(s, 'Barista');
   assert.match(s.text(), /Applied today\. If you haven’t heard back in a week or two, I’ll help you follow up\./);
   assert.match(s.at(day(2026, 11, 26)).text(), /Applied 1 day ago\. If you/);
   assert.match(s.at(day(2026, 11, 28)).text(), /Applied 3 days ago\. If you/);
@@ -100,6 +111,7 @@ test('Applied today and Applied three days ago show her waiting line; seven days
 // Review focus 5.
 test('a job applied "tomorrow" (the clock was set back) shows "today" and no follow-up', () => {
   const s = screen('tracker', { tracker: [{ id: 'a', title: 'Barista', status: 'Applied', dates: { Applied: '2026-11-26' } }] }, NEW);
+  card(s, 'Barista');
   assert.match(s.text(), /Applied today\./);
   assert.ok(!/follow-up you can send|-\d+ day/.test(s.text()));
 });
@@ -114,12 +126,14 @@ test('three "Not this time" in a row show her box; an interview since then does 
   assert.deepEqual(byTag(byClass(built.panel(), 'jr-warn')[0], 'a').map((a) => [a.textContent, a.getAttribute('href')]), [['Confidence Builder', '#/cf'], ['Practise interviews', '#/iv']]);
   const since = screen('tracker', { tracker: [...three, { id: 'i', title: 'Got one', status: 'Interview', dates: { Interview: '2026-11-23' } }] }, NEW);
   assert.ok(!since.text().includes('in a row'));
+  card(since, 'Job a');
   assert.match(since.text(), /That’s part of it, and it’s not a verdict on you\.\n> Ask for feedback \(optional\)\nHi, thanks for letting me know about the Job a role\. If you have a moment, I’d really appreciate any feedback that could help me with future applications\. Thanks again, Sam\n/);
   assert.equal(feedbackAsk({ title: 'Runner' }, 'Sam Lee').endsWith('Thanks again, Sam Lee'), true);
 });
 
 test('an offer: her congratulations with their values; "I’ve accepted this job" adds one Courage moment, and unticking and ticking again does not add a second', () => {
   const s = screen('tracker', { tracker: [{ id: 'a', title: 'Runner', status: 'Offer', dates: { Offer: '2026-11-25' } }] }, SAM);
+  card(s, 'Runner');
   assert.match(s.text(), /Congratulations!\nBefore you say yes: does it fit your values \(Love, Honesty, Loyalty\), and the hours and travel you wanted\? You decide\.\nI’ve accepted this job: /);
   const box = all(card(s, 'Runner'), (e) => e.tagName === 'input' && e.getAttribute('type') === 'checkbox')[0];
   const set = (on) => { box.checked = on; fire(box, 'change'); };
@@ -128,7 +142,9 @@ test('an offer: her congratulations with their values; "I’ve accepted this job
   assert.deepEqual(s.answers().moments, [{ kind: 'C', name: 'Courage', note: 'Accepted a job offer: Runner', at: NOW }]);
   set(false); set(true);
   assert.equal(s.answers().moments.length, 1);
-  assert.match(screen('tracker', { tracker: [{ id: 'a', title: 'Runner', status: 'Offer', dates: {} }] }, NEW).text(), /does it fit your values, and the hours and travel you wanted\?/);
+  const bare = screen('tracker', { tracker: [{ id: 'a', title: 'Runner', status: 'Offer', dates: {} }] }, NEW);
+  card(bare, 'Runner');
+  assert.match(bare.text(), /does it fit your values, and the hours and travel you wanted\?/);
 });
 
 test('a saved job: the fit check and the checklist are kept per job, the ad can be pasted, and their reply is there before they send', () => {
@@ -142,7 +158,9 @@ test('a saved job: the fit check and the checklist are kept per job, the ad can 
   assert.equal(jobs(s)[0].ad, 'Must love coffee');
   assert.equal(byTag(card(s, 'One'), 'textarea')[0], ad, 'the box typed in is not replaced');
   assert.match(s.text(), /Before you send: “Thanks for keeping me humble\. I don’t have to be perfect to have a go\.”\nYou send it yourself, then mark it Applied\. Eluvo never applies for you\./);
-  assert.ok(!screen('tracker', { tracker: [{ id: 'a', title: 'One', status: 'Saved', dates: {} }] }, NEW).text().includes('Before you send'));
+  const unmet = screen('tracker', { tracker: [{ id: 'a', title: 'One', status: 'Saved', dates: {} }] }, NEW);
+  card(unmet, 'One');
+  assert.ok(unmet.text().includes('Eluvo never applies for you') && !unmet.text().includes('Before you send'));
 });
 
 test('an interview: the way to Interview Ready appears only when it is built', () => {
@@ -167,7 +185,8 @@ test('a job title of 200 characters with markup in it is text everywhere', () =>
   const long = ('<img src=x onerror=alert(1)>' + 'w'.repeat(300)).slice(0, 200);
   const s = screen('tracker', { tracker: [{ id: 'a', title: long, employer: '<b>x</b>', status: 'Applied', dates: { Applied: '2026-11-10' } }] }, NEW);
   assert.equal(all(s.panel(), (e) => e.tagName === 'img').length, 0);
-  assert.equal(byTag(byClass(s.panel(), 'jr-job')[0], 'b')[0].textContent, long);
+  assert.equal(byTag(byClass(s.panel(), 'jr-rm-job')[0], 'b')[0].textContent, long);
+  assert.equal(byTag(card(s, long), 'b')[0].textContent, long);
   assert.ok(s.text().includes('role at <b>x</b> on 10 November 2026'));
 });
 

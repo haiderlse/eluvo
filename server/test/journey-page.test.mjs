@@ -757,18 +757,19 @@ test('Download on a keep card saves a text file and says so; when the file canno
 test('opening #/rm starts the Roadmap, puts the address right and titles the page "Roadmap"; a reload on a tab opens that tab', () => {
   const storage = memory({ [KEY]: saved({ pp: lit({ sentence: 'To help.' }) }) });
   const env = page({ hash: '#/rm', storage });
-  assert.equal(env.hash, '#/rm/aim');
+  assert.equal(env.hash, '#/rm/base');
   assert.equal(env.titles.at(-1), 'Roadmap');
-  assert.equal(h1(env), 'Your job-ready kit');
+  assert.equal(h1(env), 'Roadmap');
   assert.match(env.main.textContent, /Best after your foundations/);
   assert.equal(JSON.parse(storage.data.get(KEY)).areas.rm.started, true);
   assert.ok(link(env.main, 'Ask for support'));
   const heading = byTag(env.main, 'h1')[0];
-  fire(all(env.main, (e) => e.getAttribute('role') === 'tab')[2], 'click');
-  assert.deepEqual([env.hash, h1(env)], ['#/rm/tracker', 'Tracker']);
-  assert.equal(byTag(env.main, 'h1')[0], heading, 'the same page: only the tab changed');
+  fire(byTag(env.main, 'button').find((b) => b.textContent === 'Open my jobs'), 'click');
+  assert.deepEqual([env.hash, h1(env)], ['#/rm/tracker', 'Your jobs']);
+  assert.equal(byTag(env.main, 'h1')[0], heading, 'the same page: only the screen changed');
+  assert.equal(env.doc.activeElement, heading, 'focus is on the heading of the screen they opened');
   const again = page({ hash: '#/rm/tracker', storage });
-  assert.equal(h1(again), 'Tracker');
+  assert.equal(h1(again), 'Your jobs');
   again.go('#/rm/cover');
   assert.equal(JSON.parse(storage.data.get(KEY)).areas.rm.answers.sec, 'cover');
   again.go('#/rm/kit');
@@ -793,6 +794,7 @@ test('the tracker left open over Sunday night: Monday\'s first tap shows Monday\
   tap(env, '+ I did a job search');
   assert.deepEqual(rmOf(env).searches, ['2026-11-22'], 'not logged under yesterday');
   assert.match(env.main.textContent, /Searches this week0 \/ 3/, 'the page is the new week\'s');
+  env.clock.t += 1000;   // the next tap is a tap of its own (a double tap is one search)
   tap(env, '+ I did a job search');
   assert.deepEqual(rmOf(env).searches, ['2026-11-22', '2026-11-23']);
   assert.match(env.main.textContent, /Searches this week1 \/ 3/);
@@ -826,8 +828,11 @@ test('the review left open over the 1st becomes the new month\'s review', () => 
 test('a double tap on Remove in the plan takes out one job, not the next one as well', () => {
   const jobs = [{ title: 'Barista', employer: 'Bean Bar' }, { title: 'Picker', employer: 'Big Shed' }, { title: 'Cook', employer: 'Grill' }];
   const env = sheetPage('#/rm/tracker', { tracker: jobs }, new Date(2026, 10, 28, 10, 0).getTime());
+  tap(env, 'Open');             // a job is opened from the board as a sheet (plan 7), and Remove is in it
+  env.clock.t += 1000;
   tap(env, 'Remove');
   env.clock.t += 150;
+  tap(env, 'Open');
   tap(env, 'Remove');
   assert.deepEqual(rmOf(env).tracker.map((j) => j.title), ['Picker', 'Cook'], 'the second half of the double tap took nothing out');
   env.clock.t += 1000;

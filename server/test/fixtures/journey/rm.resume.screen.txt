@@ -1,9 +1,8 @@
-[ ] ✓ What you’re aiming for
-[x] Your resume
-[ ] LinkedIn (optional)
-[ ] Cover letter starter
 Most of your resume is already written from what you’ve told me. Check every line is true and sounds like you. I never add experience you don’t have.
-> Contact details
+SAM
+[Suburb, State Postcode]  |  [Phone]  |  [Email]
+Driver Licence  |  RSA
+Contact details
 These details stay on this phone.
 Full name: Sam
 Suburb: 
@@ -13,71 +12,4 @@ Phone:
 Email: 
 Key licences and checks (optional line): Driver Licence  |  RSA
 For example: Driver Licence | RSA | WWVP | Police Check. No photo or date of birth needed.
-> Professional summary
-Two or three sentences: what kind of worker you are, your experience, and the role you’re aiming for.: Calm and curious young person with experience in customer service and turning up reliably, looking for casual work as a barista.
-> Core skills
-Six to eight, with the most relevant to your target role first.
-[x] Customer service
-[ ] Teamwork
-[x] Turning up reliably
-Something else: 
-[Add]
-> Professional experience
-Paid work, work experience, volunteering, freelance work and family support roles all count. Most recent first.
-Job title: 
-Employer or organisation: 
-Suburb: 
-From: 
-To: 
-Bullet 1 (start with an action word): 
-Bullet 2 (start with an action word): 
-Bullet 3 (start with an action word): 
-Use one of your SER examples:
-[Kept the queue moving on busy Saturdays, and my manager pu…]
-[Add another role]
-> Education
-Qualification: 
-School or provider: 
-Year: 
-[Add education]
-Put education near the top (best if you have little work experience but recent study): 
-> Licences, checks and certifications
-Item: Driver Licence
-Year, and expiry if it has one: 
-Item: RSA
-Year, and expiry if it has one: 
-[Add one]
-> Professional strengths
-From your top C’s and values. Tap to add or remove. Five or six is best.
-[x] Stays calm in busy situations
-[ ] Patient and steady
-[x] Eager to learn
-[ ] Asks good questions
-[x] Honest and trustworthy
-[ ] Reliable and punctual
-> Additional information (optional)
-One per line, such as how you prefer to be contacted or a learner licence: 
-> Referees
-[x] Available upon request
-[ ] List my referees
-Read every line. Is it true? Does it sound like you?
-[Download as Word]
-[Copy as text]
-[Mark as ready]
-A4, one column, no tables: easy for online application systems to read.
-SAM
-[Suburb, State Postcode]  |  [Phone]  |  [Email]
-Driver Licence  |  RSA
-PROFESSIONAL SUMMARY
-Calm and curious young person with experience in customer service and turning up reliably, looking for casual work as a barista.
-CORE SKILLS
-Customer service  •  Turning up reliably
-LICENCES, CHECKS & CERTIFICATIONS
-Driver Licence
-RSA
-PROFESSIONAL STRENGTHS
-Stays calm in busy situations
-Eager to learn
-Honest and trustworthy
-REFEREES
-Available upon request
+[Next]

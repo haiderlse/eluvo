@@ -50,7 +50,6 @@ test('"I’ve updated my LinkedIn" ticks the section and does not count toward t
   s.press('I’ve updated my LinkedIn');
   assert.deepEqual([s.answers().linkedin.status, s.said, kitStatus(s.answers()).done, kitStatus(s.answers()).linkedin], ['done', ['LinkedIn ticked off.'], 1, true]);
   assert.equal(s.answers().linkedin.headline, draftHeadline(AIM, SAM), 'the wording they ticked off is kept as it was');
-  assert.match(s.text(), /✓ LinkedIn \(optional\)/);
 });
 
 test('the cover letter for Sam matches rm.cover.sam.txt, keeps [role], [employer] and [when], and uses her fallback lines with no purpose and no SER examples', () => {

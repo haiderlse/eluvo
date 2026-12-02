@@ -199,6 +199,45 @@ async function sheet() {
   await p.close('the sheet');
 }
 
+// The Roadmap redrawn (plan 7): its home, the jobs as a board with a job opening as a sheet, the resume a section to a
+// screen, the check-in in two screens and the monthly review as a recap.
+async function roadmap() {
+  const p = await phone();
+  const rm = () => p.page.evaluate(() => JSON.parse(localStorage.getItem('eluvo-journey-v1') || '{}').areas?.rm?.answers || {});
+  const wide = () => p.page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+  await p.page.goto(at('./#/rm')); await p.wait(500);
+  report('#/rm opens the Roadmap’s home', (await p.hash()) === '#/rm/base' && (await p.h1()) === 'Roadmap' && (await p.page.locator('.jr-rm-paper .jr-resume').count()) === 1);
+  await p.tap('Open my jobs');
+  report('the jobs open with focus on their heading', (await p.h1()) === 'Your jobs' && (await p.page.evaluate(() => document.activeElement.tagName)) === 'H1');
+  for (const title of ['Barista', 'Kitchen hand']) { await p.page.getByLabel('Job title').fill(title); await p.tap('Save to my tracker'); }
+  report('two jobs added are at Saved', (await p.page.locator('.jr-rm-stage[aria-pressed="true"]').textContent()) === 'Saved (2)' && (await p.page.locator('.jr-rm-job').count()) === 2);
+  await p.page.getByRole('button', { name: 'Move to Applied', exact: true }).first().dblclick(); await p.wait(450);
+  const moved = (await rm()).tracker.map((j) => j.status);
+  report('a double tap on a job’s button moves that job only, and the board follows it', moved.filter((s) => s === 'Applied').length === 1 && (await p.page.locator('.jr-rm-stage[aria-pressed="true"]').textContent()) === 'Applied (1)', moved.join());
+  await p.tap('Open');
+  await p.page.keyboard.press('Tab'); await p.page.keyboard.press('Tab'); await p.wait(100);
+  report('a job opens as a sheet and Tab stays in it', (await p.page.locator('[role="dialog"]').count()) === 1 && await p.page.evaluate(() => Boolean(document.activeElement.closest('[role="dialog"]'))));
+  await p.page.keyboard.press('Escape'); await p.wait(250);
+  report('Escape shuts it and focus goes back to Open', (await p.page.locator('[role="dialog"]').count()) === 0 && (await p.page.evaluate(() => document.activeElement.textContent)) === 'Open');
+  await p.tap('Back to Roadmap');
+  report('the home shows the jobs by stage', (await p.page.locator('.jr-rm-stage').allTextContents()).join() === 'Saved (1),Applied (1)');
+  await p.tap('Keep going');
+  await p.page.getByLabel('Full name').fill('Sam Taylor'); await p.wait(200);
+  report('the resume opens at its first section, and the page above follows what is typed', (await p.page.locator('.jr-rs-now').textContent()).includes('SAM TAYLOR') && (await p.page.locator('main h2:visible').first().textContent()) === 'Contact details');
+  for (let i = 0; i < 9; i += 1) await p.tap('Next');
+  report('after her nine sections, the whole page and her closing buttons', (await p.page.getByRole('button', { name: 'Download as Word', exact: true }).isVisible()) && (await p.page.locator('.jr-rs-now').count()) === 0 && !(await wide()));
+  await p.tap('Back to Roadmap'); await p.tap('Check-in');
+  await p.page.locator('.jr-rm-face').nth(0).click(); await p.wait(200);
+  await p.tap('Next'); await p.tap('Calm'); await p.tap('Save check-in');
+  const kept = await rm();
+  report('the check-in in two screens saves how it felt and the moment, and opens the map', kept.checkins?.[0]?.feel === 'Good' && kept.moments?.[0]?.name === 'Calm' && (await p.hash()) === '#/');
+  await p.page.goto(at('./#/rm/review')); await p.wait(500);
+  report('the monthly review opens on the month in six cards', (await p.page.locator('.jr-rm-big').count()) === 6 && !(await wide()));
+  for (let i = 0; i < 4; i += 1) await p.tap('Next');
+  report('and ends on her way on', await p.page.getByRole('button', { name: 'Plan next month', exact: true }).isVisible());
+  await p.close('the Roadmap');
+}
+
 // The fonts come from this site, no page asks another site for anything, and the installed app keeps them offline.
 async function fontsAndOffline() {
   const p = await phone({ worker: true, welcome: false });
@@ -376,7 +415,7 @@ async function moreSessions() {
 // fontsAndOffline runs first: in Playwright's WebKit, a worker started in a new browser right after the walk did not answer
 // (2026-11-27; not the walk's download), while it answers on a clean start and after the other checks.
 const CHECKS = [['fontsAndOffline', fontsAndOffline], ['walk', walk], ['doubleTaps', doubleTaps], ['backAndForward', backAndForward],
-  ['foot390', () => footAndWidth(390, 844)], ['foot360', () => footAndWidth(360, 640)], ['keyboardFocus', keyboardFocus], ['sheet', sheet], ['sessions', sessions], ['moreSessions', moreSessions]];
+  ['foot390', () => footAndWidth(390, 844)], ['foot360', () => footAndWidth(360, 640)], ['keyboardFocus', keyboardFocus], ['sheet', sheet], ['sessions', sessions], ['moreSessions', moreSessions], ['roadmap', roadmap]];
 const ONLY = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
 let first = true;
 for (const [name, check] of CHECKS.filter(([n]) => !ONLY || ONLY.includes(n))) {

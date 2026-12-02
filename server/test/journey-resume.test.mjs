@@ -142,7 +142,9 @@ function screen(start = AIM, ctx = ctxOf(), saves = true) {
   return Object.assign(out, { answers, node: out.kit.node, text: () => nodeText(out.kit.node), resume: () => answers().resume || {},
     box: (label) => { const l = byTag(out.kit.node, 'label').find((x) => x.textContent.startsWith(label)); return all(out.kit.node, (e) => e.getAttribute('id') === l.getAttribute('for'))[0]; },
     type(label, value, nth = 0) { const ls = byTag(out.kit.node, 'label').filter((x) => x.textContent.startsWith(label)); const b = all(out.kit.node, (e) => e.getAttribute('id') === ls[nth].getAttribute('for'))[0]; b.value = value; fire(b, 'input'); return b; },
-    press: (label, nth = 0) => fire(byTag(out.kit.node, 'button').filter((b) => b.textContent === label)[nth], 'click') });
+    press: (label, nth = 0) => fire(byTag(out.kit.node, 'button').filter((b) => b.textContent === label)[nth], 'click'),
+    // her sections come one to a screen (plan 7): on to the nth (0 is the contact details, 9 the whole page)
+    to(n) { for (let i = 0; i < n; i += 1) fire(byTag(out.kit.node, 'button').find((b) => b.textContent === 'Next'), 'click'); return out; } });
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
@@ -165,7 +167,7 @@ test('opening the resume saves nothing; typing saves only that field, and the pr
 });
 
 test('the contact fields say they stay on this phone', () => {
-  assert.match(screen().text(), /> Contact details\nThese details stay on this phone\.\nFull name: Sam\n/);
+  assert.match(screen().text(), /Contact details\nThese details stay on this phone\.\nFull name: Sam\n/);
 });
 
 test('roles, education, licences and referees can be added up to their limits and removed, and the last role cannot be removed', () => {
@@ -187,11 +189,13 @@ test('roles, education, licences and referees can be added up to their limits an
   assert.deepEqual(s.resume().lic.map((l) => l.item), ['Driver Licence', 'RSA', ''], 'the licences from their tickets are kept when one is added');
   s.press('List my referees'); s.press('Add a referee'); s.type('Name', 'Jo Tan', 0);
   assert.deepEqual([s.resume().refMode, s.resume().refs.length, s.resume().refs[0].name], ['list', 2, 'Jo Tan']);
+  s.to(8);
+  assert.match(s.text(), /Referees\n/);
   assert.match(s.text(), /Always ask your referees first\./);
 });
 
 test('a tap on an SER example fills the first empty bullet, the third when none is empty', () => {
-  const s = screen();
+  const s = screen().to(3);
   const bullet = 'Kept the queue moving on busy Saturdays, and my manager put me on our busiest shifts.';
   const chip = () => byClass(s.node, 'jr-chip').find((b) => b.textContent.startsWith('Kept the queue'));
   assert.equal(chip().textContent, bullet.slice(0, 58) + '…');
@@ -202,7 +206,8 @@ test('a tap on an SER example fills the first empty bullet, the third when none 
   fire(chip(), 'click');
   assert.deepEqual(s.resume().exp[0].bullets, ['Made coffee', bullet, bullet]);
   assert.match(s.text(), /Use one of your SER examples:/);
-  assert.ok(!screen(AIM, ctxOf({})).text().includes('Use one of your SER examples:'), 'none to offer');
+  const bare = screen(AIM, ctxOf({})).to(3);
+  assert.ok(bare.text().includes('Bullet 1') && !bare.text().includes('Use one of your SER examples:'), 'none to offer');
 });
 
 test('core skills: up to eight, their ticked skills offered; six strengths at most, and a seventh tap says "Six is plenty."', () => {
@@ -222,7 +227,7 @@ test('core skills: up to eight, their ticked skills offered; six strengths at mo
 });
 
 test('education near the top is a labelled checkbox, and the preview follows it', () => {
-  const s = screen({ ...AIM, resume: { edu: [{ qual: 'Year 12', provider: '', year: '' }] } });
+  const s = screen({ ...AIM, resume: { edu: [{ qual: 'Year 12', provider: '', year: '' }] } }).to(4);
   const box = all(s.node, (e) => e.tagName === 'input' && e.getAttribute('type') === 'checkbox')[0];
   assert.equal(byTag(s.node, 'label').find((l) => l.getAttribute('for') === box.id).textContent, 'Put education near the top (best if you have little work experience but recent study)');
   box.checked = true;
@@ -241,7 +246,6 @@ test('Download as Word saves the file under their name and marks the resume read
   assert.equal(s.resume().ready, true);
   assert.deepEqual(s.said, ['Resume saved. Your kit is lighting up.']);
   assert.match(s.text(), /Your resume is ready\. Update it any time you get a new shift, course or skill\./);
-  assert.match(s.text(), /\[ \] ✓ Your resume|\[x\] ✓ Your resume/);
   const no = screen(AIM, ctxOf(), false);
   no.press('Download as Word');
   await tick();
