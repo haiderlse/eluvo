@@ -8,7 +8,7 @@ import { el } from '../dom.mjs';
 import { blockSyncer } from '../screens/sync.mjs';
 
 const SAME_TAP = 300;   // a second tap this soon after the row changed is the same tap
-const isRow = (b) => b.kind === 'chips' && b.single === true && Array.isArray(b.options);
+const isRow = (b) => (b.kind === 'chips' && b.single === true && Array.isArray(b.options)) || (b.kind === 'scale' && b.at !== undefined);   // or one of several 1 to 10s (her confidence check)
 const idOf = (b) => b.id || b.key + ':' + (b.at === undefined ? '' : b.at);
 const answered = (b) => b.value !== undefined && b.value !== null && b.value !== '';
 

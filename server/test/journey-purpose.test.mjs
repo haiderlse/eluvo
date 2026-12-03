@@ -161,7 +161,7 @@ test('there are seven voices and the seventh is Alarm Bell', () => {
 });
 
 // Changed on purpose 2026-11-25 (plan 2): the other four foundations are built now; the three on the Roadmap are not.
-test('the map has the trial’s eight areas in order: the five foundations and the Roadmap are built, its last two are not yet', () => {
+test('the map has the trial’s eight areas in order, and all eight are built', () => {
   assert.deepEqual(AREAS.map((a) => [a.id, a.name, a.group]), [
     ['pp', 'Purpose', 'f'], ['vl', 'Values', 'f'], ['gl', 'Goals', 'f'], ['st', 'Strengths and skills', 'f'],
     ['sx', 'Stretches', 'f'], ['rm', 'Roadmap', 'r'], ['iv', 'Interview Ready', 'r'], ['cf', 'Confidence Builder', 'r'],
@@ -170,7 +170,8 @@ test('the map has the trial’s eight areas in order: the five foundations and t
   assert.equal(AREAS[7].blurb, 'Grow your confidence one rung at a time');
   assert.deepEqual(Object.keys(DEFS), AREAS.filter((a) => a.built).map((a) => a.id), 'an area is built exactly when it has a definition');
   // Changed on purpose 2026-11-25 (plan 3): the Roadmap is built; Interview Ready and Confidence Builder are not yet.
-  assert.deepEqual(AREAS.filter((a) => a.group === 'r').map((a) => [a.id, a.built]), [['rm', true], ['iv', false], ['cf', false]]);
+  // Changed on purpose 2026-12-03 (plan 8): Interview Ready and Confidence Builder are built.
+  assert.deepEqual(AREAS.filter((a) => a.group === 'r').map((a) => [a.id, a.built]), [['rm', true], ['iv', true], ['cf', true]]);
   assert.equal(DEFS.pp, purpose);
   for (const [id, def] of Object.entries(DEFS)) assert.equal(def.id, id);
   assert.equal(DEFS.rm.sheet, true);

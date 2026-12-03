@@ -2,6 +2,8 @@
 //   { art: 'compass', centre }                     Purpose: the reason that matters most sits at its centre
 //   { art: 'runway', date, goal, first }           Goals: from today to the date, the goal above, the first step on it
 //   { art: 'cards' }                               Values: a hand of cards (the opening clip)
+//   { art: 'plane', at }                           Interview Ready: how far the answer has flown, 0 to 4
+//   { art: 'ladder', rungs }                       Confidence Builder: a rung for each of theirs
 // A drawing is decoration (aria-hidden): whatever it shows is also said on the screen itself.
 //   drawArt(doc, look) -> { node, update(look) }, or null for no drawing.
 import { el, fill, svg } from '../dom.mjs';
@@ -53,7 +55,34 @@ function cards(doc) {
   return { node, update() {} };
 }
 
-const ART = { compass, runway, cards };
+const ART = { compass, runway, cards, plane, ladder };
+
+// Interview Ready: the answer as a flight. Why takes off, What cruises, Where comes in, the closing line lands (her
+// "Land the plane", trial line 1309). `at` is how far it has come, 0 to 4; journey.css places the plane for each.
+function plane(doc) {
+  const dot = (cx, cy, n, label, word) => [svg(doc, 'circle', { cx, cy, r: 15, class: 'jr-plane-dot', 'data-n': n }), svg(doc, 'text', { x: cx, y: cy + 4, 'text-anchor': 'middle', class: 'jr-plane-label', 'data-n': n }, label),
+    svg(doc, 'text', { x: cx, y: cy + 32, 'text-anchor': 'middle', class: 'jr-plane-word' }, word)];
+  const sky = svg(doc, 'svg', { viewBox: '0 0 390 200', focusable: 'false' },
+    svg(doc, 'rect', { x: 0, y: 166, width: 390, height: 34, class: 'jr-plane-ground' }), svg(doc, 'rect', { x: 300, y: 160, width: 84, height: 8, rx: 2, class: 'jr-plane-strip' }),
+    svg(doc, 'path', { d: 'M30 150 C 90 150, 110 60, 190 52 S 280 70, 352 150', class: 'jr-plane-path' }),
+    dot(70, 150, 1, 'Why', 'Take off'), dot(190, 52, 2, 'What', 'Cruise'), dot(300, 112, 3, 'Where', 'Landing'),
+    svg(doc, 'g', { class: 'jr-plane-craft' }, svg(doc, 'path', { d: 'M-14 4 L10 4 L16 0 L10 -4 L-2 -4 L-8 -12 L-12 -12 L-9 -4 L-14 -4 Z' })));
+  const node = el(doc, 'div', { class: 'jr-art jr-plane', attrs: { 'aria-hidden': 'true', 'data-at': '0' } }, sky);
+  return { node, update(look) { node.setAttribute('data-at', String(Number.isInteger(look.at) ? Math.max(0, Math.min(4, look.at)) : 0)); } };
+}
+
+// Confidence Builder: a ladder with a rung for each of theirs, the first at the bottom.
+function ladder(doc) {
+  const node = el(doc, 'div', { class: 'jr-art jr-ladder', attrs: { 'aria-hidden': 'true' } });
+  let drawn = -1;
+  function update(look) {
+    const n = Number.isInteger(look.rungs) ? Math.max(0, Math.min(8, look.rungs)) : 0;
+    if (n === drawn) return;
+    drawn = n;
+    fill(doc, node, Array.from({ length: n }, (_, i) => el(doc, 'i', { class: 'jr-ladder-rung' }, String(n - i))));
+  }
+  return { node, update };
+}
 
 export function drawArt(doc, look) {
   const make = look && typeof look.art === 'string' && Object.hasOwn(ART, look.art) ? ART[look.art] : null;

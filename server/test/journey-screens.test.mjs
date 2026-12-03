@@ -194,7 +194,8 @@ test('map: eight areas in the trial’s order; a built area opens; one not built
   assert.equal(rows[0].getAttribute('href'), '#/pp');
   assert.deepEqual(rows.map((r) => byClass(r, 'jr-tag')[0].textContent), AREAS.map((a) => (a.built ? 'Not started' : 'Coming next')));
   // Changed on purpose 2026-11-25 (plan 3): the Roadmap is built and opens at #/rm.
-  assert.deepEqual(rows.slice(5).map((r) => [r.tagName, r.getAttribute('href')]), [['a', '#/rm'], ['div', null], ['div', null]]);
+  // Changed on purpose 2026-12-03 (plan 8): Interview Ready and Confidence Builder are built and open too.
+  assert.deepEqual(rows.slice(5).map((r) => [r.tagName, r.getAttribute('href')]), [['a', '#/rm'], ['a', '#/iv'], ['a', '#/cf']]);
   assert.equal(byClass(rows[0], 'jr-sum')[0].textContent, 'Why you want to work right now');
 });
 
@@ -249,7 +250,7 @@ test('map: the picture is one labelled image that says the progress, and is neve
   // Changed on purpose 2026-11-25 (plan 2): a built area that is not begun says "not started"; one not built says "coming next".
   assert.equal(pic.getAttribute('aria-label'), 'Your Eluvo map. Areas light up as you finish them. ' + AREAS.map((a) => a.name + ': ' + (a.id === 'pp' ? 'done' : a.built ? 'not started' : 'coming next') + '.').join(' '));
   // Changed on purpose 2026-11-25 (plan 3): the Roadmap is built.
-  assert.match(pic.getAttribute('aria-label'), /Purpose: done\. Values: not started\..* Roadmap: not started\. Interview Ready: coming next\. Confidence Builder: coming next\.$/);
+  assert.match(pic.getAttribute('aria-label'), /Purpose: done\. Values: not started\..* Roadmap: not started\. Interview Ready: not started\. Confidence Builder: not started\.$/);
   assert.equal(all(pic, (e) => e.hasAttribute('tabindex')).length, 0, 'no tab stops inside the picture: the list has them');
   assert.equal(byClass(pic, 'jr-spot-done').length, 1);
 });

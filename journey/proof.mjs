@@ -4,6 +4,8 @@
 //   proofOf(journey)   -> [{ text, at, auto: true }]
 import { areaOf } from './engine.mjs';
 import { metVoice, cToBuild } from './content/stretches.mjs';
+import { proofFrom } from './content/confidence.mjs';
+import { lc } from './text.mjs';
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const byTime = (x, y) => x.at - y.at;
@@ -17,7 +19,10 @@ export function momentsOf(journey) {
   const sx = areaOf(journey, 'sx'), voice = sx.done ? metVoice(sx.answers) : null;
   const met = voice ? [{ kind: 'C', name: cToBuild(sx.answers.voice), note: 'Answered my ' + voice.name + ' with a kind reply', at: sx.doneAt || 0 }] : [];
   const own = arr(areaOf(journey, 'rm').answers.moments).map((m) => ({ kind: m.kind, name: m.name || '', note: m.note || '', at: m.at || 0 }));
-  return [...met, ...own].sort(byTime);
+  // her line for a ladder built (trial line 1544)
+  const cf = areaOf(journey, 'cf');
+  const built = cf.done && cf.answers.focus ? [{ kind: 'C', name: 'Confidence', note: 'Built my confidence ladder for ' + lc(cf.answers.focus), at: cf.doneAt || 0 }] : [];
+  return [...met, ...built, ...own].sort(byTime);
 }
 
 export function proofOf(journey) {
@@ -27,5 +32,11 @@ export function proofOf(journey) {
   const applied = arr(rm.tracker).filter((j) => j.dates && j.dates.Applied)
     .map((j) => ({ text: 'Applied for ' + j.title + (j.employer ? ' at ' + j.employer : ''), at: noonOf(j.dates.Applied), auto: true }));
   const moments = momentsOf(journey).map((m) => ({ text: (m.kind === 'C' ? m.name + ' moment: ' : 'Lived my value of ' + m.name + ': ') + m.note, at: m.at, auto: true }));
-  return [...ser, ...applied, ...moments].sort(byTime);
+  // what they did anyway, and what they were thanked for (Confidence Builder's proof step, once it is finished)
+  const cf = areaOf(journey, 'cf');
+  const did = cf.done ? proofFrom(cf.answers).map((text) => ({ text, at: cf.doneAt || 0, auto: true })) : [];
+  // a practice interview done (trial line 1431)
+  const iv = areaOf(journey, 'iv');
+  const practised = iv.done && iv.answers.plevel ? [{ text: 'Did a ' + lc(iv.answers.plevel) + ' practice interview', at: iv.doneAt || 0, auto: true }] : [];
+  return [...ser, ...did, ...practised, ...applied, ...moments].sort(byTime);
 }

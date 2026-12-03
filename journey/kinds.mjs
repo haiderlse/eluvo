@@ -6,6 +6,7 @@
 //   hooks.ai(task)         the AI button was pressed
 //   hooks.stuck(text)      does this text sound like "I don't know"?  hooks.support(): open Ask for support
 //   hooks.heavy(text)      does this text go past work and study?   hooks.gentle(key, text): the page's answer to that
+import { LEARN } from './kinds-learn.mjs';
 import { el, fill } from './dom.mjs';
 import { LIMITS } from './engine.mjs';
 import { NOT_SURE, OTHER_HINT, chipOptions } from './text.mjs';
@@ -141,7 +142,7 @@ function info(doc, first) {
 }
 
 const KINDS = {
-  ...MORE, choice, chips, text, sentence, details, starters, ai, info,
+  ...MORE, ...LEARN, choice, chips, text, sentence, details, starters, ai, info,
   label: plain('p', (b) => (b.small ? 'jr-small' : 'jr-q')),
 };
 

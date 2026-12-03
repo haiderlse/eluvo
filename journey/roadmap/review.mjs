@@ -32,7 +32,8 @@ function drawReview(doc, first, actions) {
     fill(doc, stats, [['Searches', n.searches], ['Applications', n.apps], ['Replies', n.replies], ['Interviews', n.interviews], ['Offers', n.offers], ['C and V moments', n.moments]].map(([label, value]) => el(doc, 'div', { class: 'jr-rm-big' }, el(doc, 'b', { text: String(value) }), el(doc, 'span', { text: label }))));
     BOXES.forEach(([name], i) => boxes[i].set(row[name]));
     note.textContent = 'Anything new to add to your resume, like a shift, a course or a new skill?' + (a.linkedin && a.linkedin.has === 'Not now' ? ' And want another look at LinkedIn?' : '');
-    check.hidden = !(view.built.cf && view.built.cfDone);
+    // her monthly confidence check is Confidence Builder's own page, which is not built yet (plan 8): no button until it is
+    check.hidden = !(view.built.cf && view.built.cfDone && view.built.cfCheck);
   }
   update(first);
   pager = pages(doc, [

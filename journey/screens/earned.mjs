@@ -34,5 +34,7 @@ export function drawEarned(doc, def, area, ctx, actions) {
           el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/' + next.id } }, 'Start'),
           el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/' } }, 'That’s enough for today')))
       : el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-plum', attrs: { href: '#/' } }, 'Back to my map')),
+    // an area that is done more than once (Interview Ready's practice room) offers that again, at its step
+    def.again && def.steps.some((st) => st.id === def.again.step) ? el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/' + def.id + '/' + (def.steps.findIndex((st) => st.id === def.again.step) + 1) } }, def.again.label)) : null,
     el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: () => actions.restart() } }, 'Go through it again'))), actions.now || Date.now);
 }

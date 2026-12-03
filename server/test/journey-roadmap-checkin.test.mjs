@@ -119,8 +119,10 @@ test('her note asks about LinkedIn when they said "Not now"; the buttons go to t
   const r = screen('review', {}, NEW).next(4);
   r.press('Plan next month');
   assert.deepEqual(r.went, ['month']);
-  const built = screen('review', {}, NEW, { built: { iv: false, cf: true, cfDone: true } }).next(4);
+  const built = screen('review', {}, NEW, { built: { iv: false, cf: true, cfDone: true, cfCheck: true } }).next(4);
   assert.deepEqual(byTag(built.panel(), 'a').map((a) => [a.textContent, a.getAttribute('href'), a.hidden]), [['Monthly confidence check', '#/cf', false]]);
   assert.match(built.text(), /\[Update my resume\]\n\[Monthly confidence check\]\n\[Plan next month\]\n\[Back\]\n$/);
-  assert.ok(!screen('review', {}, NEW, { built: { iv: false, cf: true, cfDone: false } }).next(4).text().includes('Monthly confidence check'), 'built, but not finished by this person');
+  assert.ok(!screen('review', {}, NEW, { built: { iv: false, cf: true, cfDone: false, cfCheck: true } }).next(4).text().includes('Monthly confidence check'), 'built, but not finished by this person');
+  // Changed on purpose 2026-12-03 (plan 8): Confidence Builder is built, but its monthly check is not yet, so no button.
+  assert.ok(!screen('review', {}, NEW, { built: { iv: false, cf: true, cfDone: true } }).next(4).text().includes('Monthly confidence check'));
 });

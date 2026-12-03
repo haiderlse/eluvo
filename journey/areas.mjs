@@ -1,5 +1,7 @@
 // The eight areas of the map, in the trial's order and wording. group 'f' is a foundation, 'r' is on the Roadmap.
 // built: whether the area's steps are in this version yet; DEFS holds the definitions of the built ones.
+import { interview } from './content/interview.mjs';
+import { confidence } from './content/confidence.mjs';
 import { statusOf } from './engine.mjs';
 import { purpose } from './content/purpose.mjs';
 import { values } from './content/values.mjs';
@@ -15,11 +17,11 @@ export const AREAS = Object.freeze([
   { id: 'st', name: 'Strengths and skills', group: 'f', blurb: 'The doing and the being', built: true },
   { id: 'sx', name: 'Stretches', group: 'f', blurb: 'Your loudest voice, and how to lead it', built: true },
   { id: 'rm', name: 'Roadmap', group: 'r', blurb: 'Your job-ready kit and monthly plan', built: true },
-  { id: 'iv', name: 'Interview Ready', group: 'r', blurb: 'Practise, then a plan for the day', built: false },
-  { id: 'cf', name: 'Confidence Builder', group: 'r', blurb: 'Grow your confidence one rung at a time', built: false },
+  { id: 'iv', name: 'Interview Ready', group: 'r', blurb: 'Practise, then a plan for the day', built: true },
+  { id: 'cf', name: 'Confidence Builder', group: 'r', blurb: 'Grow your confidence one rung at a time', built: true },
 ].map(Object.freeze));
 
 export const FOUNDATIONS = AREAS.filter((a) => a.group === 'f').map((a) => a.id);
 // All five foundations are finished (a Stretches answered "Not now" counts, as it does on her map).
 export const allLit = (journey) => FOUNDATIONS.every((id) => statusOf(journey, id) === 'done');
-export const DEFS = Object.freeze({ pp: purpose, vl: values, gl: goals, st: strengths, sx: stretches, rm: roadmap });
+export const DEFS = Object.freeze({ pp: purpose, vl: values, gl: goals, st: strengths, sx: stretches, rm: roadmap, iv: interview, cf: confidence });

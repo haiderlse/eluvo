@@ -56,8 +56,11 @@ test('settle: an unknown area, or one not built yet, is home', () => {
   assert.deepEqual(settle({ name: 'step', area: 'zz', step: 0 }, sam(), DEFS), { name: 'home' });
   // Changed on purpose 2026-11-25 (plan 2): Values is built now; the Roadmap is the area not built yet.
   // Changed on purpose 2026-11-25 (plan 3): the Roadmap is built now; Interview Ready is the area not built yet.
-  assert.deepEqual(settle({ name: 'step', area: 'iv', step: 0 }, sam(), DEFS), { name: 'home' });
-  assert.deepEqual(settle({ name: 'done', area: 'iv' }, sam(), DEFS), { name: 'home' });
+  // Changed on purpose 2026-12-03 (plan 8): every area is built now, so this is shown with Interview Ready left out.
+  const { iv, ...without } = DEFS;
+  assert.ok(iv);
+  assert.deepEqual(settle({ name: 'step', area: 'iv', step: 0 }, sam(), without), { name: 'home' });
+  assert.deepEqual(settle({ name: 'done', area: 'iv' }, sam(), without), { name: 'home' });
   assert.deepEqual(settle({ name: 'home' }, sam(), DEFS), { name: 'home' });
 });
 

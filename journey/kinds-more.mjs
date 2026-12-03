@@ -74,8 +74,9 @@ function scale(doc, first, onAnswer) {
   const buttons = Array.from({ length: 10 }, (_, i) => button(doc, 'jr-num', String(i + 1), () => send(onAnswer, block, i + 1)));
   const sync = () => { buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(block.value === i + 1))); };
   sync();
-  const node = el(doc, 'div', { class: 'jr-stack' },
-    el(doc, 'div', { class: 'jr-scale', attrs: { role: 'group', 'aria-label': 'From 1 (' + low + ') to 10 (' + high + ')' } }, buttons),
+  // a row of several (her confidence check): its name and what it means, over the numbers
+  const node = el(doc, 'div', { class: 'jr-stack' }, first.heading ? el(doc, 'p', { class: 'jr-q', text: first.heading }) : null, first.note ? el(doc, 'p', { class: 'jr-small', text: first.note }) : null,
+    el(doc, 'div', { class: 'jr-scale', attrs: { role: 'group', 'aria-label': (first.heading ? first.heading + ': from 1 (' : 'From 1 (') + low + ') to 10 (' + high + ')' } }, buttons),
     el(doc, 'div', { class: 'jr-ends', attrs: { 'aria-hidden': 'true' } }, el(doc, 'span', { text: low }), el(doc, 'span', { text: high })));
   return { node, update(next) { block = next; sync(); } };
 }
@@ -83,7 +84,8 @@ function scale(doc, first, onAnswer) {
 function link(doc, first, onAnswer, hooks) {
   let block = first;
   const press = () => { if (block.jump) { if (hooks.jump) hooks.jump(block.jump); } else if (block.key) send(onAnswer, block, block.value); };
-  const b = button(doc, 'jr-link', first.label, press);
+  // a way to another area is a real link (href); a jump or an answer is a button
+  const b = first.href ? el(doc, 'a', { class: 'jr-link', attrs: { href: first.href }, text: first.label }) : button(doc, 'jr-link', first.label, press);
   return { node: el(doc, 'div', { class: 'jr-row' }, b), update(next) { block = next; if (b.textContent !== next.label) b.textContent = next.label; } };
 }
 

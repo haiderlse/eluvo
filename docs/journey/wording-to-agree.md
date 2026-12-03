@@ -1,6 +1,6 @@
 # Wording for her to agree
 
-Every line of Eluvo that is not in her trial word for word, or that changed from it: 62 in all, from
+Every line of Eluvo that is not in her trial word for word, or that changed from it: 67 in all, from
 `journey/wording-changes.json`. Each one shows what it was (nothing when the line is new), what it is now, and why.
 Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run it again when the record changes.
 
@@ -620,6 +620,65 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Now:** “A run of screens: her line “That’s December. Let’s look back before we plan the next one.” as the heading over the six numbers as big cards; then her three questions one to a screen; then her note about the resume with her buttons. “Back” and “Next” move between them.”
 - **Why:** The sessions design, section 8: the month as a few big cards, then three questions.
 - **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author agreed 2026-12-03 (her third sign-off page), 2026-12-02
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## Interview Ready
+
+### iv.sessions
+
+- **Was:** “Interview Ready was nine steps in a row, then a practice room opened from its last screen.”
+- **Now:** “Three sessions. “Get ready”, about 15 minutes: “You’ll leave with your answer to “Tell me about yourself”.” (her first four steps). “Your answers”, about 20 minutes: “You’ll leave with your answers to the questions that come up most.” (her next five). “Practice room”, about 10 minutes: “You’ll leave with one full practice behind you.””
+- **Why:** The sessions design, section 9. The session names and times are the design’s; the second and third “You’ll leave with” lines are new.
+- **Agreed so far:** owner (said yes to the sample of Interview Ready and Confidence Builder, 2026-12-03); the author has not seen it yet, 2026-12-03
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### iv.screens
+
+- **Was:** “Each of her steps on one screen, with her tables as tables.”
+- **Now:** “Her steps a screenful at a time. Her tables (types of interview, what they’re really asking, Why/What/Where, keep in and leave out, the example STAR answer) are shown as cards or lines, every word hers. After her three things comes a two-question quiz, new: “Which of the three is this asking?” with one of her own questions, answered by “Yes.” or “It’s asking: Will you turn up and try hard?”. Her answer is drawn as a flight that moves as Why, What, Where and the closing line are filled. Saying it out loud has a clock: “Start the minute”, “Stop”, “About a minute is plenty.” A STAR story has its own screen (up to three), with “Question” and “Choose a question” on its list. Each tricky question picked has its own screen.”
+- **Why:** The sessions design, section 9. “Draft it for me” and “Turn it into STAR” are her AI tasks and wait for the server work.
+- **Agreed so far:** owner (said yes to the sample of Interview Ready and Confidence Builder, 2026-12-03); the author has not seen it yet, 2026-12-03
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### iv.practice
+
+- **Was:** “The practice room was a page of its own: a type and a level, questions picked at random, “Get feedback” for a self-check, then “You did it.” and “Save and finish”. Interview Ready lit after the first practice.”
+- **Now:** “The practice room is the third session, in her words. Its question screens are headed “One question at a time”. The questions are no longer picked at random: they turn with each practice, so a reload does not change them and the next practice asks others. Her self-check shows as four cards after “Get feedback”. Finishing it lights Interview Ready, with her line “Saved. Interview ready is lit on your map.”; from there “Practise again” opens the room for another go.”
+- **Why:** As a session, her rule holds by itself: the area is done only after a first full practice. Feedback from the AI on a typed answer waits for the server work.
+- **Agreed so far:** owner (said yes to the sample of Interview Ready and Confidence Builder, 2026-12-03); the author has not seen it yet, 2026-12-03
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## Confidence Builder
+
+### cf.sessions
+
+- **Was:** “Confidence Builder was nine steps in a row.”
+- **Now:** “Two sessions. “Where you’re at”, about 10 minutes: “You’ll leave with the one situation to work on first.” (her first four steps). “Your ladder”, about 15 minutes: “You’ll leave with a ladder of small steps.” (her last five).”
+- **Why:** The sessions design, section 9. The session names and times are the design’s; the first “You’ll leave with” line is new.
+- **Agreed so far:** owner (said yes to the sample of Interview Ready and Confidence Builder, 2026-12-03); the author has not seen it yet, 2026-12-03
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### cf.screens
+
+- **Was:** “Her confidence check showed all eight situations at once; the ladder had a ✕ to remove each rung and any number of rungs; the proof step listed what was already in the proof file.”
+- **Now:** “Her eight situations come one at a time, each with its 1 to 10 (“See all as a list” shows them together). Her focus screen shows the eight as bars, strongest first. The ladder is up to six boxes, “Rung 1” to “Rung 6”, with “Add a rung”; in place of the ✕ it says “To remove a rung, clear its box.”, and a small ladder is drawn beside them. Slow breathing counts in her words and stops by itself after three breaths. Her three stories are cards under her “Examples, not real people”. The proof step does not list what is already in the proof file.”
+- **Why:** The sessions design, section 9. Her “Four to six works best” sets the six.
+- **Agreed so far:** owner (said yes to the sample of Interview Ready and Confidence Builder, 2026-12-03); the author has not seen it yet, 2026-12-03
 
 - [ ] Agree
 - [ ] Change it to: ____________________

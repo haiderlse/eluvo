@@ -238,6 +238,38 @@ async function roadmap() {
   await p.close('the Roadmap');
 }
 
+// Interview Ready and Confidence Builder (plan 8): each opens as a session, and their own pieces work on a phone.
+async function lastTwo() {
+  const p = await phone();
+  const saved = (id) => p.page.evaluate((area) => JSON.parse(localStorage.getItem('eluvo-journey-v1') || '{}').areas?.[area]?.answers || {}, id);
+  const wide = () => p.page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+  await p.page.goto(at('./#/iv')); await p.wait(500);
+  report('Interview Ready opens on its first session', (await p.h1()) === 'Get ready');
+  await p.next(); await p.tap('I’ve never had one'); await p.next();
+  report('her three tests are three cards', (await p.page.locator('.jr-learn').count()) === 3 && !(await wide()));
+  await p.next(); await p.next(); await p.next();
+  await p.tap('Will you turn up and try hard?');
+  report('the quiz says when it is right', (await p.page.locator('main').textContent()).includes('Yes.'));
+  await p.next(); await p.tap('Will you fit in with the team?'); await p.next();
+  await p.page.getByLabel('Where', { exact: true }).fill(''); await p.wait(250);
+  const before = await p.page.locator('.jr-plane').getAttribute('data-at');
+  await p.page.getByLabel('Where', { exact: true }).fill('Now I’m looking for casual work as a barista.'); await p.wait(250);
+  report('the flight follows the answer', before === '2' && (await p.page.locator('.jr-plane').getAttribute('data-at')) === '3', before);
+  await p.next(); await p.tap('That’s what brings me here today.'); await p.next();
+  await p.tap('Start the minute'); await p.wait(2300);
+  report('the minute counts', /^0:0[2-4]$/.test(await p.page.locator('.jr-timer-time').textContent()));
+  await p.tap('Stop');
+  report('Interview Ready keeps their answer', (await saved('iv')).close === 'That’s what brings me here today.');
+  await p.page.goto(at('./#/cf')); await p.wait(500);
+  report('Confidence Builder opens on its first session', (await p.h1()) === 'Where you’re at');
+  await p.next(); await p.tap('4'); await p.next();
+  for (const n of ['7', '3', '5', '6', '4', '6', '7', '5']) await p.tap(n);
+  report('her eight situations are answered one at a time', Object.keys((await saved('cf')).r || {}).length === 8);
+  await p.next();
+  report('the focus screen has eight bars and her suggestion', (await p.page.locator('.jr-bar').count()) === 8 && (await p.page.locator('main').textContent()).includes('I’d suggest phoning an employer, but you choose.') && !(await wide()));
+  await p.close('Interview Ready and Confidence Builder');
+}
+
 // The fonts come from this site, no page asks another site for anything, and the installed app keeps them offline.
 async function fontsAndOffline() {
   const p = await phone({ worker: true, welcome: false });
@@ -415,7 +447,7 @@ async function moreSessions() {
 // fontsAndOffline runs first: in Playwright's WebKit, a worker started in a new browser right after the walk did not answer
 // (2026-11-27; not the walk's download), while it answers on a clean start and after the other checks.
 const CHECKS = [['fontsAndOffline', fontsAndOffline], ['walk', walk], ['doubleTaps', doubleTaps], ['backAndForward', backAndForward],
-  ['foot390', () => footAndWidth(390, 844)], ['foot360', () => footAndWidth(360, 640)], ['keyboardFocus', keyboardFocus], ['sheet', sheet], ['sessions', sessions], ['moreSessions', moreSessions], ['roadmap', roadmap]];
+  ['foot390', () => footAndWidth(390, 844)], ['foot360', () => footAndWidth(360, 640)], ['keyboardFocus', keyboardFocus], ['sheet', sheet], ['sessions', sessions], ['moreSessions', moreSessions], ['roadmap', roadmap], ['lastTwo', lastTwo]];
 const ONLY = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
 let first = true;
 for (const [name, check] of CHECKS.filter(([n]) => !ONLY || ONLY.includes(n))) {

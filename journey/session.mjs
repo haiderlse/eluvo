@@ -79,6 +79,9 @@ export function speechOf(view) {
     else if (b.kind === 'select') lines.push(b.label + ' ' + (b.value || ''));
     else if (b.kind === 'suggest') lines.push(...b.options);
     else if (b.kind === 'link') lines.push(b.label);
+    else if (b.kind === 'cards') lines.push(b.heading, ...(b.items || []).flatMap((item) => [...(/\s$/.test(item.title || '') ? [(item.title || '') + (item.text || '')] : [item.title, item.text]), ...(item.more || []).map(([lead, text]) => lead + ': ' + text)]));
+    else if (b.kind === 'bars') lines.push(...(b.items || []).map(([label, n]) => label + ': ' + n));
+    else if (b.kind === 'scale') lines.push(b.heading, b.note);
   }
   return lines.filter((line) => typeof line === 'string' && line).join('\n');
 }

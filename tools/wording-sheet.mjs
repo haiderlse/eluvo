@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const changes = JSON.parse(fs.readFileSync(path.join(root, 'journey', 'wording-changes.json'), 'utf8'));
 const PLACES = [
   ['welcome', 'The welcome'], ['map', 'The map'], ['pp', 'Purpose'], ['vl', 'Values'], ['gl', 'Goals'],
-  ['st', 'Strengths and skills'], ['sx', 'Stretches'], ['rm', 'Roadmap'], ['done', 'The end of an area'],
+  ['st', 'Strengths and skills'], ['sx', 'Stretches'], ['rm', 'Roadmap'], ['iv', 'Interview Ready'], ['cf', 'Confidence Builder'], ['done', 'The end of an area'],
   ['certificate', 'The certificate'], ['trial', 'Across the app'],
 ];
 const placeOf = (id) => id.split('.')[0];
