@@ -665,7 +665,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “Her Part B for a booked interview was a page of four sections that open and close, with a switch “Send me a short message on the morning (in the full version)”.”
 - **Now:** “A screen of the Roadmap, opened by “Get ready with Interview Ready” on a job at Interview and headed by the job (“Waiter at The Local”). Her four stages come one to a screen with “Back” and “Next”, every word hers. The switch for a message on the morning is left out. With no such job it says her “That job isn’t in your tracker any more.” with “Open my jobs”.”
 - **Why:** Nothing in the app can send a message, so the switch would promise what does not happen. What is written is kept with that job.
-- **Agreed so far:** owner (said yes to both areas “including the parts the sample left out”, 2026-12-03, and “go” to these two); the author has not seen it yet, 2026-12-03
+- **Agreed so far:** owner (said yes to both areas “including the parts the sample left out”, 2026-12-03, and “go” to these two); the author agreed 2026-12-03 (her fifth sign-off page), 2026-12-03
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -700,7 +700,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “Confidence Builder had a home of four tabs under “One rung at a time”: My ladder, Proof file, Encouragement, Monthly check.”
 - **Now:** “The same four, as a screen of the Roadmap under her heading “One rung at a time”, reached from “Start climbing” when Confidence Builder is finished, from the Roadmap’s home (“One rung at a time”, “2 of 5 rungs climbed”) and from “Monthly confidence check” in the monthly review. A rung that is done says “(done)” after its words. With twelve rungs already, “Part of it, or not yet” adds no more and says “That’s okay. No guilt.” Before a ladder is built it says “Your ladder is built in Confidence Builder.””
 - **Why:** Her words are unchanged. A rung climbed is in the proof file as a Confidence moment (“Confidence moment: …”) in place of her “Climbed a rung: …”, because the proof file is worked out from the map’s moments.
-- **Agreed so far:** owner (said yes to both areas “including the parts the sample left out”, 2026-12-03, and “go” to these two); the author has not seen it yet, 2026-12-03
+- **Agreed so far:** owner (said yes to both areas “including the parts the sample left out”, 2026-12-03, and “go” to these two); the author agreed 2026-12-03 (her fifth sign-off page), 2026-12-03
 
 - [ ] Agree
 - [ ] Change it to: ____________________
