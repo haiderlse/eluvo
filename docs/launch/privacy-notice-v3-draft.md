@@ -1,0 +1,95 @@
+# Privacy notice, third version: what is added when accounts, AI help and the spoken sentence are switched on
+
+**Status:** a draft for the owner and an adviser, written 3 December 2026. Nothing here is published. It adds to
+`privacy-notice-draft.md` (the notice for the site as it is today); it does not replace it. Each section below goes
+into the notice only when its switch is turned on, and not before.
+
+**Still needed from the owner, as for the first draft:** who runs Eluvo (and an ABN if there is one), a contact email,
+and the country the computer is in. They appear below in [square brackets].
+
+---
+
+## Words for the notice
+
+### If you make an account (goes in when accounts are turned on)
+
+**Your map is saved to your account.** When you are signed in, each part of your map is sent to Eluvo's computer and
+kept with your account, so it is there when you sign in on another phone or computer. This includes your answers in
+every area, your resume details (your name, phone, email and suburb, if you typed them), the jobs you are tracking, and
+your check-ins. It is still kept on your phone as well.
+
+**Signed out, nothing changes.** Without an account, your map stays on your phone and is not sent to us.
+
+**If two devices disagree.** If you change the same part of your map on two devices, we do not choose for you. Eluvo
+shows you both and you pick one. The one you do not pick is replaced.
+
+**A shared phone.** Signing out does not clear the map from that phone. If someone else then signs in on it, Eluvo asks
+them whether the answers on the phone are theirs. If they say no, the answers are cleared from the phone and nothing of
+them is sent to that person's account. If you share a phone, clear your answers under More, This phone, before you hand
+it over.
+
+**Clearing your phone does not clear your account.** "Clear my answers from this phone" removes them from that phone
+only. When you next sign in, your account's copy comes back. To remove them for good, delete your account.
+
+**Seeing and deleting.** You can download everything Eluvo holds about you, including your map, from your profile. When
+you delete your account, your map is deleted from Eluvo's computer with it, at once. Copies on your own phones stay
+until you clear them there.
+
+**Who can see it.** [The person who runs Eluvo] can see what is saved to accounts in order to run the service and to
+answer a request from you. Each look at a person's information is recorded. It is not sold or shared, and it is not
+used for advertising.
+
+### If you use the AI help (goes in when the AI help is turned on)
+
+**What it is.** In some places you can ask for help with wording: two purpose sentences, your resume summary, your
+LinkedIn "About", your cover letter, tailoring an application, your "Tell me about yourself" answer, turning an example
+into a STAR story, and feedback on a practice answer. It is offered only when you are signed in and have agreed to AI
+help. Everything works without it.
+
+**What is sent.** When you press one of those buttons, the answers that task needs (for example your name, your
+strengths and your SER examples, or the answer you just typed) are sent from Eluvo's computer to Anthropic (Anthropic,
+PBC, in the United States), whose AI writes the suggestion. Your phone number, email and address are not sent. The
+suggestion is shown to you; nothing is changed unless you choose to use it.
+
+**What is kept.** Eluvo does not keep what was sent or the suggestion, unless you put the suggestion into your map.
+Anthropic handles what it receives under its own privacy policy.
+
+**It can be wrong.** The AI can make mistakes or invent things. Check every line is true before you use it.
+
+### The spoken sentence (goes in when the spoken sentence is turned on)
+
+**What it is.** In the Goals session, a recorded voice reads the opening. So that it can say your own purpose sentence
+too, that one sentence is sent to Eluvo's computer, turned into sound there, and sent back to your phone. Eluvo does
+not keep the sentence or the sound. Nothing is sent to anyone else for this. If you would rather it was not sent, use
+"Read it instead": the words stay on your phone.
+
+### Overseas (replaces the paragraph in the first draft once any of the above is on)
+
+Your account, and the map saved to it, are kept on Eluvo's computer in [the country the computer is in]. The site
+reaches you through Cloudflare (United States, with data centres in many countries). If you use the AI help, what that
+task needs is handled by Anthropic in the United States.
+
+---
+
+## Notes for the owner and the adviser
+
+1. **Checked against the code, 3 December 2026.** The account sections describe what was built and tested that day
+   (`journey/sync.mjs`, `server/profile/journey-routes.mjs`): one copy per area, a person's own id on every query, the
+   download and deletion, the choice between two devices, and the question asked on a shared phone. The AI help and
+   the spoken sentence are **not built yet**; their sections say what the plan commits to, and must be read against
+   the code again before they are published.
+2. **Health and sensitive information.** The journey asks about confidence, nerves and "voices" (Stretches). With
+   accounts on, those answers are held by Eluvo. The adviser should say whether this is sensitive information under
+   the Privacy Act, and whether the consent asked at sign-up and before Stretches is enough for holding it.
+3. **Who can see it.** The account system gives the owner's account a page that can read people's records, and logs
+   each look. The words above say so plainly. If more than one person will have that access, the notice must name the
+   roles.
+4. **Under 18.** The notice says 18 to 25. The account system today lets an under-18 sign up with a guardian. One rule
+   is needed for the whole site before accounts go on. The plan assumes hers: under-18 sign-up closed.
+5. **Clearing the phone.** The More page says clearing "cannot be undone". With accounts on that is no longer true for
+   a signed-in person, whose account copy comes back. More's wording needs changing with the same switch.
+6. **Anthropic.** With an API key, what is sent for AI help is handled under Anthropic's commercial terms. The adviser
+   should check the current terms on keeping and training, and whether an overseas-disclosure statement (APP 8) beyond
+   the paragraph above is needed.
+7. **Children's Online Privacy Code.** The OAIC's code is due by 10 December 2026. Its final wording should be read
+   before accounts are opened to anyone under 18, if they ever are.
