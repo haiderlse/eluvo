@@ -338,7 +338,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “Your goals are the smaller steps that connect you to your why: “(their sentence)”. … Just what you’d like to be different with work, study or skills by around (the date).”
 - **Now:** “(spoken) Your goals are the smaller steps that connect you to your why. [pause: their sentence shows, highlighted] … Just what you’d like to be different with work, study or skills. [pause: “by around” and the date show, the date highlighted]”
 - **Why:** A recorded voice cannot say a person’s own sentence or a date that changes each day. The clip says only the words that are the same for everyone, exactly as she wrote them, and falls silent where her line holds the person’s own words: those show on screen, highlighted, while the voice waits. With no why yet, the pause is passed over. Her line on screen is whole. The owner asked for the best solution (2026-12-01); this is it, for her to agree or change.
-- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author saw it 2026-12-02 (her second sign-off page), gave no answer and wrote “Use AI voice to generate it”: not agreed yet, 2026-12-01
+- **Agreed so far:** owner (said yes to the sample of the three sessions, 2026-12-01); the author saw it 2026-12-02 (her second sign-off page), gave no answer and wrote “Use AI voice to generate it”; on 2026-12-03 (her third sign-off page) she agreed what that means: the voice will say the person’s own sentence and the date as well, built with the server work, and pauses as it does now until then (the owner chose this, 2026-12-02), 2026-12-01
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -564,7 +564,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “Five tabs across the top of the Roadmap: Job-ready kit, This month, Tracker, Check-in, Monthly review.”
 - **Now:** “A home screen in their place, under her eyebrow, the heading “Roadmap” and her line. It shows the resume as a page, with “Your resume: 5 of 8 sections” and “Keep going” (once ready: her “Your resume is ready…” line and “See the whole page”); “This week” with the searches and applications against the plan, “+ I did a job search” and “Check-in”; “Your jobs” with how many are at each stage and “Open my jobs”; “Your job-ready kit” with her four sections, each with “About 5 minutes” (the resume: “About 15 minutes”) and “Done” or “Optional”; and “Your rhythm” with This month (“Plan saved for December”), Check-in (“Thirty seconds”) and Monthly review (“Look back at December”). Every other screen has “Back to Roadmap”.”
 - **Why:** The sessions design, section 9 and step 4: the Roadmap is a home base, not a row of tabs. The words in quotes are new.
-- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author agreed 2026-12-03 (her third sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -575,7 +575,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “The page heading was “Your job-ready kit” on all four kit sections, with her four section names as chips under it; the jobs were headed “Tracker”.”
 - **Now:** “Each kit section is headed by its own name (What you’re aiming for, Your resume, LinkedIn (optional), Cover letter starter) and the chips have gone; the jobs are headed “Your jobs”. Her line “Best after your foundations…” is said on the home only.”
 - **Why:** Each is opened from the home now, so it is headed by what it is. “Your jobs” is the name the home uses for them.
-- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author agreed 2026-12-03 (her third sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -586,7 +586,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “Every job on one long page, each a card with her six stages as buttons and her help for its stage under them.”
 - **Now:** “Her six stages across the top with how many jobs are at each, for example “Applied (2)”; under them the jobs at the stage picked. Each job is a card with its name, the employer, “Applied 2 days ago” or “It’s been 8 days.”, and two buttons: “Open” and “Move to Heard back” (the next stage, as far as Offer). “Open” brings the job up as a sheet with her six stages, her help for its stage, “Remove” and “Close”. A stage with no jobs says “Nothing at “Heard back” yet.””
 - **Why:** The sessions design, section 8: the jobs as a board, moved by buttons; a job opens as a sheet with her help for its stage. Her help is word for word.
-- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author agreed 2026-12-03 (her third sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -597,7 +597,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “Her nine resume sections on one page, each opening and closing, with the preview beside or under them.”
 - **Now:** “Her nine sections one to a screen, each under its own name, with “Back” and “Next”. Above them the resume as a page that grows a section at a time, the section being written marked. Her line “Most of your resume is already written…” is on the first screen and the last. The last screen is the whole page under her “Read every line. Is it true? Does it sound like you?” with her three buttons.”
 - **Why:** The sessions design, section 9: the resume a section per screen, and the page grows.
-- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author agreed 2026-12-03 (her third sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -608,7 +608,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “The check-in on one screen: “How did it feel?” with three buttons, then the moment, then Save.”
 - **Now:** “Two screens. First her greeting and “How did it feel?” with her three answers each under a drawn face (Good, Okay, Hard); “Hard” brings her question and three choices as before. Then “Next” to her “Did you show one of your C’s or values since last time?”, and “Save check-in”.”
 - **Why:** The sessions design, section 8: a check-in of thirty seconds, with a face.
-- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author agreed 2026-12-03 (her third sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -619,7 +619,7 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Was:** “The monthly review on one screen: her line, six small numbers, her three questions and her buttons.”
 - **Now:** “A run of screens: her line “That’s December. Let’s look back before we plan the next one.” as the heading over the six numbers as big cards; then her three questions one to a screen; then her note about the resume with her buttons. “Back” and “Next” move between them.”
 - **Why:** The sessions design, section 8: the month as a few big cards, then three questions.
-- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author has not seen it yet, 2026-12-02
+- **Agreed so far:** owner (said yes to the sample of the redrawn Roadmap, 2026-12-02); the author agreed 2026-12-03 (her third sign-off page), 2026-12-02
 
 - [ ] Agree
 - [ ] Change it to: ____________________
