@@ -278,7 +278,7 @@ export function createPage(env) {
   // What the map needs besides the journey: the time, for the goals check-in, and what "Later" does (a week on).
   // Saving to their account, once the server says someone is signed in (journey/sync.mjs). Until then, and for anyone
   // signed out, the journey is on this device only and nothing is said about an account.
-  let sync = null, account = null;
+  let sync = null, account = null, accountsOn = false, agreed = false;   // agreed: the account is for 17 and under and a parent or guardian agreed to it
   // how far a copy of an area has got, so two copies can be told apart: finished or the step it is on, and how much is in it
   const standing = (def, area) => {
     const n = Object.keys(area.answers || {}).length, much = n + (n === 1 ? ' answer' : ' answers');
@@ -296,7 +296,10 @@ export function createPage(env) {
   // not asked their name and age again: the account's are used, where this device has none of its own
   const nameFromAccount = () => {
     const name = account && typeof account.firstName === 'string' ? account.firstName.trim() : '';
-    if (!store.get().profile.name && name && AGES.includes(account.ageBand)) store.dispatch({ type: 'profile', name, age: account.ageBand });
+    const mine = store.get().profile;
+    if (!mine.name && name && AGES.includes(account.ageBand)) store.dispatch({ type: 'profile', name, age: account.ageBand, guardian: agreed });
+    // they had said 17 and under on this phone, and the account they signed in to has a parent or guardian's agreement
+    else if (agreed && mine.name && mine.age === account.ageBand && mine.guardian !== true) store.dispatch({ type: 'profile', name: mine.name, age: mine.age, guardian: true });
   };
   // What saving has to say changed: only its own line and cards are drawn again. The map does not move, and focus
   // stays where it is, unless the card that held it has gone (then it goes to the map's heading).
@@ -312,6 +315,7 @@ export function createPage(env) {
   function startSync(me) {
     if (sync || !me || !me.user || typeof me.user.id !== 'string' || typeof env.sendJson !== 'function') return;
     account = me.user;
+    agreed = account.ageBand === AGES[0] && Boolean(me.consents && me.consents.guardian && me.consents.guardian.value === 'Yes');
     sync = createSync({ store, storage: env.storage, defs: DEFS, later: env.later || ((fn, ms) => setTimeout(fn, ms)), onChange: syncChanged,
       api: { get: () => env.fetchJson('/api/journey').then((got) => { if (!got || !got.areas) throw new Error('unreachable'); return got; }), put: (id, body) => env.sendJson('PUT', '/api/journey/' + id, body).then((out) => { if (!out) throw new Error('unreachable'); return out; }) } });
     nameFromAccount();
@@ -365,7 +369,7 @@ export function createPage(env) {
         // straight into Purpose's first screen (the sessions design, section 10); Later there returns to the map
         start: (name, age) => { moving(() => store.dispatch({ type: 'profile', name, age })); go({ name: 'step', area: 'pp', step: null }); },
         wrongAge: () => store.dispatch({ type: 'profile', name: journey.profile.name, age: '' }),
-      }));
+      }, { guardianWay: accountsOn && !account }));
     } else if (route.name === 'certificate') frame('certificate', null, drawCertificate(doc, journey, { print: () => { if (env.print) env.print(); } }));
     else frame('home', null, drawMap(doc, journey, mapOpts()));
   }
@@ -379,11 +383,12 @@ export function createPage(env) {
     .then((health) => (health && health.accounts ? env.fetchJson('/api/me').then((me) => [health, me]) : [health, null]))
     .then(([health, me]) => {
       kim = kimState(health, Boolean(me));
+      accountsOn = Boolean(health && health.accounts);
       startSync(me);
       const was = guide, spoke = voice;
       guide = Boolean(health && health.guide === true && me && me.user);
       voice = Boolean(health && health.say === true && me && me.user);
-      if (shown && (shown.key === 'support' || guide !== was || voice !== spoke)) render();
+      if (shown && (shown.key === 'support' || (shown.key === 'welcome' && tooYoung(store.get())) || guide !== was || voice !== spoke)) render();
     })
     .catch(() => {});
 

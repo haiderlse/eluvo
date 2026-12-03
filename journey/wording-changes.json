@@ -574,5 +574,13 @@
     "reason": "With saving to an account, clearing the phone removes the phone’s copy only (the owner’s decision, 4 December 2026), so “It cannot be undone” would not be true there. Seen only once accounts are turned on.",
     "date": "2026-12-04",
     "agreedBy": "owner (2026-12-04); the author has not seen it yet"
+  },
+  {
+    "id": "welcome.guardian",
+    "was": "Anyone who says they are 17 or under sees “Not yet, but soon”: “Eluvo is built for people aged 18 to 25. We’d love to see you when you turn 18. Until then, a careers adviser at school or Kids Helpline (1800 55 1800) can help.”",
+    "now": "The same while there are no accounts. Once accounts are on, someone 17 or under who is not signed in sees “You’ll need a parent or guardian”: “Eluvo is built for people aged 18 to 25. If you’re 17 or under, you can use it when a parent or guardian agrees. Ask them to be with you while you make an account.” with a button “Make an account”, then “A careers adviser at school or Kids Helpline (1800 55 1800) can help too.”, the Kids Helpline button and “I chose the wrong age”. Someone 17 or under who is signed in to an account a parent or guardian agreed to goes straight to their map, like anyone else.",
+    "reason": "The owner’s decision, 4 December 2026: one age rule for the whole site, the account system’s (17 and under may sign up when a parent or guardian gives their name and agrees). Before this the map turned them away even after a guardian had agreed.",
+    "date": "2026-12-04",
+    "agreedBy": "owner (2026-12-04); the author has not seen it yet"
   }
 ]

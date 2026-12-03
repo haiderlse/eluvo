@@ -45,7 +45,9 @@ export function statusOf(journey, id) {
   return a.done ? 'done' : a.started ? 'partial' : 'none';
 }
 
-export const tooYoung = (journey) => journey.profile.age === UNDER_18;
+// 17 and under, with no parent or guardian's agreement on record. The agreement is given at sign-up (the account
+// system's rule, the owner's decision of 4 December 2026): the page notes it here when the account says so.
+export const tooYoung = (journey) => journey.profile.age === UNDER_18 && journey.profile.guardian !== true;
 export const ready = (journey) => Boolean(journey.profile.name) && AGES.includes(journey.profile.age) && !tooYoung(journey);
 
 // The highest step a person may open: where they are or have been, and anywhere once the area is done.
@@ -138,8 +140,9 @@ function setProfile(journey, action) {
   const name = typeof action.name === 'string' ? action.name.trim().slice(0, LIMITS.name) : '';
   const age = action.age;
   if (age !== '' && !AGES.includes(age)) return journey;
-  if (name === journey.profile.name && age === journey.profile.age) return journey;
-  return { ...journey, profile: { name, age } };
+  const guardian = action.guardian === true && age === UNDER_18;
+  if (name === journey.profile.name && age === journey.profile.age && guardian === (journey.profile.guardian === true)) return journey;
+  return { ...journey, profile: guardian ? { name, age, guardian } : { name, age } };
 }
 
 // The new value of answers[key] for an answer that names one entry or place; undefined when it is refused.

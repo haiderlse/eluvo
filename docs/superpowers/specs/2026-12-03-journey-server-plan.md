@@ -73,7 +73,7 @@ Then you switch each on when its needs are met: accounts and the notice first, t
 - **AI help** runs on the owner's subscription for the owner's own account until there is an API key, which comes when
   the project is close to launch (built; hidden for everyone else).
 - **The age rule:** the account system's, for the whole site: 17 and under may sign up with a parent or guardian
-  agreeing. The journey's side of that is not built: the map still turns away 17 and under.
+  agreeing. Built on the journey's side the same day (`journey/screens/welcome.mjs`, `tooYoung` in `journey/engine.mjs`).
 - Parts 1 to 4 are built and released, switched off on the live site while accounts are off.
 
 ## Not in this step

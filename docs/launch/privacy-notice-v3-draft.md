@@ -94,8 +94,9 @@ task needs is handled by Anthropic in the United States.
 4. **Under 18.** Decided by the owner on 4 December 2026: one rule for the whole site, the account system's. Someone
    17 or under may use Eluvo when a parent or guardian gives their name and agrees at sign-up; without that they are
    not let in. The notice's "18 to 25" must change to say so, and the adviser should read the parent and guardian
-   words against the Children's Online Privacy Code (note 7). Not built on the journey's side yet: today the map still
-   turns away anyone who says they are 17 or under, signed in or not, and the author has not seen the change.
+   words against the Children's Online Privacy Code (note 7). Built on the journey's side the same day: with accounts on, the map
+   lets in a signed-in person of 17 or under whose account has that agreement, and shows anyone else of that age the
+   way to it; with accounts off it turns them away as before. The author has not seen the change yet.
 5. **Clearing the phone.** Done 4 December 2026 (the owner's decision): clearing removes the phone's copy only. On a
    phone whose answers are saved to an account, More now says the account keeps its copy, in place of "cannot be
    undone".

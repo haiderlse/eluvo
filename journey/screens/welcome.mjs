@@ -6,6 +6,19 @@
 import { el } from '../dom.mjs';
 import { AGES, LIMITS, tooYoung } from '../engine.mjs';
 
+// With accounts, someone 17 or under has a way in: an account a parent or guardian agrees to (the owner's decision,
+// 4 December 2026; these words are ours, journey/wording-changes.json). Kids Helpline stays.
+function withGuardian(doc, actions) {
+  return el(doc, 'div', { class: 'jr-page' },
+    el(doc, 'div', { class: 'jr-card' },
+      el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'You’ll need a parent or guardian' }),
+      el(doc, 'p', { class: 'jr-lede', text: 'Eluvo is built for people aged 18 to 25. If you’re 17 or under, you can use it when a parent or guardian agrees. Ask them to be with you while you make an account.' }),
+      el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-plum', attrs: { href: 'account/signup.html' } }, 'Make an account')),
+      el(doc, 'p', { class: 'jr-small', text: 'A careers adviser at school or Kids Helpline (1800 55 1800) can help too.' }),
+      el(doc, 'a', { class: 'jr-tel', attrs: { href: 'tel:1800551800' } }, 'Call Kids Helpline', el(doc, 'b', { text: '1800 55 1800' })),
+      el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'app-btn app-btn-line', attrs: { type: 'button' }, on: { click: () => actions.wrongAge() } }, 'I chose the wrong age'))));
+}
+
 function notYet(doc, actions) {
   return el(doc, 'div', { class: 'jr-page' },
     el(doc, 'div', { class: 'jr-card' },
@@ -15,8 +28,9 @@ function notYet(doc, actions) {
       el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'app-btn app-btn-line', attrs: { type: 'button' }, on: { click: () => actions.wrongAge() } }, 'I chose the wrong age'))));
 }
 
-export function drawWelcome(doc, journey, actions) {
-  if (tooYoung(journey)) return notYet(doc, actions);
+//   opts.guardianWay: there are accounts and they are signed out, so 17 and under is shown the way in
+export function drawWelcome(doc, journey, actions, opts = {}) {
+  if (tooYoung(journey)) return opts.guardianWay ? withGuardian(doc, actions) : notYet(doc, actions);
   let age = '';
   const name = el(doc, 'input', { class: 'jr-input', attrs: { id: 'jr-name', type: 'text', maxlength: LIMITS.name, placeholder: 'First name or nickname', autocomplete: 'given-name' } });
   const problem = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'alert' } });
