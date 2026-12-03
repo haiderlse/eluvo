@@ -23,6 +23,7 @@ import { createProfileRoutes } from "./profile/routes.mjs";
 import { createAdminRoutes } from "./profile/admin-routes.mjs";
 import { createFileRoutes } from "./profile/file-routes.mjs";
 import { createStoryRoutes } from "./profile/story-routes.mjs";
+import { createJourneyRoutes } from "./profile/journey-routes.mjs";
 import { createFileStore, parseFilesKey, detectSandbox } from "./profile/files.mjs";
 
 const MIN_SETUP_TOKEN = 24; // as auth/routes.mjs requires
@@ -50,7 +51,7 @@ export function wireAccounts({ env, ownerEmail: OWNER_EMAIL, dataDir: DATA_DIR, 
   }
   const ACCOUNT_LIMITS = accountLimits();
   // How many requests of each kind of the account routes one visitor may make in a window (the server's limit()).
-  const perWindow = { login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup, profile: 240, export: 10, upload: ACCOUNT_LIMITS.upload, files: ACCOUNT_LIMITS.files, admin: 600 };
+  const perWindow = { login: ACCOUNT_LIMITS.login, signup: ACCOUNT_LIMITS.signup, profile: 240, journey: 600, export: 10, upload: ACCOUNT_LIMITS.upload, files: ACCOUNT_LIMITS.files, admin: 600 };
 
   const OWNER_SETUP_TOKEN = env.OWNER_SETUP_TOKEN || ""; // never printed
   function openStore() {
@@ -159,6 +160,8 @@ export function wireAccounts({ env, ownerEmail: OWNER_EMAIL, dataDir: DATA_DIR, 
   // The page's story and free chat, kept for the signed-in person (profile/story-routes.mjs). A story brought in from
   // a browser is a session like any other: it goes to be summarised.
   const storyRoutes = createStoryRoutes({ store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, onEnded: (id) => summaryWorker.sessionEnded(id), extractionsPerDay: ACCOUNT_LIMITS.extractionsPerDay });
+  // The journey kept for the signed-in person, an area at a time (profile/journey-routes.mjs).
+  const journeyRoutes = createJourneyRoutes({ store, HttpError, readJson, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin });
   // A file's text is read into the profile on the summary worker's own line, with the uploader's own model.
   const fileRoutes = createFileRoutes({ store, files, summarizer, worker: summaryWorker, HttpError, readBody, send, limit, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin, ownerEmail: OWNER_EMAIL, extractionsPerDay: ACCOUNT_LIMITS.extractionsPerDay, sandbox: PDF_SANDBOX, reads: fileReads });
   // The owner's page (profile/admin-routes.mjs): the owner only, every look logged, every list paged.
@@ -190,6 +193,7 @@ export function wireAccounts({ env, ownerEmail: OWNER_EMAIL, dataDir: DATA_DIR, 
     if (await accounts.route(req, res, pathname)) return true;
     if (await profileRoutes.route(req, res, pathname)) return true;
     if (await storyRoutes.route(req, res, pathname)) return true;
+    if (await journeyRoutes.route(req, res, pathname)) return true;
     if (await adminRoutes.route(req, res, pathname, searchParams)) return true;
     if (await fileRoutes.route(req, res, pathname, searchParams)) return true;
     return false;

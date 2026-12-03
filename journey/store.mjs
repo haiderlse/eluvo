@@ -11,8 +11,11 @@ const BAD = KEY + '.bad';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStep = (n) => Number.isInteger(n) && n >= 0;
 
-function validArea(area, def) {
+// One area as it is kept: what this version of the app could have made, and nothing else. The server checks a save
+// with this same function (server/profile/journey-routes.mjs).
+export function validArea(area, def) {
   if (!isObject(area) || !isStep(area.step) || !Array.isArray(area.hist) || !area.hist.every(isStep) || !isObject(area.answers)) return false;
+  if (area.doneAt !== undefined && area.doneAt !== null && !(typeof area.doneAt === 'number' && Number.isFinite(area.doneAt) && area.doneAt >= 0)) return false;
   if (typeof area.started !== 'boolean' || typeof area.done !== 'boolean') return false;
   // the screen of a step it is on (journey/engine.mjs): absent, or a small whole number
   if (area.screen !== undefined && !(Number.isInteger(area.screen) && area.screen >= 0 && area.screen <= 99)) return false;

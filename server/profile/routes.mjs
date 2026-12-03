@@ -262,6 +262,7 @@ export function createProfileRoutes({
       stories: all.stories,
       sessions: all.sessions,
       files: all.files,
+      journey: all.journey, // your map: each area as you left it
       cleared: all.cleared, // what you cleared or removed, so that it is not filled in again: names and times, never the values
     };
     return send(res, 200, `${JSON.stringify(body, null, 2)}\n`, { 'content-disposition': 'attachment; filename="c-quest-data.json"' });

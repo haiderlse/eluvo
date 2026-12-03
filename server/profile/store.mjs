@@ -526,6 +526,25 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     sql('INSERT INTO deletions (at) VALUES (?)').run(iso());
   }
 
+  // ---------- The journey: one document per area, with a revision ----------
+
+  const toArea = (r) => ({ area: r.area, data: JSON.parse(r.data), rev: r.rev, updatedAt: r.updated_at });
+  function journeyOf(userId) {
+    return sql('SELECT * FROM journey_areas WHERE user_id = ? ORDER BY area').all(userId).map(toArea);
+  }
+  // Saved only on top of the revision it started from (0: none yet). Otherwise nothing changes, and the caller is
+  // handed what is there now (null when there is nothing).
+  function saveJourneyArea(userId, area, data, baseRev) {
+    return transaction(() => {
+      const had = sql('SELECT * FROM journey_areas WHERE user_id = ? AND area = ?').get(userId, area);
+      if ((had ? had.rev : 0) !== baseRev) return { ok: false, current: had ? toArea(had) : null };
+      const rev = baseRev + 1, at = iso();
+      if (had) sql('UPDATE journey_areas SET data = ?, rev = ?, updated_at = ? WHERE user_id = ? AND area = ?').run(JSON.stringify(data), rev, at, userId, area);
+      else sql('INSERT INTO journey_areas (user_id, area, data, rev, updated_at) VALUES (?, ?, ?, ?, ?)').run(userId, area, JSON.stringify(data), rev, at);
+      return { ok: true, rev, updatedAt: at };
+    });
+  }
+
   // ---------- The person's own controls ----------
 
   // Every row linked to the person. No password hash, no token hashes, no server file paths.
@@ -541,6 +560,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
       sessions: sessionsOf(userId).map((s) => ({ ...s, turns: turnsOf(s.id) })),
       files: filesOf(userId).map(({ id, kind, name, mime, size, createdAt }) => ({ id, kind, name, mime, size, createdAt })),
       cleared: sql('SELECT kind, name, at FROM suppressed WHERE user_id = ? ORDER BY at, rowid').all(userId).map((r) => ({ kind: r.kind, name: r.name, at: r.at })),
+      journey: journeyOf(userId),
     };
   }
   // One transaction: the user row goes and every linked row goes with it; a bare time is kept. The
@@ -565,6 +585,7 @@ export function createStore(db, { now = Date.now, uuid = crypto.randomUUID } = {
     addToken, tokenByHash, extendToken, deleteToken, deleteTokensOf,
     addFile, filesOf, fileById, deleteFile, claimExtraction, releaseExtraction,
     logAccess, accessLog, accessLogPage, countAccessLog, logDeletion,
+    journeyOf, saveJourneyArea,
     exportUser, deleteUser,
   };
 }

@@ -22,7 +22,7 @@ function fresh() {
 const count = (db, table, where = '', ...args) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} ${where}`).get(...args).n;
 const person = (store, email = 'sam@example.com') => store.createUser({ email, passwordHash: 'scrypt$fake', role: 'user' });
 
-const MIGRATIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; // every migration, in order
+const MIGRATIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; // every migration, in order
 
 test('openDb makes the file 0600 and the folder 0700, and migrates once', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cquest-db-'));
@@ -299,7 +299,7 @@ test('exportUser holds every row of that user and nothing of another user, and n
   seed(store, 'li@example.com');
   store.endSession(sessionId, 'ended');
   const out = store.exportUser(u.id);
-  assert.deepEqual(Object.keys(out), ['user', 'consents', 'fields', 'records', 'stories', 'sessions', 'files', 'cleared']);
+  assert.deepEqual(Object.keys(out), ['user', 'consents', 'fields', 'records', 'stories', 'sessions', 'files', 'cleared', 'journey']);
   assert.deepEqual(out.user, store.userById(u.id));
   assert.deepEqual(out.consents.map((c) => [c.kind, c.value, c.version]), [['terms', 'Yes', 'v1'], ['ai', 'Yes', null]]);
   assert.equal(out.fields.first_name.value, 'sam');
