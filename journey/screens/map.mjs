@@ -135,6 +135,36 @@ function yourWhy(doc, journey) {
     el(doc, 'p', { class: 'jr-why-line' }, el(doc, 'span', { class: 'jr-mark', text: sentence })));
 }
 
+// Saving to their account (journey/sync.mjs), for a signed-in person: a line saying where things stand, and, where
+// this device and their account each have a different copy of an area, both, for them to pick. Nothing is said to
+// someone signed out.
+//   opts.sync: { on, pending, offline, conflicts: [{ id, name, mine, theirs, when }], choose(id, 'mine' | 'theirs') }
+export function syncNote(doc, sync) {
+  if (!sync || !sync.on) return null;
+  // answers left on this phone by another account: nothing is sent or shown of them until this person says
+  if (sync.foreign) return el(doc, 'div', { class: 'jr-card jr-sync-pick' },
+    el(doc, 'h2', { class: 'app-h2', text: 'There were answers on this phone before you signed in.' }),
+    el(doc, 'p', { class: 'jr-fit', text: 'Are they yours? If they are, they will be saved to your account. If not, they are cleared from this phone and nothing of them is sent.' }),
+    el(doc, 'div', { class: 'jr-row' },
+      el(doc, 'button', { class: 'app-btn app-btn-line', attrs: { type: 'button' }, on: { click: () => sync.claim(true) } }, 'Yes, they’re mine'),
+      el(doc, 'button', { class: 'app-btn app-btn-line', attrs: { type: 'button' }, on: { click: () => sync.claim(false) } }, 'No, clear them')));
+  const picks = sync.conflicts.map((c) => el(doc, 'div', { class: 'jr-card jr-sync-pick' },
+    el(doc, 'h2', { class: 'app-h2', text: c.name + ' is different on another device.' }),
+    el(doc, 'p', { class: 'jr-small', text: 'Nothing has been changed. Which one do you want to keep? The other one is replaced.' }),
+    el(doc, 'p', { class: 'jr-fit', text: 'On this device: ' + c.mine }),
+    el(doc, 'p', { class: 'jr-fit', text: 'In your account: ' + c.theirs + (c.when ? ', saved ' + c.when : '') }),
+    el(doc, 'div', { class: 'jr-row' },
+      el(doc, 'button', { class: 'app-btn app-btn-line', attrs: { type: 'button' }, on: { click: () => sync.choose(c.id, 'mine') } }, 'Keep this device’s'),
+      el(doc, 'button', { class: 'app-btn app-btn-line', attrs: { type: 'button' }, on: { click: () => sync.choose(c.id, 'theirs') } }, 'Keep my account’s'))));
+  const refused = Array.isArray(sync.refused) ? sync.refused : [];
+  const line = sync.signedOut ? 'You’re signed out. Your answers are on this phone only.'
+    : refused.length ? refused.join(', ') + ' couldn’t be saved to your account. It is still on this phone.'
+      : sync.offline ? 'Not sent to your account yet. It will go when you’re back online.'
+        : sync.pending ? 'Saving to your account…' : 'Saved to your account.';
+  // the line is a status, so a change in it is read out; a card arriving is said through it too
+  return el(doc, 'div', { class: 'jr-stack' }, el(doc, 'p', { class: 'jr-small jr-sync-note', attrs: { role: 'status' }, text: picks.length ? 'Your map is different in your account. Choose below.' : line }), picks);
+}
+
 // opts.saving: false when the browser is not keeping the answers. opts.go(address): a tap on the picture.
 // opts.now: the time, for the goals check-in. opts.later(): put the check-in off. opts.seen(): they went to look.
 export function drawMap(doc, journey, opts = {}) {
@@ -148,6 +178,7 @@ export function drawMap(doc, journey, opts = {}) {
       el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'Hi ' + journey.profile.name + '. ' + greeting }),
       yourWhy(doc, journey),
       el(doc, 'p', { class: 'jr-lede', text: 'Each area lights up when you finish it. Changing an answer later is growth, not lost progress.' })),
+    el(doc, 'div', { class: 'jr-sync' }, syncNote(doc, opts.sync)),
     el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go), moments(doc, journey)),
     week || checkin(doc, journey, opts),   // one reminder at a time: the Roadmap's week takes the place of the goals check-in
     certificate(doc, journey),

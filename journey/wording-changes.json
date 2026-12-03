@@ -550,5 +550,13 @@
     "reason": "Her words are unchanged. A rung climbed is in the proof file as a Confidence moment (“Confidence moment: …”) in place of her “Climbed a rung: …”, because the proof file is worked out from the map’s moments.",
     "date": "2026-12-03",
     "agreedBy": "owner (said yes to both areas “including the parts the sample left out”, 2026-12-03, and “go” to these two); the author agreed 2026-12-03 (her fifth sign-off page)"
+  },
+  {
+    "id": "map.saved",
+    "was": "Nothing was said about an account on the map.",
+    "now": "For a signed-in person, a line on the map under its heading: “Saved to your account.”, “Saving to your account…”, “Not sent to your account yet. It will go when you’re back online.”, “You’re signed out. Your answers are on this phone only.” or “Purpose couldn’t be saved to your account. It is still on this phone.” When this device and their account each have a different copy of an area, a card: “Purpose is different on another device.” “Nothing has been changed. Which one do you want to keep? The other one is replaced.” “On this device: In progress, step 2 of 6, 3 answers” “In your account: Finished, saved 3 December 2026”, with “Keep this device’s” and “Keep my account’s”. When the phone holds answers from another account: “There were answers on this phone before you signed in.” “Are they yours? If they are, they will be saved to your account. If not, they are cleared from this phone and nothing of them is sent.”, with “Yes, they’re mine” and “No, clear them”. Signed out, nothing is said.",
+    "reason": "The server plan, part 1: a signed-in person’s journey is saved to their account and follows them between devices; where two devices disagree nothing is overwritten and the person picks. Seen only once accounts are turned on.",
+    "date": "2026-12-03",
+    "agreedBy": "owner (said yes to the server plan, 2026-12-03); the author has not seen it yet"
   }
 ]

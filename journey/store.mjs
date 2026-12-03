@@ -25,6 +25,25 @@ export function validArea(area, def) {
   return !def || (area.step < def.steps.length && area.hist.every((h) => h < def.steps.length));
 }
 
+// One area as it may be kept in an account: what validArea allows, and no more than the app itself would write. Text
+// no longer than its boxes take, no more answers than an area could hold, no key the app does not use, and not so big
+// that another device could not hold it. (What is already in a browser is read with validArea alone, so nothing a
+// person has is ever refused by their own device.)
+const AREA_KEYS = ['step', 'hist', 'started', 'done', 'doneAt', 'answers', 'screen'];
+const ANSWER_NAME = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/;
+const MOST_ANSWERS = 300, MOST_HIST = 400, MOST_STEP_AREA = 64000, MOST_SHEET = 900000;
+const short = (v, max) => typeof v !== 'string' || v.length <= max;
+const fitsBox = (v) => (Array.isArray(v) ? v.every((x) => short(x, LIMITS.text)) : isObject(v) ? Object.values(v).every((x) => (Array.isArray(x) ? x.every((y) => short(y, LIMITS.text)) : short(x, LIMITS.long))) : short(v, LIMITS.long));
+export function savable(area, def) {
+  if (!def || !validArea(area, def)) return false;
+  if (!Object.keys(area).every((k) => AREA_KEYS.includes(k)) || area.hist.length > MOST_HIST) return false;
+  if (typeof area.doneAt === 'number' && area.doneAt > 9e15) return false;
+  const size = JSON.stringify(area).length;
+  if (def.sheet) return size <= MOST_SHEET;   // its schema has already said what each field may hold
+  const names = Object.keys(area.answers);
+  return size <= MOST_STEP_AREA && names.length <= MOST_ANSWERS && names.every((k) => ANSWER_NAME.test(k)) && Object.values(area.answers).every(fitsBox);
+}
+
 // A saved journey this version can use, or null.
 function usable(value, defs) {
   if (!isObject(value) || value.v !== 1 || !isObject(value.profile) || !isObject(value.areas)) return null;
@@ -69,6 +88,15 @@ export function createStore({ storage, defs, now = Date.now }) {
       write();
       tell();
       return journey;
+    },
+    // One area replaced whole by a copy from their account (journey/sync.mjs): taken only if it is one this version
+    // could have made.
+    setArea(id, area) {
+      if (!defs || !Object.hasOwn(defs, id) || !savable(area, defs[id])) return false;
+      journey = { ...journey, areas: { ...journey.areas, [id]: JSON.parse(JSON.stringify(area)) } };
+      write();
+      tell();
+      return true;
     },
     subscribe(fn) {
       subscribers.add(fn);

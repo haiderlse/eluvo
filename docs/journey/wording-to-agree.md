@@ -1,6 +1,6 @@
 # Wording for her to agree
 
-Every line of Eluvo that is not in her trial word for word, or that changed from it: 69 in all, from
+Every line of Eluvo that is not in her trial word for word, or that changed from it: 70 in all, from
 `journey/wording-changes.json`. Each one shows what it was (nothing when the line is new), what it is now, and why.
 Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run it again when the record changes.
 
@@ -113,6 +113,17 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Now:** “Your why, in your words”
 - **Why:** The map shows their purpose sentence under its heading once they have one, in their words (Look C, chosen 2026-11-27).
 - **Agreed so far:** owner (sessions design approved 2026-11-26); the author agreed 2026-11-28 (her sign-off page), 2026-11-27
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### map.saved
+
+- **Was:** “Nothing was said about an account on the map.”
+- **Now:** “For a signed-in person, a line on the map under its heading: “Saved to your account.”, “Saving to your account…”, “Not sent to your account yet. It will go when you’re back online.”, “You’re signed out. Your answers are on this phone only.” or “Purpose couldn’t be saved to your account. It is still on this phone.” When this device and their account each have a different copy of an area, a card: “Purpose is different on another device.” “Nothing has been changed. Which one do you want to keep? The other one is replaced.” “On this device: In progress, step 2 of 6, 3 answers” “In your account: Finished, saved 3 December 2026”, with “Keep this device’s” and “Keep my account’s”. When the phone holds answers from another account: “There were answers on this phone before you signed in.” “Are they yours? If they are, they will be saved to your account. If not, they are cleared from this phone and nothing of them is sent.”, with “Yes, they’re mine” and “No, clear them”. Signed out, nothing is said.”
+- **Why:** The server plan, part 1: a signed-in person’s journey is saved to their account and follows them between devices; where two devices disagree nothing is overwritten and the person picks. Seen only once accounts are turned on.
+- **Agreed so far:** owner (said yes to the server plan, 2026-12-03); the author has not seen it yet, 2026-12-03
 
 - [ ] Agree
 - [ ] Change it to: ____________________

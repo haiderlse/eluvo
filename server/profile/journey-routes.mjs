@@ -3,10 +3,10 @@
 //   PUT /api/journey/:area    { rev, data }: save on top of revision `rev` (0 when there is none yet) -> { rev, updatedAt }
 //                             409 { error: 'conflict', current }: it started from an older copy (another device saved
 //                             since). Nothing is changed; `current` is what is there now, for the person to choose.
-// A save is checked with the app's own rule for an area (journey/store.mjs validArea, against the area's definition),
-// so nothing is kept that the app could not have made. Every query is for the signed-in person's own id. Nothing here
+// A save is checked with the app's own rule for what an account may keep (journey/store.mjs savable, against the
+// area's definition): no key the app does not use, text no longer than its boxes take, and a size an area could reach. Every query is for the signed-in person's own id. Nothing here
 // logs what was saved.
-import { validArea } from '../../journey/store.mjs';
+import { savable } from '../../journey/store.mjs';
 import { DEFS } from '../../journey/areas.mjs';
 
 const BODY_LIMIT = 900_000;   // the Roadmap with a hundred jobs, each with a pasted ad, as JSON
@@ -20,7 +20,7 @@ export function createJourneyRoutes({ store, HttpError, readJson, send, limit, r
   async function save(req, user, area) {
     const body = await readJson(req, BODY_LIMIT);
     if (!isObject(body) || !Number.isInteger(body.rev) || body.rev < 0) throw new HttpError(400, 'bad_request', 'That could not be saved.');
-    if (!validArea(body.data, DEFS[area])) throw new HttpError(400, 'bad_area', 'That could not be saved.');
+    if (!savable(body.data, DEFS[area])) throw new HttpError(400, 'bad_area', 'That could not be saved.');
     const done = store.saveJourneyArea(user.id, area, body.data, body.rev);
     return done.ok ? { status: 200, body: { rev: done.rev, updatedAt: done.updatedAt } } : { status: 409, body: { error: 'conflict', current: done.current && { data: done.current.data, rev: done.current.rev, updatedAt: done.current.updatedAt } } };
   }

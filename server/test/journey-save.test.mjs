@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { startServer, api, goodSignup, cookieOf } from './helpers/spawn-server.mjs';
 import { validArea } from '../../journey/store.mjs';
 import { DEFS } from '../../journey/areas.mjs';
+import path from 'node:path';
+import { openDb } from '../profile/db.mjs';
 
 const cleanups = [];
 after(async () => { for (const fn of cleanups.reverse()) await fn(); });
@@ -77,11 +79,13 @@ test('nothing is kept that the app could not have made, or for an area it does n
   assert.equal((await put('pp', { rev: 0, data: PP }, { origin: 'https://elsewhere.example' })).status, 403);
   assert.equal((await call('/api/journey/pp', { cookie: sam, method: 'POST', body: {} })).status, 405);
   assert.deepEqual((await call('/api/journey', { cookie: sam })).json, { areas: {} });
+  assert.equal((await put('pp', { rev: 0, data: { ...PP, junk: 'x'.repeat(1000) } })).status, 400, 'no key the app does not use');
+  assert.equal((await put('pp', { rev: 0, data: { ...PP, answers: { know: 'x'.repeat(5000) } } })).status, 400, 'text no longer than its box');
   assert.equal((await put('rm', { rev: 0, data: RM })).status, 200);
 });
 
 test('the journey is in the person’s download, and goes with their deletion', async () => {
-  const { join, call } = await server();
+  const { join, call, s: s2 } = await server();
   const sam = await join('sam@example.com');
   await call('/api/journey/pp', { cookie: sam, method: 'PUT', body: { rev: 0, data: PP } });
   const all = await call('/api/export', { cookie: sam, method: 'POST', body: {} });
@@ -89,6 +93,10 @@ test('the journey is in the person’s download, and goes with their deletion', 
   assert.deepEqual(all.json.journey.map((a) => [a.area, a.rev, a.data]), [['pp', 1, PP]]);
   const gone = await call('/api/account/delete', { cookie: sam, method: 'POST', body: { confirm: 'DELETE', password: goodSignup().password } });
   assert.ok([200, 204].includes(gone.status), gone.text);
+  // nothing of theirs is left in the table (not only: a new account sees none)
+  const db = openDb(path.join(s2.dataDir, 'cquest.db'));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM journey_areas').get().n, 0);
+  db.close();
   const back = await join('sam@example.com');
   assert.deepEqual((await call('/api/journey', { cookie: back })).json, { areas: {} });
 });

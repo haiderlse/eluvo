@@ -530,3 +530,7 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-rm-proofs{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .jr-rm-proof{padding:12px 14px;border:2px solid var(--app-lilac);border-radius:14px;background:#fff;overflow-wrap:anywhere}
 .jr-rm-top:focus{outline:none}
+/* ---------- the server plan, part 1: saving to an account ---------- */
+.jr-sync-pick{border:2px solid var(--app-plum)}
+.jr-sync-note{margin:0}
+.jr-sync:empty{display:none}

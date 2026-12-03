@@ -14,7 +14,7 @@
 //   env.saveImage(sentence) -> Promise<boolean>   the purpose card as a picture in their downloads (optional)
 //   env.audio(src) / env.frame(fn) -> stop()   a sound not yet fetched, and fn on every animation frame: a clip (optional)
 // An area with sessions (Purpose) is drawn screen by screen by the session player; the others by the step screen.
-import { el, fill, firstTag } from './dom.mjs';
+import { el, fill, firstTag, holds } from './dom.mjs';
 import { areaOf, viewStep, tooYoung, contextOf, statusOf, screenAt } from './engine.mjs';
 import { AREAS, DEFS, allLit } from './areas.mjs';
 import { createStore } from './store.mjs';
@@ -24,13 +24,15 @@ import { drawWelcome } from './screens/welcome.mjs';
 import { drawStep } from './screens/step.mjs';
 import { drawSession } from './screens/session.mjs';
 import { drawEarned } from './screens/earned.mjs';
-import { drawMap, UNSAVED } from './screens/map.mjs';
+import { drawMap, syncNote, UNSAVED } from './screens/map.mjs';
 import { drawDone } from './screens/done.mjs';
 import { drawSupport, kimState, soundsStuck, soundsHeavy } from './screens/support.mjs';
 import { drawCertificate } from './screens/certificate.mjs';
 import { drawHub } from './roadmap/all.mjs';
 import { SETTLE_MS } from './screens/sync.mjs';
-import { daysOn, dayKey } from './dates.mjs';
+import { daysOn, dayKey, longDate } from './dates.mjs';
+import { createSync } from './sync.mjs';
+import { AGES } from './engine.mjs';
 import { momentsOf, proofOf } from './proof.mjs';
 
 const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate' };
@@ -252,7 +254,49 @@ export function createPage(env) {
   }
 
   // What the map needs besides the journey: the time, for the goals check-in, and what "Later" does (a week on).
-  const mapOpts = () => ({ saving: store.saving(), go, now: env.now(),
+  // Saving to their account, once the server says someone is signed in (journey/sync.mjs). Until then, and for anyone
+  // signed out, the journey is on this device only and nothing is said about an account.
+  let sync = null, account = null;
+  // how far a copy of an area has got, so two copies can be told apart: finished or the step it is on, and how much is in it
+  const standing = (def, area) => {
+    const n = Object.keys(area.answers || {}).length, much = n + (n === 1 ? ' answer' : ' answers');
+    const more = def.summary ? def.summary(area.answers, area.done) : '';
+    if (area.done) return 'Finished' + (more ? ' (' + more + ')' : '');
+    return def.sheet ? 'In progress' + (more ? ' (' + more + ')' : '') : 'In progress, step ' + (area.step + 1) + ' of ' + def.steps.length + ', ' + much;
+  };
+  const syncView = () => {
+    if (!sync) return null;
+    const s = sync.status();
+    return { on: s.on, pending: s.pending, offline: s.offline, signedOut: s.signedOut, foreign: s.foreign, refused: s.refused.map((id) => DEFS[id].title),
+      choose: (id, which) => sync.choose(id, which), claim: (mine) => sync.claim(mine),
+      conflicts: s.conflicts.map((id) => { const c = sync.conflict(id); return { id, name: DEFS[id].title, mine: standing(DEFS[id], c.mine), theirs: standing(DEFS[id], c.theirs.data), when: longDate(Date.parse(c.theirs.updatedAt)) }; }) };
+  };
+  // not asked their name and age again: the account's are used, where this device has none of its own
+  const nameFromAccount = () => {
+    const name = account && typeof account.firstName === 'string' ? account.firstName.trim() : '';
+    if (!store.get().profile.name && name && AGES.includes(account.ageBand)) store.dispatch({ type: 'profile', name, age: account.ageBand });
+  };
+  // What saving has to say changed: only its own line and cards are drawn again. The map does not move, and focus
+  // stays where it is, unless the card that held it has gone (then it goes to the map's heading).
+  function syncChanged() {
+    nameFromAccount();   // after answers that were not theirs are cleared, the name is theirs again
+    if (!shown || shown.key !== 'home') return;
+    const holder = (function find(node) { if (!node || typeof node.tagName !== 'string') return null; if (String(node.className || '').split(' ').includes('jr-sync')) return node; for (const kid of Array.from(node.childNodes || [])) { const hit = find(kid); if (hit) return hit; } return null; }(main));
+    if (!holder) return;
+    const held = holds(holder, doc.activeElement);
+    fill(doc, holder, syncNote(doc, syncView()));
+    if (held && !holds(holder, doc.activeElement)) { const h = firstTag(main, 'h1'); if (h) h.focus(); }
+  }
+  function startSync(me) {
+    if (sync || !me || !me.user || typeof me.user.id !== 'string' || typeof env.sendJson !== 'function') return;
+    account = me.user;
+    sync = createSync({ store, storage: env.storage, defs: DEFS, later: env.later || ((fn, ms) => setTimeout(fn, ms)), onChange: syncChanged,
+      api: { get: () => env.fetchJson('/api/journey').then((got) => { if (!got || !got.areas) throw new Error('unreachable'); return got; }), put: (id, body) => env.sendJson('PUT', '/api/journey/' + id, body).then((out) => { if (!out) throw new Error('unreachable'); return out; }) } });
+    nameFromAccount();
+    sync.start(me.user.id).then(() => { if (shown && shown.key === 'home') render(); });
+  }
+
+  const mapOpts = () => ({ saving: store.saving(), go, now: env.now(), sync: syncView(),
     later: () => store.dispatch({ type: 'answer', area: 'gl', key: 'checkinAt', value: daysOn(env.now(), 7) }),
     seen: () => moving(() => store.dispatch({ type: 'answer', area: 'gl', key: 'checkinAt', value: null })) });
 
@@ -311,11 +355,14 @@ export function createPage(env) {
   // (Who is signed in is asked only where there are accounts: without them the server has no such address.)
   env.fetchJson('/api/health')
     .then((health) => (health && health.accounts ? env.fetchJson('/api/me').then((me) => [health, me]) : [health, null]))
-    .then(([health, me]) => { kim = kimState(health, Boolean(me)); if (shown && shown.key === 'support') render(); })
+    .then(([health, me]) => { kim = kimState(health, Boolean(me)); startSync(me); if (shown && shown.key === 'support') render(); })
     .catch(() => {});
 
   // The storage may have changed behind the page (cleared on More, another tab): read it again and draw.
   const reload = () => { store.reload(); render(); };
 
-  return { render, reload, store, areas: AREAS };
+  // the connection is back: what is waiting for their account is tried again
+  const online = () => (sync ? sync.retry() : Promise.resolve());
+
+  return { render, reload, online, store, areas: AREAS };
 }

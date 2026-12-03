@@ -102,8 +102,14 @@ const page = createPage({
   frame: (fn) => { let id = win.requestAnimationFrame(function again() { fn(); id = win.requestAnimationFrame(again); }); return () => win.cancelAnimationFrame(id); },
   fetchJson: (path) => (base === null ? Promise.resolve(null)
     : win.fetch(base + path, { cache: 'no-store', credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
+  // a change sent to the server as JSON, with their sign-in: what it answered, or null when it could not be reached
+  sendJson: (method, path, body) => (base === null ? Promise.resolve(null)
+    : win.fetch(base + path, { method, cache: 'no-store', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      .then((r) => r.json().catch(() => null).then((json) => ({ status: r.status, json }))).catch(() => null)),
+  later: (fn, ms) => win.setTimeout(fn, ms),
   now: () => Date.now(),
 });
+win.addEventListener('online', () => page.online());
 win.addEventListener('hashchange', () => page.render());
 // Answers cleared on the More page, or changed in another tab: a page brought back by Back must not show or re-save the old ones.
 win.addEventListener('pageshow', (e) => { if (e.persisted) page.reload(); });
