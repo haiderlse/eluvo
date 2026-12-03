@@ -9,7 +9,7 @@
 // its line, there are no captions, and the screen shows her lines as text with no clip.
 const WORDY = /[\p{L}\p{N}]/u;
 const EDGES = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su;
-const SOON = 0.15;        // their words show this long after the voice stops
+export const SOON = 0.15;        // their words show this long after the voice stops
 const LONG_PAUSE = 1;     // a pause with nothing of theirs to show is passed over when it is longer than this
 
 // The lines a Watch screen reads, in order: her lines, then her labels and notes on that screen.
@@ -34,20 +34,23 @@ function ownWords(words, part, pauseEnd) {
     return { spans, skip: !part.then && pauseEnd - end > LONG_PAUSE ? [end + 0.25, pauseEnd - SOON] : null };
   }
   spans.push(...[open && { text: open, at: [end, end], theirs: false }, { text: core, at: [soon, pauseEnd], theirs: true }, close && { text: close, at: [soon, soon], theirs: false }].filter(Boolean));
-  return { spans, skip: null };
+  // what a voice would say in this pause: her words that lead in, then theirs (the server plan, part 4)
+  return { spans, skip: null, say: { at: soon, until: pauseEnd, text: (part.then ? part.then + ' ' : '') + core } };
 }
 
 const NUMBER = /^\s*(\d+\.)?\s*$/;   // all that may stand before a sentence unsaid: a list's number
 const wordy = (ch) => typeof ch === 'string' && WORDY.test(ch);
 
-// captionsOf(clip, texts) -> null | { seconds, beats: [{ at: [start, end], spans: [{ text, at, theirs }] }], skips }
+// captionsOf(clip, texts) -> null | { seconds, beats: [{ at: [start, end], spans: [{ text, at, theirs }] }], skips, says }
 //   texts: the lines on screen, in order (watchTexts). A beat is one sentence; it lasts until the next begins.
 //   skips: [[from, to]] stretches of silence to pass over (a pause kept for words this person does not have).
+//   says: [{ at, until, text }] the person's own words a voice may say in the pause kept for them (from `at`; the
+//         clip goes on at `until`).
 // The fit is exact. Every line has a sentence said; each sentence is found whole, as whole words, in the order said;
 // and no word is on screen unsaid, but a number before a sentence and the words an `own` part pauses for.
 export function captionsOf(clip, texts) {
   if (!clip || !Array.isArray(clip.parts) || !clip.parts.length || !Array.isArray(texts)) return null;
-  const cursor = new Map(), lastOn = new Map(), beats = [], skips = [];
+  const cursor = new Map(), lastOn = new Map(), beats = [], skips = [], says = [];
   const startOf = (i) => (i < clip.parts.length ? clip.parts[i].times[0][0] : clip.seconds);
   // the words on a line after part `from`, up to position `to`: theirs when that part pauses for them, else none may be there
   const tail = (line, to, from) => {
@@ -57,6 +60,7 @@ export function captionsOf(clip, texts) {
     if (!made) return false;
     beats[from].spans.push(...made.spans);
     if (made.skip) skips.push(made.skip);
+    if (made.say) says.push(made.say);
     return true;
   };
   for (let i = 0; i < clip.parts.length; i += 1) {
@@ -75,5 +79,5 @@ export function captionsOf(clip, texts) {
   }
   if (!texts.every((line, n) => lastOn.has(n))) return null;
   for (const [line, i] of lastOn) if (!tail(line, texts[line].length, i)) return null;
-  return { seconds: clip.seconds, beats, skips };
+  return { seconds: clip.seconds, beats, skips, says: says.sort((a, b) => a.at - b.at) };
 }

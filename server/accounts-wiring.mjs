@@ -241,7 +241,7 @@ export function wireAccounts({ env, ownerEmail: OWNER_EMAIL, dataDir: DATA_DIR, 
   return {
     perWindow,
     userOf: accounts.userOf, requireUser: accounts.requireUser, requireOrigin: accounts.requireOrigin,
-    mayTalk, brainForUser, route, liveDeps, voice: voiceRoutes.on,
+    mayTalk, brainForUser, route, liveDeps, voice: () => voiceRoutes.on(),
     setLiveSockets: (sockets) => { liveSockets = sockets; },
     publicHosts: PUBLIC_HOSTS, linkedin: Boolean(LINKEDIN), pdfSandbox: PDF_SANDBOX, ownerAccountLine,
     // What a stop or a crash left behind: open calls are ended, and every session still waiting gets its summary.

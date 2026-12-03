@@ -106,6 +106,12 @@ const page = createPage({
   sendJson: (method, path, body) => (base === null ? Promise.resolve(null)
     : win.fetch(base + path, { method, cache: 'no-store', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       .then((r) => r.json().catch(() => null).then((json) => ({ status: r.status, json }))).catch(() => null)),
+  // the server's voice, asked to get ready (it takes a few seconds to start); nothing of the person's is sent
+  sayReady: () => { if (base !== null) win.fetch(base + '/api/say/ready', { method: 'POST', cache: 'no-store', credentials: 'include' }).catch(() => {}); },
+  // a short line said by the server in the clips' voice: the sound, as an address this page can play (or null)
+  sayUrl: (text) => (base === null ? Promise.resolve(null)
+    : win.fetch(base + '/api/say', { method: 'POST', cache: 'no-store', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })
+      .then((r) => (r.ok ? r.blob() : null)).then((sound) => (sound ? win.URL.createObjectURL(sound) : null)).catch(() => null)),
   later: (fn, ms) => win.setTimeout(fn, ms),
   now: () => Date.now(),
 });

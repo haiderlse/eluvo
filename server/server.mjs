@@ -544,7 +544,7 @@ const server = http.createServer(async (req, res) => {
       // in the background, so this answer never waits for it.
       hearingWatch?.kick();
       const hearing = hearingWatch ? hearingWatch.state().ok !== false : undefined;
-      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, hearing, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, liveWhy, avatars, accounts: ACCOUNTS, linkedin: accounts?.linkedin ?? false, guide: guideFor(req), say: Boolean(accounts?.voice && accounts.userOf(req)) });
+      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, hearing, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, liveWhy, avatars, accounts: ACCOUNTS, linkedin: accounts?.linkedin ?? false, guide: guideFor(req), say: Boolean(accounts?.voice() && accounts.userOf(req)) });
     }
     // The account routes (sign-up, sign-in, /api/me, the legal texts, profiles, stories, files, the owner's page) answer for themselves.
     if (accounts && (await accounts.route(req, res, pathname, searchParams))) return;

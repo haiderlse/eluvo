@@ -1,6 +1,6 @@
 """Says short lines in the clips' voice (the server plan, part 4). Started by server/voice/speaker.mjs and kept running.
 
-Usage: python -I say.py <voice> <speed>
+Usage: python say.py <voice> <speed>   (server/voice/speaker.mjs runs it with the voice folder's own Python)
 In, one line of JSON at a time:  {"id": 1, "text": "To help customers in a busy cafe."}
 Out: {"ready": true} once the voice is loaded; then for each line {"id": 1, "bytes": N} followed by N bytes of WAV
 (mono, 24 kHz, 16 bit), or {"id": 1, "error": "failed"}.
@@ -19,8 +19,11 @@ SPEED = float(sys.argv[2]) if len(sys.argv) > 2 else 0.9
 SR = 24000
 MOST_SECONDS = 40
 
-out = sys.stdout.buffer
-sys.stdout = sys.stderr  # nothing a library prints may land among the answers
+# Nothing a library prints may land among the answers: the answers get a pipe of their own (a copy of the one we were
+# given), and what was "standard output" for everything else, C libraries included, is pointed at standard error.
+out = os.fdopen(os.dup(1), 'wb')
+os.dup2(2, 1)
+sys.stdout = sys.stderr
 
 if os.path.exists('esd'):
     import espeakng_loader  # noqa: E402

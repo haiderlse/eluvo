@@ -663,5 +663,7 @@ test('the map page allows only this site’s own scripts, styles, fonts and requ
   for (const k of ['default-src', 'script-src', 'style-src', 'font-src', 'connect-src']) assert.deepEqual(policy[k], ["'self'"], k);
   assert.deepEqual(policy['object-src'], ["'none'"]);
   assert.deepEqual(policy['base-uri'], ["'none'"]);
+  // sound: the clips (this site's files) and a sentence the server has just spoken, held by the page (the server plan, part 4)
+  assert.deepEqual(policy['media-src'], ["'self'", 'blob:']);
   assert.ok(!/unsafe-inline|unsafe-eval/.test(meta[1]), 'nothing inline, nothing evaluated');
 });

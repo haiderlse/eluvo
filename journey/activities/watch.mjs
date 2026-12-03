@@ -6,15 +6,18 @@
 // Without a clip (the screen names none, the phone cannot play one, or her lines no longer fit the recording), the
 // guide's words are her lines as text, as before.
 //   io.hooks.audio(src) -> the page's Audio · io.hooks.frame(fn) -> stop(): fn on every animation frame
+//   io.hooks.say(text) -> Promise<a sound's address | null>: the clip's voice saying the person's own words (optional)
+//   io.hooks.sayReady(): get that voice ready, with no words sent (optional)
 //   io.hooks.clips: the table of clips (the app's own when not given) · io.hooks.hush(): stop any reading aloud
 import { el, fill } from '../dom.mjs';
 import { blockSyncer } from '../screens/sync.mjs';
-import { captionsOf, watchTexts } from '../clip.mjs';
+import { captionsOf, watchTexts, SOON } from '../clip.mjs';
 import { CLIPS } from '../clips/data.mjs';
 import { drawArt } from './art.mjs';
 
 const ART_OF = { pp: { art: 'compass', centre: '' }, vl: { art: 'cards' } };
 const CLOSES = /^[”’.,;:!?)]/, OPENS = /[“‘(]$/;
+const QUIET = 'journey/clips/quiet.mp3';   // a moment of silence (see voiceEl)
 export const NO_SOUND = 'The sound couldn’t be played. Here are the words.';
 
 function drawStage(doc, view, captions, clip, io, onFail) {
@@ -25,7 +28,65 @@ function drawStage(doc, view, captions, clip, io, onFail) {
     art ? art.node : null, words,
     el(doc, 'div', { class: 'jr-clip-bar' }, play, el(doc, 'span', { class: 'jr-clip-length', text: Math.round(captions.seconds) + ' seconds' })));
   let caps = captions, audio = null, stop = null, state = 'idle', beat = -1, spans = [];
-
+  // Their own words, said in the pause kept for them (the server plan, part 4). Nothing of theirs is sent until they
+  // press Play: opening the screen only gets the server's voice ready (hooks.sayReady, with no words).
+  //   voices: the words -> the sound asked of the server for them ({ url: undefined while it is coming, null when
+  //           there is none; tries }).
+  //   voiceEl: the one sound their words are played through. A phone plays a sound only if a tap started it once,
+  //           so it is started on a moment of silence inside the tap on Play; after that it may play when a pause comes.
+  //   saying: the pause being spoken now, while the clip waits. said: the pauses already spoken in this play-through.
+  const voices = new Map(), said = new Set();
+  let voiceEl = null, saying = null;
+  const MOST_TRIES = 3, MOST_SAY_MS = 45000;
+  const now = io.now || Date.now;
+  const speaks = () => Boolean(io.hooks.say) && caps.says.length > 0;
+  function makeReady() { if (speaks() && io.hooks.sayReady) io.hooks.sayReady(); }
+  function askVoices() {
+    if (!speaks()) return;
+    for (const s of caps.says) {
+      const had = voices.get(s.text);
+      if (had && (had.url !== null || had.tries >= MOST_TRIES)) continue;
+      const v = had || { url: undefined, tries: 0 };
+      v.url = undefined;
+      v.tries += 1;
+      voices.set(s.text, v);
+      let asking;
+      try { asking = Promise.resolve(io.hooks.say(s.text)); } catch (e) { asking = Promise.resolve(null); }
+      asking.then((url) => { v.url = typeof url === 'string' && url ? url : null; }, () => { v.url = null; });
+    }
+  }
+  function unlock() {
+    if (voiceEl || !speaks()) return;
+    voiceEl = io.hooks.audio(QUIET);
+    voiceEl.addEventListener('ended', () => { if (saying) goOn(); });
+    voiceEl.addEventListener('error', () => { if (saying) unsaid(); });
+    const started = voiceEl.play();
+    if (started && typeof started.catch === 'function') started.catch(() => {});
+  }
+  // A start cut short by Pause (AbortError) is a pause: their words are still to be said. Any other refusal (a phone
+  // that will not let the sound start) leaves the pause as it was before there was a voice: silent.
+  const voicePlay = () => { const started = voiceEl.play(); if (started && typeof started.catch === 'function') started.catch((e) => { if (saying && !(e && e.name === 'AbortError')) unsaid(); }); };
+  // The clip waits; their words are said; then it goes on from the end of the pause.
+  function sayNow(s) {
+    said.add(s.at);
+    saying = { s, since: now() };
+    audio.pause();
+    voiceEl.src = voices.get(s.text).url;
+    try { voiceEl.currentTime = 0; } catch (e) { /* not loaded yet */ }
+    voicePlay();
+  }
+  // Their words have been said: the clip goes on from the end of the pause (at once, or on Play if it is paused).
+  function goOn() {
+    const { s } = saying;
+    saying = null;
+    audio.currentTime = Math.max(audio.currentTime, s.until - SOON);
+    if (state === 'playing') start();
+  }
+  // Their words could not be said: the clip goes on from where it stopped, through the pause, in silence.
+  function unsaid() {
+    saying = null;
+    if (state === 'playing') start();
+  }
   function show(n) {
     beat = n;
     spans = caps.beats[n].spans.map((s) => ({ ...s, node: el(doc, 'span', { text: s.text }) }));
@@ -44,6 +105,14 @@ function drawStage(doc, view, captions, clip, io, onFail) {
     if (own) node.setAttribute('data-own', '1'); else node.removeAttribute('data-own');
   }
   function tick() {
+    if (saying) {
+      // a sound that neither ends nor fails does not hold the clip for ever
+      if (now() - saying.since > MOST_SAY_MS) { voiceEl.pause(); goOn(); }
+      light(audio.currentTime);
+      return;
+    }
+    const due = voiceEl && caps.says.find((s) => !said.has(s.at) && audio.currentTime >= s.at && audio.currentTime < s.until - 2 * SOON && voices.get(s.text) && voices.get(s.text).url);
+    if (due) { sayNow(due); light(audio.currentTime); return; }
     const skip = caps.skips.find(([from, to]) => audio.currentTime >= from && audio.currentTime < to);
     if (skip) audio.currentTime = skip[1];
     const t = audio.currentTime;
@@ -58,8 +127,8 @@ function drawStage(doc, view, captions, clip, io, onFail) {
     node.setAttribute('data-state', state);
     if (state === 'playing') { if (!stop) stop = io.hooks.frame(tick); } else if (stop) { stop(); stop = null; }
   }
-  function pause() { if (audio && state === 'playing') { audio.pause(); set('paused'); } }
-  function failed() { if (stop) { stop(); stop = null; } state = 'failed'; const had = doc.activeElement === play; node.hidden = true; onFail(had); }
+  function pause() { if (audio && state === 'playing') { (saying ? voiceEl : audio).pause(); set('paused'); } }
+  function failed() { if (saying) { voiceEl.pause(); saying = null; } if (stop) { stop(); stop = null; } state = 'failed'; const had = doc.activeElement === play; node.hidden = true; onFail(had); }
   function toggle() {
     if (state === 'playing') { pause(); return; }
     if (!audio) {
@@ -67,9 +136,16 @@ function drawStage(doc, view, captions, clip, io, onFail) {
       audio.addEventListener('ended', () => { if (state === 'playing') set('ended'); });
       audio.addEventListener('error', failed);
     }
-    if (state === 'ended') audio.currentTime = 0;
+    if (state === 'ended') { audio.currentTime = 0; said.clear(); saying = null; }
     if (io.hooks.hush) io.hooks.hush();
     set('playing');
+    askVoices();   // their words, now that they have asked to hear it; one that did not come is asked for again
+    unlock();
+    // paused while their words were being said: those go on, not the clip under them
+    if (saying) { saying.since = now(); voicePlay(); return; }
+    start();
+  }
+  function start() {
     const started = audio.play();
     // a play cut short by Pause before the sound had loaded (AbortError) is a pause; any other refusal is a failure
     if (started && typeof started.catch === 'function') started.catch((e) => { if (e && e.name === 'AbortError') { if (state === 'playing') set('paused'); } else failed(); });
@@ -77,7 +153,8 @@ function drawStage(doc, view, captions, clip, io, onFail) {
   show(0);
   light(-1);
   set('idle');
-  return { node, pause, update(next, nextCaptions) { caps = nextCaptions; if (art && next.look && next.look.art) art.update(next.look); if (state === 'idle') { show(0); light(-1); } } };
+  makeReady();
+  return { node, pause, update(next, nextCaptions) { caps = nextCaptions; makeReady(); if (art && next.look && next.look.art) art.update(next.look); if (state === 'idle') { show(0); light(-1); } } };
 }
 
 export function drawWatch(doc, first, io) {

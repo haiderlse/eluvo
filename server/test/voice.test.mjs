@@ -77,6 +77,84 @@ test('the speaker: someone who left before their turn is not spoken for', async 
   assert.ok(!s.log().includes('say second'));
 });
 
+// Found by the security review of the commit that added this (2026-12-04): someone who left while their words were
+// being said freed the voice at once, though the worker was still busy with them; and their place was free to take.
+test('the speaker: someone who leaves while their words are being said is told at once, but the voice is theirs until the worker is done', async () => {
+  const s = speaker('slow');
+  const gone = new AbortController(), done = [];
+  const first = s.say('first', { signal: gone.signal, onDone: () => done.push('first') });
+  await new Promise((r) => setTimeout(r, 120));   // the worker has it
+  gone.abort();
+  const error = await first.then(() => null, (e) => e);
+  assert.deepEqual([error.code, error.started], ['aborted', true]);
+  assert.deepEqual(done, [], 'their place is not given up yet');
+  const second = s.say('second', { onDone: () => done.push('second') });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(!s.log().includes('say second'), 'the next waits for the worker');
+  assert.equal((await second).toString(), 'RIFF:second');
+  assert.deepEqual(done, ['first', 'second']);
+});
+
+test('the speaker: an error says whether the worker was ever given the words', async () => {
+  const started = (promise) => promise.then(() => null, (e) => [e.code, e.started]);
+  const s = speaker('slow', { queue: 1 });
+  const before = new AbortController(), done = [];
+  const a = s.say('a'), b = s.say('b', { signal: before.signal, onDone: () => done.push('b') }), c = s.say('c', { onDone: () => done.push('c') });
+  before.abort();
+  assert.deepEqual(await started(c), ['busy', false]);
+  assert.deepEqual(await started(b), ['aborted', false]);
+  assert.deepEqual(done.sort(), ['b', 'c'], 'told at once: they were never in the worker');
+  await a;
+  assert.deepEqual(await started(speaker('error').say('x')), ['voice_failed', true]);
+  assert.deepEqual(await started(speaker('hang', { timeoutMs: 100 }).say('x')), ['voice_timeout', true]);
+  assert.deepEqual(await started(speaker('never-ready', { startMs: 100 }).say('x')), ['voice_timeout', false]);
+});
+
+test('the speaker: asked to get ready, it starts the worker with no words; the first words then find it started; unused, it stops', async () => {
+  const s = speaker('', { idleMs: 150 });
+  s.warm();
+  s.warm();
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(s.log(), ['start bf_emma 0.9']);
+  assert.equal((await s.say('one')).toString(), 'RIFF:one');
+  assert.deepEqual(s.log(), ['start bf_emma 0.9', 'say one']);
+  await new Promise((r) => setTimeout(r, 300));
+  s.warm();
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(s.log().filter((l) => l.startsWith('start')).length, 2, 'it had stopped, and was started again');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal((await s.say('two')).toString(), 'RIFF:two');
+  assert.equal(s.log().filter((l) => l.startsWith('start')).length, 3, 'made ready and never used, it stopped by itself');
+  assert.doesNotThrow(() => createSpeaker({ python: '/nonexistent/python', script: FAKE }).warm());
+});
+
+// Found in review (2026-12-04).
+test('the speaker: a line of the worker’s own among the answers is passed over; a run of output with no end is a failure at once, not after the wait', async () => {
+  assert.equal((await speaker('noise').say('one')).toString(), 'RIFF:one');
+  const flood = speaker('flood', { timeoutMs: 5000 });
+  const began = Date.now();
+  const error = await flood.say('one').then(() => null, (e) => e);
+  assert.deepEqual([error.code, error.started], ['voice_failed', true]);
+  assert.ok(Date.now() - began < 2000, 'told at once');
+});
+
+test('the speaker: a worker that cannot be started is not started over and over: after three tries it is left alone for a while, and says so', async () => {
+  const s = speaker('never-ready', { startMs: 80, restMs: 400 });
+  assert.equal(s.ok(), true);
+  for (let i = 0; i < 3; i += 1) assert.equal(await code(s.say('x')), 'voice_timeout');
+  assert.equal(s.ok(), false);
+  const error = await s.say('x').then(() => null, (e) => e);
+  assert.deepEqual([error.code, error.started], ['voice_failed', false]);
+  s.warm();
+  assert.equal(s.log().filter((l) => l.startsWith('start')).length, 3, 'not started again, by words or by a warm-up');
+  await new Promise((r) => setTimeout(r, 450));
+  assert.equal(s.ok(), true, 'after the rest it may be tried again');
+  // one that starts and answers is never counted against
+  const good = speaker();
+  for (let i = 0; i < 5; i += 1) await good.say('x');
+  assert.equal(good.ok(), true);
+});
+
 // ---------- the route ----------
 async function server(env = {}) {
   const log = path.join(tmp(), 'log');
@@ -103,6 +181,19 @@ test('a signed-in person gets their sentence as sound; signed out, or from anoth
   assert.match(log(), /^start bf_emma 0\.9\n/, 'the clips’ voice and speed');
   // what was said is nowhere in what the server printed
   assert.ok(!(s.output() + s.errors()).includes('busy cafe'));
+});
+
+test('getting the voice ready: for a signed-in person on this site, with no words; it starts the worker and says nothing', async () => {
+  const { s, join, log } = await server();
+  const ready = (cookie, more = {}) => api(s.base, '/api/say/ready', { method: 'POST', cookie, ...more });
+  assert.equal((await ready('')).status, 401);
+  const sam = await join('sam@example.com');
+  assert.equal((await ready(sam, { origin: 'https://elsewhere.example' })).status, 403);
+  assert.equal(log(), '');
+  assert.equal((await ready(sam)).status, 204);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(log(), 'start bf_emma 0.9\n');
+  assert.equal((await api(s.base, '/api/say/ready', { cookie: sam })).status, 405);
 });
 
 test('what is refused: words too long or not words, another method, and too many in a day', async () => {
@@ -135,8 +226,18 @@ test('with no voice engine set up, the page is told not to ask, and asking says 
   assert.deepEqual([out.status, (await out.json()).error], [503, 'not_configured']);
 });
 
-test('the voice failed: the page is told, and the try is not counted', async () => {
+test('a voice that cannot be started: after a few tries the page is told not to ask', async () => {
+  const { join, say, health } = await server({ VOICE_FAKE_MODE: 'die-at-start' });
+  const sam = await join('sam@example.com');
+  assert.equal((await health(sam)).say, true);
+  for (let i = 0; i < 3; i += 1) assert.equal((await say(sam, { text: 'one' })).status, 502);
+  assert.equal((await health(sam)).say, false);
+});
+
+test('the voice failed: the page is told; the worker was given the words, so the try is one of their day’s', async () => {
   const { join, say } = await server({ VOICE_FAKE_MODE: 'error', SAY_PER_DAY: '1' });
   const sam = await join('sam@example.com');
-  for (let i = 0; i < 2; i += 1) { const r = await say(sam, { text: 'one' }); assert.deepEqual([r.status, (await r.json()).error], [502, 'voice_failed']); }
+  const r = await say(sam, { text: 'one' });
+  assert.deepEqual([r.status, (await r.json()).error], [502, 'voice_failed']);
+  assert.equal((await say(sam, { text: 'two' })).status, 429);
 });

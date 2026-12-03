@@ -12,6 +12,8 @@
 //   env.now()
 //   env.speak(text, done) / env.hush()   read words aloud with the phone's own voice, and stop (optional)
 //   env.saveImage(sentence) -> Promise<boolean>   the purpose card as a picture in their downloads (optional)
+//   env.sayReady()   ask the server to get its voice ready; no words are sent (optional)
+//   env.sayUrl(text) -> Promise<string|null>   the address of a sound of these words in the clips' voice, made by the server (optional)
 //   env.audio(src) / env.frame(fn) -> stop()   a sound not yet fetched, and fn on every animation frame: a clip (optional)
 // An area with sessions (Purpose) is drawn screen by screen by the session player; the others by the step screen.
 import { el, fill, firstTag, holds } from './dom.mjs';
@@ -49,8 +51,21 @@ export function createPage(env) {
   const offered = new Set();   // the words it has been shown for, so it opens once for them and not each time the box is left
   const said = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'status' } });
 
+  let warmed = false;    // the server's voice has been asked to get ready, once in this visit
+  let voice = false;     // the server has a voice for this person: the Goals clip says their own sentence (the server plan, part 4)
   let guide = false;     // the server's guide can answer this person: her ✦ buttons are shown (the server plan, part 3)
   const ctx = () => ({ ...contextOf(store.get(), env.now()), guide });
+  // Their own words as sound, from the server: asked only for a signed-in person when the server has a voice, and once
+  // for the same words in a visit (a sound that did not come may be asked for again).
+  const sounds = new Map();
+  function spoken(text) {
+    if (!voice || !env.sayUrl) return Promise.resolve(null);
+    if (sounds.has(text)) return sounds.get(text);
+    const asking = Promise.resolve().then(() => env.sayUrl(text)).then((url) => (typeof url === 'string' && url ? url : null), () => null);
+    sounds.set(text, asking);
+    asking.then((url) => { if (url === null && sounds.get(text) === asking) sounds.delete(text); });
+    return asking;
+  }
   // One of her eight tasks, asked of the server: the text it gave, or null (the button says it could not help).
   const ask = (task, data) => (typeof env.sendJson !== 'function' ? Promise.resolve(null)
     : Promise.resolve().then(() => env.sendJson('POST', '/api/guide', { task, data })).then((out) => (out && out.status === 200 && out.json && typeof out.json.text === 'string' ? out.json.text : null), () => null));
@@ -186,6 +201,9 @@ export function createPage(env) {
       gentle: (key2, text) => { openGently(id, key2, text); }, supportHref: supportHref(id),
       ...(env.speak ? { speak: (words, done) => env.speak(words, done), hush: () => { if (env.hush) env.hush(); } } : {}),
       ...(env.audio && env.frame ? { audio: (src) => env.audio(src), frame: (fn) => env.frame(fn) } : {}),
+      // their own sentence as sound, from the server: asked only for a signed-in person, when the server has a voice
+      ...(env.sayUrl ? { say: spoken,
+        sayReady: () => { if (voice && !warmed && env.sayReady) { warmed = true; env.sayReady(); } } } : {}),
     });
     const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });
     frame(key, id, [warn, session.node], false);
@@ -362,9 +380,10 @@ export function createPage(env) {
     .then(([health, me]) => {
       kim = kimState(health, Boolean(me));
       startSync(me);
-      const was = guide;
+      const was = guide, spoke = voice;
       guide = Boolean(health && health.guide === true && me && me.user);
-      if (shown && (shown.key === 'support' || guide !== was)) render();
+      voice = Boolean(health && health.say === true && me && me.user);
+      if (shown && (shown.key === 'support' || guide !== was || voice !== spoke)) render();
     })
     .catch(() => {});
 

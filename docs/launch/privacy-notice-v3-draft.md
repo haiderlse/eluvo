@@ -62,9 +62,9 @@ Anthropic handles what it receives under its own privacy policy.
 ### The spoken sentence (goes in when the spoken sentence is turned on)
 
 **What it is.** In the Goals session, a recorded voice reads the opening. So that it can say your own purpose sentence
-too, that one sentence is sent to Eluvo's computer, turned into sound there, and sent back to your phone. Eluvo does
-not keep the sentence or the sound. Nothing is sent to anyone else for this. If you would rather it was not sent, use
-"Read it instead": the words stay on your phone.
+and your date too, when you press Play those two short lines are sent to Eluvo's computer, turned into sound there,
+and sent back to your phone. Eluvo does not keep the words or the sound. Nothing is sent to anyone else for this. If
+you would rather they were not sent, use "Read it instead" and do not press Play: the words stay on your phone.
 
 ### Overseas (replaces the paragraph in the first draft once any of the above is on)
 
@@ -82,8 +82,9 @@ task needs is handled by Anthropic in the United States.
    built and checked against its section on 4 December 2026 (`server/guide/tasks.mjs` lists, task by task, every
    answer that may be sent; `server/guide/routes.mjs` keeps and logs nothing, and counts a person's day in memory
    only). One exception to "kept": the result of "Tailor my application" is saved with that job in the person's map,
-   so they can read and copy it later; it is theirs to remove with the job. The spoken sentence is **not built yet**;
-   its section says what the plan commits to, and must be read against the code again before it is published.
+   so they can read and copy it later; it is theirs to remove with the job. The spoken sentence was built and checked against its section the same day (`server/voice/`,
+   `journey/activities/watch.mjs`): the words are sent on Play and not before, to this computer only, where a voice
+   engine (Kokoro) turns them into sound; nothing is written to disk or logged.
 2. **Health and sensitive information.** The journey asks about confidence, nerves and "voices" (Stretches). With
    accounts on, those answers are held by Eluvo. The adviser should say whether this is sensitive information under
    the Privacy Act, and whether the consent asked at sign-up and before Stretches is enough for holding it.

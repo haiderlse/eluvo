@@ -33,6 +33,7 @@ export function createGuideRoutes({ HttpError, readJson, send, limit, requireUse
     const stop = new AbortController();
     const gone = () => { if (!res.writableEnded) stop.abort(); };   // they left before the answer: the model is stopped
     res.once('close', gone);
+    if (res.destroyed || res.socket?.destroyed) stop.abort();   // they had gone before we listened
     let ran = false;   // the model was started for them: from then on the try is one of their day's, whatever came of it
     try {
       const { system, user: message } = wording(body.task, body.data);
