@@ -167,7 +167,11 @@ test('an interview: the way to Interview Ready appears only when it is built', (
   const doc = { tracker: [{ id: 'a', title: 'Waiter', status: 'Interview', dates: {} }] };
   assert.equal(byTag(card(screen('tracker', doc, NEW), 'Waiter'), 'a').length, 0);
   const s = screen('tracker', doc, NEW, { built: { iv: true, cf: false } });
-  assert.deepEqual(byTag(card(s, 'Waiter'), 'a').map((a) => [a.textContent, a.getAttribute('href')]), [['Get ready with Interview Ready', '#/iv']]);
+  // Changed on purpose 2026-12-03 (plan 9): it opens her countdown for this job, a screen of the Roadmap.
+  assert.equal(byTag(card(s, 'Waiter'), 'a').length, 0);
+  s.clock.t += 1000;
+  tap(card(s, 'Waiter'), 'Get ready with Interview Ready');
+  assert.deepEqual(s.went, ['count']);
 });
 
 test('at 100 jobs a new one is refused and the page says how to make room; Remove takes out that job only', () => {

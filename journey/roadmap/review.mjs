@@ -13,6 +13,7 @@ const BOXES = [['well', 'What went well?'], ['way', 'What got in the way?'], ['c
 const arr = (v) => (Array.isArray(v) ? v : []);
 
 function drawReview(doc, first, actions) {
+  let pager = null;
   const key = monthKey(first.now);
   let view = first;
   const rowOf = () => arr(view.answers.reviews).findIndex((r) => r.month === key);
@@ -21,8 +22,7 @@ function drawReview(doc, first, actions) {
     { put: (path, value) => { const at = rowOf(); if (at < 0) actions.add(['reviews'], { month: key, [name]: value || '' }); else actions.put(['reviews', at, name], value); } }));
   const stats = el(doc, 'div', { class: 'jr-rm-bigs' });
   const note = el(doc, 'p', { class: 'jr-note' });
-  const check = el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/cf' } }, 'Monthly confidence check');
-  let pager = null;
+  const check = el(doc, 'button', { class: 'app-btn app-btn-line', attrs: { type: 'button' }, on: { click: () => { if (!(pager && pager.same())) actions.go('ladder', { part: 'check' }); } } }, 'Monthly confidence check');
   // not on the second half of a double tap on Next
   const act = (cls, label, to) => el(doc, 'button', { class: cls, attrs: { type: 'button' }, on: { click: () => { if (!(pager && pager.same())) actions.go(to); } } }, label);
 
@@ -32,8 +32,7 @@ function drawReview(doc, first, actions) {
     fill(doc, stats, [['Searches', n.searches], ['Applications', n.apps], ['Replies', n.replies], ['Interviews', n.interviews], ['Offers', n.offers], ['C and V moments', n.moments]].map(([label, value]) => el(doc, 'div', { class: 'jr-rm-big' }, el(doc, 'b', { text: String(value) }), el(doc, 'span', { text: label }))));
     BOXES.forEach(([name], i) => boxes[i].set(row[name]));
     note.textContent = 'Anything new to add to your resume, like a shift, a course or a new skill?' + (a.linkedin && a.linkedin.has === 'Not now' ? ' And want another look at LinkedIn?' : '');
-    // her monthly confidence check is Confidence Builder's own page, which is not built yet (plan 8): no button until it is
-    check.hidden = !(view.built.cf && view.built.cfDone && view.built.cfCheck);
+    check.hidden = !(view.built.cf && view.built.cfDone);
   }
   update(first);
   pager = pages(doc, [

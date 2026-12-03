@@ -35,7 +35,8 @@ const STAGE = {
     if (days >= 7 && !future) return { nodes: [small(doc, 'It’s been ' + days + ' days. Here’s a short, polite follow-up you can send:'), copyBox(doc, followUp(job, nameOf(view)), 'Copy', actions)], set() {} };
     return { nodes: [small(doc, 'Applied ' + (days ? days + ' day' + (days > 1 ? 's' : '') + ' ago' : 'today') + '. If you haven’t heard back in a week or two, I’ll help you follow up.')], set() {} };
   },
-  Interview: (doc, i, job, view) => ({ nodes: [view.built.iv ? el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-plum', attrs: { href: '#/iv' } }, 'Get ready with Interview Ready')) : null], set() {} }),
+  // her countdown for this interview (plan 9: a screen of the Roadmap, kept with this job)
+  Interview: (doc, i, job, view, actions) => ({ nodes: [view.built.iv ? el(doc, 'div', { class: 'jr-row' }, button(doc, 'app-btn app-btn-plum', 'Get ready with Interview Ready', () => actions.go('count', { job: keyOf(job, i) }))) : null], set() {} }),
   Offer(doc, i, job, view, actions) {
     const top = topValues(answersOf(view.ctx, 'vl'));
     const accepted = toggle(doc, { label: 'I’ve accepted this job', path: ['tracker', i, 'accepted'], value: job.accepted }, actions);

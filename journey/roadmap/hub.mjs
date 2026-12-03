@@ -18,7 +18,7 @@ const LINE = 'Everything you’ve done so far goes into this. Your SER examples 
 export const UNLOCKED = 'Best after your foundations. You can start here, and it gets better as you finish them.';
 const KIT = SECTIONS.map((s) => s[0]);
 const groupOf = (tab) => (KIT.includes(tab) ? 'kit' : tab);
-const HEADINGS = { base: 'Roadmap', tracker: 'Your jobs', ...Object.fromEntries(SECTIONS), ...Object.fromEntries(TABS.filter((t) => t[0] !== 'kit' && t[0] !== 'tracker')) };
+const HEADINGS = { base: 'Roadmap', tracker: 'Your jobs', ladder: 'One rung at a time', count: 'Your interview', ...Object.fromEntries(SECTIONS), ...Object.fromEntries(TABS.filter((t) => t[0] !== 'kit' && t[0] !== 'tracker')) };
 export const headingOf = (tab) => (Object.hasOwn(HEADINGS, tab) ? HEADINGS[tab] : HEADINGS.base);
 
 export function drawHub(doc, first, outer, hooks = {}) {
@@ -34,7 +34,8 @@ export function drawHub(doc, first, outer, hooks = {}) {
   const foot = el(doc, 'div', { class: 'jr-row' });
 
   function head() {
-    const home = view.tab === 'base', heading = headingOf(view.tab);
+    // a screen may name itself (the countdown: the job it is for)
+    const home = view.tab === 'base', heading = (open && open.group === groupOf(view.tab) && open.heading && open.heading(view)) || headingOf(view.tab);
     if (title.textContent !== heading) title.textContent = heading;
     back.hidden = home;
     eyebrow.hidden = !home;
@@ -53,19 +54,20 @@ export function drawHub(doc, first, outer, hooks = {}) {
     const group = groupOf(view.tab), handed = { ...view, memo };
     // a screen made for a day or a month that has passed (the page was left open) is drawn again for today
     const stale = Boolean(open && open.group === group && open.stale && open.stale(view));
-    if (open && open.group === group && !stale) { open.update(handed); return; }
+    if (open && open.group === group && !stale) { open.update(handed); return false; }
     const other = !open || open.group !== group || stale;
     const drawn = Object.hasOwn(drawers, group) ? drawers[group](doc, { ...handed, want }, actions) : null;
     want = null;
     open = drawn ? { group, ...drawn } : { group, update() {} };
     fill(doc, panel, drawn ? drawn.node : null);
-    if (moved && other) title.focus();   // another screen, or this one drawn again for a new day: what had focus has gone
+    return moved && other;   // another screen, or this one drawn again for a new day: what had focus has gone
   }
 
-  head();
   body(false);
+  head();
   const node = el(doc, 'div', { class: 'jr-page jr-rm' }, back, el(doc, 'div', { class: 'jr-stack' }, eyebrow, title, lede), note, panel, foot);
-  return { node, update(next) { view = next; head(); body(true); }, focus() { title.focus(); }, noteHidden: () => Boolean(note.hidden) };
+  // the heading says the new screen before focus goes to it
+  return { node, actions, update(next) { view = next; const gone = body(true); head(); if (gone) title.focus(); }, focus() { title.focus(); }, noteHidden: () => Boolean(note.hidden) };
 }
 
 // The other screens add themselves here (journey/roadmap/month.mjs and the rest); journey/roadmap/all.mjs loads them.

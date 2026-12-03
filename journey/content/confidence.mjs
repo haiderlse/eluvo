@@ -146,6 +146,8 @@ export const confidence = {
   ],
   doneTitle: () => 'Your confidence ladder is ready.',
   doneLine: () => 'Climb one rung at a time. Each rung you climb goes in your proof file and grows Confidence on your map.',
+  // her button on the finished screen (trial line 1548): on to the ladder, a screen of the Roadmap
+  after: { label: 'Start climbing', href: '#/rm/ladder' },
   keep: (a) => [
     { kind: 'small', text: 'Focus: ' + (a.focus || '') },
     ...rungsOf(a).map((t, n) => ({ kind: 'small', text: (n + 1) + '. ' + t })),

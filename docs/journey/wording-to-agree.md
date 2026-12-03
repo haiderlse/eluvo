@@ -1,6 +1,6 @@
 # Wording for her to agree
 
-Every line of Eluvo that is not in her trial word for word, or that changed from it: 67 in all, from
+Every line of Eluvo that is not in her trial word for word, or that changed from it: 69 in all, from
 `journey/wording-changes.json`. Each one shows what it was (nothing when the line is new), what it is now, and why.
 Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run it again when the record changes.
 
@@ -660,6 +660,17 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - [ ] Change it to: ____________________
 - [ ] Take it out
 
+### iv.countdown
+
+- **Was:** “Her Part B for a booked interview was a page of four sections that open and close, with a switch “Send me a short message on the morning (in the full version)”.”
+- **Now:** “A screen of the Roadmap, opened by “Get ready with Interview Ready” on a job at Interview and headed by the job (“Waiter at The Local”). Her four stages come one to a screen with “Back” and “Next”, every word hers. The switch for a message on the morning is left out. With no such job it says her “That job isn’t in your tracker any more.” with “Open my jobs”.”
+- **Why:** Nothing in the app can send a message, so the switch would promise what does not happen. What is written is kept with that job.
+- **Agreed so far:** owner (said yes to both areas “including the parts the sample left out”, 2026-12-03, and “go” to these two); the author has not seen it yet, 2026-12-03
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
 ## Confidence Builder
 
 ### cf.sessions
@@ -679,6 +690,17 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Now:** “Her eight situations come one at a time, each with its 1 to 10 (“See all as a list” shows them together). Her focus screen shows the eight as bars, strongest first. The ladder is up to six boxes, “Rung 1” to “Rung 6”, with “Add a rung”; in place of the ✕ it says “To remove a rung, clear its box.”, and a small ladder is drawn beside them. Slow breathing counts in her words and stops by itself after three breaths. Her three stories are cards under her “Examples, not real people”. The proof step does not list what is already in the proof file.”
 - **Why:** The sessions design, section 9. Her “Four to six works best” sets the six.
 - **Agreed so far:** owner (said yes to the sample of Interview Ready and Confidence Builder, 2026-12-03); agreed 2026-12-03: the owner said “agree on all” after her fourth sign-off page was shared (her answers were not pasted in this time), 2026-12-03
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### cf.home
+
+- **Was:** “Confidence Builder had a home of four tabs under “One rung at a time”: My ladder, Proof file, Encouragement, Monthly check.”
+- **Now:** “The same four, as a screen of the Roadmap under her heading “One rung at a time”, reached from “Start climbing” when Confidence Builder is finished, from the Roadmap’s home (“One rung at a time”, “2 of 5 rungs climbed”) and from “Monthly confidence check” in the monthly review. A rung that is done says “(done)” after its words. With twelve rungs already, “Part of it, or not yet” adds no more and says “That’s okay. No guilt.” Before a ladder is built it says “Your ladder is built in Confidence Builder.””
+- **Why:** Her words are unchanged. A rung climbed is in the proof file as a Confidence moment (“Confidence moment: …”) in place of her “Climbed a rung: …”, because the proof file is worked out from the map’s moments.
+- **Agreed so far:** owner (said yes to both areas “including the parts the sample left out”, 2026-12-03, and “go” to these two); the author has not seen it yet, 2026-12-03
 
 - [ ] Agree
 - [ ] Change it to: ____________________

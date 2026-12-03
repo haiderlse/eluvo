@@ -4,11 +4,12 @@
 import { el, fill } from '../dom.mjs';
 import { button } from '../kinds-base.mjs';
 import { dayKey, monthKey, monthName } from '../dates.mjs';
-import { SECTIONS, TABS, kitStatus, planOf, weekCounts } from '../content/roadmap.mjs';
+import { SECTIONS, TABS, kitStatus, planOf, weekCounts, climbOf } from '../content/roadmap.mjs';
 import { STATUSES } from '../content/roadmap-data.mjs';
 import { RESUME_PARTS, filledParts, resumeOf, resumeLines } from '../content/resume.mjs';
 import { drawPaper } from './paper.mjs';
 import { stageOf } from './job.mjs';
+import { answersOf } from '../engine.mjs';
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const READY = 'Your resume is ready. Update it any time you get a new shift, course or skill.';
@@ -50,6 +51,7 @@ export function drawHome(doc, first, actions) {
   };
   const stages = el(doc, 'div', { class: 'jr-rm-stages' }), none = el(doc, 'p', { class: 'jr-small', text: 'No jobs saved yet' });
   const kit = SECTIONS.map(([id, title]) => ({ id, ...row(doc, title, () => actions.go(id)) }));
+  const climb = row(doc, 'One rung at a time', () => actions.go('ladder'));
   const month = row(doc, labelOf('month'), () => actions.go('month')), checkin = row(doc, labelOf('checkin'), () => actions.go('checkin')), review = row(doc, labelOf('review'), () => actions.go('review'));
 
   function update(next) {
@@ -76,6 +78,10 @@ export function drawHome(doc, first, actions) {
     month.set(plan.set ? 'Plan saved for ' + name : '', plan.set ? 'Done' : '');
     checkin.set('Thirty seconds', '');
     review.set('Look back at ' + name, '');
+    // Confidence Builder's ladder, once it is built
+    const cf = answersOf(view.ctx, 'cf'), c = climbOf(a, cf);
+    climb.node.hidden = !(view.built.cf && view.built.cfDone && c.ladder.length > 0);
+    climb.set(c.ticks.filter(Boolean).length + ' of ' + c.ladder.length + ' rungs climbed', c.next === -1 && c.ladder.length ? 'Done' : '');
   }
   update(first);
   const node = el(doc, 'div', { class: 'jr-stack jr-rm-home' },
@@ -84,6 +90,6 @@ export function drawHome(doc, first, actions) {
       el(doc, 'div', { class: 'jr-row' }, button(doc, 'app-btn app-btn-plum', '+ I did a job search', log), button(doc, 'app-btn app-btn-line', labelOf('checkin'), () => actions.go('checkin')))),
     block(doc, 'Your jobs', stages, none, el(doc, 'div', { class: 'jr-row' }, button(doc, 'app-btn app-btn-line', 'Open my jobs', () => actions.go('tracker')))),
     block(doc, 'Your job-ready kit', kit.map((r) => r.node)),
-    block(doc, 'Your rhythm', month.node, checkin.node, review.node));
+    block(doc, 'Your rhythm', month.node, checkin.node, review.node, climb.node));
   return { node, update };
 }

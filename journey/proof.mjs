@@ -22,7 +22,9 @@ export function momentsOf(journey) {
   // her line for a ladder built (trial line 1544)
   const cf = areaOf(journey, 'cf');
   const built = cf.done && cf.answers.focus ? [{ kind: 'C', name: 'Confidence', note: 'Built my confidence ladder for ' + lc(cf.answers.focus), at: cf.doneAt || 0 }] : [];
-  return [...met, ...built, ...own].sort(byTime);
+  // each rung climbed grows Confidence (trial line 1561)
+  const climbed = arr((areaOf(journey, 'rm').answers.climb || {}).done).map((d) => ({ kind: 'C', name: 'Confidence', note: d.t || '', at: d.at || 0 }));
+  return [...met, ...built, ...climbed, ...own].sort(byTime);
 }
 
 export function proofOf(journey) {
@@ -38,5 +40,7 @@ export function proofOf(journey) {
   // a practice interview done (trial line 1431)
   const iv = areaOf(journey, 'iv');
   const practised = iv.done && iv.answers.plevel ? [{ text: 'Did a ' + lc(iv.answers.plevel) + ' practice interview', at: iv.doneAt || 0, auto: true }] : [];
-  return [...ser, ...did, ...practised, ...applied, ...moments].sort(byTime);
+  // what they add themselves, and what someone said of them (Confidence Builder's home); a rung climbed is among the moments
+  const added = arr((rm.climb || {}).proof).map((x) => ({ text: x.text || '', at: x.at || 0 }));
+  return [...ser, ...did, ...practised, ...applied, ...added, ...moments].sort(byTime);
 }

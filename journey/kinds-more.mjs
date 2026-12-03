@@ -76,7 +76,7 @@ function scale(doc, first, onAnswer) {
   sync();
   // a row of several (her confidence check): its name and what it means, over the numbers
   const node = el(doc, 'div', { class: 'jr-stack' }, first.heading ? el(doc, 'p', { class: 'jr-q', text: first.heading }) : null, first.note ? el(doc, 'p', { class: 'jr-small', text: first.note }) : null,
-    el(doc, 'div', { class: 'jr-scale', attrs: { role: 'group', 'aria-label': (first.heading ? first.heading + ': from 1 (' : 'From 1 (') + low + ') to 10 (' + high + ')' } }, buttons),
+    el(doc, 'div', { class: 'jr-scale', attrs: { role: 'group', 'aria-label': (first.heading || first.name ? (first.heading || first.name) + ': from 1 (' : 'From 1 (') + low + ') to 10 (' + high + ')' } }, buttons),
     el(doc, 'div', { class: 'jr-ends', attrs: { 'aria-hidden': 'true' } }, el(doc, 'span', { text: low }), el(doc, 'span', { text: high })));
   return { node, update(next) { block = next; sync(); } };
 }

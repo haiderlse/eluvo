@@ -9,6 +9,7 @@ import { C_PLAIN } from './roadmap-data.mjs';
 import { answersOf } from '../engine.mjs';
 import { lc, listJoin, NOT_SURE } from '../text.mjs';
 import { topValues } from './values.mjs';
+import { SITS, rungsOf } from './confidence.mjs';
 
 export { shortTicket };
 
@@ -23,9 +24,25 @@ export const FEEL = Object.freeze(['Good', 'Okay', 'Hard']);
 export const ADJUST = Object.freeze(['Keep my targets', 'Make them smaller', 'Ask someone to help']);
 
 const day = () => text(10);
+const when = () => number(0, 9e15);
+// ---------- the countdown for a booked interview (trial lines 1438 to 1480), kept with its job ----------
+export const IV_HOW = Object.freeze(['Really well', 'Okay', 'Not great', 'I’m not sure']);
+export const DAY_BEFORE = Object.freeze(['Clothes ready', 'A copy of my resume', 'ID', 'Certificates they might ask for, such as RSA, White Card or WWVP', 'Travel plan and leaving time', 'Phone charged', 'Two practices of my Why, What, Where answer', 'For video or phone: tested the link, sound and camera']);
+export const WEAR = Object.freeze({ 'Hospitality and food': 'Neat and clean, often black and white, closed shoes', 'Retail and customer service': 'Neat casual, a step smarter than the store’s staff', 'Construction, trades and labouring': 'Clean work clothes. Steel caps and hi-vis if it’s a trial', 'Warehousing, logistics and driving': 'Clean work clothes. Steel caps and hi-vis if it’s a trial', 'Office and administration': 'Smart casual, such as a collared shirt or neat top', 'Health, aged care and disability support': 'Neat, practical clothes and closed shoes', 'Early childhood and education': 'Neat, practical clothes and closed shoes', 'Creative, media and events': 'Neat, with a bit of your own style' });
+export const WEAR_ELSE = 'Neat and clean. Check the ad, or ask if you’re unsure.';
+const COUNT = record({ date: text(), type: text(), place: text(), who: text(), emp0: text(), emp1: text(), emp2: text(), what: long(1200), where: long(1200),
+  stars: list(text(), 6), checks: list(choice(DAY_BEFORE), DAY_BEFORE.length), travel: text(400), how: choice(IV_HOW), well: long(), diff: long(), done: day() });
+// Her two messages for an interview (trial lines 1456 and 1473).
+export const confirmMsg = (job, iv, name) => 'Hi' + (iv.who ? ' ' + iv.who : '') + ', thank you for the opportunity to interview for the ' + job.title + ' role. I’m confirming ' + (iv.date || '[date and time]') + '. I look forward to meeting you. Kind regards, ' + name;
+export const thanksMsg = (job, iv, name) => 'Hi' + (iv.who ? ' ' + iv.who : '') + ', thank you for meeting with me today about the ' + job.title + ' role. I enjoyed hearing about ' + (iv.emp1 || 'the team') + ' and I’m really keen on the job. Kind regards, ' + name;
+// ---------- climbing the confidence ladder (trial lines 1551 to 1584): Confidence Builder's own home ----------
+export const MOST_RUNGS = 12;
+const CLIMB = record({ for: text(), ladder: list(text(), MOST_RUNGS), done: rows({ t: text(), at: when(), for: text() }, 200, true), proof: rows({ text: text(300), at: when() }, 100, true),
+  checks: rows({ at: when(), r: record(Object.fromEntries(SITS.map(([s]) => [s, number(1, 10)]))) }, 36, true) });
+export const smallerRung = (t) => 'A smaller step first: ' + lc(String(t).replace(/\.$/, '')) + ' with someone I trust, or just plan it';
 const PLAN = record({ time: choice(Object.keys(TIME_RANGE)), searches: number(0, 99), apps: number(0, 99), milestones: list(text(), 3), voiceWhen: list(choice(VOICE_WHEN), 5), helper: text(), freq: choice(FREQ), set: flag() });
 const JOB = { id: text(24), title: text(), employer: text(), link: text(2000), status: choice(STATUSES), dates: record(Object.fromEntries(STATUSES.map((s) => [s, day()]))),
-  fit: list(choice(FIT), 3), ad: long(4000), check: list(choice(CHECKLIST), 4), accepted: flag() };
+  fit: list(choice(FIT), 3), ad: long(4000), check: list(choice(CHECKLIST), 4), accepted: flag(), iv: COUNT };
 
 // What the document may hold. Every field is optional. The resume's own fields are in journey/content/resume.mjs.
 export const fieldsOf = (resume) => ({
@@ -40,6 +57,7 @@ export const fieldsOf = (resume) => ({
   checkins: rows({ date: day(), feel: choice(FEEL), adjust: choice(ADJUST), searches: number(0, 999), apps: number(0, 999) }, 120, true),
   reviews: rows({ month: text(7), well: long(), way: long(), change: long() }, 36, true),
   moments: rows({ kind: choice(['C', 'V']), name: text(60), note: text(), at: number(0, 9e15) }, 200, true),
+  climb: CLIMB,
 });
 
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -127,13 +145,29 @@ export const feedbackAsk = (job, name) => 'Hi, thanks for letting me know about 
 export const TRACKER_FULL = 'Remove a job you’ve finished with to add another.';
 export const MOST_JOBS = 100;
 
+// The ladder being climbed: the Roadmap's own copy once they have begun on this focus, else the one they built.
+export function climbOf(rm, cf) {
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const c = rm.climb || {}, mine = c.for === cf.focus && arr(c.ladder).length > 0;
+  const ladder = mine ? arr(c.ladder) : rungsOf(cf);
+  // the rungs done on this focus's ladder (those of an earlier ladder stay on the map, and are not this ladder's);
+  // two rungs with the same words are climbed one at a time
+  const left = mine ? arr(c.done).filter((d) => d.for === cf.focus).map((d) => d.t) : [];
+  const ticks = ladder.map((t) => { const at = left.indexOf(t); if (at < 0) return false; left.splice(at, 1); return true; });
+  return { ladder, done: ladder.filter((_, i) => ticks[i]), ticks, next: ticks.indexOf(false), begun: mine };
+}
+// The last rating of each situation: the newest monthly check over the one in Confidence Builder.
+export const lastCheck = (rm, cf) => ({ ...(cf.r || {}), ...(((Array.isArray((rm.climb || {}).checks) ? rm.climb.checks : []).at(-1) || {}).r || {}) });
+
+
 const makeRoadmap = (resume) => ({
   id: 'rm',
   title: 'Roadmap',
   sheet: true,
   // its addresses: the kit's four sections and the four other tabs; `kit` (or nothing) opens the section last open
   // `base` is the Roadmap's own home (plan 7): where #/rm opens. It is last, so the kit's four keep their places.
-  tabs: Object.freeze([...SECTIONS.map((s) => s[0]), ...TABS.slice(1).map((t) => t[0]), 'base']),
+  // `count` is the countdown for a booked interview and `ladder` Confidence Builder's home (plan 9)
+  tabs: Object.freeze([...SECTIONS.map((s) => s[0]), ...TABS.slice(1).map((t) => t[0]), 'count', 'ladder', 'base']),
   home: 'base',
   opens: (a) => (SECTIONS.some((s) => s[0] === a.sec) ? a.sec : 'aim'),
   schema: record(fieldsOf(resume)),

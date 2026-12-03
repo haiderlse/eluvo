@@ -31,7 +31,7 @@ import { drawCertificate } from './screens/certificate.mjs';
 import { drawHub } from './roadmap/all.mjs';
 import { SETTLE_MS } from './screens/sync.mjs';
 import { daysOn, dayKey } from './dates.mjs';
-import { momentsOf } from './proof.mjs';
+import { momentsOf, proofOf } from './proof.mjs';
 
 const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate' };
 
@@ -209,7 +209,7 @@ export function createPage(env) {
     store.dispatch({ type: 'start', area: id });
     if (def.opens(areaOf(store.get(), id).answers) !== route.tab && def.tabs.indexOf(route.tab) < 4) store.dispatch({ type: 'put', area: id, path: ['sec'], value: route.tab });
     const journey = store.get();
-    const view = { tab: route.tab, answers: areaOf(journey, id).answers, ctx: ctx(), lit: allLit(journey), built: { iv: Object.hasOwn(DEFS, 'iv'), cf: Object.hasOwn(DEFS, 'cf'), cfDone: areaOf(journey, 'cf').done }, now: env.now(), moments: momentsOf(journey) };
+    const view = { tab: route.tab, answers: areaOf(journey, id).answers, ctx: ctx(), lit: allLit(journey), built: { iv: Object.hasOwn(DEFS, 'iv'), cf: Object.hasOwn(DEFS, 'cf'), cfDone: areaOf(journey, 'cf').done }, now: env.now(), moments: momentsOf(journey), proof: proofOf(journey) };
     const key = 'sheet:' + id;
     if (shown && shown.key === key && shown.hub) { shown.day = dayKey(view.now); shown.hub.update(view); return; }
     // The page may have been left open overnight: what is on screen was drawn for another day (its week, its month).

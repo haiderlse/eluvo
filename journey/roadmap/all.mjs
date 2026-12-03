@@ -6,5 +6,7 @@ import './month.mjs';
 import './tracker.mjs';
 import './checkin.mjs';
 import './review.mjs';
+import './countdown.mjs';
+import './climb.mjs';
 
 export { drawHub } from './hub.mjs';

@@ -135,7 +135,7 @@ test('home: the jobs by stage open the board at that stage; with none, her words
 
 test('home: the four kit sessions with what is done, and the three parts of the rhythm', () => {
   const s = screen('base', { ...DOC, cover: { ready: true } });
-  const rows = byClass(s.panel(), 'jr-rm-go').map(text);
+  const rows = byClass(s.panel(), 'jr-rm-go').filter((r) => !r.hidden).map(text);
   assert.deepEqual(rows, ['What you’re aiming forAbout 5 minutesDone', 'Your resumeAbout 15 minutes', 'LinkedIn (optional)About 5 minutesOptional', 'Cover letter starterAbout 5 minutesDone',
     'This monthPlan saved for NovemberDone', 'Check-inThirty seconds', 'Monthly reviewLook back at November']);
   const go = (n) => { fire(byClass(s.panel(), 'jr-rm-go')[n], 'click'); return s.went.at(-1); };

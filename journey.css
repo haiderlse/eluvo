@@ -519,3 +519,14 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-ladder-rung{display:grid;place-items:center;height:26px;border-bottom:4px solid var(--app-ink);font:800 13px/1 var(--app-text);font-style:normal;color:var(--app-slate)}
 .jr-ladder-rung:last-child{border-bottom:0}
 .jr-breath-in,.jr-breath-out{border-color:var(--app-ink)}
+/* ---------- plan 9: the countdown for a booked interview, and climbing the confidence ladder ---------- */
+.jr-rm-rungs{display:grid;gap:0;margin:0;padding:6px 10px;list-style:none;border-left:6px solid var(--app-ink);border-right:6px solid var(--app-ink);border-radius:4px}
+.jr-rm-rung{display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:4px solid var(--app-ink);min-width:0}
+.jr-rm-rung:last-child{border-bottom:0}
+.jr-rm-rung>.jr-stack{flex:1;min-width:0;overflow-wrap:anywhere}
+.jr-rm-rung-n{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--app-ink);color:#fff;font:800 14px/1 var(--app-text)}
+.jr-rm-rung-done{background:var(--app-tint)}
+.jr-rm-rung-done .jr-rm-rung-n{background:var(--app-plum)}
+.jr-rm-proofs{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.jr-rm-proof{padding:12px 14px;border:2px solid var(--app-lilac);border-radius:14px;background:#fff;overflow-wrap:anywhere}
+.jr-rm-top:focus{outline:none}
