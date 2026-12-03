@@ -141,13 +141,12 @@ function yourWhy(doc, journey) {
 //   opts.sync: { on, pending, offline, conflicts: [{ id, name, mine, theirs, when }], choose(id, 'mine' | 'theirs') }
 export function syncNote(doc, sync) {
   if (!sync || !sync.on) return null;
-  // answers left on this phone by another account: nothing is sent or shown of them until this person says
+  // answers left on this phone by another account: nothing of them is sent; they can only be cleared from here
   if (sync.foreign) return el(doc, 'div', { class: 'jr-card jr-sync-pick' },
-    el(doc, 'h2', { class: 'app-h2', text: 'There were answers on this phone before you signed in.' }),
-    el(doc, 'p', { class: 'jr-fit', text: 'Are they yours? If they are, they will be saved to your account. If not, they are cleared from this phone and nothing of them is sent.' }),
+    el(doc, 'h2', { class: 'app-h2', text: 'This phone has answers that were saved to another account.' }),
+    el(doc, 'p', { class: 'jr-fit', text: 'They are not yours to take, and nothing of them is sent to your account. They are still in the account they belong to. To use your own map here, clear them from this phone.' }),
     el(doc, 'div', { class: 'jr-row' },
-      el(doc, 'button', { class: 'app-btn app-btn-line', attrs: { type: 'button' }, on: { click: () => sync.claim(true) } }, 'Yes, they’re mine'),
-      el(doc, 'button', { class: 'app-btn app-btn-line', attrs: { type: 'button' }, on: { click: () => sync.claim(false) } }, 'No, clear them')));
+      el(doc, 'button', { class: 'app-btn app-btn-line', attrs: { type: 'button' }, on: { click: () => sync.claim(false) } }, 'Clear them from this phone')));
   const picks = sync.conflicts.map((c) => el(doc, 'div', { class: 'jr-card jr-sync-pick' },
     el(doc, 'h2', { class: 'app-h2', text: c.name + ' is different on another device.' }),
     el(doc, 'p', { class: 'jr-small', text: 'Nothing has been changed. Which one do you want to keep? The other one is replaced.' }),

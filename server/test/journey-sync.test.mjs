@@ -244,7 +244,7 @@ test('clearing this phone never wipes the account: an area emptied here is not s
   assert.equal(pp(again).answers.know, 'Not yet', 'the account’s copy comes back on the next visit');
 });
 
-test('another person signs in on a phone that holds someone’s answers: nothing is sent or shown until they say whose these are', async () => {
+test('another person signs in on a phone that holds an account’s answers: nothing is sent, and clearing them brings their own map down', async () => {
   const one = fakeServer(), storage = memory(), a = device(one, storage);
   begin(a, 'Ana'); answerPurpose(a); await a.sync.start('u1'); await a.settle();
   const two = fakeServer({ vl: { data: { step: 0, hist: [], started: true, done: false, doneAt: null, answers: {} }, rev: 3, updatedAt: '2026-12-01T00:00:00.000Z' } }), b = device(two, storage);
@@ -253,12 +253,6 @@ test('another person signs in on a phone that holds someone’s answers: nothing
   b.sync.claim(false); await b.settle();
   assert.deepEqual([pp(b).started, b.store.get().profile.name, two.puts.length, b.sync.status().foreign], [false, '', 0, false], 'not theirs: cleared from this phone, nothing sent');
   assert.equal(areaOf(b.store.get(), 'vl').started, true, 'and their own account’s areas come down');
-  // and the other answer: they are the same person with a second account, or simply theirs
-  const three = fakeServer(), c = device(three, memory({ [KEY]: JSON.stringify(a.store.get()), [SYNC_KEY]: JSON.stringify({ user: 'u1', revs: {} }) }));
-  begin(c, 'Ana'); answerPurpose(c);
-  await c.sync.start('u3'); await c.settle();
-  c.sync.claim(true); await c.settle();
-  assert.deepEqual(three.puts[0], ['pp', 0]);
 });
 
 test('a save the account refuses is never called saved; a sign-in that has ended stops the sending and says so', async () => {
@@ -332,15 +326,15 @@ test('page: a save going through does not redraw the map: no jump to the top, fo
   assert.match(byClass(p.main, 'jr-sync-note')[0].textContent, /^Saved to your account\.$/);
 });
 
-test('page: another account’s answers on this phone: asked whose they are; “No, clear them” clears them and uses this person’s name', async () => {
+test('page: another account’s answers on this phone: clearing them is the only way on, and then this person’s name is used', async () => {
   const storage = memory(), one = fakeServer(), a = device(one, storage);
   begin(a, 'Ana'); answerPurpose(a); await a.sync.start('u1'); await a.settle();
   const two = fakeServer(), p = pageWith(two, { storage, me: { user: { id: 'u2', firstName: 'Bo', ageBand: '18 to 25' } } });
   await p.settle();
   const card = byClass(p.main, 'jr-sync-pick')[0];
-  assert.match(card.textContent, /There were answers on this phone before you signed in\./);
+  assert.match(card.textContent, /This phone has answers that were saved to another account\./);
   assert.equal(two.puts.length, 0);
-  fire(byTag(card, 'button').find((b) => b.textContent === 'No, clear them'), 'click');
+  fire(byTag(card, 'button').find((b) => b.textContent === 'Clear them from this phone'), 'click');
   await p.settle();
   assert.deepEqual([p.env.page.store.get().profile.name, areaOf(p.env.page.store.get(), 'pp').started, two.puts.length], ['Bo', false, 0]);
   assert.equal(byClass(p.main, 'jr-sync-pick').length, 0);
@@ -357,4 +351,18 @@ test('page: the two copies are told apart by how far each has got', async () => 
   const [here, there] = [/On this device: ([^.]*?)In your account/.exec(text)[1], /In your account: (.*?), saved/.exec(text)[1]];
   assert.notEqual(here, there, here + ' | ' + there);
   assert.match(here, /^In progress, step \d of \d, \d answers?$/);
+});
+
+// ---------- found by the security review after the commit (2026-12-03) ----------
+test('answers saved by another account are never claimed: the only way on is to clear them from this phone', async () => {
+  const storage = memory(), one = fakeServer(), a = device(one, storage);
+  begin(a, 'Ana'); answerPurpose(a); await a.sync.start('u1'); await a.settle();
+  const two = fakeServer(), b = device(two, storage);
+  await b.sync.start('u2'); await b.settle();
+  assert.equal(b.sync.status().foreign, true);
+  await b.sync.claim(true); await b.settle();
+  assert.deepEqual([two.puts.length, b.sync.status().foreign], [0, true], 'saying “they’re mine” sends nothing');
+  const card = byClass(drawMap(fakeDocument(), b.store.get(), { saving: true, sync: { on: true, pending: 0, offline: false, foreign: true, conflicts: [], refused: [], choose() {}, claim() {} } }), 'jr-sync-pick')[0];
+  assert.deepEqual(byTag(card, 'button').map((x) => x.textContent), ['Clear them from this phone']);
+  assert.match(card.textContent, /This phone has answers that were saved to another account\./);
 });

@@ -13,8 +13,8 @@
 //     picks one. Until they do, neither is changed.
 // Three things are never done:
 //   - an area emptied on this device (Clear my answers from this phone) is not sent: the account keeps its copy
-//   - answers left on the device by another account are not sent, shown or replaced until the person says whose they
-//     are (`foreign`, claim)
+//   - answers left on the device by another account are never sent to this one: they wait until this person clears
+//     them from the device (`foreign`, claim(false)). Signing out clears an account's map from the phone (app.js).
 //   - nothing is sent once the server says the sign-in has ended (`signedOut`)
 // What is remembered between visits (SYNC_KEY): whose account, and the revision last seen for each area.
 import { KEY, savable } from './store.mjs';
@@ -152,13 +152,14 @@ export function createSync({ store, storage, defs, api, later = (fn, ms) => setT
       if (dirty.size) soon(0);
       tell();
     },
-    // The answers found on this device when another account signed in: theirs (they are kept, and treated as any
-    // answers on a device are), or not (they are cleared from this device; nothing of them is sent).
+    // The answers found on this device were saved by another account. They are never sent to, or mixed with, this
+    // person's: the only way on is to clear them from this device (mine === false). Saying they are theirs changes
+    // nothing; the account they belong to still has them.
     claim(mine) {
-      if (!foreign) return Promise.resolve();
+      if (!foreign || mine !== false) return Promise.resolve();
       foreign = false;
       revs = {};
-      if (!mine) { quiet = true; store.clear(); quiet = false; }
+      quiet = true; store.clear(); quiet = false;
       look();
       remember();
       starting = match().finally(() => { starting = null; });

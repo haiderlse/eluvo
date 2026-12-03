@@ -23,10 +23,10 @@ your check-ins. It is still kept on your phone as well.
 **If two devices disagree.** If you change the same part of your map on two devices, we do not choose for you. Eluvo
 shows you both and you pick one. The one you do not pick is replaced.
 
-**A shared phone.** Signing out does not clear the map from that phone. If someone else then signs in on it, Eluvo asks
-them whether the answers on the phone are theirs. If they say no, the answers are cleared from the phone and nothing of
-them is sent to that person's account. If you share a phone, clear your answers under More, This phone, before you hand
-it over.
+**A shared phone.** When you sign out, your map is cleared from that phone; it stays in your account. If the phone
+could not be cleared (for example, the sign-in ended by itself), the next person to sign in is told the phone holds
+answers from another account. They cannot take them: nothing of yours is sent to their account, and the only thing
+they can do is clear them from the phone.
 
 **Clearing your phone does not clear your account.** "Clear my answers from this phone" removes them from that phone
 only. When you next sign in, your account's copy comes back. To remove them for good, delete your account.

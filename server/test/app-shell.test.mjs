@@ -68,7 +68,7 @@ test('the tab bar is four real links, the map first, with inline icons; the top 
 });
 
 // app.js run against a small stand-in for the page: { top, tabs, win, body, ready() }
-function shell(page, { sub = false, caches, loading = false, ua = 'x' } = {}) {
+function shell(page, { sub = false, caches, loading = false, ua = 'x', localStorage } = {}) {
   const node = (tag, attrs = {}) => ({ tag, attrs: { ...attrs }, kids: [], className: '', textContent: '', classList: { add() {}, remove() {}, toggle() {} },
     setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; }, hasAttribute(k) { return k in this.attrs; },
     appendChild(c) { this.kids.push(c); return c; }, insertBefore(c) { this.kids.push(c); return c; }, addEventListener() {}, querySelector() { return null; } });
@@ -80,6 +80,7 @@ function shell(page, { sub = false, caches, loading = false, ua = 'x' } = {}) {
   const on = {};
   const win = { navigator: { userAgent: ua }, location: { protocol: 'file:' }, addEventListener() {}, matchMedia: () => ({ matches: false }) };
   if (caches) win.caches = caches;
+  if (localStorage) win.localStorage = localStorage;
   const steps = [node('details')];
   const doc = { body, documentElement: node('html'), readyState: loading ? 'loading' : 'interactive',
     createElement: (t) => node(t), createElementNS: (ns, t) => Object.assign(node(t), { ns }),
@@ -367,6 +368,20 @@ test('the page can drop the kept shell (for a sign-out): EluvoApp.forgetShell de
   assert.deepEqual([...names], ['something-else']);
   const none = shell('home').win;   // a browser with no Cache API
   assert.equal(await none.EluvoApp.forgetShell(), 0);
+});
+
+// Found by the security review of saving to an account (2026-12-03): a map that an account saved must not stay on a
+// shared phone after its owner signs out.
+test('signing out also clears a map that was saved to an account from this phone; a map that was never an account’s is left alone', async () => {
+  const store = (seed) => { const data = new Map(Object.entries(seed)); return { data, getItem: (k) => (data.has(k) ? data.get(k) : null), removeItem: (k) => { data.delete(k); } }; };
+  const synced = store({ 'eluvo-journey-v1': '{"areas":{}}', 'eluvo-journey-v1.sync': '{"user":"u1","revs":{}}', 'eluvo-journey-v1.bad': 'x', other: 'kept' });
+  await shell('home', { localStorage: synced }).win.EluvoApp.forgetShell();
+  assert.deepEqual([...synced.data.keys()], ['other']);
+  const own = store({ 'eluvo-journey-v1': '{"areas":{}}', other: 'kept' });
+  await shell('home', { localStorage: own }).win.EluvoApp.forgetShell();
+  assert.deepEqual([...own.data.keys()], ['eluvo-journey-v1', 'other'], 'answers made signed out are the phone’s own');
+  const blocked = { getItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
+  assert.equal(await shell('home', { localStorage: blocked }).win.EluvoApp.forgetShell(), 0, 'a browser that blocks storage does not stop the sign-out');
 });
 
 // ---------- the server serves the new files ----------

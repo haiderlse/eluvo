@@ -88,8 +88,14 @@
       if (top) top.appendChild(b);
       return b;
     },
-    // Drops the kept copy of the shell (sw.js), for a sign-out: resolves with how many caches went. Only Eluvo's own.
+    // For a sign-out. Drops the kept copy of the shell (sw.js): resolves with how many caches went. Only Eluvo's own.
     forgetShell: function () {
+      // A map that was saved to an account goes from this phone with the sign-out (it is in the account): the next
+      // person to open Eluvo here must not find it. A map made signed out was never an account's, and stays.
+      try {
+        var kept = window.localStorage, key = 'eluvo-journey-v1';
+        if (kept && kept.getItem(key + '.sync') !== null) { kept.removeItem(key); kept.removeItem(key + '.sync'); kept.removeItem(key + '.bad'); }
+      } catch (e) { /* storage blocked: nothing of it can be read by the next person either */ }
       var c = window.caches;
       if (!c || !c.keys) return Promise.resolve(0);
       return c.keys().then(function (names) {
