@@ -49,7 +49,11 @@ export function createPage(env) {
   const offered = new Set();   // the words it has been shown for, so it opens once for them and not each time the box is left
   const said = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'status' } });
 
-  const ctx = () => contextOf(store.get(), env.now());
+  let guide = false;     // the server's guide can answer this person: her ✦ buttons are shown (the server plan, part 3)
+  const ctx = () => ({ ...contextOf(store.get(), env.now()), guide });
+  // One of her eight tasks, asked of the server: the text it gave, or null (the button says it could not help).
+  const ask = (task, data) => (typeof env.sendJson !== 'function' ? Promise.resolve(null)
+    : Promise.resolve().then(() => env.sendJson('POST', '/api/guide', { task, data })).then((out) => (out && out.status === 200 && out.json && typeof out.json.text === 'string' ? out.json.text : null), () => null));
   const copied = (text) => env.copy(text).then(() => { said.textContent = 'Copied'; }, () => { said.textContent = 'Select the text and copy it yourself.'; });
   // Save a file, and say what happened. Gives true when it was saved.
   const CANNOT_SAVE = 'That file couldn’t be saved here. Use Copy instead.';
@@ -178,7 +182,7 @@ export function createPage(env) {
     if (shown && shown.key === key && shown.session) { shown.session.update(view); return; }
     const actions = sessionActions(id);
     const session = drawSession(doc, view, actions, {
-      jump: actions.jump, stuck: soundsStuck, support: () => go(supportHref(id)), copy: copied, now: env.now, heavy: soundsHeavy,
+      jump: actions.jump, stuck: soundsStuck, support: () => go(supportHref(id)), copy: copied, now: env.now, heavy: soundsHeavy, ask,
       gentle: (key2, text) => { openGently(id, key2, text); }, supportHref: supportHref(id),
       ...(env.speak ? { speak: (words, done) => env.speak(words, done), hush: () => { if (env.hush) env.hush(); } } : {}),
       ...(env.audio && env.frame ? { audio: (src) => env.audio(src), frame: (fn) => env.frame(fn) } : {}),
@@ -197,7 +201,7 @@ export function createPage(env) {
     const view = viewStep(def, areaOf(store.get(), route.area), ctx());
     const key = 'step:' + view.stepId;
     if (shown && shown.key === key && shown.step) { shown.step.update(view); return; }
-    const step = drawStep(doc, view, stepActions(route.area), { stuck: soundsStuck, support: () => go(supportHref(route.area)), copy: copied, now: env.now,
+    const step = drawStep(doc, view, stepActions(route.area), { stuck: soundsStuck, support: () => go(supportHref(route.area)), copy: copied, now: env.now, ask,
       heavy: soundsHeavy, gentle: (key, text) => { openGently(route.area, key, text); } });
     const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });
     frame(key, route.area, [warn, step.node]);
@@ -211,7 +215,7 @@ export function createPage(env) {
     store.dispatch({ type: 'start', area: id });
     if (def.opens(areaOf(store.get(), id).answers) !== route.tab && def.tabs.indexOf(route.tab) < 4) store.dispatch({ type: 'put', area: id, path: ['sec'], value: route.tab });
     const journey = store.get();
-    const view = { tab: route.tab, answers: areaOf(journey, id).answers, ctx: ctx(), lit: allLit(journey), built: { iv: Object.hasOwn(DEFS, 'iv'), cf: Object.hasOwn(DEFS, 'cf'), cfDone: areaOf(journey, 'cf').done }, now: env.now(), moments: momentsOf(journey), proof: proofOf(journey) };
+    const view = { tab: route.tab, answers: areaOf(journey, id).answers, ctx: ctx(), lit: allLit(journey), built: { iv: Object.hasOwn(DEFS, 'iv'), cf: Object.hasOwn(DEFS, 'cf'), cfDone: areaOf(journey, 'cf').done }, now: env.now(), moments: momentsOf(journey), proof: proofOf(journey), guide };
     const key = 'sheet:' + id;
     if (shown && shown.key === key && shown.hub) { shown.day = dayKey(view.now); shown.hub.update(view); return; }
     // The page may have been left open overnight: what is on screen was drawn for another day (its week, its month).
@@ -220,7 +224,7 @@ export function createPage(env) {
     const hub = drawHub(doc, view, {
       put: (path, value) => act('put', { path, value }), add: (path, row, first) => act('add', { path, row, first }),
       drop: (path, index) => { const t = env.now(); if (t - droppedAt < SETTLE_MS) return; droppedAt = t; act('drop', { path, index }); },
-      go: (tab) => go(tab === 'home' ? { name: 'home' } : { name: 'sheet', area: id, tab }), copy: copied, save: saveFile, say: (text) => { said.textContent = text; }, now: () => env.now(),
+      go: (tab) => go(tab === 'home' ? { name: 'home' } : { name: 'sheet', area: id, tab }), copy: copied, save: saveFile, say: (text) => { said.textContent = text; }, now: () => env.now(), ask,
     });
     frame(key, id, hub.node);
     shown.hub = hub;
@@ -355,7 +359,13 @@ export function createPage(env) {
   // (Who is signed in is asked only where there are accounts: without them the server has no such address.)
   env.fetchJson('/api/health')
     .then((health) => (health && health.accounts ? env.fetchJson('/api/me').then((me) => [health, me]) : [health, null]))
-    .then(([health, me]) => { kim = kimState(health, Boolean(me)); startSync(me); if (shown && shown.key === 'support') render(); })
+    .then(([health, me]) => {
+      kim = kimState(health, Boolean(me));
+      startSync(me);
+      const was = guide;
+      guide = Boolean(health && health.guide === true && me && me.user);
+      if (shown && (shown.key === 'support' || guide !== was)) render();
+    })
     .catch(() => {});
 
   // The storage may have changed behind the page (cleared on More, another tab): read it again and draw.

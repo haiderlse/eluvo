@@ -9,7 +9,7 @@
 import { savable } from '../../journey/store.mjs';
 import { DEFS } from '../../journey/areas.mjs';
 
-const BODY_LIMIT = 900_000;   // the Roadmap with a hundred jobs, each with a pasted ad, as JSON
+const BODY_LIMIT = 1_500_000;   // the Roadmap with a hundred jobs, each with a pasted ad and a tailored result, as JSON (journey/store.mjs MOST_SHEET)
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export function createJourneyRoutes({ store, HttpError, readJson, send, limit, requireUser, requireOrigin }) {

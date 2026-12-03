@@ -2,6 +2,8 @@
 // wording tests compare (server/test/fixtures/journey/*.txt): one line per thing a person can read, in reading order.
 import { viewStep } from './engine.mjs';
 
+// Her line for when the AI guide gave no answer (the trial, line 263).
+export const AI_FAILED = 'The AI guide could not help just now. You can carry on without it.';
 export const NOT_SURE = 'I’m not sure';
 export const OTHER_HINT = 'Something else? Type it and press Add';
 

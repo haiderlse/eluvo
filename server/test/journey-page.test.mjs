@@ -287,6 +287,18 @@ test('clearing this phone asks first, then removes the journey and says so', () 
   assert.equal(all(box, (e) => e.getAttribute('role') === 'status').length, 1);
 });
 
+test('clearing this phone when its answers are saved to an account: it says the account keeps its copy, and does not say it cannot be undone', () => {
+  const doc = fakeDocument(), storage = memory({ [KEY]: '{}', [KEY + '.sync']: '{"user":"u1","revs":{}}' });
+  const box = doc.createElement('div');
+  wireClear(doc, box, storage);
+  fire(button(box, 'Clear my answers from this phone'), 'click');
+  assert.match(box.textContent, /This removes every answer from this phone\. Your account keeps its copy: sign in and your map is back\./);
+  assert.ok(!box.textContent.includes('cannot be undone'));
+  fire(button(box, 'Yes, clear them'), 'click');
+  assert.deepEqual([...storage.data.keys()], [KEY + '.sync'], 'whose account this phone follows is kept: the account’s copy comes back, and nothing empty is sent up');
+  assert.match(box.textContent, /Cleared from this phone\. Your account still has your answers\./);
+});
+
 // ---------- the page's place in the app ----------
 test('index.html is the map page: in the shell, tab home, with journey.css, config.js and journey/main.mjs as a module, and no script or style of its own', () => {
   const h = read('index.html');

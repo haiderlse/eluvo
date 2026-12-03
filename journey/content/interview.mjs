@@ -8,8 +8,9 @@
 // `sessions`, each step's `screens` and a block's `screen` say how the session player shows her steps (plan 8; the
 // sessions design, section 9): two sessions. Her AI drafts ("Draft it for me", "Turn it into STAR") wait for the server.
 import { answersOf } from '../engine.mjs';
-import { lc, NOT_SURE } from '../text.mjs';
+import { lc, NOT_SURE, AI_FAILED } from '../text.mjs';
 import { metVoice } from './stretches.mjs';
+import { topValues } from './values.mjs';
 
 export const QBANK = Object.freeze({
   open: ['Tell me about yourself', 'Why do you want this job?', 'What are your strengths?', 'What skills would you bring?', 'Why should we hire you?'],
@@ -68,6 +69,25 @@ export const aboutText = (a) => [a.why, a.what, a.where, a.close].filter(said).m
 const sers = (ctx) => { const st = answersOf(ctx, 'st'); return [0, 1, 2].map((i) => ({ skill: st['ser' + i + 'skill'], ex: st['ser' + i + 'ex'], res: st['ser' + i + 'res'] })).filter((x) => said(x.skill) && said(x.ex)); };
 const star = (a, i) => Object.fromEntries([['q', a['star' + i + 'q']], ...PARTS.map(([k]) => [k, a['star' + i + k]])]);
 const hasStar = (a, i) => said(star(a, i).q) && PARTS.some(([k]) => said(star(a, i)[k]));
+// A STAR story's source: the example of theirs that its Situation box still holds, once a question is chosen.
+const starFrom = (a, i, mine) => (said(a['star' + i + 'q']) && said(a['star' + i + 's']) ? mine.filter((x) => x.ex.trim() === a['star' + i + 's'].trim()).slice(0, 1) : []);
+// What "Draft it for me" is sent, by her names for it.
+const aboutData = (ctx) => { const pp = answersOf(ctx, 'pp'), st = answersOf(ctx, 'st'), rm = answersOf(ctx, 'rm');
+  return { name: ctx ? ctx.name : '', purpose: pp.sentence, energy: pp.energy, values: topValues(answersOf(ctx, 'vl')), strengths: st.cs, serExamples: sers(ctx), roles: rm.roles, industries: rm.industries, workType: rm.workType }; };
+// A draft that came back as labelled lines ("WHY: …"): the answers it becomes, for the parts it gave. A model may
+// write a label in bold or in another case, and a part over more than one line: lines up to the next label are its.
+//   pairs: [[the label, or a list of labels that mean the same, the answer's key]]
+function parted(text, pairs) {
+  const keyOf = new Map(pairs.flatMap(([words, key]) => [].concat(words).map((w) => [w.toUpperCase(), key])));
+  const got = new Map();
+  let at = null;
+  for (const line of String(text).split('\n')) {
+    const m = /^[\s*_#>-]*([A-Za-z]+)[\s*_]*:[\s*_]*(.*)$/.exec(line);
+    if (m && keyOf.has(m[1].toUpperCase())) { at = keyOf.get(m[1].toUpperCase()); if (!got.has(at)) got.set(at, []); if (m[2].trim()) got.get(at).push(m[2].trim()); }
+    else if (at && line.trim()) got.get(at).push(line.trim());
+  }
+  return pairs.map(([, key]) => [key, (got.get(key) || []).join(' ')]).filter(([, v]) => v);
+}
 const picked = (a) => QBANK.tricky.filter((q) => list(a.tricky).includes(q));
 // How far the flight has come: Why takes off, What cruises, Where comes in, and the closing line lands.
 const flight = (a) => ({ art: 'plane', at: said(a.close) ? 4 : said(a.where) ? 3 : said(a.what) ? 2 : said(a.why) ? 1 : 0 });
@@ -93,7 +113,8 @@ export function practiceQuestions(a, ctx) {
   return [...qs, THEIRS];
 }
 // The shape an answer should take, in her words for it.
-const shapeOf = (q) => (q === TELL ? 'Why, What, Where, then land the plane' : isStar(q) ? 'STAR: Situation, Task, Action, Result' : q.startsWith('Do you have') ? 'Ask one or two of your questions' : Object.hasOwn(TRICKY, q) ? 'Short, honest and forward-looking' : 'SER: Skill, Example, Result');
+export const SHAPES = Object.freeze(['Why, What, Where, then land the plane', 'STAR: Situation, Task, Action, Result', 'Ask one or two of your questions', 'Short, honest and forward-looking', 'SER: Skill, Example, Result']);
+export const shapeOf = (q) => SHAPES[q === TELL ? 0 : isStar(q) ? 1 : q.startsWith('Do you have') ? 2 : Object.hasOwn(TRICKY, q) ? 3 : 4];
 const CLEAN = Object.fromEntries([['pans', []], ['pconf', null], ['ploud', null], ...Array.from({ length: MOST_QUESTIONS }, (_, i) => ['pfb' + i, null])]);
 
 const freshPractice = (a) => (a.pfresh === true ? {} : { ...CLEAN, pfresh: true });
@@ -160,11 +181,13 @@ const steps = [
       { activity: 'one', look: flight, done: (a) => said(a.close) },
       { activity: 'few' },
     ],
-    blocks: (a) => [
+    blocks: (a, ctx) => [
       ...POINTS.flatMap(([point, what, starters], i) => [
         { kind: 'text', key: ['why', 'what', 'where'][i], label: ['Why', 'What', 'Where'][i], multi: true },
         { kind: 'info', lead: point + ': ', text: what + ' ' + starters },
       ]),
+      // her ✦ button (trial line 1303): a draft of the three points, theirs only if they take it
+      { kind: 'ai', task: 'about_me', label: 'Draft it for me', offer: 'draft', data: aboutData(ctx), fill: (text) => parted(text, [['WHY', 'why'], ['WHAT', 'what'], ['WHERE', 'where']]) },
       { kind: 'label', screen: 1, text: 'Land the plane' },
       { kind: 'info', screen: 1, text: 'Think of your answer as a flight. Why is take-off, What is the cruise, and Where is coming in to land. The landing is one clear closing line. Then stop, and smile.' },
       { kind: 'label', screen: 1, small: true, text: 'When we’re nervous, we keep talking because we don’t know how to stop. “Um, yeah, so… that’s about it” is circling the airport. A clear last line, then silence, sounds confident even if you don’t feel it.' },
@@ -212,6 +235,9 @@ const steps = [
           ...(mine.length ? [{ kind: 'label', screen: i + 1, id: 'from' + i, small: true, text: 'Start from one of your SER examples:' },
             { kind: 'suggest', key: 'star' + i + 's', screen: i + 1, options: mine.map((x) => x.ex.trim()) }] : []),
           ...PARTS.map(([k, label]) => ({ kind: 'text', key: 'star' + i + k, screen: i + 1, label, multi: k === 'a' })),
+          // her ✦ button (trial line 1336), once there is a question and one of their examples to turn
+          ...starFrom(a, i, mine).map((src) => ({ kind: 'ai', task: 'star', label: 'Turn it into STAR', offer: 'draft', screen: i + 1,
+            data: { question: a['star' + i + 'q'], skill: src.skill, example: src.ex, result: src.res }, fill: (text) => parted(text, PARTS.map(([k, word]) => [[k, word], 'star' + i + k])) })),
         ]),
       ];
     },
@@ -266,9 +292,13 @@ const steps = [
         { kind: 'label', screen: i, id: 'shape' + i, small: true, text: 'Shape: ' + shapeOf(q) },
         ...(q === TELL && aboutText(a) ? [{ kind: 'details', screen: i, summary: 'Peek at your prepared answer', text: aboutText(a) }] : []),
         { kind: 'text', key: 'pans', at: i, screen: i, label: 'Your answer (type it, or say it out loud and jot the key points)', multi: true },
-        ...(a['pfb' + i] === true
-          ? [{ kind: 'cards', screen: i, heading: 'Self-check:', items: [{ text: 'Did it follow the shape (' + shapeOf(q) + ')?' }, { text: 'Was it about a minute?' }, { text: 'Did you land the plane with a clear closing line?' }, { text: 'Does it sound like you?' }] }]
-          : [{ kind: 'link', screen: i, key: 'pfb' + i, value: true, label: 'Get feedback' }]),
+        // 'failed': the guide was asked and gave no answer; her line for that stays above the self-check
+        ...(a['pfb' + i] === true || a['pfb' + i] === 'failed'
+          ? [...(a['pfb' + i] === 'failed' ? [{ kind: 'info', screen: i, id: 'nofb' + i, live: true, text: AI_FAILED }] : []), { kind: 'cards', screen: i, heading: 'Self-check:', items: [{ text: 'Did it follow the shape (' + shapeOf(q) + ')?' }, { text: 'Was it about a minute?' }, { text: 'Did you land the plane with a clear closing line?' }, { text: 'Does it sound like you?' }] }]
+          // with the guide there and an answer typed, Get feedback asks it (trial line 1411); with no answer from it,
+          // her self-check takes its place, as it does with no guide
+          : ctx && ctx.guide && said(list(a.pans)[i]) ? [{ kind: 'ai', screen: i, task: 'feedback', label: 'Get feedback', offer: 'show', data: { question: q, answer: a.pans[i], shape: shapeOf(q) }, failed: ['pfb' + i, 'failed'] }]
+            : [{ kind: 'link', screen: i, key: 'pfb' + i, value: true, label: 'Get feedback' }]),
       ]);
     },
     complete: () => true },

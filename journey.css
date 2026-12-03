@@ -33,6 +33,16 @@ textarea.jr-input{resize:vertical}
 .jr-row>.jr-input{flex:1 1 160px;min-width:0}
 .jr-add{min-height:48px;padding:10px 16px;border:2px solid var(--app-line);border-radius:12px;background:#fff;color:var(--app-ink);font:700 15.5px/1.2 var(--app-text);cursor:pointer}
 .jr-ai{min-height:44px;padding:8px 14px;border:2px solid var(--app-lilac);border-radius:12px;background:var(--app-tint);color:var(--app-plum);font:700 15.5px/1.2 var(--app-text);cursor:pointer}
+.jr-ai[aria-disabled="true"]{opacity:.7;cursor:progress}
+.jr-ai-box{display:block}
+.jr-ai-box>*+*:not(:empty){margin-top:8px}
+.jr-ai-said{overflow-wrap:anywhere}
+.jr-ai-offer{display:block}
+.jr-ai-words:not(:empty){padding:12px 14px;border:2px solid var(--app-lilac);border-radius:14px;background:var(--app-tint)}
+.jr-ai-words>.jr-ai-text+.jr-ai-text{margin-top:8px}
+.jr-ai-offer>.jr-opt+.jr-opt{margin-top:8px}
+.jr-pre{white-space:pre-line}
+.jr-ai-text{margin:0;font-size:16px;line-height:1.45;overflow-wrap:anywhere}
 .jr-note{margin:0;padding:12px 14px;border-radius:14px;background:var(--app-tint);font-size:15.5px;overflow-wrap:anywhere}
 .jr-sentence{margin:0;padding:14px 16px;border-left:4px solid var(--app-gold);border-radius:0 14px 14px 0;background:#fff;font:600 19px/1.35 var(--app-display);overflow-wrap:anywhere}
 .jr-why{font-size:15.5px}

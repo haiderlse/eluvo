@@ -42,7 +42,7 @@ const CLIMB = record({ for: text(), ladder: list(text(), MOST_RUNGS), done: rows
 export const smallerRung = (t) => 'A smaller step first: ' + lc(String(t).replace(/\.$/, '')) + ' with someone I trust, or just plan it';
 const PLAN = record({ time: choice(Object.keys(TIME_RANGE)), searches: number(0, 99), apps: number(0, 99), milestones: list(text(), 3), voiceWhen: list(choice(VOICE_WHEN), 5), helper: text(), freq: choice(FREQ), set: flag() });
 const JOB = { id: text(24), title: text(), employer: text(), link: text(2000), status: choice(STATUSES), dates: record(Object.fromEntries(STATUSES.map((s) => [s, day()]))),
-  fit: list(choice(FIT), 3), ad: long(4000), check: list(choice(CHECKLIST), 4), accepted: flag(), iv: COUNT };
+  fit: list(choice(FIT), 3), ad: long(4000), tailor: long(4000), check: list(choice(CHECKLIST), 4), accepted: flag(), iv: COUNT };
 
 // What the document may hold. Every field is optional. The resume's own fields are in journey/content/resume.mjs.
 export const fieldsOf = (resume) => ({

@@ -217,6 +217,12 @@ function chatFor(req) {
   if (!user) return hasChat || LIVE_BRAIN === "claude-code";
   return accounts.mayTalk(user)?.code !== "not_configured";
 }
+// Whether the journey's AI tasks can be offered to whoever asks: a signed-in person who has agreed to AI replies and
+// has a model that may answer them.
+function guideFor(req) {
+  const user = accounts?.userOf(req);
+  return Boolean(user) && accounts.mayTalk(user) === null;
+}
 // "o***@example.com": enough to recognise in the start-up line, without printing the address.
 const maskEmail = (email) => email.replace(/^(.)[^@]*/, "$1***");
 
@@ -538,7 +544,7 @@ const server = http.createServer(async (req, res) => {
       // in the background, so this answer never waits for it.
       hearingWatch?.kick();
       const hearing = hearingWatch ? hearingWatch.state().ok !== false : undefined;
-      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, hearing, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, liveWhy, avatars, accounts: ACCOUNTS, linkedin: accounts?.linkedin ?? false });
+      return send(res, 200, { chat: chatFor(req), tts: hasTts, stt: hasStt, hearing, locked: Boolean(ACCESS_CODE), unlocked: unlocked(req), live, liveWhy, avatars, accounts: ACCOUNTS, linkedin: accounts?.linkedin ?? false, guide: guideFor(req), say: Boolean(accounts?.voice && accounts.userOf(req)) });
     }
     // The account routes (sign-up, sign-in, /api/me, the legal texts, profiles, stories, files, the owner's page) answer for themselves.
     if (accounts && (await accounts.route(req, res, pathname, searchParams))) return;

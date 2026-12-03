@@ -108,7 +108,11 @@ const steps = [
       { kind: 'label', small: true, screen: [0, 1], text: 'Your sentence' },
       { kind: 'sentence', screen: [0, 1], text: (a) => custom(a) || purposeSentence(a), empty: 'Your sentence will appear here.' },
       { kind: 'details', summary: 'Examples', text: '“To help customers in a busy shop, so that I can pay my own way.” • “To fix and build things for people in my area, so that I can save for my first car.” • “To look after older people, so that I can help my family.”' },
-      { kind: 'ai', task: 'purpose_sentences', label: 'Suggest two sentences' },
+      // her ✦ button: two sentences to pick from (trial line 683); a picked one is theirs until they go back to their own
+      { kind: 'ai', task: 'purpose_sentences', label: 'Suggest two sentences', offer: 'pick',
+        data: (a) => ({ reasons: a.reasons, mostImportant: a.top, energy: a.energy, help: a.help, peopleComeFor: a.comefor }),
+        fill: (text) => [['custom', text], ['useCustom', true]] },
+      { kind: 'link', key: 'useCustom', value: false, label: 'Use the sentence I built', when: (a) => Boolean(custom(a)) },
       { kind: 'label', screen: 1, text: 'Read it back. Is it yours? Does it give you energy? Would it help you choose between two jobs?' },
       { kind: 'choice', key: 'tests', screen: 1, options: ['Yes', 'Mostly', 'No, let me change it'] },
     ],

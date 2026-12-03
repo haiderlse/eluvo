@@ -2,6 +2,7 @@
 // tells the page of a change (actions.put) and can be given a newer value without being replaced, so a tap or a
 // keystroke never moves focus or the caret.
 //   actions.put(path, value) · actions.copy(text)
+import { drawOffer } from '../offer.mjs';
 import { el, fill } from '../dom.mjs';
 import { NOT_SURE, OTHER_HINT } from '../text.mjs';
 import { asList, atLimit, button, toggled } from '../kinds-base.mjs';
@@ -117,4 +118,13 @@ export function rowsPart(doc, o, actions) {
     more.hidden = rows.length >= o.max;
   }
   return { node: el(doc, 'div', { class: 'jr-stack' }, listNode, el(doc, 'div', { class: 'jr-row' }, more)), set };
+}
+
+// Her ✦ button on a Roadmap screen (journey/offer.mjs): there only when the server's guide can answer this person.
+//   o: { label, mode, task, data() -> the answers the task takes, use(text), ready(view) -> may it be pressed yet }
+export function guidePart(doc, o, view, actions) {
+  const offer = drawOffer(doc, { label: o.label, mode: o.mode, ask: () => actions.ask(o.task, o.data()), use: o.use });
+  const set = (next) => { offer.node.hidden = !(next.guide && typeof actions.ask === 'function' && (!o.ready || o.ready(next))); };
+  set(view);
+  return { node: offer.node, set };
 }

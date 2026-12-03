@@ -5,9 +5,9 @@ import { el, fill } from '../dom.mjs';
 import { answersOf } from '../engine.mjs';
 import { button } from '../kinds-base.mjs';
 import { BLANK, LIMITS, RESUME_PARTS, resumeOf, resumeLines, linesText, serBullets, strengthChoices, fileName } from '../content/resume.mjs';
-import { allSkills } from '../content/strengths.mjs';
+import { allSkills, serExamples } from '../content/strengths.mjs';
 import { docx, DOCX_TYPE } from '../docx.mjs';
-import { field, pick, ticks, toggle, rowsPart } from './parts.mjs';
+import { field, pick, ticks, toggle, rowsPart, guidePart } from './parts.mjs';
 import { pages } from './pages.mjs';
 import { drawPaper } from './paper.mjs';
 import { addSection } from './kit.mjs';
@@ -50,6 +50,10 @@ function drawResume(doc, first, outer) {
   const eduFirst = toggle(doc, { label: 'Put education near the top (best if you have little work experience but recent study)', path: ['resume', 'eduFirst'], value: R.eduFirst }, actions);
   const refMode = pick(doc, { label: 'Referees', quiet: true, path: ['resume', 'refMode'], options: [['Available upon request', 'request'], ['List my referees', 'list']], value: R.refMode }, actions);
   const refList = el(doc, 'div', { class: 'jr-stack' }, refs.node, small(doc, 'Always ask your referees first.'));
+  // her ✦ button under the summary (trial line 1105): a draft, theirs only if they take it
+  const improve = guidePart(doc, { label: 'Improve my summary', mode: 'draft', task: 'resume_summary',
+    data: () => ({ roles: view.answers.roles, industries: view.answers.industries, workType: view.answers.workType, skills: R.skills, strengths: R.strengths, serExamples: serExamples(st()), purpose: answersOf(view.ctx, 'pp').sentence, current: R.summary }),
+    use: (text) => actions.put(['resume', 'summary'], text.slice(0, 600)) }, first, actions);
   const says = el(doc, 'p', { class: 'jr-bubble' });
   const preview = drawPaper(doc);
   let pager = null;
@@ -70,6 +74,7 @@ function drawResume(doc, first, outer) {
     eduFirst.set(R.eduFirst);
     refMode.set(R.refMode);
     refList.hidden = R.refMode !== 'list';
+    improve.set(view);
     const line = R.ready ? READY : NOT_YET;
     if (says.textContent !== line) says.textContent = line;
     show();
@@ -77,7 +82,7 @@ function drawResume(doc, first, outer) {
   const stack = (...kids) => el(doc, 'div', { class: 'jr-stack' }, kids);
   const bodies = [
     stack(small(doc, 'These details stay on this phone.'), boxes.name.node, boxes.suburb.node, boxes.state.node, boxes.postcode.node, boxes.phone.node, boxes.email.node, boxes.keyline.node),
-    stack(boxes.summary.node),
+    stack(boxes.summary.node, improve.node),
     stack(small(doc, 'Six to eight, with the most relevant to your target role first.'), skills.node),
     stack(small(doc, 'Paid work, work experience, volunteering, freelance work and family support roles all count. Most recent first.'), exp.node),
     stack(edu.node, eduFirst.node),

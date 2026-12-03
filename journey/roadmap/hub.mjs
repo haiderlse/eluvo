@@ -5,7 +5,7 @@
 //         tab is base (the home), one of the kit's sections (aim, resume, linkedin, cover), or month, tracker, checkin, review
 //         a screen is also handed `want` (what it was opened for, as go's second word: a stage of the board) when it
 //         is first drawn, and `memo`, kept for as long as the page is open (the resume's place)
-//   actions: put(path, value) · add(path, row, first) · drop(path, index) · go(tab, want) · copy(text) · save(name, data, type) · say(text) · now()
+//   actions (answers() is added here: the document as it is now): put(path, value) · add(path, row, first) · drop(path, index) · go(tab, want) · copy(text) · save(name, data, type) · say(text) · now()
 //   hooks.drawers: other screen drawers, for the tests
 import { el, fill } from '../dom.mjs';
 import { button } from '../kinds-base.mjs';
@@ -24,7 +24,8 @@ export const headingOf = (tab) => (Object.hasOwn(HEADINGS, tab) ? HEADINGS[tab] 
 export function drawHub(doc, first, outer, hooks = {}) {
   const drawers = hooks.drawers || DRAWERS, memo = {};
   let view = first, open = null, want = null;   // open: { group, node, update } for the screen now drawn
-  const actions = { ...outer, go: (tab, at) => { want = at || null; outer.go(tab); } };
+  // answers(): the document as it is now, for an answer that arrives after its screen has gone (a tailored job)
+  const actions = { ...outer, go: (tab, at) => { want = at || null; outer.go(tab); }, answers: () => view.answers };
   const back = button(doc, 'jr-link jr-rm-back', 'Back to Roadmap', () => actions.go('base'));
   const eyebrow = el(doc, 'p', { class: 'jr-eyebrow', text: 'Your Roadmap • home base' });
   const title = el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 } });

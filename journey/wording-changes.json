@@ -558,5 +558,21 @@
     "reason": "The server plan, part 1: a signed-in person’s journey is saved to their account and follows them between devices; where two devices disagree nothing is overwritten and the person picks. Seen only once accounts are turned on.",
     "date": "2026-12-03",
     "agreedBy": "owner (said yes to the server plan, 2026-12-03); the author has not seen it yet"
+  },
+  {
+    "id": "ai.offer",
+    "was": "On her page a ✦ button writes straight over what the person typed: “Improve my summary”, “Polish my About section”, “Polish my letter” and “Draft it for me” replace the box’s words with the AI’s; “Turn it into STAR” adds a story already filled in.",
+    "now": "The same eight ✦ buttons with her labels, “Thinking…” while it works, and her line when it cannot help. What comes back is shown under the button as a draft with two buttons, “Use this draft” and “Keep mine”: the box changes only on “Use this draft”. “Turn it into STAR” shows on a STAR story once a question is chosen and one of their SER examples is its start. After picking one of the two suggested purpose sentences, a link “Use the sentence I built” goes back to their own. “Tailor my application” shows once the job ad is pasted, and its result is kept with the job with a “Copy” button. In the practice room, “Get feedback” asks the AI once an answer is typed, and her self-check appears instead if the AI cannot help.",
+    "reason": "The server plan, part 3 (agreed by the owner): a draft is offered, never written over what they typed. Seen only by a signed-in person who agreed to AI replies, once the server has an AI that may answer them.",
+    "date": "2026-12-04",
+    "agreedBy": "owner (said yes to the server plan, 2026-12-03); the author has not seen it yet"
+  },
+  {
+    "id": "more.clear.account",
+    "was": "On the More page, clearing this phone always says: “This removes every answer saved on this phone. It cannot be undone.” and then “Cleared. Your map starts fresh.”",
+    "now": "The same for anyone not signed in. On a phone whose answers are also saved to an account: “This removes every answer from this phone. Your account keeps its copy: sign in and your map is back.” and then “Cleared from this phone. Your account still has your answers.”",
+    "reason": "With saving to an account, clearing the phone removes the phone’s copy only (the owner’s decision, 4 December 2026), so “It cannot be undone” would not be true there. Seen only once accounts are turned on.",
+    "date": "2026-12-04",
+    "agreedBy": "owner (2026-12-04); the author has not seen it yet"
   }
 ]

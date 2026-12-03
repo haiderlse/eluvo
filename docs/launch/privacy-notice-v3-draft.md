@@ -48,10 +48,13 @@ help. Everything works without it.
 
 **What is sent.** When you press one of those buttons, the answers that task needs (for example your name, your
 strengths and your SER examples, or the answer you just typed) are sent from Eluvo's computer to Anthropic (Anthropic,
-PBC, in the United States), whose AI writes the suggestion. Your phone number, email and address are not sent. The
-suggestion is shown to you; nothing is changed unless you choose to use it.
+PBC, in the United States), whose AI writes the suggestion. Your phone number, email and address are not sent, unless
+you typed them into the text you ask it to polish (your About, your cover letter or a pasted job ad). The suggestion
+is shown to you; nothing is changed unless you choose to use it. There is a limit on how many you can ask for in a
+day.
 
 **What is kept.** Eluvo does not keep what was sent or the suggestion, unless you put the suggestion into your map.
+(The suggestion for tailoring an application is put with that job in your map as soon as it arrives.)
 Anthropic handles what it receives under its own privacy policy.
 
 **It can be wrong.** The AI can make mistakes or invent things. Check every line is true before you use it.
@@ -75,9 +78,12 @@ task needs is handled by Anthropic in the United States.
 
 1. **Checked against the code, 3 December 2026.** The account sections describe what was built and tested that day
    (`journey/sync.mjs`, `server/profile/journey-routes.mjs`): one copy per area, a person's own id on every query, the
-   download and deletion, the choice between two devices, and the question asked on a shared phone. The AI help and
-   the spoken sentence are **not built yet**; their sections say what the plan commits to, and must be read against
-   the code again before they are published.
+   download and deletion, the choice between two devices, and the question asked on a shared phone. The AI help was
+   built and checked against its section on 4 December 2026 (`server/guide/tasks.mjs` lists, task by task, every
+   answer that may be sent; `server/guide/routes.mjs` keeps and logs nothing, and counts a person's day in memory
+   only). One exception to "kept": the result of "Tailor my application" is saved with that job in the person's map,
+   so they can read and copy it later; it is theirs to remove with the job. The spoken sentence is **not built yet**;
+   its section says what the plan commits to, and must be read against the code again before it is published.
 2. **Health and sensitive information.** The journey asks about confidence, nerves and "voices" (Stretches). With
    accounts on, those answers are held by Eluvo. The adviser should say whether this is sensitive information under
    the Privacy Act, and whether the consent asked at sign-up and before Stretches is enough for holding it.
@@ -86,8 +92,9 @@ task needs is handled by Anthropic in the United States.
    roles.
 4. **Under 18.** The notice says 18 to 25. The account system today lets an under-18 sign up with a guardian. One rule
    is needed for the whole site before accounts go on. The plan assumes hers: under-18 sign-up closed.
-5. **Clearing the phone.** The More page says clearing "cannot be undone". With accounts on that is no longer true for
-   a signed-in person, whose account copy comes back. More's wording needs changing with the same switch.
+5. **Clearing the phone.** Done 4 December 2026 (the owner's decision): clearing removes the phone's copy only. On a
+   phone whose answers are saved to an account, More now says the account keeps its copy, in place of "cannot be
+   undone".
 6. **Anthropic.** With an API key, what is sent for AI help is handled under Anthropic's commercial terms. The adviser
    should check the current terms on keeping and training, and whether an overseas-disclosure statement (APP 8) beyond
    the paragraph above is needed.

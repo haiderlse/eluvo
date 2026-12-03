@@ -11,7 +11,8 @@ import { STATUSES, FIT, CHECKLIST } from '../content/roadmap-data.mjs';
 import { resumeOf } from '../content/resume.mjs';
 import { metVoice } from '../content/stretches.mjs';
 import { topValues } from '../content/values.mjs';
-import { copyBox, field, ticks, toggle } from './parts.mjs';
+import { copyBox, field, ticks, toggle, guidePart } from './parts.mjs';
+import { serExamples } from '../content/strengths.mjs';
 
 const small = (doc, text) => el(doc, 'p', { class: 'jr-small', text });
 const para = (doc, text) => el(doc, 'p', { class: 'jr-fit', text });
@@ -25,10 +26,21 @@ const STAGE = {
     const ad = field(doc, { label: 'Paste the job ad, or what it asks for', path: ['tracker', i, 'ad'], value: job.ad, multi: true, max: 4000 }, actions);
     const check = ticks(doc, { label: 'Checklist', quiet: true, path: ['tracker', i, 'check'], options: CHECKLIST, value: job.check }, actions);
     const voice = metVoice(answersOf(view.ctx, 'sx'));
+    // her ✦ button (trial line 1202), once the ad is pasted: what comes back is kept with the job, to read and copy.
+    // The answer may arrive after jobs were added or removed, or after this sheet has closed: it goes to the job it
+    // was asked for, found by its own name in the document as it is then, and nowhere when that job has gone.
+    let now = job, seen = view, asked = null;
+    const R = () => resumeOf(seen.answers, seen.ctx);
+    const tailor = guidePart(doc, { label: 'Tailor my application', mode: 'keep', task: 'tailor', ready: () => Boolean(String(now.ad || '').trim()),
+      data: () => { asked = keyOf(now, i); return { jobAd: now.ad, job: now.title, employer: now.employer, serExamples: serExamples(answersOf(seen.ctx, 'st')), summary: R().summary, skills: R().skills }; },
+      use: (text) => { const at = ((actions.answers ? actions.answers() : seen.answers).tracker || []).findIndex((j, n) => keyOf(j, n) === asked); if (at >= 0) actions.put(['tracker', at, 'tailor'], text.slice(0, 4000)); } }, view, actions);
+    const tailored = el(doc, 'div');
+    const showTailored = (text) => { if (tailored.shown !== text) { tailored.shown = text; fill(doc, tailored, text ? [el(doc, 'p', { class: 'jr-copytext jr-pre', text }), el(doc, 'div', { class: 'jr-row' }, button(doc, 'jr-add', 'Copy', () => actions.copy(text)))] : null); } };
+    showTailored(job.tailor || '');
     return { nodes: [small(doc, 'Quick fit check'), fit.node,
-      el(doc, 'details', { class: 'jr-acc' }, el(doc, 'summary', { text: 'Get this application ready' }), el(doc, 'div', { class: 'jr-stack' }, ad.node, small(doc, 'Checklist'), check.node,
+      el(doc, 'details', { class: 'jr-acc' }, el(doc, 'summary', { text: 'Get this application ready' }), el(doc, 'div', { class: 'jr-stack' }, ad.node, tailor.node, tailored, small(doc, 'Checklist'), check.node,
         voice ? el(doc, 'p', { class: 'jr-note', text: 'Before you send: “' + voice.reply + '”' }) : null, small(doc, 'You send it yourself, then mark it Applied. Eluvo never applies for you.')))],
-    set(next) { fit.set(next.fit); ad.set(next.ad); check.set(next.check); } };
+    set(next, nextView) { now = next; seen = nextView || seen; fit.set(next.fit); ad.set(next.ad); check.set(next.check); tailor.set(seen); showTailored(next.tailor || ''); } };
   },
   Applied(doc, i, job, view, actions) {
     const days = daysBetween(applied(job), view.now), future = applied(job) > dayKey(view.now);
@@ -83,7 +95,7 @@ export function drawJob(doc, i, first, actions) {
     }
     stages.forEach((b, n) => b.setAttribute('aria-pressed', String(job.status === STATUSES[n])));
     const now = shows(job, view);
-    if (now === shown) { under.set(job); return; }
+    if (now === shown) { under.set(job, view); return; }
     shown = now;
     under = Object.hasOwn(STAGE, job.status) ? STAGE[job.status](doc, i, job, view, actions) : { nodes: [], set() {} };
     fill(doc, extras, under.nodes);

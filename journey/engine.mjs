@@ -71,7 +71,8 @@ export const answersOf = (ctx, id) => (ctx && has(ctx.areas, id) && ctx.areas[id
 function shownBlocks(step, answers, ctx) {
   return (called(step.blocks, answers, ctx) || [])
     .filter((b) => b && (b.kind !== 'ai' || ctx.guide) && (!b.when || b.when(answers, ctx)))
-    .map((b) => (typeof b.key === 'function' || typeof b.at === 'function' ? { ...b, key: called(b.key, answers, ctx), at: called(b.at, answers, ctx) } : b));
+    .map((b) => (typeof b.key === 'function' || typeof b.at === 'function' ? { ...b, key: called(b.key, answers, ctx), at: called(b.at, answers, ctx) } : b))
+    .map((b) => (b.kind === 'ai' && typeof b.data === 'function' ? { ...b, data: b.data(answers, ctx) } : b));
 }
 
 // The screens a block is on: block.screen is a number, or a list for a block shown on more than one (0 when unmarked).

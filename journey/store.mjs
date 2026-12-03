@@ -31,7 +31,7 @@ export function validArea(area, def) {
 // person has is ever refused by their own device.)
 const AREA_KEYS = ['step', 'hist', 'started', 'done', 'doneAt', 'answers', 'screen'];
 const ANSWER_NAME = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/;
-const MOST_ANSWERS = 300, MOST_HIST = 400, MOST_STEP_AREA = 64000, MOST_SHEET = 900000;
+const MOST_ANSWERS = 300, MOST_HIST = 400, MOST_STEP_AREA = 64000, MOST_SHEET = 1400000;   // the Roadmap with a hundred jobs, each with a pasted ad and a tailored result
 const short = (v, max) => typeof v !== 'string' || v.length <= max;
 const fitsBox = (v) => (Array.isArray(v) ? v.every((x) => short(x, LIMITS.text)) : isObject(v) ? Object.values(v).every((x) => (Array.isArray(x) ? x.every((y) => short(y, LIMITS.text)) : short(x, LIMITS.long))) : short(v, LIMITS.long));
 export function savable(area, def) {

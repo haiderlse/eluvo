@@ -64,6 +64,8 @@ function serSkills(a, i) {
   const mine = example(a, i).skill;
   return said(mine) && !base.includes(mine) ? [...base, mine] : base;
 }
+// Their SER examples that have a skill and an example, as the guide's tasks are sent them.
+export const serExamples = (a) => examples(a || {}).filter((x) => said(x.skill) && said(x.ex));
 const someWhole = (a) => examples(a).some((x) => said(x.skill) && said(x.ex) && said(x.res));
 
 const steps = [

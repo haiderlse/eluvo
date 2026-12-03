@@ -3,7 +3,7 @@
 // without replacing the node, so a tap or a keystroke never moves focus or the caret.
 //   onAnswer(key, value)   the person changed this block's answer
 //   hooks.focusKey(key)    put focus in the text box for this key
-//   hooks.ai(task)         the AI button was pressed
+//   hooks.ask(task, data)  -> Promise<string|null>: the server's guide, asked for one of her tasks (journey/offer.mjs)
 //   hooks.stuck(text)      does this text sound like "I don't know"?  hooks.support(): open Ask for support
 //   hooks.heavy(text)      does this text go past work and study?   hooks.gentle(key, text): the page's answer to that
 import { LEARN } from './kinds-learn.mjs';
@@ -12,6 +12,7 @@ import { LIMITS } from './engine.mjs';
 import { NOT_SURE, OTHER_HINT, chipOptions } from './text.mjs';
 import { asList, atLimit, button, fieldId, send, toggled } from './kinds-base.mjs';
 import { MORE } from './kinds-more.mjs';
+import { drawOffer } from './offer.mjs';
 
 export const STUCK_LINE = 'That’s okay. You can skip this one, pick “I’m not sure”, or ask for support.';
 
@@ -128,9 +129,17 @@ function starters(doc, first, onAnswer, hooks) {
   return { node, update() {} };
 }
 
+// Her ✦ button (journey/offer.mjs). block.data: the answers the task takes; block.offer: how what comes back is offered;
+// block.fill(text) -> [[key, value, at]]: the answers a chosen draft becomes; block.failed: [key, value] to answer
+// when there was nothing (the practice room falls back to her self-check).
 function ai(doc, first, onAnswer, hooks) {
-  const node = el(doc, 'div', { class: 'jr-row' }, button(doc, 'jr-ai', '✦ ' + first.label, () => { if (hooks.ai) hooks.ai(first.task); }));
-  return { node, update() {} };
+  let block = first;
+  const answers = (list) => { for (const [key, value, at] of list || []) { if (at === undefined) onAnswer(key, value); else onAnswer(key, value, at); } };
+  const offer = drawOffer(doc, { label: first.label, mode: first.offer || 'show',
+    ask: () => (hooks.ask ? hooks.ask(block.task, block.data || {}) : null),
+    use: (text) => { const made = block.fill ? block.fill(text) : []; answers(made); return made.length > 0; },
+    failed: () => { if (block.failed) answers([block.failed]); } });
+  return { node: offer.node, update(next) { block = next; } };
 }
 
 // A note. lead: its first words, in bold. tone 'ok': the positive look. live: a status line, read out when it changes.

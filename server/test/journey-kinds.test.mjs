@@ -165,13 +165,10 @@ test('starters: a tap puts the verb, lower-cased with a space, in the box and as
   assert.deepEqual(focused, ['doWhat']);
 });
 
-test('ai: a button that asks for its task', () => {
-  const asked = [];
-  const d = draw({ kind: 'ai', task: 'purpose_sentences', label: 'Suggest two sentences' }, { ai: (t) => asked.push(t) });
-  const b = byTag(d.node, 'button')[0];
-  assert.equal(b.textContent, '✦ Suggest two sentences');
-  fire(b, 'click');
-  assert.deepEqual(asked, ['purpose_sentences']);
+test('ai: her ✦ button, drawn by journey/offer.mjs (server/test/journey-guide.test.mjs has what it does)', () => {
+  const d = draw({ kind: 'ai', task: 'purpose_sentences', label: 'Suggest two sentences' }, {});
+  assert.equal(byTag(d.node, 'button')[0].textContent, '✦ Suggest two sentences');
+  assert.equal(byTag(d.node, 'button')[0].className, 'jr-ai');
 });
 
 test('a name or option containing <b> and & is shown as those characters', () => {
