@@ -48,7 +48,7 @@ test('openDb makes the file 0600 and the folder 0700, and migrates once', (t) =>
   again.close();
 
   const tables = openDb(':memory:').prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
-  assert.deepEqual(tables, ['access_log', 'auth_tokens', 'consents', 'deletions', 'extractions', 'files', 'profile_fields', 'profile_records', 'schema_migrations', 'sessions', 'stories', 'suppressed', 'turns', 'users']);
+  assert.deepEqual(tables, ['access_log', 'auth_tokens', 'consents', 'deletions', 'extractions', 'files', 'journey_areas', 'profile_fields', 'profile_records', 'schema_migrations', 'sessions', 'stories', 'suppressed', 'turns', 'users']);
 });
 
 test('users, consents (latest per kind, history kept), fields and records round-trip', () => {
