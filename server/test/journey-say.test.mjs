@@ -95,6 +95,22 @@ test('on the tap of Play, the one sound their words will be played through is st
   assert.equal(plain.els.length, 1);
 });
 
+test('while the server has no voice for this person, the clip is exactly as it was: no second sound, nothing asked', async () => {
+  let on = false;
+  const d = draw(made('To help.'), async (t) => urlOf(t), { sayOn: () => on });
+  assert.equal(d.warmed(), 0);
+  fire(d.play(), 'click');
+  await tick();
+  assert.deepEqual([d.els.length, d.asked], [1, []]);
+  fire(d.play(), 'click');   // Pause
+  // the server answers that it has one: the next Play asks, and makes the sound ready
+  on = true;
+  d.act.update(made('To help.'));
+  assert.equal(d.warmed(), 1);
+  fire(d.play(), 'click');
+  assert.deepEqual([d.els.length, d.asked.length], [2, 2]);
+});
+
 test('in the pause, the clip waits while the voice says their words, then goes on from the end of the pause', async () => {
   const d = await playing(made('To help.'));
   d.at(2.5);
@@ -253,7 +269,7 @@ function pageWith(health, me = { user: { id: 'u1', firstName: 'Sam', ageBand: '1
     fetchJson: async (url) => (url === '/api/health' ? health : url === '/api/me' ? me : url === '/api/journey' ? { areas: {} } : null),
     sendJson: async () => ({ status: 200, json: { rev: 1, updatedAt: '2026-12-04T00:00:00.000Z' } }),
     sayUrl: async (t) => { said.push(t); return 'blob:x'; }, sayReady: () => { env.readied += 1; }, readied: 0,
-    audio: (src) => ({ src, currentTime: 0, play: async () => {}, pause() {}, addEventListener() {} }), frame: () => () => {},
+    audio: (src) => { const a = { src, currentTime: 0, play: async () => {}, pause() {}, addEventListener() {} }; env.sounds.push(a); return a; }, sounds: [], frame: () => () => {},
     later: () => {}, now: () => (env.t += 1000) };
   env.page = createPage(env);
   return Object.assign(env, { said });
@@ -282,6 +298,7 @@ test('the page gets the voice ready when the Goals opening is shown, and sends t
   play(off);
   await tick();
   assert.deepEqual([off.said, off.readied], [[], 0]);
+  assert.equal(off.sounds.length, 1, 'and the clip plays as it always has: one sound');
   const out = pageWith({ accounts: true, say: true }, null);
   await tick(); await tick(); await tick();
   play(out);

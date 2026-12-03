@@ -202,7 +202,7 @@ export function createPage(env) {
       ...(env.speak ? { speak: (words, done) => env.speak(words, done), hush: () => { if (env.hush) env.hush(); } } : {}),
       ...(env.audio && env.frame ? { audio: (src) => env.audio(src), frame: (fn) => env.frame(fn) } : {}),
       // their own sentence as sound, from the server: asked only for a signed-in person, when the server has a voice
-      ...(env.sayUrl ? { say: spoken,
+      ...(env.sayUrl ? { say: spoken, sayOn: () => voice,
         sayReady: () => { if (voice && !warmed && env.sayReady) { warmed = true; env.sayReady(); } } } : {}),
     });
     const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });

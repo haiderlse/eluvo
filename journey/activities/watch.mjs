@@ -8,6 +8,7 @@
 //   io.hooks.audio(src) -> the page's Audio · io.hooks.frame(fn) -> stop(): fn on every animation frame
 //   io.hooks.say(text) -> Promise<a sound's address | null>: the clip's voice saying the person's own words (optional)
 //   io.hooks.sayReady(): get that voice ready, with no words sent (optional)
+//   io.hooks.sayOn() -> is there such a voice for this person now (optional; yes when not given)
 //   io.hooks.clips: the table of clips (the app's own when not given) · io.hooks.hush(): stop any reading aloud
 import { el, fill } from '../dom.mjs';
 import { blockSyncer } from '../screens/sync.mjs';
@@ -39,7 +40,7 @@ function drawStage(doc, view, captions, clip, io, onFail) {
   let voiceEl = null, saying = null;
   const MOST_TRIES = 3, MOST_SAY_MS = 45000;
   const now = io.now || Date.now;
-  const speaks = () => Boolean(io.hooks.say) && caps.says.length > 0;
+  const speaks = () => Boolean(io.hooks.say) && (!io.hooks.sayOn || io.hooks.sayOn()) && caps.says.length > 0;
   function makeReady() { if (speaks() && io.hooks.sayReady) io.hooks.sayReady(); }
   function askVoices() {
     if (!speaks()) return;
