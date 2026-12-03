@@ -67,6 +67,15 @@ Then you switch each on when its needs are met: accounts and the notice first, t
 - Turn accounts on, set or read any key or email, or publish a privacy notice.
 - Send anything a person wrote to an outside service without the notice saying so and their agreement.
 
+## Decided since (4 December 2026)
+
+- **Clearing a phone** clears the phone only; the account keeps its copy (built).
+- **AI help** runs on the owner's subscription for the owner's own account until there is an API key, which comes when
+  the project is close to launch (built; hidden for everyone else).
+- **The age rule:** the account system's, for the whole site: 17 and under may sign up with a parent or guardian
+  agreeing. The journey's side of that is not built: the map still turns away 17 and under.
+- Parts 1 to 4 are built and released, switched off on the live site while accounts are off.
+
 ## Not in this step
 
 Kim at the live moments (step 8), the remaining clips and pictures (step 6), "Say it out loud" by microphone in the

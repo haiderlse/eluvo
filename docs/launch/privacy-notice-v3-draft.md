@@ -91,8 +91,11 @@ task needs is handled by Anthropic in the United States.
 3. **Who can see it.** The account system gives the owner's account a page that can read people's records, and logs
    each look. The words above say so plainly. If more than one person will have that access, the notice must name the
    roles.
-4. **Under 18.** The notice says 18 to 25. The account system today lets an under-18 sign up with a guardian. One rule
-   is needed for the whole site before accounts go on. The plan assumes hers: under-18 sign-up closed.
+4. **Under 18.** Decided by the owner on 4 December 2026: one rule for the whole site, the account system's. Someone
+   17 or under may use Eluvo when a parent or guardian gives their name and agrees at sign-up; without that they are
+   not let in. The notice's "18 to 25" must change to say so, and the adviser should read the parent and guardian
+   words against the Children's Online Privacy Code (note 7). Not built on the journey's side yet: today the map still
+   turns away anyone who says they are 17 or under, signed in or not, and the author has not seen the change.
 5. **Clearing the phone.** Done 4 December 2026 (the owner's decision): clearing removes the phone's copy only. On a
    phone whose answers are saved to an account, More now says the account keeps its copy, in place of "cannot be
    undone".
