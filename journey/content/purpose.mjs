@@ -57,9 +57,9 @@ const steps = [
     // the compass (plan 5): the reason that matters most sits at its centre
     screens: [{ activity: 'few', done: (a) => (a.reasons || []).length > 0 }, { activity: 'podium', look: (a) => ({ art: 'compass', centre: real(a.reasons).includes(a.top) ? a.top : '' }) }],
     blocks: [
-      { kind: 'chips', key: 'reasons', options: REASONS, notSure: true },
+      { kind: 'chips', key: 'reasons', options: REASONS, icons: PICS.reasons, notSure: true },
       { kind: 'label', screen: 1, when: (a) => real(a.reasons).length > 1, text: 'Which matters most right now?' },
-      { kind: 'chips', key: 'top', screen: 1, single: true, other: false, when: (a) => real(a.reasons).length > 1, options: (a) => real(a.reasons) },
+      { kind: 'chips', key: 'top', screen: 1, single: true, other: false, icons: PICS.reasons, when: (a) => real(a.reasons).length > 1, options: (a) => real(a.reasons) },
     ],
     leave: (a) => (real(a.reasons).length === 1 ? { top: real(a.reasons)[0] } : {}),
     // a reason unpicked is not on top any more: the podium asks again (plan 4's final review)
@@ -85,7 +85,7 @@ const steps = [
     say: ['What do friends or family come to you for? Up to three.'],
     why: 'What people already rely on you for is often a clue to what you’d be good at, and it links to your strengths later.',
     screens: [{ activity: 'few' }],
-    blocks: [{ kind: 'chips', key: 'comefor', options: COMEFOR, max: 3, notSure: true }],
+    blocks: [{ kind: 'chips', key: 'comefor', options: COMEFOR, icons: PICS.comefor, max: 3, notSure: true }],
     complete: (a) => (a.comefor || []).length > 0 },
   { id: 'pp.noticing', title: 'What I’m noticing', time: 'about 1 minute',
     say: noticing,

@@ -45,7 +45,10 @@ test('each of her lists has an icon for every choice and for nothing else', () =
   const chips = (def, id, key, a) => blocksOf(def, id, a).find((b) => b.kind === 'chips' && b.key === key);
   const energy = chips(purpose, 'pp.energy', 'energy'), drains = chips(purpose, 'pp.energy', 'drains'), help = chips(purpose, 'pp.help', 'help');
   const parts = chips(strengths, 'st.done', 'areas'), tickets = chips(strengths, 'st.tickets', 'tickets'), areas = chips(goals, 'gl.areas', 'areas');
-  for (const [name, block, map] of [['energy', energy, PICS.energy], ['drains', drains, PICS.energy], ['help', help, PICS.help], ['parts', parts, PICS.parts], ['tickets', tickets, PICS.tickets], ['areas', areas, PICS.goalAreas]]) {
+  // the reasons and what people come to them for (the owner asked on 6 December 2026, of the reasons screen)
+  const reasons = chips(purpose, 'pp.reasons', 'reasons'), comefor = chips(purpose, 'pp.comefor', 'comefor');
+  assert.equal(chips(purpose, 'pp.reasons', 'top', { reasons: ['Helping my family', 'Routine and structure'] }).icons, PICS.reasons, 'the reason that matters most keeps its icon');
+  for (const [name, block, map] of [['reasons', reasons, PICS.reasons], ['comefor', comefor, PICS.comefor], ['energy', energy, PICS.energy], ['drains', drains, PICS.energy], ['help', help, PICS.help], ['parts', parts, PICS.parts], ['tickets', tickets, PICS.tickets], ['areas', areas, PICS.goalAreas]]) {
     assert.equal(block.icons, map, name + ': the block carries its icons');
     assert.deepEqual(Object.keys(map), block.options, name);
   }

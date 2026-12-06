@@ -3,6 +3,31 @@
 const frozen = (o) => { Object.values(o).forEach(Object.freeze); return Object.freeze(o); };
 
 export const PICS = frozen({
+  reasons: {
+    'My own money, paying my own way': 'wallet',
+    'Helping my family': 'heart-handshake',
+    'Saving for something, like a car or moving out': 'piggy-bank',
+    'Proving to myself I can do it': 'mountain',
+    'Being around people, somewhere to be each day': 'users',
+    'Learning skills for my future': 'graduation-cap',
+    'Doing something useful': 'hand-helping',
+    'Routine and structure': 'calendar-check',
+    'Getting out of a rut': 'sunrise',
+  },
+  comefor: {
+    'Advice, or someone to talk to': 'message-circle',
+    'Cheering them up': 'smile',
+    'Fixing or building things': 'hammer',
+    'Tech help': 'smartphone',
+    'Organising or planning': 'list-checks',
+    'Explaining things clearly': 'presentation',
+    'An honest opinion': 'scale',
+    'Getting things done': 'circle-check-big',
+    'Making things look good': 'palette',
+    'Staying calm in a crisis': 'life-buoy',
+    'Ideas': 'lightbulb',
+    'Standing up for them': 'megaphone',
+  },
   energy: {
     'Making or building things': 'hammer',
     'Helping someone with a problem': 'life-buoy',
