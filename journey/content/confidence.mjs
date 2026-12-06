@@ -8,6 +8,7 @@
 // `sessions`, each step's `screens` and a block's `screen` say how the session player shows her steps (plan 8; the
 // sessions design, section 9): two sessions.
 import { answersOf, at } from '../engine.mjs';
+import { PICS } from './pictures.mjs';
 import { lc } from '../text.mjs';
 import { VOICES } from './voices.mjs';
 
@@ -111,7 +112,7 @@ const steps = [
     say: ['Nerves will come. That’s normal, and it means this matters to you. Nerves and excitement feel almost the same in your body, and research found that telling yourself “I’m excited” helped people perform better. Pick a go-to tool and try it now.'],
     screens: [{ activity: 'one' }],
     blocks: [
-      { kind: 'choice', key: 'tool', options: NERVE },
+      { kind: 'choice', key: 'tool', options: NERVE, icons: PICS.nerve },
       { kind: 'breath', start: 'Try slow breathing', stop: 'Stop', rest: 'Breathe', into: 'In… ', out: 'Out… ' },
       { kind: 'label', small: true, text: 'If nerves stop your everyday life, it’s worth talking to a GP or headspace. Ask for support is always at the top.' },
     ],

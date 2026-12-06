@@ -554,3 +554,6 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-chips.jr-tiles .jr-quiet{grid-column:1/-1}
 .jr-learn>.jr-icon{width:30px;height:30px;color:var(--app-plum)}
 @media (forced-colors:active){.jr-tile .jr-icon,.jr-tile[aria-pressed="true"] .jr-icon{color:currentColor}}
+.jr-opt.jr-opt-pic{display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:12px;align-items:start}
+.jr-opt-pic>.jr-icon{grid-row:1/span 2;width:28px;height:28px;margin-top:2px;color:var(--app-plum)}
+.jr-opt-pic>span,.jr-opt-pic>small{grid-column:2}

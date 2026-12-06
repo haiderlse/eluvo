@@ -104,3 +104,17 @@ test('the icons are part of the offline copy, their looks are in journey.css, an
   for (const cls of ['.jr-icon', '.jr-tiles', '.jr-tile']) assert.ok(css.includes(cls), cls);
   assert.match(read('journey/icons.LICENSE.txt'), /ISC License[\s\S]*Lucide Contributors/);
 });
+
+test('the nerve tools each have their icon: beside her words on the choice, which stay all a screen reader hears', async () => {
+  const { confidence } = await import('../../journey/content/confidence.mjs');
+  const tool = blocksOf(confidence, 'cf.nerves').find((b) => b.kind === 'choice' && b.key === 'tool');
+  assert.equal(tool.icons, PICS.nerve);
+  assert.deepEqual(Object.keys(PICS.nerve), tool.options.map((o) => o[0]));
+  const d = draw({ kind: 'choice', key: 'tool', options: [['Slow breathing', 'Breathe in for four, out for six. Three times.'], ['Other', 'No drawing.']], icons: { 'Slow breathing': 'wind' }, value: 'Slow breathing' });
+  const buttons = byTag(d.node, 'button');
+  assert.deepEqual(buttons.map((b) => [byTag(b, 'svg').length, b.className, b.getAttribute('aria-pressed')]), [[1, 'jr-opt jr-opt-pic', 'true'], [0, 'jr-opt', 'false']]);
+  assert.equal(buttons[0].textContent, 'Slow breathingBreathe in for four, out for six. Three times.');
+  fire(buttons[1], 'click');
+  assert.deepEqual(d.sent, [['tool', 'Other']]);
+  assert.ok(read('journey.css').includes('.jr-opt-pic'));
+});

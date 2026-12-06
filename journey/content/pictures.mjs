@@ -99,4 +99,11 @@ export const PICS = frozen({
     'Group': 'users',
     'Trial shift': 'clock',
   },
+  nerve: {
+    'Slow breathing': 'wind',
+    '“I’m excited”': 'sparkles',
+    'Feet on the floor': 'footprints',
+    'Your kind reply': 'message-circle-heart',
+    'Proof check': 'folder-check',
+  },
 });

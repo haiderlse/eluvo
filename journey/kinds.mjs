@@ -13,6 +13,7 @@ import { NOT_SURE, OTHER_HINT, chipOptions } from './text.mjs';
 import { asList, atLimit, button, chipButton, fieldId, hasIcons, send, toggled } from './kinds-base.mjs';
 import { MORE } from './kinds-more.mjs';
 import { drawOffer } from './offer.mjs';
+import { icon } from './icons.mjs';
 
 export const STUCK_LINE = 'That’s okay. You can skip this one, pick “I’m not sure”, or ask for support.';
 
@@ -27,7 +28,8 @@ function choice(doc, first, onAnswer) {
       listed = JSON.stringify(block.options);
       buttons = block.options.map((o) => {
         const { label, sub, value } = parts(o);
-        const b = button(doc, 'jr-opt', label, () => send(onAnswer, block, value));
+        const pic = hasIcons(block.icons) && Object.hasOwn(block.icons, label) ? icon(doc, block.icons[label]) : null;
+        const b = button(doc, pic ? 'jr-opt jr-opt-pic' : 'jr-opt', pic ? [pic, el(doc, 'span', { text: label })] : label, () => send(onAnswer, block, value));
         if (sub) b.appendChild(el(doc, 'small', { text: sub }));
         b.answers = value;
         return b;
