@@ -412,7 +412,11 @@ export function createPage(env) {
       const was = guide, spoke = voice;
       guide = Boolean(health && health.guide === true && me && me.user);
       voice = Boolean(health && health.say === true && me && me.user);
-      if (shown && (shown.key === 'support' || kim !== kimWas || (shown.key === 'welcome' && tooYoung(store.get())) || guide !== was || voice !== spoke)) render();
+      // The welcome and the front door show nothing of Kim: they are not drawn again for her (that emptied a name just
+      // typed, and sent the door back to its first question). The welcome is, only for someone too young, whose way in
+      // follows whether there are accounts.
+      const plain = shown && (shown.key === 'welcome' || shown.key === 'today');
+      if (shown && (shown.key === 'support' || (kim !== kimWas && !plain) || (shown.key === 'welcome' && tooYoung(store.get())) || ((guide !== was || voice !== spoke) && !plain))) render();
     })
     .catch(() => {});
 

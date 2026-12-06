@@ -968,3 +968,30 @@ test('a clip stops when the page falls back to the map because a screen could no
   assert.match(h1(env), /^Hi Sam\./);
   assert.equal(a.pauses, 1);
 });
+
+// Found on the live site on 6 December 2026: Kim's state arrives from the server a moment after the page opens, and the
+// screen was drawn again for it, whatever was on it. On the welcome that emptied the name and age a person had just
+// given; on the front door it went back to the first question.
+test('Kim becoming ready does not draw the welcome again: what was typed stays', async () => {
+  const env = page({ health: { live: true, accounts: false } });
+  env.page.render();
+  const input = byTag(env.main, 'input')[0];
+  input.value = 'Sam';
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(byTag(env.main, 'input')[0], input, 'the same box');
+  assert.equal(byTag(env.main, 'input')[0].value, 'Sam');
+});
+
+test('Kim becoming ready does not send the front door back to its first question', async () => {
+  const env = page({ health: { live: true, accounts: false } });
+  env.page.render();
+  byTag(env.main, 'input')[0].value = 'Sam';
+  fire(byClass(env.main, 'jr-chip').find((b) => b.textContent === '18 to 25'), 'click');
+  fire(button(env.main, 'Let’s start'), 'click');
+  fire(button(env.main, 'I’m stuck getting started'), 'click');
+  const stage = () => byClass(env.main, 'jr-stack').find((s) => !s.hidden);
+  const before = stage();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(stage(), before);
+  assert.equal(byTag(stage(), 'h2')[0].textContent, 'What makes it hard to get started?');
+});
