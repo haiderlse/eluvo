@@ -65,7 +65,9 @@ const hook = (step, name, answers, ctx, extra) => (step[name] ? patched(answers,
 // Who the person is and what every area holds: handed, last, to every function in a step or a block.
 export function contextOf(journey, now) {
   const areas = Object.fromEntries(Object.entries(journey.areas || {}).map(([id, area]) => [id, area.answers]));
-  return { name: journey.profile.name, now, created: journey.created, guide: false, areas };
+  // what they said would help today (journey/today-data.mjs), and the areas they have finished
+  const done = Object.entries(journey.areas || {}).filter(([, area]) => area && area.done).map(([id]) => id);
+  return { name: journey.profile.name, now, created: journey.created, guide: false, areas, today: cleanToday(journey.today), done };
 }
 // Another area's answers, from a context; an empty table when there are none.
 export const answersOf = (ctx, id) => (ctx && has(ctx.areas, id) && ctx.areas[id] ? ctx.areas[id] : {});
@@ -258,7 +260,7 @@ export function reduce(journey, action, defs, now) {
     if (!todayAllowed(action)) return journey;
     const { today, ...rest } = journey;
     const kept = cleanToday(action);
-    return kept.need ? { ...rest, today: { need: kept.need, hard: kept.hard, practical: [...kept.practical] } } : (today === undefined ? journey : rest);
+    return kept.need ? { ...rest, today: { need: kept.need, hard: kept.hard, practical: [...kept.practical], ...(kept.when ? { when: kept.when } : {}) } } : (today === undefined ? journey : rest);
   }
   const def = typeof action.area === 'string' && Object.hasOwn(defs, action.area) ? defs[action.area] : null;
   if (!def) return journey;

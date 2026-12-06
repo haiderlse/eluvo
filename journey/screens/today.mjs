@@ -1,9 +1,10 @@
 // The front door: "What would help most today?", shown after the welcome and from the map's "Change what I need
-// today". One tap for four of the answers; someone stuck is asked what makes it hard, and "something practical" what.
+// today". One tap for three of the answers; someone stuck is asked what makes it hard, and "something practical" what;
+// someone with an interview is asked when it is.
 // The words are ours and wait for her (journey/wording-changes.json, today.door).
 //   actions.choose({ need, hard, practical })   their answer; need null is "Show me everything instead"
 import { el } from '../dom.mjs';
-import { NEEDS, HARD, PRACTICAL, todayOf } from '../today.mjs';
+import { NEEDS, HARD, PRACTICAL, WHEN, todayOf } from '../today.mjs';
 
 const option = (doc, label, pressed, onClick) => el(doc, 'button', { class: 'jr-opt', attrs: { type: 'button', 'aria-pressed': String(pressed) }, on: { click: onClick } }, label);
 const quiet = (doc, label, onClick) => el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: onClick } }, label));
@@ -13,7 +14,8 @@ export function drawToday(doc, journey, actions) {
   let picked = [...was.practical];
   const show = (n) => { stages.forEach((s, i) => { s.hidden = i !== n; }); const h = stages[n].firstChild; if (h && h.focus) h.focus({ preventScroll: true }); };
 
-  const needs = NEEDS.map(([value, label]) => option(doc, label, was.need === value, () => (value === 'stuck' ? show(1) : actions.choose({ need: value }))));
+  const needs = NEEDS.map(([value, label]) => option(doc, label, was.need === value, () => (value === 'stuck' ? show(1) : value === 'interview' ? show(3) : actions.choose({ need: value }))));
+  const when = WHEN.map(([value, label]) => option(doc, label, was.when === value, () => actions.choose({ need: 'interview', when: value })));
   const hard = HARD.map(([value, label]) => option(doc, label, was.hard === value, () => (value === 'practical' ? show(2) : actions.choose({ need: 'stuck', hard: value }))));
   const things = PRACTICAL.map(([value, label]) => {
     const b = option(doc, label, picked.includes(value), () => {
@@ -40,8 +42,14 @@ export function drawToday(doc, journey, actions) {
       el(doc, 'div', { class: 'jr-opts', attrs: { role: 'group', 'aria-label': 'What’s in the way?' } }, things),
       el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: () => actions.choose({ need: 'stuck', hard: 'practical', practical: picked }) } }, 'See my map')),
       quiet(doc, 'Back', () => show(1))),
+    el(doc, 'div', { class: 'jr-stack' },
+      el(doc, 'h2', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'When is your interview?' }),
+      el(doc, 'p', { class: 'jr-lede', text: 'So we do the right things first.' }),
+      el(doc, 'div', { class: 'jr-opts', attrs: { role: 'group', 'aria-label': 'When is your interview?' } }, when),
+      quiet(doc, 'Back', () => show(0))),
   ];
   stages[1].hidden = true;
   stages[2].hidden = true;
+  stages[3].hidden = true;
   return el(doc, 'div', { class: 'jr-page' }, stages);
 }

@@ -24,16 +24,23 @@ export const PRACTICAL = Object.freeze([
   ['caring', 'Looking after someone'],
   ['health', 'My health or energy'],
 ].map(Object.freeze));
+// For an interview: when it is. It decides how much of Interview Ready is done first (journey/content/interview.mjs).
+export const WHEN = Object.freeze([
+  ['soon', 'Today or tomorrow'],
+  ['week', 'In the next week'],
+  ['later', 'Later than that'],
+  ['none', 'I don’t have a date yet'],
+].map(Object.freeze));
 
 const NONE = Object.freeze({ need: null, hard: null, practical: Object.freeze([]) });
 const known = (list, value) => typeof value === 'string' && list.some((x) => x[0] === value);
 
 // A value as it may be kept: only the choices above, what makes it hard only for someone stuck (and someone stuck
-// only once they have said it), the practical things only for "something practical".
+// only once they have said it), the practical things only for "something practical", when it is only for an interview.
 export function cleanToday(value) {
   const v = value && typeof value === 'object' ? value : {};
   if (!known(NEEDS, v.need)) return NONE;
-  if (v.need !== 'stuck') return { need: v.need, hard: null, practical: [] };
+  if (v.need !== 'stuck') return { need: v.need, hard: null, practical: [], ...(v.need === 'interview' && known(WHEN, v.when) ? { when: v.when } : {}) };
   if (!known(HARD, v.hard)) return NONE;
   const practical = v.hard === 'practical' && Array.isArray(v.practical) ? [...new Set(v.practical.filter((p) => known(PRACTICAL, p)))] : [];
   return { need: 'stuck', hard: v.hard, practical };

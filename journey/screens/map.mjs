@@ -2,7 +2,7 @@
 // (real links, in order); the picture is one labelled image that says the same thing. Her wording and her picture's
 // layout, from the trial; areas whose steps are not in this version yet say "Coming next".
 import { el, svg } from '../dom.mjs';
-import { areaOf, statusOf } from '../engine.mjs';
+import { areaOf, statusOf, contextOf } from '../engine.mjs';
 import { planOf, weekCounts } from '../content/roadmap.mjs';
 import { momentsOf } from '../proof.mjs';
 import { AREAS, DEFS, FOUNDATIONS, allLit } from '../areas.mjs';
@@ -72,7 +72,7 @@ function sessionCard(doc, area, card) {
 function nextStep(doc, journey) {
   // what they said would help today, then what their answers point to, then the usual order (journey/today.mjs)
   const { area, href } = recommend(journey);
-  const card = area.built && href === '#/' + area.id ? cardOf(DEFS[area.id], areaOf(journey, area.id)) : null;
+  const card = area.built && href === '#/' + area.id ? cardOf(DEFS[area.id], areaOf(journey, area.id), contextOf(journey, 0)) : null;
   if (card) return sessionCard(doc, area, card);
   const begun = area.built && statusOf(journey, area.id) === 'partial';
   return el(doc, 'div', { class: 'jr-card' },

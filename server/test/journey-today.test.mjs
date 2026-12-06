@@ -92,12 +92,12 @@ function screen(journey) {
   return { node, calls, buttons, tap, h: () => byTag(stage(), 'h1').concat(byTag(stage(), 'h2')).map(text) };
 }
 
-test('the screen asks one question; four answers go straight on, and the map with no suggestion is one tap away', () => {
+test('the screen asks one question; three answers go straight on, and the map with no suggestion is one tap away', () => {
   const s = screen(sam());
   assert.deepEqual(s.h(), ['What would help most today?']);
   assert.deepEqual(s.buttons().map(text), [...NEEDS.map((n) => n[1]), 'Show me everything instead']);
-  s.tap('I have an interview coming up');
-  assert.deepEqual(s.calls, [{ need: 'interview' }]);
+  s.tap('I need a resume');
+  assert.deepEqual(s.calls, [{ need: 'resume' }]);
   const t = screen(today(sam(), { need: 'resume' }));
   assert.equal(t.buttons().find((b) => text(b) === 'I need a resume').getAttribute('aria-pressed'), 'true', 'what they chose before is marked');
   t.tap('Show me everything instead');

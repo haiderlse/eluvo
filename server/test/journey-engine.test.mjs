@@ -321,7 +321,8 @@ test('blocks, key and at may be functions of the answers', () => {
 test('contextOf gives the name, the time, created and every area\'s answers, and content functions receive it', () => {
   const j = run2(signedUp(), ans('pick', 'y'), u('go', 'far'), UN);
   const ctx = contextOf(j, 77);
-  assert.deepEqual(ctx, { name: 'Sam', now: 77, created: 0, guide: false, areas: { T: { pick: 'y' }, U: ua(j).answers } });
+  // and, since the front door (6 December 2026): what they said would help today, and the areas they have finished
+  assert.deepEqual(ctx, { name: 'Sam', now: 77, created: 0, guide: false, areas: { T: { pick: 'y' }, U: ua(j).answers }, today: { need: null, hard: null, practical: [] }, done: [] });
   assert.equal(ua(j).answers.seen, 'Sam@102/0/y', 'enter() saw the other area\'s answer');
   assert.deepEqual(viewStep(U, ua(j), ctx).say, ['Sam 77']);
   assert.deepEqual(answersOf(ctx, 'nope'), {});

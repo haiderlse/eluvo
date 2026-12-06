@@ -25,11 +25,17 @@ function lineOf(lines, entry) {
 
 
 // The session a step is in, with where the step sits in it; null when the area has no session holding it.
-export function sessionOf(def, stepId) {
+// Told who the person is (their answers and context), it leaves out the steps that wait for later for them (a step's
+// `wait`: known before they answer anything, unlike a `skip` that follows their answers), and
+// lasts as long as the session says it does for them (`minutesFor`); without, it is the whole session.
+export function sessionOf(def, stepId, answers, ctx) {
   const s = (Array.isArray(def.sessions) ? def.sessions : []).find((x) => x.steps.includes(stepId));
   if (!s) return null;
-  const titleOf = (id) => (def.steps.find((st) => st.id === id) || { title: '' }).title;
-  return { id: s.id, title: s.title, minutes: s.minutes, leave: s.leave, part: s.steps.indexOf(stepId) + 1, parts: s.steps.length, holds: s.steps.map(titleOf) };
+  const stepOf = (id) => def.steps.find((st) => st.id === id) || { title: '' };
+  const skipped = (id) => { const wait = stepOf(id).wait; return id !== stepId && Boolean(ctx) && typeof wait === 'function' && Boolean(wait(answers || {}, ctx)); };
+  const steps = s.steps.filter((id) => !skipped(id));
+  const minutes = (ctx && typeof s.minutesFor === 'function' && s.minutesFor(ctx)) || s.minutes;
+  return { id: s.id, title: s.title, minutes, leave: s.leave, part: steps.indexOf(stepId) + 1, parts: steps.length, holds: steps.map((id) => stepOf(id).title) };
 }
 
 // The screen they are on, as the session player draws it: her lines and blocks for this screen only, whether they may
@@ -43,7 +49,7 @@ export function viewScreen(def, area, ctx) {
   // her lines: those this screen names; when no screen names any, all of them on the first screen
   const named = screens.some((s) => Array.isArray(s.say));
   const say = named ? (Array.isArray(own.say) ? own.say.map((entry) => lineOf(base.say, entry)).filter((line) => typeof line === 'string' && line) : []) : first ? base.say : [];
-  const session = sessionOf(def, step.id);
+  const session = sessionOf(def, step.id, area.answers, ctx);
   // her why is on the first screen that asks something: a session's opening screen (open) only says what is coming
   const whyAt = shown.find((n) => !(screens[n] && screens[n].open)) ?? shown[0];
   const label = typeof own.nextLabel === 'function' ? own.nextLabel(area.answers, ctx) : own.nextLabel;
@@ -88,9 +94,9 @@ export function speechOf(view) {
 
 // The home screen's card for an area's session: Start before it begins, Carry on once it has; null when the area has no
 // sessions or is done.
-export function cardOf(def, area) {
+export function cardOf(def, area, ctx) {
   if (!Array.isArray(def.sessions) || !def.sessions.length || area.done) return null;
-  const s = sessionOf(def, def.steps[area.step].id) || sessionOf(def, def.sessions[0].steps[0]);
+  const s = sessionOf(def, def.steps[area.step].id, area.answers, ctx) || sessionOf(def, def.sessions[0].steps[0], area.answers, ctx);
   return area.started
     ? { kicker: def.title, title: s.title, line: 'Carry on where you left off. Your answers are kept.', button: 'Carry on' }
     : { kicker: def.title, title: s.title, line: 'About ' + s.minutes + ' minutes. You’ll leave with ' + s.leave + '.', button: 'Start' };

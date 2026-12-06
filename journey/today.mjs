@@ -2,10 +2,10 @@
 // map always had. Nothing here closes an area: it is a suggestion, and every area can be opened from the map.
 import { areaOf, statusOf } from './engine.mjs';
 import { AREAS } from './areas.mjs';
-import { NEEDS, HARD, PRACTICAL, cleanToday } from './today-data.mjs';
+import { NEEDS, HARD, PRACTICAL, WHEN, cleanToday } from './today-data.mjs';
 import { lc, listJoin } from './text.mjs';
 
-export { NEEDS, HARD, PRACTICAL };
+export { NEEDS, HARD, PRACTICAL, WHEN };
 export const todayOf = (journey) => cleanToday(journey && journey.today);
 
 const byId = (id) => AREAS.find((a) => a.id === id);

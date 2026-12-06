@@ -133,6 +133,15 @@ function starts(a, ctx) {
   };
 }
 
+// A shorter way through for an interview that is close (the owner's go-ahead of 6 December 2026): the front door asks
+// when it is (journey/today-data.mjs, WHEN). Today or tomorrow: her one-minute answer, her questions to ask, then the
+// practice room. In the next week: also why this job, the stories and getting ready to practise. Her steps are
+// unchanged; the others wait, and are all there again once they say the interview is later, or change what they need.
+const whenOf = (ctx) => (ctx && ctx.today && ctx.today.need === 'interview' ? ctx.today.when : null);
+const close = (a, ctx) => whenOf(ctx) === 'soon' || whenOf(ctx) === 'week';
+const soon = (a, ctx) => whenOf(ctx) === 'soon';
+const FOUNDATIONS = ['pp', 'st', 'gl'];
+
 const steps = [
   { id: 'iv.start', title: 'Interviews', time: 'about 2 minutes',
     say: ['Interviews are where lots of people feel most nervous. That’s completely normal, and it gets easier with practice. We’ll get you ready one piece at a time.', 'How do you feel about interviews?'],
@@ -153,12 +162,12 @@ const steps = [
       ];
     },
     complete: (a) => Boolean(a.feel) },
-  { id: 'iv.types', title: 'Types of interview', time: 'about 3 minutes',
+  { id: 'iv.types', skip: close, wait: close, title: 'Types of interview', time: 'about 3 minutes',
     say: ['Interviews come in a few different shapes. Knowing what to expect takes some of the nerves away.'],
     screens: [{ activity: 'few' }],
     blocks: [{ kind: 'cards', items: TYPES.map(([title, text, tip]) => ({ title, text, icon: PICS.interviewTypes[title], more: [['One tip', tip]] })) }],
     complete: () => true },
-  { id: 'iv.asking', title: 'What they’re really asking', time: 'about 2 minutes',
+  { id: 'iv.asking', skip: close, wait: close, title: 'What they’re really asking', time: 'about 2 minutes',
     say: ['Here’s a secret. Almost every interview question is trying to find out one of three things.'],
     // her three things, then the quiz: which of the three is this question asking? (two of her own questions)
     screens: [{ activity: 'few', say: [0] }, ...QUIZ.map(() => ({ activity: 'one' }))],
@@ -173,7 +182,8 @@ const steps = [
     ],
     complete: (a) => QUIZ.every((_, i) => Boolean(a['quiz' + i])) },
   { id: 'iv.about', title: 'Tell me about yourself: Why, What, Where', time: 'the most important step',
-    say: ['This is the most important question to prepare. It’s usually the first one, and it sets the tone for the whole interview. Get this one right and the rest feels easier.', 'You’ve already worked out your why, your strengths and your goals, so we’ll use all three. Three points, about one minute, then land the plane with a closing line.'],
+    // her second line opens on what they have already done: said only to someone who has done all three
+    say: (a, ctx) => ['This is the most important question to prepare. It’s usually the first one, and it sets the tone for the whole interview. Get this one right and the rest feels easier.', (FOUNDATIONS.every((id) => ctx && Array.isArray(ctx.done) && ctx.done.includes(id)) ? 'You’ve already worked out your why, your strengths and your goals, so we’ll use all three. ' : '') + 'Three points, about one minute, then land the plane with a closing line.'],
     why: 'It’s their first real impression of you. A clear, confident start settles your nerves, and theirs. And interviewers often ask about whatever you mention, so you get to choose where the conversation goes.',
     enter: starts,
     // the three points, then the closing line, then saying it out loud; the flight follows what is filled in
@@ -202,7 +212,7 @@ const steps = [
       { kind: 'timer', screen: 2, start: 'Start the minute', stop: 'Stop', note: 'About a minute is plenty.' },
     ],
     complete: (a) => said(a.why) && said(a.what) && said(a.where) && said(a.close) },
-  { id: 'iv.whyjob', title: 'Why this job?', time: 'about 3 minutes',
+  { id: 'iv.whyjob', skip: soon, wait: soon, title: 'Why this job?', time: 'about 3 minutes',
     say: ['They’ll often ask why you want this job. A good answer has two parts: why this kind of work, and why this place.'],
     enter: (a, ctx) => { const why = answersOf(ctx, 'pp').sentence; return a.whyKind == null ? { whyKind: said(why) ? wantTo(why) : '' } : {}; },
     // the second session opens here, with her line
@@ -212,7 +222,7 @@ const steps = [
       { kind: 'info', screen: 1, text: 'Why this place: find one thing you genuinely like about each employer, from their website, their reviews, or going in as a customer. You’ll add it for each job when an interview is booked.' },
     ],
     complete: (a) => said(a.whyKind) },
-  { id: 'iv.shapes', title: 'Two shapes: SER and STAR', time: 'about 15 minutes, can be split',
+  { id: 'iv.shapes', skip: soon, wait: soon, title: 'Two shapes: SER and STAR', time: 'about 15 minutes, can be split',
     say: ['There are two kinds of questions you’ll hear a lot, and each has its own shape.', 'Open questions, like “What are your strengths?”, use SER: Skill, Example, Result. “Tell me about a time…” questions use STAR: Situation, Task, Action, Result. Your SER examples are the stories behind both.'],
     // her two shapes first; then a STAR story to a screen: the first is left once it is begun, the other two may be passed
     screens: [{ activity: 'few', say: [0, 1] }, { activity: 'build', done: (a) => hasStar(a, 0) }, { activity: 'build' }, { activity: 'build' }],
@@ -243,7 +253,7 @@ const steps = [
       ];
     },
     complete: (a) => hasStar(a, 0) },
-  { id: 'iv.tricky', title: 'Tricky questions', time: 'about 5 minutes',
+  { id: 'iv.tricky', skip: close, wait: close, title: 'Tricky questions', time: 'about 5 minutes',
     say: ['Some questions feel tricky. They’re easier with a plan. Pick the ones you’re worried about.'],
     // the questions first, then a screen for each one picked, with her tip (a question's screen is its place in her list)
     screens: [{ activity: 'few', say: [0] }, ...QBANK.tricky.map(() => ({ activity: 'build' }))],
@@ -261,7 +271,7 @@ const steps = [
     screens: [{ activity: 'few' }],
     blocks: [{ kind: 'chips', key: 'myq', options: MYQ, most: 2 }],
     complete: (a) => list(a.myq).length > 0 },
-  { id: 'iv.ready', title: 'Ready to practise', time: 'about 10 minutes',
+  { id: 'iv.ready', skip: soon, wait: soon, title: 'Ready to practise', time: 'about 10 minutes',
     say: ['Now let’s put it together. Practice is what makes the biggest difference. Every practice starts with “Tell me about yourself”.'],
     screens: [{ activity: 'few' }],
     blocks: [{ kind: 'info', text: 'Press Finish, then open the practice room. You’ll get practice cards and a self-check for each answer.' }],
@@ -325,8 +335,8 @@ export const interview = {
   steps,
   // As guided sessions (the sessions design, section 9): getting ready, then the answers.
   sessions: [
-    { id: 'ready', title: 'Get ready', minutes: 15, leave: 'your answer to “Tell me about yourself”', steps: ['iv.start', 'iv.types', 'iv.asking', 'iv.about'] },
-    { id: 'answers', title: 'Your answers', minutes: 20, leave: 'your answers to the questions that come up most', steps: ['iv.whyjob', 'iv.shapes', 'iv.tricky', 'iv.myq', 'iv.ready'] },
+    { id: 'ready', title: 'Get ready', minutes: 15, minutesFor: (ctx) => (close({}, ctx) ? 10 : 0), leave: 'your answer to “Tell me about yourself”', steps: ['iv.start', 'iv.types', 'iv.asking', 'iv.about'] },
+    { id: 'answers', title: 'Your answers', minutes: 20, minutesFor: (ctx) => (soon({}, ctx) ? 3 : 0), leave: 'your answers to the questions that come up most', steps: ['iv.whyjob', 'iv.shapes', 'iv.tricky', 'iv.myq', 'iv.ready'] },
     // her practice room; the area is done, and lit, after the first full practice (trial line 1432)
     { id: 'room', title: 'Practice room', minutes: 10, leave: 'one full practice behind you', steps: ['iv.room', 'iv.practice', 'iv.after'] },
   ],
