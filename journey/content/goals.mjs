@@ -144,6 +144,8 @@ const steps = [
       { kind: 'choice', key: key('hands'), screen: 1, options: ['Yes', 'Partly', 'No, it depends on others'] },
       { kind: 'info', screen: 1, when: (a) => Boolean(get(a, 'hands')) && get(a, 'hands') !== 'Yes', text: 'Let’s reshape it. For example, “Get a job” depends on employers, but “Apply for 10 jobs and do 2 practice interviews” is in your hands. What could you do that makes it more likely?' },
     ],
+    // not in their hands: her note asks them to reshape it, so they are taken back to the box, once for each goal
+    redo: (a) => (get(a, 'hands') && get(a, 'hands') !== 'Yes' && !get(a, 'asked') ? { screen: 0, answers: { [key('asked')(a)]: true } } : null),
     complete: (a) => said(get(a, 'text')) && Boolean(get(a, 'hands')) },
   { id: 'gl.why', title: 'Why it matters', time: 'about 1 minute',
     say: ['Why does this goal matter to you?'],
@@ -156,7 +158,8 @@ const steps = [
     complete: (a) => list(get(a, 'why')).length > 0 },
   { id: 'gl.block', title: 'What might get in the way', time: 'about 2 minutes',
     say: ['Which voice might show up and try to stop you?'],
-    screens: [{ activity: 'one', done: (a) => Boolean(voiceKey(get(a, 'voice'))) }, { activity: 'build' }],
+    // a voice is theirs to name or not: Stretches, which introduces the voices and asks first, comes later
+    screens: [{ activity: 'one' }, { activity: 'build' }],
     blocks: [
       { kind: 'choice', key: key('voice'), options: VOICE_ORDER.map((k) => [voiceName(k), '“' + VOICES.V[k].says + '”']) },
       { kind: 'text', key: key('ifthen'), screen: 1, when: (a) => Boolean(voiceKey(get(a, 'voice'))), label: 'Your if-then plan', multi: true, hint: 'If-then plans make it much more likely you’ll follow through.' },
@@ -164,7 +167,7 @@ const steps = [
     ],
     // as her trial does: choosing a voice writes that voice's plan into the box
     after: (a, k) => (k === key('voice')(a) && voiceKey(get(a, 'voice')) ? { [key('ifthen')(a)]: IFTHEN[voiceKey(get(a, 'voice'))] } : {}),
-    complete: (a) => Boolean(voiceKey(get(a, 'voice'))) },
+    complete: () => true },
   { id: 'gl.first', title: 'Your first step', time: 'about 2 minutes',
     say: ['What’s one small thing you could do this week to get started?'],
     screens: [{ activity: 'commit', look: runway }],

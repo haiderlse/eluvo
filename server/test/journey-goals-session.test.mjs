@@ -88,7 +88,7 @@ test('the goal is built on the runway, then "Is this in your hands?" has its own
 
 test('the voice first, then its if-then plan in a box of its own; the first step lands on the runway', () => {
   const { j } = W.walk(sam(), withAnswers(GOAL), 'gl.block');
-  assert.deepEqual([W.view(j).activity, W.view(j).canNext], ['one', false]);
+  assert.deepEqual([W.view(j).activity, W.view(j).canNext], ['one', true], 'a voice is theirs to name or not (the owner, 6 December 2026)');
   const plan = W.view(W.next(W.answer(j, 'g0voice', 'Doubter')));
   assert.deepEqual([plan.activity, plan.blocks.map((b) => b.kind), plan.blocks[0].value], ['build', ['text', 'info'], IFTHEN.db]);
   const first = W.walk(sam(), withAnswers(GOAL), 'gl.sure');

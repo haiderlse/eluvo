@@ -127,7 +127,9 @@ test('reveal: her greeting, what she noticed in a highlighted card, her question
 });
 
 test('reveal: with nothing noticed there is no card, only her greeting and her question', () => {
-  const d = draw(view(sessionWalk(NOT_SURE, 'pp.noticing').j));
+  // the route passes this step over when nothing was noticed (journey-branching.test.mjs); drawn here by its address
+  const start = sessionWalk(NOT_SURE, 'pp.sentence').j, pp = start.areas.pp;
+  const d = draw(view({ ...start, areas: { ...start.areas, pp: { ...pp, step: 5, screen: 0 } } }));
   assert.equal(byClass(d.node, 'jr-reveal').length, 0);
   assert.deepEqual(byClass(d.node, 'jr-lede').map(text), ['Here’s what I’m noticing, Sam.']);
   assert.deepEqual(byClass(d.node, 'jr-q').map(text), ['Does that sound like you?']);

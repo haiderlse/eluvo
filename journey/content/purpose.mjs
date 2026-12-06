@@ -21,19 +21,22 @@ export function purposeSentence(a) {
   const doWhat = (a.doWhat || '').trim();
   if (!doWhat) return '';
   const whom = (a.whom || '').trim();
-  return 'To ' + lc(doWhat).replace(/^to /, '') + (whom ? ' for ' + whom : '') + ', so that ' + (a.why || '').trim().replace(/\.$/, '') + '.';
+  // "I want my own money" keeps its capital: only another first letter is lower-cased
+  const start = /^I(?![a-z])/.test(doWhat) ? doWhat : lc(doWhat);
+  return 'To ' + start.replace(/^to /, '') + (whom ? ' for ' + whom : '') + ', so that ' + (a.why || '').trim().replace(/\.$/, '') + '.';
 }
 
-function noticing(a, ctx) {
+// What their four answers say, played back; empty when every answer was "I’m not sure".
+function noticed(a) {
   const clean = (list) => real(list).map(lc);
-  const seen = [
+  return [
     a.top ? 'Right now, you want work for ' + lc(a.top) + '.' : '',
     clean(a.energy).length ? 'You light up when you’re ' + listJoin(clean(a.energy)) + '.' : '',
     clean(a.help).length ? 'You’d like to help ' + listJoin(clean(a.help)) + '.' : '',
     clean(a.comefor).length ? 'People come to you for ' + listJoin(clean(a.comefor)) + '.' : '',
   ].filter(Boolean).join(' ');
-  return ['Here’s what I’m noticing, ' + ctx.name + '.', seen, 'Does that sound like you?'].filter(Boolean);
 }
+const noticing = (a, ctx) => ['Here’s what I’m noticing, ' + ctx.name + '.', noticed(a), 'Does that sound like you?'].filter(Boolean);
 
 const NO_VOICE = 'None, it felt fine';
 const voiceKey = (name) => VOICE_ORDER.find((k) => voiceName(k) === name);
@@ -88,7 +91,10 @@ const steps = [
     say: noticing,
     screens: [{ activity: 'reveal' }],
     blocks: [{ kind: 'choice', key: 'noticing', options: ['Yes, that’s me', 'Mostly, let me change one thing', 'Not really'] }],
-    next: (a, index) => (a.noticing === 'Not really' ? 1 : index + 1),
+    // nothing to play back (every answer was "I’m not sure"): the step is passed over, not shown empty
+    skip: (a) => !noticed(a),
+    // "Mostly, let me change one thing" goes back as "Not really" does: their answers are kept, to change
+    next: (a, index) => (a.noticing === 'Not really' || a.noticing === 'Mostly, let me change one thing' ? 1 : index + 1),
     complete: (a) => Boolean(a.noticing) },
   { id: 'pp.sentence', title: 'Your purpose in a sentence', time: 'about 3 minutes',
     say: ['Now let’s put it into one sentence about why you want to work right now. A simple shape works well: To [do what] for [whom], so that [your why]. It’s a draft, not a promise.'],
@@ -120,6 +126,8 @@ const steps = [
       { kind: 'choice', key: 'tests', screen: 1, options: ['Yes', 'Mostly', 'No, let me change it'] },
     ],
     screens: [{ activity: 'build', done: (a) => Boolean(custom(a) || (a.doWhat && a.why)) }, { activity: 'one' }],
+    // "No, let me change it": back to the boxes, and the question is asked again
+    redo: (a) => (a.tests === 'No, let me change it' ? { screen: 0, answers: { tests: undefined } } : null),
     leave: (a) => ({ sentence: custom(a) || purposeSentence(a), status: a.tests === 'Yes' ? 'Drafted' : 'Exploring' }),
     complete: (a) => Boolean(custom(a) || (a.doWhat && a.why)) && Boolean(a.tests) },
   { id: 'pp.spoke', title: 'What spoke up', time: 'about 1 minute',

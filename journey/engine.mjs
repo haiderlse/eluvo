@@ -192,6 +192,13 @@ function next(journey, def, area, now, ctx, byScreen) {
     if (later.length) return screenDone(step, here, area.answers, ctx) ? withArea(journey, def.id, atScreen(area, later[0])) : journey;
   }
   if (!step.complete(area.answers, ctx)) return journey;
+  // an answer that asks to do this step again ("No, let me change it"): back to the screen it names, not onward.
+  // Only where the step is shown screen by screen: as one page there is no earlier screen to go back to.
+  const again = byScreen && step.redo ? step.redo(area.answers, ctx) : null;
+  if (again && Number.isInteger(again.screen)) {
+    const kept = patched(area.answers, again.answers);
+    if (screensOf(step, kept, ctx).includes(again.screen)) return withArea(journey, def.id, atScreen({ ...area, answers: kept }, again.screen));
+  }
   const answers = hook(step, 'leave', area.answers, ctx);
   let to = target(def, step.next ? step.next(answers, area.step, ctx) : area.step + 1);
   if (to < 0) return journey;
