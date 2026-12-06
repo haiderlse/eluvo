@@ -7,6 +7,7 @@
 //
 // `sessions`, each step's `screens` and a block's `screen` say how the session player shows her steps (plan 8; the
 // sessions design, section 9): two sessions. Her AI drafts ("Draft it for me", "Turn it into STAR") wait for the server.
+import { dayKey } from '../dates.mjs';
 import { answersOf } from '../engine.mjs';
 import { lc, NOT_SURE, AI_FAILED } from '../text.mjs';
 import { metVoice } from './stretches.mjs';
@@ -137,9 +138,21 @@ function starts(a, ctx) {
 // when it is (journey/today-data.mjs, WHEN). Today or tomorrow: her one-minute answer, her questions to ask, then the
 // practice room. In the next week: also why this job, the stories and getting ready to practise. Her steps are
 // unchanged; the others wait, and are all there again once they say the interview is later, or change what they need.
-const whenOf = (ctx) => (ctx && ctx.today && ctx.today.need === 'interview' ? ctx.today.when : null);
-const close = (a, ctx) => whenOf(ctx) === 'soon' || whenOf(ctx) === 'week';
-const soon = (a, ctx) => whenOf(ctx) === 'soon';
+// It ends by itself (found in review the same day): three days after "today or tomorrow" and eight after "in the next
+// week"; the day after the interview they named, when they gave its day; and at once on "Do all of Interview Ready".
+// What it left out is then there again for a step still ahead, and is listed when the area is finished (`later`).
+const DAY_MS = 86400000, LASTS = { soon: 3, week: 8 };
+function whenOf(a, ctx) {
+  const t = ctx && ctx.today;
+  if (!t || t.need !== 'interview' || !Object.hasOwn(LASTS, t.when) || (a && a.all)) return null;
+  if (!Number.isFinite(t.at) || !Number.isFinite(ctx.now) || ctx.now - t.at > LASTS[t.when] * DAY_MS) return null;
+  const jobs = answersOf(ctx, 'rm').tracker;
+  const days = (Array.isArray(jobs) ? jobs : []).filter((j) => j && j.status === 'Interview' && j.iv && typeof j.iv.on === 'string').map((j) => j.iv.on);
+  if (days.length && days.every((day) => day < dayKey(ctx.now))) return null;
+  return t.when;
+}
+const close = (a, ctx) => whenOf(a, ctx) !== null;
+const soon = (a, ctx) => whenOf(a, ctx) === 'soon';
 const FOUNDATIONS = ['pp', 'st', 'gl'];
 
 const steps = [
@@ -149,6 +162,8 @@ const steps = [
     blocks: (a, ctx) => {
       const reply = answersOf(ctx, 'sx').reply;
       return [
+        // the short way can be left for the whole of it at any time (the wireframes of 6 December 2026)
+        ...(close(a, ctx) ? [{ kind: 'link', screen: 0, key: 'all', value: true, label: 'Do all of Interview Ready' }] : []),
         { kind: 'choice', key: 'feel', screen: 1, options: FEEL },
         ...(a.feel === FEEL[3] ? [
           { kind: 'info', screen: 1, text: 'Thanks for telling me. We’ll go slowly' + (said(reply) ? ', and here’s your reply for your voice: “' + reply + '”' : '.') },
@@ -329,14 +344,20 @@ const steps = [
     complete: () => true },
 ];
 
+// A step that may wait is marked as seen when it is opened, so what the short way left out can be offered afterwards.
+const WAITS = steps.filter((st) => st.wait).map((st) => st.id);
+const marked = steps.map((st) => (st.wait ? { ...st, enter: (a, ctx) => ({ ...(st.enter ? st.enter(a, ctx) : {}), saw: [...new Set([...(Array.isArray(a.saw) ? a.saw : []), st.id])] }) } : st));
+
 export const interview = {
   id: 'iv',
   title: 'Interview Ready',
-  steps,
+  steps: marked,
+  // her steps the short way left out: [title, the step's address], for the finished screen
+  later: (a) => marked.map((st, n) => [st, n]).filter(([st]) => WAITS.includes(st.id) && !(Array.isArray(a.saw) && a.saw.includes(st.id))).map(([st, n]) => [st.title, '#/iv/' + (n + 1)]),
   // As guided sessions (the sessions design, section 9): getting ready, then the answers.
   sessions: [
-    { id: 'ready', title: 'Get ready', minutes: 15, minutesFor: (ctx) => (close({}, ctx) ? 10 : 0), leave: 'your answer to “Tell me about yourself”', steps: ['iv.start', 'iv.types', 'iv.asking', 'iv.about'] },
-    { id: 'answers', title: 'Your answers', minutes: 20, minutesFor: (ctx) => (soon({}, ctx) ? 3 : 0), leave: 'your answers to the questions that come up most', steps: ['iv.whyjob', 'iv.shapes', 'iv.tricky', 'iv.myq', 'iv.ready'] },
+    { id: 'ready', title: 'Get ready', minutes: 15, minutesFor: (ctx, a) => (close(a, ctx) ? 10 : 0), leave: 'your answer to “Tell me about yourself”', steps: ['iv.start', 'iv.types', 'iv.asking', 'iv.about'] },
+    { id: 'answers', title: 'Your answers', minutes: 20, minutesFor: (ctx, a) => (soon(a, ctx) ? 3 : 0), leave: 'your answers to the questions that come up most', steps: ['iv.whyjob', 'iv.shapes', 'iv.tricky', 'iv.myq', 'iv.ready'] },
     // her practice room; the area is done, and lit, after the first full practice (trial line 1432)
     { id: 'room', title: 'Practice room', minutes: 10, leave: 'one full practice behind you', steps: ['iv.room', 'iv.practice', 'iv.after'] },
   ],

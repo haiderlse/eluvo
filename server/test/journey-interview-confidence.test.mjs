@@ -23,7 +23,7 @@ const text = (n) => n.textContent;
 // ---------- her words ----------
 test('every line of hers in the two areas is in her trial, letter for letter; the new lines are the ones listed here', () => {
   const trial = fs.readFileSync(new URL('../../docs/journey/source/trial-1794966428-ef0b.html', import.meta.url), 'utf8');
-  const NEW = ['Which of the three is this asking?', 'It’s asking: ', 'Start the minute', 'About a minute is plenty.', 'Choose a question', 'To remove a rung, clear its box.',
+  const NEW = ['Do all of Interview Ready', 'Which of the three is this asking?', 'It’s asking: ', 'Start the minute', 'About a minute is plenty.', 'Choose a question', 'To remove a rung, clear its box.',
     'your answer to “Tell me about yourself”', 'your answers to the questions that come up most', 'one full practice behind you', 'One question at a time', 'the one situation to work on first', 'a ladder of small steps',
     'Press Finish, then open the practice room. You’ll get practice cards and a self-check for each answer.'];
   const missing = [];
@@ -82,7 +82,7 @@ test('Interview Ready: her starting words come from what they said earlier, and 
   const about = interview.steps.find((s) => s.id === 'iv.about');
   assert.deepEqual(about.enter({}, ctx), { why: 'I’m Sam. What I enjoy most is helping people.', what: 'I’ve got experience in customer service. I kept the queue moving. My manager noticed.', where: 'Now I’m looking for casual work as a barista, and …' });
   assert.deepEqual(about.enter({ why: 'Mine', what: '', where: 'x' }, ctx), {}, 'what they have written is left alone, an emptied box too');
-  assert.deepEqual(interview.steps.find((s) => s.id === 'iv.whyjob').enter({}, ctx), { whyKind: 'I want to help people have a good day.' });
+  assert.deepEqual(interview.steps.find((s) => s.id === 'iv.whyjob').enter({}, ctx), { whyKind: 'I want to help people have a good day.', saw: ['iv.whyjob'] });   // and it is marked as seen (6 December 2026)
   const blocks = interview.steps.find((s) => s.id === 'iv.shapes').blocks({}, ctx);
   assert.ok(blocks.some((b) => b.text === '“One of my strengths is customer service. I kept the queue moving. My manager noticed.”'));
   assert.deepEqual(blocks.find((b) => b.kind === 'suggest').options, ['I kept the queue moving.']);

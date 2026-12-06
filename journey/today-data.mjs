@@ -40,7 +40,7 @@ const known = (list, value) => typeof value === 'string' && list.some((x) => x[0
 export function cleanToday(value) {
   const v = value && typeof value === 'object' ? value : {};
   if (!known(NEEDS, v.need)) return NONE;
-  if (v.need !== 'stuck') return { need: v.need, hard: null, practical: [], ...(v.need === 'interview' && known(WHEN, v.when) ? { when: v.when } : {}) };
+  if (v.need !== 'stuck') return { need: v.need, hard: null, practical: [], ...(v.need === 'interview' && known(WHEN, v.when) ? { when: v.when, ...(Number.isFinite(v.at) ? { at: v.at } : {}) } : {}) };
   if (!known(HARD, v.hard)) return NONE;
   const practical = v.hard === 'practical' && Array.isArray(v.practical) ? [...new Set(v.practical.filter((p) => known(PRACTICAL, p)))] : [];
   return { need: 'stuck', hard: v.hard, practical };

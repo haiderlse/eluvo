@@ -260,7 +260,8 @@ export function reduce(journey, action, defs, now) {
     if (!todayAllowed(action)) return journey;
     const { today, ...rest } = journey;
     const kept = cleanToday(action);
-    return kept.need ? { ...rest, today: { need: kept.need, hard: kept.hard, practical: [...kept.practical], ...(kept.when ? { when: kept.when } : {}) } } : (today === undefined ? journey : rest);
+    // `at`, when they said when their interview is: the short way through Interview Ready does not last for ever
+    return kept.need ? { ...rest, today: { need: kept.need, hard: kept.hard, practical: [...kept.practical], ...(kept.when ? { when: kept.when, at: now } : {}) } } : (today === undefined ? journey : rest);
   }
   const def = typeof action.area === 'string' && Object.hasOwn(defs, action.area) ? defs[action.area] : null;
   if (!def) return journey;

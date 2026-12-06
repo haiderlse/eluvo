@@ -34,7 +34,7 @@ export function sessionOf(def, stepId, answers, ctx) {
   const stepOf = (id) => def.steps.find((st) => st.id === id) || { title: '' };
   const skipped = (id) => { const wait = stepOf(id).wait; return id !== stepId && Boolean(ctx) && typeof wait === 'function' && Boolean(wait(answers || {}, ctx)); };
   const steps = s.steps.filter((id) => !skipped(id));
-  const minutes = (ctx && typeof s.minutesFor === 'function' && s.minutesFor(ctx)) || s.minutes;
+  const minutes = (ctx && typeof s.minutesFor === 'function' && s.minutesFor(ctx, answers || {})) || s.minutes;
   return { id: s.id, title: s.title, minutes, leave: s.leave, part: steps.indexOf(stepId) + 1, parts: steps.length, holds: steps.map((id) => stepOf(id).title) };
 }
 

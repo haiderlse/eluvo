@@ -622,5 +622,13 @@
     "reason": "The owner’s go-ahead of 6 December 2026, after the wireframes. The countdown and its questions are hers, unchanged; the card is only a way to them. It is on the map only: no message or reminder is sent.",
     "date": "2026-12-06",
     "agreedBy": "owner (2026-12-06); not yet seen by the author"
+  },
+  {
+    "id": "today.later",
+    "was": "The shorter way through Interview Ready had no end: the steps it left out stayed out, and nothing said they were there.",
+    "now": "On the opening screen of the shorter way, the link “Do all of Interview Ready”. When Interview Ready is finished with steps left out, its finished screen lists them under the heading “Lessons you left for later”, each by her own title and opening that step.",
+    "reason": "Found in review on 6 December 2026: someone could finish Interview Ready without ever being shown her lessons on the types of interview, what they are really asking, why this job, the stories and tricky questions. The shorter way now ends by itself (three days after “today or tomorrow”, eight after “in the next week”, or the day after the interview they named), and what it left out is offered.",
+    "date": "2026-12-06",
+    "agreedBy": "owner (2026-12-06); not yet seen by the author"
   }
 ]

@@ -12,6 +12,7 @@ export function drawEarned(doc, def, area, ctx, actions) {
   const copyText = keep.map((k) => k.text).join('\n');
   const sentence = (keep.find((k) => k.kind === 'sentence') || { text: '' }).text;
   const next = actions.next;
+  const later = typeof def.later === 'function' ? def.later(area.answers, ctx) : [];
   const line = (k) => (k.kind === 'sentence'
     ? el(doc, 'p', { class: 'jr-keepline' }, el(doc, 'span', { class: 'jr-mark', text: k.text }))
     : el(doc, 'p', { class: k.kind === 'strong' ? 'jr-strong' : 'jr-small', text: k.text }));
@@ -38,5 +39,9 @@ export function drawEarned(doc, def, area, ctx, actions) {
     def.after ? el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-plum', attrs: { href: def.after.href } }, def.after.label)) : null,
     // an area that is done more than once (Interview Ready's practice room) offers that again, at its step
     def.again && def.steps.some((st) => st.id === def.again.step) ? el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/' + def.id + '/' + (def.steps.findIndex((st) => st.id === def.again.step) + 1) } }, def.again.label)) : null,
+    // her steps a shorter way through left out (Interview Ready for an interview that was close): each with its way in
+    later.length ? el(doc, 'section', { class: 'jr-later', attrs: { 'aria-labelledby': 'later-title' } },
+      el(doc, 'h2', { class: 'jr-next-title', attrs: { id: 'later-title' }, text: 'Lessons you left for later' }),
+      el(doc, 'ul', { class: 'jr-later-list' }, later.map(([title, href]) => el(doc, 'li', null, el(doc, 'a', { class: 'jr-link', attrs: { href } }, title))))) : null,
     el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: () => actions.restart() } }, 'Go through it again'))), actions.now || Date.now);
 }
