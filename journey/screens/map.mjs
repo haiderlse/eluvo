@@ -8,6 +8,7 @@ import { momentsOf } from '../proof.mjs';
 import { AREAS, DEFS, FOUNDATIONS, allLit } from '../areas.mjs';
 import { cardOf } from '../session.mjs';
 import { recommend, practicalLine } from '../today.mjs';
+import { interviewCard } from '../interview-card.mjs';
 
 export const UNSAVED = 'Your answers can’t be saved on this phone right now.';
 const TAGS = { none: 'Not started', partial: 'In progress', done: 'Done', soon: 'Coming next' };
@@ -82,6 +83,15 @@ function nextStep(doc, journey) {
     el(doc, 'div', { class: 'jr-row' }, area.built
       ? el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href } }, begun ? 'Carry on' : 'Start')
       : el(doc, 'span', { class: 'jr-tag', text: TAGS.soon })));
+}
+
+// An interview on their board: the days to go and her countdown, then, the day after, how it went.
+function interview(doc, journey, opts) {
+  const card = interviewCard(journey, opts.now);
+  return card ? el(doc, 'div', { class: 'jr-card jr-interview' },
+    el(doc, 'h2', { class: 'app-h2', text: card.title }),
+    el(doc, 'p', { class: 'jr-small', text: card.line }),
+    el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href: card.href } }, card.button))) : null;
 }
 
 // Under the next step: it is a suggestion, the way to change what they need today, and what they said is in the way.
@@ -189,6 +199,7 @@ export function drawMap(doc, journey, opts = {}) {
       yourWhy(doc, journey),
       el(doc, 'p', { class: 'jr-lede', text: 'Each area lights up when you finish it. Changing an answer later is growth, not lost progress.' })),
     el(doc, 'div', { class: 'jr-sync' }, syncNote(doc, opts.sync)),
+    interview(doc, journey, opts),   // an interview that is coming is the first thing on the map
     el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go), moments(doc, journey)),
     week || checkin(doc, journey, opts),   // one reminder at a time: the Roadmap's week takes the place of the goals check-in
     certificate(doc, journey),

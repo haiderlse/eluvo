@@ -28,6 +28,8 @@ const STAGES = ['1. As soon as it’s booked', '2. The day before', '3. On the d
 const EMP = ['What they do', 'Something you like about them', 'Anything recent, in the news or on their socials'];
 // their STAR stories, by the question each answers
 const starsOf = (ctx) => { const a = answersOf(ctx, 'iv'); return [0, 1, 2].map((i) => a['star' + i + 'q']).filter(said).map((x) => 'STAR: ' + x); };
+// the interview's day has passed (they gave the day at the front door): the countdown opens on "After the interview"
+const after = (iv, now) => typeof iv.on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(iv.on) && iv.on < dayKey(now);
 const headingOf = (job) => job.title + (job.employer ? ' at ' + job.employer : '');
 
 function drawCount(doc, first, actions) {
@@ -105,7 +107,7 @@ function drawCount(doc, first, actions) {
       lead(doc, 'For a trial shift: ', 'Arrive early • Ask where things are • Keep busy • Ask if you’re unsure • Thank them at the end.')) },
     { title: STAGES[3], node: stack(doc, how.node, q(doc, 'Thank-you message to send within a day'), thanks.node, boxes.well.node, boxes.diff.node,
       q(doc, 'Did you show one of your C’s or values today? Courage usually counts.'), small(doc, 'Your C’s'), cs.node, valuesPart) },
-  ], { start: memo.countAt && memo.countFor === id ? memo.countAt : 0, now: actions.now, onShow: (n) => { memo.countAt = n; memo.countFor = id; },
+  ], { start: memo.countAt && memo.countFor === id ? memo.countAt : after(ivOf(first), first.now) ? 3 : 0, now: actions.now, onShow: (n) => { memo.countAt = n; memo.countFor = id; },
     end: el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: save } }, 'Save and update my tracker') });
   const node = stack(doc,
     el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'), el(doc, 'div', { class: 'jr-bubbles' }, el(doc, 'p', { class: 'jr-bubble', text: 'You’ve got an interview! That’s a big step, and it means your application worked. Let’s get ready, one stage at a time.' }))),

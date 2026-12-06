@@ -614,5 +614,13 @@
     "reason": "The owner’s go-ahead of 6 December 2026, after the wireframes: someone whose interview is tomorrow should not start with the types of interview. Her steps are unchanged; fewer are shown first. Interview Ready is lit as before, after one full practice. Her line about the three foundations is untrue for someone sent here first.",
     "date": "2026-12-06",
     "agreedBy": "owner (2026-12-06); not yet seen by the author"
+  },
+  {
+    "id": "today.job",
+    "was": "Her countdown for an interview could be opened only from a job already on the board and moved to “Interview”. Nothing on the map showed an interview that was coming, or asked afterwards how it went.",
+    "now": "After “When is your interview?” (unless they have no date), a screen: the heading “Tell me a bit about it”; “Skip anything you don’t know yet. It goes on your jobs board, with a checklist for the day.”; the boxes “The job”, “Who it’s with”, “The day”, “The time”, “Where, or the link”; the button “Next”, and “Skip this” and “Back”. A named job goes on their board at her “Interview” stage. On the map, first, for a job at that stage: “Interview in 2 days” (or “Interview tomorrow”, “Interview today”, or “Your interview” when no day was given), the job and its date, and the button “Open my checklist”, which opens her countdown. From the day after: “How did it go?”, “Your interview for … Two quick questions while it’s fresh.” and “Tell me how it went”, which opens her countdown at “4. After the interview”. The card goes once that is saved.",
+    "reason": "The owner’s go-ahead of 6 December 2026, after the wireframes. The countdown and its questions are hers, unchanged; the card is only a way to them. It is on the map only: no message or reminder is sent.",
+    "date": "2026-12-06",
+    "agreedBy": "owner (2026-12-06); not yet seen by the author"
   }
 ]

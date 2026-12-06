@@ -53,8 +53,8 @@ test('the door asks when the interview is before it opens Interview Ready', () =
   const stage = byClass(node, 'jr-stack').find((s) => !s.hidden);
   assert.equal(text(byTag(stage, 'h2')[0]), 'When is your interview?');
   assert.deepEqual(byClass(stage, 'jr-opt').map(text), ['Today or tomorrow', 'In the next week', 'Later than that', 'I don’t have a date yet']);
-  fire(byClass(stage, 'jr-opt')[0], 'click');
-  assert.deepEqual(chose, [{ need: 'interview', when: 'soon' }]);
+  fire(byClass(stage, 'jr-opt')[3], 'click');
+  assert.deepEqual(chose, [{ need: 'interview', when: 'none' }], 'with no date there is nothing more to ask (the job is asked of the others: journey-interview-card.test.mjs)');
 });
 
 test('today or tomorrow: her one-minute answer, her questions to ask, then the practice room; the rest is left for later', () => {
