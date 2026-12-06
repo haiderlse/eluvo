@@ -46,6 +46,8 @@ function begin(env, name = 'Sam') {
   byTag(env.main, 'input')[0].value = name;
   fire(byClass(env.main, 'jr-chip').find((b) => b.textContent === '18 to 25'), 'click');
   fire(button(env.main, 'Let’s start'), 'click');
+  // then the front door (journey-today.test.mjs): this answer opens Purpose, as the welcome itself used to
+  fire(button(env.main, 'I don’t know what I want yet'), 'click');
 }
 // Sam's way through the Purpose session (plan 4), screen by screen: what to tap or type on each, then the main button.
 const type = (env, id, value) => { const box = all(env.main, (e) => e.id === id)[0]; box.value = value; fire(box, 'input'); };

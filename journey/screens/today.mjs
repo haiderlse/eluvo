@@ -1,0 +1,47 @@
+// The front door: "What would help most today?", shown after the welcome and from the map's "Change what I need
+// today". One tap for four of the answers; someone stuck is asked what makes it hard, and "something practical" what.
+// The words are ours and wait for her (journey/wording-changes.json, today.door).
+//   actions.choose({ need, hard, practical })   their answer; need null is "Show me everything instead"
+import { el } from '../dom.mjs';
+import { NEEDS, HARD, PRACTICAL, todayOf } from '../today.mjs';
+
+const option = (doc, label, pressed, onClick) => el(doc, 'button', { class: 'jr-opt', attrs: { type: 'button', 'aria-pressed': String(pressed) }, on: { click: onClick } }, label);
+const quiet = (doc, label, onClick) => el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'jr-link', attrs: { type: 'button' }, on: { click: onClick } }, label));
+
+export function drawToday(doc, journey, actions) {
+  const was = todayOf(journey);
+  let picked = [...was.practical];
+  const show = (n) => { stages.forEach((s, i) => { s.hidden = i !== n; }); const h = stages[n].firstChild; if (h && h.focus) h.focus({ preventScroll: true }); };
+
+  const needs = NEEDS.map(([value, label]) => option(doc, label, was.need === value, () => (value === 'stuck' ? show(1) : actions.choose({ need: value }))));
+  const hard = HARD.map(([value, label]) => option(doc, label, was.hard === value, () => (value === 'practical' ? show(2) : actions.choose({ need: 'stuck', hard: value }))));
+  const things = PRACTICAL.map(([value, label]) => {
+    const b = option(doc, label, picked.includes(value), () => {
+      picked = picked.includes(value) ? picked.filter((p) => p !== value) : [...picked, value];
+      b.setAttribute('aria-pressed', String(picked.includes(value)));
+    });
+    return b;
+  });
+
+  const stages = [
+    el(doc, 'div', { class: 'jr-stack' },
+      el(doc, 'h1', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'What would help most today?' }),
+      el(doc, 'p', { class: 'jr-lede', text: 'Pick one. It only changes what your map suggests first, and you can change it any time.' }),
+      el(doc, 'div', { class: 'jr-opts', attrs: { role: 'group', 'aria-label': 'What would help most today?' } }, needs),
+      quiet(doc, 'Show me everything instead', () => actions.choose({ need: null }))),
+    el(doc, 'div', { class: 'jr-stack' },
+      el(doc, 'h2', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'What makes it hard to get started?' }),
+      el(doc, 'p', { class: 'jr-lede', text: 'There are no wrong answers. Pick the one that fits best.' }),
+      el(doc, 'div', { class: 'jr-opts', attrs: { role: 'group', 'aria-label': 'What makes it hard to get started?' } }, hard),
+      quiet(doc, 'Back', () => show(0))),
+    el(doc, 'div', { class: 'jr-stack' },
+      el(doc, 'h2', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'What’s in the way?' }),
+      el(doc, 'p', { class: 'jr-lede', text: 'Pick any that are true. You don’t have to explain.' }),
+      el(doc, 'div', { class: 'jr-opts', attrs: { role: 'group', 'aria-label': 'What’s in the way?' } }, things),
+      el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: () => actions.choose({ need: 'stuck', hard: 'practical', practical: picked }) } }, 'See my map')),
+      quiet(doc, 'Back', () => show(1))),
+  ];
+  stages[1].hidden = true;
+  stages[2].hidden = true;
+  return el(doc, 'div', { class: 'jr-page' }, stages);
+}

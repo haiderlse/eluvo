@@ -17,6 +17,7 @@
 // each ({ activity, say, done, nextLabel }), and a block marked `screen: n` is on screen n (0 when unmarked). `next` and
 // `back` move by screen only when the action says `screens: true`; without it they move a step at a time, as the step
 // screen (which shows every screen of a step at once) needs.
+import { cleanToday, todayAllowed } from './today-data.mjs';
 import { MOST, at, has, isPlace, safeName, withEntry, withPlace } from './records.mjs';
 import { sheetReduce } from './sheet.mjs';
 
@@ -252,6 +253,13 @@ export function reduce(journey, action, defs, now) {
   if (!action || typeof action.type !== 'string') return journey;
   if (action.type === 'clear') return newJourney(now);
   if (action.type === 'profile') return setProfile(journey, action);
+  // what would help today (journey/today-data.mjs): kept beside the areas; no need at all takes it away
+  if (action.type === 'today') {
+    if (!todayAllowed(action)) return journey;
+    const { today, ...rest } = journey;
+    const kept = cleanToday(action);
+    return kept.need ? { ...rest, today: { need: kept.need, hard: kept.hard, practical: [...kept.practical] } } : (today === undefined ? journey : rest);
+  }
   const def = typeof action.area === 'string' && Object.hasOwn(defs, action.area) ? defs[action.area] : null;
   if (!def) return journey;
   const area = areaOf(journey, def.id), ctx = contextOf(journey, now);

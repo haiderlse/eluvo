@@ -7,6 +7,7 @@ import { planOf, weekCounts } from '../content/roadmap.mjs';
 import { momentsOf } from '../proof.mjs';
 import { AREAS, DEFS, FOUNDATIONS, allLit } from '../areas.mjs';
 import { cardOf } from '../session.mjs';
+import { recommend, practicalLine } from '../today.mjs';
 
 export const UNSAVED = 'Your answers can’t be saved on this phone right now.';
 const TAGS = { none: 'Not started', partial: 'In progress', done: 'Done', soon: 'Coming next' };
@@ -69,8 +70,9 @@ function sessionCard(doc, area, card) {
 }
 
 function nextStep(doc, journey) {
-  const area = AREAS.find((a) => a.group === 'f' && statusOf(journey, a.id) !== 'done') || AREAS.find((a) => a.group === 'r');
-  const card = area.built ? cardOf(DEFS[area.id], areaOf(journey, area.id)) : null;
+  // what they said would help today, then what their answers point to, then the usual order (journey/today.mjs)
+  const { area, href } = recommend(journey);
+  const card = area.built && href === '#/' + area.id ? cardOf(DEFS[area.id], areaOf(journey, area.id)) : null;
   if (card) return sessionCard(doc, area, card);
   const begun = area.built && statusOf(journey, area.id) === 'partial';
   return el(doc, 'div', { class: 'jr-card' },
@@ -78,8 +80,17 @@ function nextStep(doc, journey) {
     el(doc, 'h2', { class: 'app-h2', text: area.name }),
     el(doc, 'p', { class: 'jr-small', text: area.blurb }),
     el(doc, 'div', { class: 'jr-row' }, area.built
-      ? el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href: '#/' + area.id } }, begun ? 'Carry on' : 'Start')
+      ? el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href } }, begun ? 'Carry on' : 'Start')
       : el(doc, 'span', { class: 'jr-tag', text: TAGS.soon })));
+}
+
+// Under the next step: it is a suggestion, the way to change what they need today, and what they said is in the way.
+function suggestion(doc, journey) {
+  const said = practicalLine(journey);
+  return el(doc, 'div', { class: 'jr-stack' },
+    said ? el(doc, 'p', { class: 'jr-fit', text: said }) : null,
+    el(doc, 'p', { class: 'jr-small', text: 'This is a suggestion. You can start anywhere.' }),
+    el(doc, 'a', { class: 'jr-link', attrs: { href: '#/today' } }, 'Change what I need today'));
 }
 
 // The goals check-in they asked for: shown from the day it falls due. A time that is not a number (they chose to come
@@ -182,5 +193,6 @@ export function drawMap(doc, journey, opts = {}) {
     week || checkin(doc, journey, opts),   // one reminder at a time: the Roadmap's week takes the place of the goals check-in
     certificate(doc, journey),
     nextStep(doc, journey),
+    suggestion(doc, journey),
     el(doc, 'ul', { class: 'jr-keep' }, AREAS.map((a) => row(doc, journey, a))));
 }

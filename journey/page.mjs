@@ -24,6 +24,8 @@ import { createStore } from './store.mjs';
 import { parseRoute, formatRoute, settle } from './route.mjs';
 import { viewScreen } from './session.mjs';
 import { drawWelcome } from './screens/welcome.mjs';
+import { drawToday } from './screens/today.mjs';
+import { recommend } from './today.mjs';
 import { drawStep } from './screens/step.mjs';
 import { drawSession } from './screens/session.mjs';
 import { drawEarned } from './screens/earned.mjs';
@@ -38,7 +40,7 @@ import { createSync } from './sync.mjs';
 import { AGES } from './engine.mjs';
 import { momentsOf, proofOf } from './proof.mjs';
 
-const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate', kim: 'Kim' };
+const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate', kim: 'Kim', today: 'Today' };
 
 export function createPage(env) {
   const { doc, main } = env;
@@ -375,10 +377,15 @@ export function createPage(env) {
     }
     else if (route.name === 'welcome') {
       frame('welcome', null, drawWelcome(doc, journey, {
-        // straight into Purpose's first screen (the sessions design, section 10); Later there returns to the map
-        start: (name, age) => { moving(() => store.dispatch({ type: 'profile', name, age, guardian: agreed && age === AGES[0] })); go({ name: 'step', area: 'pp', step: null }); },
+            // then one question, what would help most today (the owner's go-ahead, 6 December 2026): its answer opens the area it points to
+        start: (name, age) => { moving(() => store.dispatch({ type: 'profile', name, age, guardian: agreed && age === AGES[0] })); go({ name: 'today' }); },
         wrongAge: () => store.dispatch({ type: 'profile', name: journey.profile.name, age: '' }),
       }, { guardianWay: accountsOn && !account }));
+    } else if (route.name === 'today') {
+      frame('today', null, drawToday(doc, journey, {
+        // straight into what it points to (Later there returns to the map); the map for "everything" and for something practical
+        choose: (t) => { moving(() => store.dispatch({ type: 'today', ...t })); go(t.need && t.hard !== 'practical' ? recommend(store.get()).href : '#/'); },
+      }));
     } else if (route.name === 'certificate') frame('certificate', null, drawCertificate(doc, journey, { print: () => { if (env.print) env.print(); } }));
     else frame('home', null, drawMap(doc, journey, mapOpts()));
   }

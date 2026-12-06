@@ -60,6 +60,7 @@ async function phone({ width = 390, height = 844, worker = false, welcome = true
     await page.fill('#jr-name', 'Sam');
     await p.tap('18 to 25');
     await p.tap('Let’s start');
+    await p.tap('I don’t know what I want yet');   // the front door: this answer opens Purpose
   }
   return p;
 }
