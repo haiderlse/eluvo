@@ -95,3 +95,38 @@ test('the page: an account for 17 and under with no agreement on record is not l
   await tick(); await tick(); await tick();
   assert.deepEqual(adult.page.store.get().profile, { name: 'Sam', age: '18 to 25' });
 });
+
+// ---------- found in review, 6 December 2026 ----------
+const AGREED = () => person('17 and under', { guardian: true });
+
+test('the page: an agreement saved on the phone does not open the map once the server has answered and no agreed account is signed in', async () => {
+  const out = pageWith({ health: { accounts: true }, me: null, journey: AGREED() });   // signed out, or the sign-in ended
+  await tick(); await tick(); await tick();
+  assert.deepEqual(out.page.store.get().profile, { name: 'Sam', age: '17 and under' });
+  assert.equal(h1(out), 'You’ll need a parent or guardian');
+  const off = pageWith({ health: { accounts: false }, journey: AGREED() });   // accounts turned off since
+  await tick(); await tick(); await tick();
+  assert.equal(h1(off), 'Not yet, but soon');
+  const other = pageWith({ health: { accounts: true }, me: { user: YOUNG.user, consents: {} }, journey: AGREED() });   // an account with no agreement
+  await tick(); await tick(); await tick();
+  assert.notEqual(other.page.store.get().profile.guardian, true);
+  assert.match(h1(other), /Not yet|parent or guardian/);
+});
+
+test('the page: with no answer from the server (offline), an agreed person keeps their map', async () => {
+  const env = pageWith({ health: null, journey: AGREED() });
+  await tick(); await tick(); await tick();
+  assert.equal(env.page.store.get().profile.guardian, true);
+  assert.ok(!/Not yet|parent or guardian/.test(h1(env)), h1(env));
+});
+
+test('the page: signed in to an agreed account, choosing 17 and under on the welcome form keeps the agreement', async () => {
+  const env = pageWith({ health: { accounts: true }, me: YOUNG });
+  await tick(); await tick(); await tick();
+  env.page.store.dispatch({ type: 'profile', name: '', age: '' });   // the phone's answers were cleared: the form is asked again
+  assert.equal(byTag(env.main, 'input').length, 1, 'the welcome form');
+  byTag(env.main, 'input')[0].value = 'Kit';
+  fire(byTag(env.main, 'button').find((b) => b.textContent === '17 and under'), 'click');
+  fire(byTag(env.main, 'button').find((b) => b.textContent === 'Let’s start'), 'click');
+  assert.deepEqual(env.page.store.get().profile, { name: 'Kit', age: '17 and under', guardian: true });
+});

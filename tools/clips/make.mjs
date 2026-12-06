@@ -1,7 +1,7 @@
 // Makes the opening clips (plans 5 and 6): her opening lines, taken from the journey's own files and never retyped, spoken by a
 // local voice, with the time of each word. Three steps, from the repository's top folder:
 //   node tools/clips/make.mjs beats <work folder>      what to say, one file per clip
-//   python -I tools/clips/speak.py <work folder> bf_emma 0.9 pp vl gl st sb sx      the voice and the word times
+//   python -I tools/clips/speak.py <work folder> bf_emma 0.9 pp vl gl st sb sx iv iw ir cf cp      the voice and the word times
 //   node tools/clips/make.mjs data <work folder>       journey/clips/<id>.mp3 (ffmpeg) and journey/clips/data.mjs
 // Name clips after the work folder (… data <work folder> iv cf) to make only those: the others stay as they are recorded.
 // The voice is a stand-in: a British woman's (Kokoro's bf_emma), the nearest this computer has to the Australian woman's
@@ -74,6 +74,8 @@ if (what === 'beats') {
   for (const id of Object.keys(LINES)) {
     if (!making.includes(id)) {   // not made this time: kept as recorded
       if (!Object.hasOwn(CLIPS, id)) throw new Error(id + ': never recorded; name it to make it');
+      const now = beatsOf(id);
+      if (CLIPS[id].parts.length !== now.length || CLIPS[id].parts.some((p, n) => p.text !== now[n].text)) throw new Error(id + ': its recording is not of today’s lines; name it to record it again');
       clips[id] = CLIPS[id];
       continue;
     }

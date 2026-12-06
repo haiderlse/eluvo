@@ -367,7 +367,7 @@ export function createPage(env) {
     else if (route.name === 'welcome') {
       frame('welcome', null, drawWelcome(doc, journey, {
         // straight into Purpose's first screen (the sessions design, section 10); Later there returns to the map
-        start: (name, age) => { moving(() => store.dispatch({ type: 'profile', name, age })); go({ name: 'step', area: 'pp', step: null }); },
+        start: (name, age) => { moving(() => store.dispatch({ type: 'profile', name, age, guardian: agreed && age === AGES[0] })); go({ name: 'step', area: 'pp', step: null }); },
         wrongAge: () => store.dispatch({ type: 'profile', name: journey.profile.name, age: '' }),
       }, { guardianWay: accountsOn && !account }));
     } else if (route.name === 'certificate') frame('certificate', null, drawCertificate(doc, journey, { print: () => { if (env.print) env.print(); } }));
@@ -385,6 +385,10 @@ export function createPage(env) {
       kim = kimState(health, Boolean(me));
       accountsOn = Boolean(health && health.accounts);
       startSync(me);
+      // An agreement saved on this phone stands only while the account it came from is signed in. Once the server has
+      // answered and that is not so (signed out, the sign-in ended, accounts off), it goes. With no answer (offline) it stays.
+      const saved = store.get().profile;
+      if (health && !agreed && saved.guardian === true) store.dispatch({ type: 'profile', name: saved.name, age: saved.age });
       const was = guide, spoke = voice;
       guide = Boolean(health && health.guide === true && me && me.user);
       voice = Boolean(health && health.say === true && me && me.user);
