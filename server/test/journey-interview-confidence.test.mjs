@@ -382,3 +382,26 @@ test('the timer and the breathing stop when their screen has gone', () => {
     assert.equal(t.running(), false, block.kind);
   }
 });
+
+// ---------- the opening clips (the sessions design, section 13) ----------
+test('each of the five session openings has its clip, and the clip says her lines there, every word, and nothing else', async () => {
+  const { captionsOf, watchTexts } = await import('../../journey/clip.mjs');
+  const { CLIPS } = await import('../../journey/clips/data.mjs');
+  const I = walker(interview), C = walker(confidence);
+  const openings = [
+    ['iv', I.view(I.begin(sam())), 'Get ready'],
+    ['iw', I.view(I.walk(sam(), candidate, 'iv.whyjob').j), 'Your answers'],
+    ['ir', I.view(I.walk(sam(), practiser('Gentle'), 'iv.room').j), 'Practice room'],
+    ['cf', C.view(C.begin(sam())), 'Where you’re at'],
+    ['cp', C.view(C.walk(sam(), builder, 'cf.proof').j), 'Your ladder'],
+  ];
+  for (const [id, v, title] of openings) {
+    assert.deepEqual([v.activity, v.opening, v.clip, v.session.title], ['watch', true, id, title]);
+    const c = captionsOf(CLIPS[id], watchTexts(v));
+    assert.ok(c, id + ': the clip fits the lines on its screen');
+    assert.equal(c.beats.flatMap((b) => b.spans.map((s) => s.text)).join(' '), watchTexts(v).join(' '), id);
+    assert.deepEqual([c.skips, c.says], [[], []], id + ': nothing of the person’s own is in these lines');
+    assert.ok(CLIPS[id].seconds > 5 && CLIPS[id].seconds < 40, id);
+    assert.ok(fs.statSync(new URL('../../' + CLIPS[id].src, import.meta.url)).size < 2_000_000, id + ': under 2 MB');
+  }
+});

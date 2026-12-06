@@ -46,7 +46,7 @@ export const proofFrom = (a) => [...[0, 1, 2].map((n) => list(a.add)[n]).filter(
 const steps = [
   { id: 'cf.start', title: 'Confidence is already in you', time: 'about 2 minutes',
     say: ['This is about confidence. Here’s something most people don’t know: confidence isn’t something you either have or you don’t. It’s already in you, as part of your Leader. Sometimes your voices crowd it out, especially the Doubter, the Comparer and the Alarm Bell.', 'So we’ll do two things. Help those voices settle, and build up proof that you can do the things that feel hard, one small step at a time.', 'Right now, how confident do you feel about finding work?'],
-    screens: [{ activity: 'watch', say: [0, 1], nextLabel: 'Start' }, { activity: 'dial', say: [2] }],
+    screens: [{ activity: 'watch', say: [0, 1], nextLabel: 'Start', clip: 'cf' }, { activity: 'dial', say: [2] }],
     blocks: [{ kind: 'scale', key: 'overall', screen: 1 }],
     complete: (a) => Boolean(a.overall) },
   { id: 'cf.check', title: 'Your confidence check', time: 'about 3 minutes',
@@ -80,7 +80,7 @@ const steps = [
   { id: 'cf.proof', title: 'Your proof file', time: 'about 5 minutes',
     say: ['The Doubter is loud, but it’s often wrong. Let’s collect proof that you can do hard things. Proof beats a pep talk.'],
     // the second session opens here, with her line
-    screens: [{ activity: 'watch', open: true, say: [0], nextLabel: 'Start' }, { activity: 'build' }],
+    screens: [{ activity: 'watch', open: true, say: [0], nextLabel: 'Start', clip: 'cp' }, { activity: 'build' }],
     blocks: (a) => [
       { kind: 'label', screen: 1, text: 'Three things you were nervous about but did anyway' },
       // her ideas to tap into the first empty box; with all three filled there is nowhere for one to go

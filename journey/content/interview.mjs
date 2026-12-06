@@ -135,7 +135,7 @@ function starts(a, ctx) {
 const steps = [
   { id: 'iv.start', title: 'Interviews', time: 'about 2 minutes',
     say: ['Interviews are where lots of people feel most nervous. That’s completely normal, and it gets easier with practice. We’ll get you ready one piece at a time.', 'How do you feel about interviews?'],
-    screens: [{ activity: 'watch', say: [0], nextLabel: 'Start' }, { activity: 'one', say: [1] }, { activity: 'few' }],
+    screens: [{ activity: 'watch', say: [0], nextLabel: 'Start', clip: 'iv' }, { activity: 'one', say: [1] }, { activity: 'few' }],
     blocks: (a, ctx) => {
       const reply = answersOf(ctx, 'sx').reply;
       return [
@@ -205,7 +205,7 @@ const steps = [
     say: ['They’ll often ask why you want this job. A good answer has two parts: why this kind of work, and why this place.'],
     enter: (a, ctx) => { const why = answersOf(ctx, 'pp').sentence; return a.whyKind == null ? { whyKind: said(why) ? wantTo(why) : '' } : {}; },
     // the second session opens here, with her line
-    screens: [{ activity: 'watch', open: true, say: [0], nextLabel: 'Start' }, { activity: 'build' }],
+    screens: [{ activity: 'watch', open: true, say: [0], nextLabel: 'Start', clip: 'iw' }, { activity: 'build' }],
     blocks: [
       { kind: 'text', key: 'whyKind', screen: 1, label: 'Why this kind of work (from your purpose and values)', multi: true },
       { kind: 'info', screen: 1, text: 'Why this place: find one thing you genuinely like about each employer, from their website, their reviews, or going in as a customer. You’ll add it for each job when an interview is booked.' },
@@ -271,7 +271,7 @@ const steps = [
     // a practice begun is kept until it is finished; the next one starts clean
     enter: freshPractice,
     // the third session opens here, with her line
-    screens: [{ activity: 'watch', open: true, say: [0], nextLabel: 'Start' }, { activity: 'one', nextLabel: 'Start practice' }],
+    screens: [{ activity: 'watch', open: true, say: [0], nextLabel: 'Start', clip: 'ir' }, { activity: 'one', nextLabel: 'Start practice' }],
     blocks: [
       { kind: 'label', screen: 1, id: 'type', text: 'Type' },
       { kind: 'choice', key: 'ptype', screen: 1, options: ['Phone', 'Face to face', 'Video'] },

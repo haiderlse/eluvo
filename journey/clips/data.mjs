@@ -54,4 +54,32 @@ export const CLIPS = frozen({
     {"line":1,"text":"Underneath them, everyone also has a calm, steady side that can lead.","times":[[20.82,21.32],[21.32,21.65],[21.75,22.22],[22.22,22.65],[22.65,22.81],[22.81,22.91],[22.91,23.32],[23.37,23.76],[23.76,24.15],[24.15,24.27],[24.27,24.45],[24.45,24.9]]},
     {"line":1,"text":"We call it the Leader.","times":[[25.41,25.54],[25.54,25.81],[25.81,25.94],[25.94,26.04],[26.04,26.73]]},
   ] },
+  iv: { src: "journey/clips/iv.mp3", seconds: 10.05, parts: [
+    {"line":0,"text":"Interviews are where lots of people feel most nervous.","times":[[0.4,0.97],[0.97,1.1],[1.1,1.3],[1.3,1.57],[1.57,1.65],[1.65,2.04],[2.04,2.33],[2.33,2.6],[2.6,3.24]]},
+    {"line":0,"text":"That’s completely normal, and it gets easier with practice.","times":[[3.73,4.01],[4.01,4.56],[4.56,5.11],[5.21,5.32],[5.32,5.41],[5.41,5.67],[5.67,6.07],[6.07,6.23],[6.23,6.98]]},
+    {"line":0,"text":"We’ll get you ready one piece at a time.","times":[[7.48,7.63],[7.63,7.83],[7.83,7.96],[7.96,8.28],[8.28,8.51],[8.51,8.82],[8.82,8.92],[8.92,8.98],[8.98,9.55]]},
+  ] },
+  iw: { src: "journey/clips/iw.mp3", seconds: 7.72, parts: [
+    {"line":0,"text":"They’ll often ask why you want this job.","times":[[0.4,0.6],[0.6,0.97],[0.97,1.38],[1.38,1.55],[1.55,1.68],[1.68,1.93],[1.93,2.14],[2.14,2.67]]},
+    {"line":0,"text":"A good answer has two parts: why this kind of work, and why this place.","times":[[3.18,3.25],[3.25,3.43],[3.43,3.83],[3.83,4.04],[4.04,4.25],[4.25,5],[5.1,5.28],[5.28,5.48],[5.48,5.66],[5.66,5.75],[5.75,6.1],[6.14,6.25],[6.25,6.45],[6.45,6.65],[6.65,7.22]]},
+  ] },
+  ir: { src: "journey/clips/ir.mp3", seconds: 11.54, parts: [
+    {"line":0,"text":"I’ll ask one question at a time.","times":[[0.4,0.6],[0.6,0.93],[0.93,1.18],[1.18,1.68],[1.68,1.79],[1.79,1.85],[1.85,2.42]]},
+    {"line":0,"text":"Answer as if you’re really there.","times":[[2.95,3.48],[3.48,3.65],[3.65,3.8],[3.8,4],[4,4.38],[4.38,4.88]]},
+    {"line":0,"text":"After each answer you’ll do a quick self-check.","times":[[5.41,5.71],[5.71,5.94],[5.94,6.34],[6.34,6.49],[6.49,6.62],[6.62,6.69],[6.69,6.94],[6.94,7.79]]},
+    {"line":0,"text":"Every practice starts with “Tell me about yourself”.","times":[[8.32,8.62],[8.62,9.04],[9.04,9.47],[9.47,9.72],[9.79,9.96],[9.96,10.08],[10.08,10.36],[10.36,11.04]]},
+  ] },
+  cf: { src: "journey/clips/cf.mp3", seconds: 25.9, parts: [
+    {"line":0,"text":"This is about confidence.","times":[[0.41,0.67],[0.67,0.83],[0.83,1.16],[1.16,2.12]]},
+    {"line":0,"text":"Here’s something most people don’t know: confidence isn’t something you either have or you don’t.","times":[[2.62,2.9],[2.9,3.3],[3.3,3.62],[3.62,4],[4,4.25],[4.25,4.82],[4.95,5.55],[5.55,5.82],[5.82,6.2],[6.2,6.32],[6.32,6.62],[6.62,6.9],[6.9,7],[7,7.12],[7.12,7.68]]},
+    {"line":0,"text":"It’s already in you, as part of your Leader.","times":[[8.18,8.38],[8.38,8.81],[8.81,8.96],[8.96,9.26],[9.33,9.48],[9.48,9.77],[9.77,9.85],[9.85,10.01],[10.01,10.54]]},
+    {"line":0,"text":"Sometimes your voices crowd it out, especially the Doubter, the Comparer and the Alarm Bell.","times":[[11.05,11.56],[11.56,11.68],[11.68,12.13],[12.13,12.36],[12.36,12.48],[12.48,13.08],[13.18,13.75],[13.75,13.85],[13.85,14.38],[14.45,14.55],[14.55,15.13],[15.13,15.24],[15.24,15.35],[15.35,15.73],[15.73,16.13]]},
+    {"line":1,"text":"So we’ll do two things.","times":[[17.01,17.19],[17.19,17.34],[17.34,17.55],[17.55,17.79],[17.79,18.5]]},
+    {"line":1,"text":"Help those voices settle, and build up proof that you can do the things that feel hard, one small step at a time.","times":[[19.01,19.26],[19.26,19.51],[19.51,19.92],[19.92,20.71],[20.81,20.93],[20.93,21.17],[21.17,21.33],[21.33,21.68],[21.68,21.81],[21.81,21.93],[21.93,22.08],[22.08,22.24],[22.24,22.34],[22.34,22.68],[22.68,22.81],[22.81,23.06],[23.06,23.76],[23.88,24.12],[24.12,24.48],[24.48,24.74],[24.74,24.84],[24.84,24.91],[24.91,25.4]]},
+  ] },
+  cp: { src: "journey/clips/cp.mp3", seconds: 8.38, parts: [
+    {"line":0,"text":"The Doubter is loud, but it’s often wrong.","times":[[0.38,0.48],[0.48,0.88],[0.88,1.03],[1.03,1.46],[1.49,1.62],[1.62,1.76],[1.76,2.11],[2.11,2.61]]},
+    {"line":0,"text":"Let’s collect proof that you can do hard things.","times":[[3.14,3.42],[3.42,3.82],[3.82,4.19],[4.19,4.34],[4.34,4.49],[4.49,4.67],[4.67,4.82],[4.82,5.12],[5.12,5.74]]},
+    {"line":0,"text":"Proof beats a pep talk.","times":[[6.26,6.58],[6.58,6.87],[6.87,6.93],[6.93,7.18],[7.18,7.88]]},
+  ] },
 });

@@ -90,7 +90,7 @@ test('watchTexts: her lines, then her labels and notes on the screen, each as it
 
 // ---------- the recorded clips ----------
 test('every clip: a sound file under 500 KB beside it, one time for each word, and times that only rise', () => {
-  assert.deepEqual(Object.keys(CLIPS).sort(), ['gl', 'pp', 'sb', 'st', 'sx', 'vl']);
+  assert.deepEqual(Object.keys(CLIPS).sort(), ['cf', 'cp', 'gl', 'ir', 'iv', 'iw', 'pp', 'sb', 'st', 'sx', 'vl']);
   for (const [id, c] of Object.entries(CLIPS)) {
     assert.equal(c.src, 'journey/clips/' + id + '.mp3');
     const size = fs.statSync(new URL('../../' + c.src, import.meta.url)).size;
