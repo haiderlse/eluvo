@@ -66,6 +66,20 @@ and your date too, when you press Play those two short lines are sent to Eluvo's
 and sent back to your phone. Eluvo does not keep the words or the sound. Nothing is sent to anyone else for this. If
 you would rather they were not sent, use "Read it instead" and do not press Play: the words stay on your phone.
 
+### Talking a step through with Kim (goes in when Kim is turned on)
+
+**What it is.** On two steps (your purpose sentence, and your kind reply in Stretches) you can start a video call with
+Kim, who is an AI. Before the call, Eluvo tells you what Kim will be told.
+
+**What is sent.** Kim is told which step you came from and the question on that screen. Your own answers are sent only
+if you tick the box: for the purpose sentence, your reasons, what gives you energy and who you'd like to help; for the
+kind reply, the name of your loudest voice and the reply you have written. They go from your phone to Eluvo's
+computer and, with the rest of the call, to Anthropic, whose AI is Kim's. If you do not tick the box, none of your
+answers are sent.
+
+**What is kept.** Eluvo does not keep what Kim was told about the step, and nothing from the call is put into your
+map. The call itself is handled as the notice says for any call with Kim.
+
 ### Overseas (replaces the paragraph in the first draft once any of the above is on)
 
 Your account, and the map saved to it, are kept on Eluvo's computer in [the country the computer is in]. The site
@@ -85,6 +99,9 @@ task needs is handled by Anthropic in the United States.
    so they can read and copy it later; it is theirs to remove with the job. The spoken sentence was built and checked against its section the same day (`server/voice/`,
    `journey/activities/watch.mjs`): the words are sent on Play and not before, to this computer only, where a voice
    engine (Kokoro) turns them into sound; nothing is written to disk or logged.
+   Talking a step through with Kim was built on 6 December 2026 (`journey/screens/kim.mjs`, `server/live/moment.mjs`):
+   the box starts unticked, only the answers listed are ever sent, and the line Kim is given is not logged or stored.
+   It has not been tried on a real call yet.
 2. **Health and sensitive information.** The journey asks about confidence, nerves and "voices" (Stretches). With
    accounts on, those answers are held by Eluvo. The adviser should say whether this is sensitive information under
    the Privacy Act, and whether the consent asked at sign-up and before Stretches is enough for holding it.
