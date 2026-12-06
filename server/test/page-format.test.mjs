@@ -220,12 +220,12 @@ const frame = (r) => {
   return l.filter((x, i) => !(i > a && i < b) && !x.startsWith('This is a free chat, not the C-Quest story.')).join('\n');
 };
 const FRAME_SHA = {
-  'kim-quest': '7d02405a5b1cf84713b576e580671cc9c9173076c6384b3e57788ec7df77394b',
-  'kim-free': 'c97d794e066c17ee4abe09da3d6d2d4c32ed366bda3f46af12c2d249de7d0b10',
+  'kim-quest': 'f0e17540f238f670826cca9d77e0acb7521e58b619b1d2b04650de3543cd8f34',
+  'kim-free': 'e199f2b25e88c38634a21bc8d06aab802ce4cd12fb90d0400d2270e3a91e1022',
 };
 const RULES_SHA = {   // the whole files
-  'kim-quest': '1c8f652f6723a8a8737602af7f21b2bf23db512e414a55cf0897972328438a2f',
-  'kim-free': '220c6edd96a832b27375741d4208e618fa71e38d8902afb364bc065503f08baf',
+  'kim-quest': 'f86a05405da9cb783e1c05140e00a729902e6e66b56e8876aba93c4a3589acfa',
+  'kim-free': 'fddcb2707fd4e334c36f81eebb986849f8cbc2145bea27c47b5d326da7b658f5',
 };
 
 test('outside the speaking-style lines, every rules file is byte for byte what it was before the Task 4.1 rewrite', () => {

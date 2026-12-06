@@ -1479,7 +1479,7 @@ test('a word the detector never heard is counted as unheard, with its numbers an
 });
 
 // ---------- "Talk it through live": a call started from a step of the journey ----------
-test('a start with a moment makes the brain with its MOMENT line, keeps it through a mode switch, and never logs it', async () => {
+test('a start with a moment makes the brain with its MOMENT line, keeps it for its own kind of call, and never logs it', async () => {
   const made = [];
   const stack = await inProcess({ createBrain: (opts) => { made.push(opts); return standInBrain(); } });
   const c = connect(stack.ws);
@@ -1494,7 +1494,12 @@ test('a start with a moment makes the brain with its MOMENT line, keeps it throu
   c.drain();
   c.send({ type: 'mode', value: 'quest', state: {}, history: [] });
   await c.next((m) => m.type === 'mode' && m.ok === true);
-  assert.equal(made[1].moment, made[0].moment);
+  assert.equal(made[1].moment, undefined, 'the other kind of call is not told');
+  await new Promise((r) => setTimeout(r, 10));
+  c.drain();
+  c.send({ type: 'mode', value: 'free', state: {}, history: [] });
+  await c.next((m) => m.type === 'mode' && m.ok === true);
+  assert.equal(made[2].moment, made[0].moment, 'back in its own kind of call, it is');
   assert.ok(!stack.lines.join('\n').includes('earn my own money') && !stack.lines.join('\n').includes('MOMENT'));
 });
 
@@ -1512,4 +1517,29 @@ test('a start with a moment that is not one of the two is a bad request, and no 
   greet(c);
   await c.next(isListening);
   assert.deepEqual(made, [{ persona: 'kim', mode: 'quest' }]);
+});
+
+test('a moment belongs to its own kind of call: started in the other kind it is left out, and a switch to the other kind leaves it behind', async () => {
+  const made = [];
+  const stack = await inProcess({ createBrain: (opts) => { made.push(opts); return standInBrain(); } });
+  const c = connect(stack.ws);
+  await c.opened;
+  c.send({ type: 'auth', code: 'x' });
+  await c.next(ofType('ready'));
+  c.send({ type: 'start', avatarSessionId: 'v1', mode: 'free', moment: { id: 'pp.sentence' } });
+  greet(c);
+  await c.next(isListening);
+  c.drain();
+  c.send({ type: 'mode', value: 'quest', state: {}, history: [] });
+  await c.next((m) => m.type === 'mode' && m.ok === true);
+  assert.deepEqual([typeof made[0].moment, made[1].moment], ['string', undefined], 'the story is not told about the purpose sentence');
+  const other = await inProcess({ createBrain: (opts) => { made.push(opts); return standInBrain(); } });
+  const d = connect(other.ws);
+  await d.opened;
+  d.send({ type: 'auth', code: 'x' });
+  await d.next(ofType('ready'));
+  d.send({ type: 'start', avatarSessionId: 'v1', mode: 'quest', moment: { id: 'pp.sentence' } });   // the purpose sentence opens a free chat, not the story
+  greet(d);
+  await d.next(isListening);
+  assert.equal(made[2].moment, undefined);
 });

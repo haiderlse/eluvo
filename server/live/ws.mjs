@@ -1,7 +1,7 @@
 // The live-call WebSocket at /api/live. One live session per server process.
 // Never logs or stores audio, frames, transcripts or reply text.
 import { randomUUID } from 'node:crypto';
-import { momentLine } from './moment.mjs';
+import { momentLine, modeOf } from './moment.mjs';
 import { WebSocketServer } from 'ws';
 import { createLiveSession } from './session.mjs';
 import { stats } from './stats.mjs';
@@ -204,8 +204,10 @@ export function attachLive(server, deps) {
       if (!socketsOf.has(user.id)) socketsOf.set(user.id, new Set());
       socketsOf.get(user.id).add(entry);
     }
-    let moment = ''; // the MOMENT: line of a call started from a step of the journey (live/moment.mjs); never logged
-    const brainFor = (who, want) => deps.createBrain({ persona: who, mode: want, ...(user ? { user } : {}), ...(moment ? { moment } : {}) });
+    // the MOMENT: line of a call started from a step of the journey (live/moment.mjs), and the kind of call it belongs
+    // to: the other kind is not told of it. Never logged.
+    let moment = '', momentMode = null;
+    const brainFor = (who, want) => deps.createBrain({ persona: who, mode: want, ...(user ? { user } : {}), ...(moment && want === momentMode ? { moment } : {}) });
     // Saving never delays or breaks the call. Whatever the recorder is told waits in a line and is handed over after
     // the messages of this moment have gone to the page, in the order it happened; an error there is only logged.
     const jobs = [];
@@ -309,6 +311,7 @@ export function attachLive(server, deps) {
       }
       sessionId = msg.avatarSessionId;
       moment = told;
+      momentMode = told ? modeOf(msg.moment.id) : null;
       let brain;
       try {
         brain = brainFor(who, want);
