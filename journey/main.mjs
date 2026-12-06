@@ -101,6 +101,17 @@ const page = createPage({
   saveImage,
   // a clip (journey/activities/watch.mjs): nothing is fetched until it is played
   audio: typeof win.Audio === 'function' ? (src) => { const a = new win.Audio(); a.preload = 'none'; a.src = src; return a; } : undefined,
+  // Kim's film in a clip: the kind this phone can show, not fetched until it is played; nothing when it can show neither
+  video: (sources, poster) => {
+    const v = win.document.createElement('video');
+    const can = (type) => typeof v.canPlayType === 'function' && v.canPlayType(type) !== '';
+    const src = can('video/mp4; codecs="avc1.4D401E, mp4a.40.2"') ? sources.mp4 : can('video/webm; codecs="vp9, opus"') ? sources.webm : null;
+    if (!src) return null;
+    v.preload = 'none'; v.playsInline = true; v.setAttribute('playsinline', '');
+    if (poster) v.poster = poster;
+    v.src = src;
+    return v;
+  },
   frame: (fn) => { let id = win.requestAnimationFrame(function again() { fn(); id = win.requestAnimationFrame(again); }); return () => win.cancelAnimationFrame(id); },
   fetchJson: (path) => (base === null ? Promise.resolve(null)
     : win.fetch(base + path, { cache: 'no-store', credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)),

@@ -3,6 +3,8 @@
 //   node tools/clips/make.mjs beats <work folder>      what to say, one file per clip
 //   python -I tools/clips/speak.py <work folder> bf_emma 0.9 pp vl gl st sb sx iv iw ir cf cp      the voice and the word times
 //   node tools/clips/make.mjs data <work folder>       journey/clips/<id>.mp3 (ffmpeg) and journey/clips/data.mjs
+// With Kim's face and voice (the owner's decision of 6 December 2026), the middle step is tools/clips/kim.py in place of
+// speak.py: it records her from the avatar service on this computer, and data then also writes <id>.mp4 and <id>.webm.
 // Name clips after the work folder (… data <work folder> iv cf) to make only those: the others stay as they are recorded.
 // The voice is a stand-in: a British woman's (Kokoro's bf_emma), the nearest this computer has to the Australian woman's
 // voice the owner asked for on 1 December 2026. Kokoro has no Australian voice; that needs a recording or another maker.
@@ -52,6 +54,7 @@ const LINES = ALL;
 const OWN = { gl: [{ ends: 'connect you to your why', gap: 3.2 }, { ends: 'study or skills', gap: 2.4, then: 'by around' }] };
 // then: her words that lead into theirs in the pause: shown on screen, not said.
 const BETWEEN_SENTENCES = 0.45, BETWEEN_LINES = 0.8;
+const FACE = 'crop=720:720:300:0,scale=360:360';   // Kim's face in the avatar's 1280 by 720 picture
 
 function beatsOf(id) {
   return LINES[id].flatMap((line, n) => {
@@ -81,10 +84,20 @@ if (what === 'beats') {
     }
     const t = JSON.parse(fs.readFileSync(path.join(work, 'timeline-' + id + '.json'), 'utf8')), beats = beatsOf(id);
     if (t.parts.length !== beats.length || t.parts.some((p, n) => p.text !== beats[n].text)) throw new Error(id + ': the recording is not of today’s lines; run beats and speak again');
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(work, 'voice-' + id + '.wav'), '-ac', '1', '-ar', '24000', '-b:a', '48k', '-map_metadata', '-1', path.join(out, id + '.mp3')]);
-    clips[id] = { src: 'journey/clips/' + id + '.mp3', seconds: t.seconds, parts: t.parts.map((p, n) => ({ line: p.line, text: p.text, times: p.times, ...(p.own ? { own: true } : {}), ...(beats[n].then ? { then: beats[n].then } : {}) })) };
+    const ff = (...args) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args]);
+    const from = t.film ? ['-ss', String(t.cut), '-t', String(t.seconds)] : [];   // a recording of Kim starts when she is asked, a little before her first word
+    const voice = [...from, '-i', path.join(work, 'voice-' + id + '.wav')];
+    ff(...voice, '-ac', '1', '-ar', '24000', '-b:a', '48k', '-map_metadata', '-1', path.join(out, id + '.mp3'));
+    if (t.film) {
+      // her face: the middle of the avatar's picture, small enough for a phone's data; two kinds, for every browser
+      const film = [...from, '-i', path.join(work, 'film-' + id + '.avi'), ...voice, '-vf', FACE, '-r', '25', '-ac', '1', '-map_metadata', '-1'];
+      ff(...film, '-c:v', 'libx264', '-profile:v', 'main', '-pix_fmt', 'yuv420p', '-crf', '27', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', path.join(out, id + '.mp4'));
+      ff(...film, '-c:v', 'libvpx-vp9', '-crf', '38', '-b:v', '0', '-c:a', 'libopus', '-b:a', '48k', path.join(out, id + '.webm'));
+      if (!fs.existsSync(path.join(out, 'kim.jpg'))) ff('-ss', String(t.cut), '-i', path.join(work, 'film-' + id + '.avi'), '-frames:v', '1', '-vf', FACE, '-q:v', '5', path.join(out, 'kim.jpg'));
+    }
+    clips[id] = { src: 'journey/clips/' + id + '.mp3', ...(t.film ? { video: { mp4: 'journey/clips/' + id + '.mp4', webm: 'journey/clips/' + id + '.webm' }, poster: 'journey/clips/kim.jpg' } : {}), seconds: t.seconds, parts: t.parts.map((p, n) => ({ line: p.line, text: p.text, times: p.times, ...(p.own ? { own: true } : {}), ...(beats[n].then ? { then: beats[n].then } : {}) })) };
   }
-  const body = Object.entries(clips).map(([id, c]) => '  ' + id + ': { src: ' + JSON.stringify(c.src) + ', seconds: ' + c.seconds + ', parts: [\n'
+  const body = Object.entries(clips).map(([id, c]) => '  ' + id + ': { src: ' + JSON.stringify(c.src) + (c.video ? ', video: ' + JSON.stringify(c.video) + ', poster: ' + JSON.stringify(c.poster) : '') + ', seconds: ' + c.seconds + ', parts: [\n'
     + c.parts.map((p) => '    ' + JSON.stringify(p) + ',').join('\n') + '\n  ] },').join('\n');
   fs.writeFileSync(path.join(out, 'data.mjs'), '// The opening clips: where each sound file is and when each word in it is said (journey/clip.mjs).\n'
     + '// Written by tools/clips/make.mjs from her lines: do not change by hand. Record again when a line it says changes.\n'

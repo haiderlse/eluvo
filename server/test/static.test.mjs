@@ -172,3 +172,18 @@ test('a sound file is served as audio, whole, or in the part asked for', async (
   const page = await ask(port, '/static-test-sound/p.html', { range: 'bytes=0-1' });
   assert.deepEqual([page.status, page.headers['accept-ranges'], String(page.body)], [200, undefined, '<p>hello</p>']);
 });
+
+// Kim's face in a clip (journey/clips/*.mp4, *.webm): a film is asked for in parts as a sound is.
+test('a film is served as video, whole, or in the part asked for', async () => {
+  const dir = path.join(ROOT, 'static-test-film');
+  fs.mkdirSync(dir, { recursive: true });
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [name, type] of [['a.mp4', 'video/mp4'], ['a.webm', 'video/webm']]) {
+    fs.writeFileSync(path.join(dir, name), '0123456789');
+    const port = await serve();
+    const whole = await ask(port, '/static-test-film/' + name);
+    assert.deepEqual([whole.status, whole.headers['content-type'], whole.headers['accept-ranges'], String(whole.body)], [200, type, 'bytes', '0123456789']);
+    const part = await ask(port, '/static-test-film/' + name, { range: 'bytes=2-5' });
+    assert.deepEqual([part.status, part.headers['content-range'], String(part.body)], [206, 'bytes 2-5/10', '2345']);
+  }
+});

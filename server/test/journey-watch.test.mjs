@@ -222,3 +222,59 @@ test('Next, Back, ×, Read this to me and the page’s own hush all stop a clip 
     assert.equal(audio.pauses, 1, how);
   }
 });
+
+// Kim's face (the owner's decision of 6 December 2026): a clip recorded from her avatar is a picture as well as a sound.
+const FACE = { ...CLIP, video: { mp4: 'journey/clips/zz.mp4', webm: 'journey/clips/zz.webm' }, poster: 'journey/clips/kim.jpg' };
+// A film as the page hands one over: an element for the circle, whose clock and counts are read through `f`.
+function wired(f) { Object.defineProperty(f.node, 'currentTime', { get: () => f.currentTime, set: (v) => { f.currentTime = v; } }); return f.node; }
+function drawFace({ canVideo = true } = {}) {
+  const doc = fakeDocument(), audio = fakeAudio(), frames = [], asked = [];
+  let video = null;
+  const hooks = { clips: { zz: FACE }, hush() {}, audio: (src) => { audio.src = src; return audio; },
+    frame: (fn) => { frames.push(fn); return () => { frames.splice(frames.indexOf(fn), 1); }; },
+    ...(canVideo ? { video: (sources) => { asked.push(sources); const f = fakeAudio(); video = f; f.node = doc.createElement('video'); return f.node && Object.assign(f.node, { play: () => f.play(), pause: () => f.pause(), addEventListener: (t, fn) => f.addEventListener(t, fn) }) && wired(f); } } : {}) };
+  const act = ACTIVITIES.watch.draw(doc, made('To help'), { answer() {}, leave() {}, hooks, now: () => 99999 });
+  const tick = () => { for (const fn of [...frames]) fn(); };
+  return { act, node: act.node, audio, asked, tick, video: () => video, play: () => byClass(act.node, 'jr-clip-play')[0], said: () => byClass(act.node, 'jr-said').map(text) };
+}
+
+test('a clip with Kim’s face: her picture waits in a circle, said to be an AI, and no film is fetched before Play', () => {
+  const d = drawFace();
+  const face = byClass(d.node, 'jr-clip-face')[0];
+  assert.ok(face, 'the circle');
+  assert.deepEqual(byTag(face, 'img').map((i) => [i.getAttribute('src'), i.getAttribute('alt')]), [['journey/clips/kim.jpg', 'Kim']]);
+  assert.deepEqual(byClass(d.node, 'jr-clip-who').map(text), ['Kim is an AI.']);
+  assert.deepEqual([d.asked.length, d.audio.src], [0, null]);
+});
+
+test('Play plays her film, not the sound alone, and the words follow the film', () => {
+  const d = drawFace();
+  fire(d.play(), 'click');
+  assert.deepEqual(d.asked, [FACE.video]);
+  assert.deepEqual([d.video().plays, d.audio.src, text(d.play())], [1, null, 'Pause']);
+  assert.equal(byTag(byClass(d.node, 'jr-clip-face')[0], 'video').length, 1, 'the film is in the circle');
+  assert.equal(byTag(byClass(d.node, 'jr-clip-face')[0], 'img')[0].hidden, true);
+  d.video().currentTime = 1; d.tick();
+  assert.deepEqual(d.said(), ['Hello', 'there.']);
+  fire(d.play(), 'click');
+  assert.equal(d.video().pauses, 1);
+});
+
+test('her film cannot be played: the sound carries on from the same moment and her picture stays', () => {
+  const d = drawFace();
+  fire(d.play(), 'click');
+  d.video().currentTime = 2.5;
+  d.video().emit('error');
+  assert.deepEqual([d.audio.src, d.audio.plays, d.audio.currentTime], ['journey/clips/zz.mp3', 1, 2.5]);
+  assert.equal(byTag(byClass(d.node, 'jr-clip-face')[0], 'img')[0].hidden, false, 'her still picture is back');
+  assert.equal(byClass(d.node, 'jr-clip')[0].hidden, false, 'the stage stays');
+  d.audio.currentTime = 7.5; d.tick();
+  assert.deepEqual(d.said(), ['The', 'end.']);
+});
+
+test('a phone with no way to show a film plays the sound as before, with her picture', () => {
+  const d = drawFace({ canVideo: false });
+  assert.equal(byClass(d.node, 'jr-clip-face').length, 1);
+  fire(d.play(), 'click');
+  assert.deepEqual([d.audio.src, d.audio.plays], ['journey/clips/zz.mp3', 1]);
+});

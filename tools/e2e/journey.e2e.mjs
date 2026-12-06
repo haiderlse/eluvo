@@ -310,7 +310,7 @@ async function fontsAndOffline() {
 async function sessions() {
   const p = await phone();
   const page = p.page, stage = page.locator('.jr-clip');
-  const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.mp3')).length);
+  const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /\.(mp3|mp4|webm)$/.test(r.name)).length);
   const wide = () => page.evaluate(() => [...document.querySelectorAll('#main *')].some((e) => e.getBoundingClientRect().right > innerWidth + 1));
   let tooWide = '';
   const look = async (name) => { if (await wide()) tooWide += name + ' '; };

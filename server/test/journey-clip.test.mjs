@@ -95,6 +95,13 @@ test('every clip: a sound file under 500 KB beside it, one time for each word, a
     assert.equal(c.src, 'journey/clips/' + id + '.mp3');
     const size = fs.statSync(new URL('../../' + c.src, import.meta.url)).size;
     assert.ok(size > 20000 && size < 500000, id + ' is ' + size + ' bytes');
+    // Kim's face (6 December 2026): the same recording as a film, in the two kinds a browser may want, and her picture
+    assert.deepEqual(c.video, { mp4: 'journey/clips/' + id + '.mp4', webm: 'journey/clips/' + id + '.webm' });
+    assert.equal(c.poster, 'journey/clips/kim.jpg');
+    for (const file of [c.video.mp4, c.video.webm, c.poster]) {
+      const bytes = fs.statSync(new URL('../../' + file, import.meta.url)).size;
+      assert.ok(bytes > 5000 && bytes < 1000000, file + ' is ' + bytes + ' bytes');
+    }
     let last = 0;
     for (const p of c.parts) {
       assert.equal(p.times.length, p.text.split(' ').length, id + ': ' + p.text);

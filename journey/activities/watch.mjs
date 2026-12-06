@@ -9,6 +9,7 @@
 //   io.hooks.say(text) -> Promise<a sound's address | null>: the clip's voice saying the person's own words (optional)
 //   io.hooks.sayReady(): get that voice ready, with no words sent (optional)
 //   io.hooks.sayOn() -> is there such a voice for this person now (optional; yes when not given)
+//   io.hooks.video(sources, poster) -> a film not yet fetched, or nothing when the phone can show none (optional)
 //   io.hooks.clips: the table of clips (the app's own when not given) · io.hooks.hush(): stop any reading aloud
 import { el, fill } from '../dom.mjs';
 import { blockSyncer } from '../screens/sync.mjs';
@@ -19,14 +20,20 @@ import { drawArt } from './art.mjs';
 const ART_OF = { pp: { art: 'compass', centre: '' }, vl: { art: 'cards' } };
 const CLOSES = /^[”’.,;:!?)]/, OPENS = /[“‘(]$/;
 const QUIET = 'journey/clips/quiet.mp3';   // a moment of silence (see voiceEl)
+// Under her face: the first words of her agreed line on Ask for support (journey/screens/support.mjs, KIM_IS).
+export const KIM_AI = 'Kim is an AI.';
 export const NO_SOUND = 'The sound couldn’t be played. Here are the words.';
 
 function drawStage(doc, view, captions, clip, io, onFail) {
+  // A clip recorded from Kim's avatar (it names her picture) shows her in a circle beside the session's drawing: her
+  // still picture until Play, then her film (io.hooks.video), whose own clock the words follow as they follow a sound's.
+  const pic = clip.poster ? el(doc, 'img', { attrs: { src: clip.poster, alt: 'Kim' } }) : null;
+  const faceBox = pic ? el(doc, 'div', { class: 'jr-clip-face' }, pic) : null;
   const art = drawArt(doc, view.look && view.look.art ? view.look : ART_OF[view.clip] || null);
   const words = el(doc, 'p', { class: 'jr-clip-words', attrs: { 'aria-hidden': 'true' } });
   const play = el(doc, 'button', { class: 'jr-clip-play', attrs: { type: 'button' }, on: { click: toggle } }, 'Play');
   const node = el(doc, 'section', { class: 'jr-clip', attrs: { 'data-clip': view.clip, 'data-beat': '0', 'aria-label': 'The guide’s words, as sound' } },
-    art ? art.node : null, words,
+    faceBox ? [el(doc, 'div', { class: 'jr-clip-head' }, faceBox, art ? art.node : null), el(doc, 'p', { class: 'jr-clip-who', text: KIM_AI })] : art ? art.node : null, words,
     el(doc, 'div', { class: 'jr-clip-bar' }, play, el(doc, 'span', { class: 'jr-clip-length', text: Math.round(captions.seconds) + ' seconds' })));
   let caps = captions, audio = null, stop = null, state = 'idle', beat = -1, spans = [];
   // Their own words, said in the pause kept for them (the server plan, part 4). Nothing of theirs is sent until they
@@ -130,13 +137,31 @@ function drawStage(doc, view, captions, clip, io, onFail) {
   }
   function pause() { if (audio && state === 'playing') { (saying ? voiceEl : audio).pause(); set('paused'); } }
   function failed() { if (saying) { voiceEl.pause(); saying = null; } if (stop) { stop(); stop = null; } state = 'failed'; const had = doc.activeElement === play; node.hidden = true; onFail(had); }
+  // What is played: her film when the clip has one and the phone can show it, the sound alone otherwise. A film that
+  // will not play gives way to the sound from the same moment (the two are cut from one recording), with her picture back.
+  let film = null, filmGone = false;
+  function listen(m) {
+    m.addEventListener('ended', () => { if (audio === m && state === 'playing') set('ended'); });
+    m.addEventListener('error', () => { if (audio !== m) return; if (m === film) noFilm(); else failed(); });
+    return m;
+  }
+  function open() {
+    if (clip.video && io.hooks.video && !filmGone) {
+      film = io.hooks.video(clip.video, clip.poster);
+      if (film) { faceBox.append(film); pic.hidden = true; return listen(film); }
+    }
+    return listen(io.hooks.audio(clip.src));
+  }
+  function noFilm() {
+    const t = film.currentTime || 0;
+    filmGone = true; film.hidden = true; pic.hidden = false; film = null;
+    audio = open();
+    try { audio.currentTime = t; } catch (e) { /* not loaded yet */ }
+    if (state === 'playing' && !saying) start();
+  }
   function toggle() {
     if (state === 'playing') { pause(); return; }
-    if (!audio) {
-      audio = io.hooks.audio(clip.src);
-      audio.addEventListener('ended', () => { if (state === 'playing') set('ended'); });
-      audio.addEventListener('error', failed);
-    }
+    if (!audio) audio = open();
     if (state === 'ended') { audio.currentTime = 0; said.clear(); saying = null; }
     if (io.hooks.hush) io.hooks.hush();
     set('playing');
@@ -147,9 +172,10 @@ function drawStage(doc, view, captions, clip, io, onFail) {
     start();
   }
   function start() {
-    const started = audio.play();
+    const m = audio, started = m.play();
     // a play cut short by Pause before the sound had loaded (AbortError) is a pause; any other refusal is a failure
-    if (started && typeof started.catch === 'function') started.catch((e) => { if (e && e.name === 'AbortError') { if (state === 'playing') set('paused'); } else failed(); });
+    // (of her film: the sound takes over)
+    if (started && typeof started.catch === 'function') started.catch((e) => { if (m !== audio) return; if (e && e.name === 'AbortError') { if (state === 'playing') set('paused'); } else if (m === film) noFilm(); else failed(); });
   }
   show(0);
   light(-1);

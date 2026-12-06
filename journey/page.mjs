@@ -14,6 +14,7 @@
 //   env.saveImage(sentence) -> Promise<boolean>   the purpose card as a picture in their downloads (optional)
 //   env.sayReady()   ask the server to get its voice ready; no words are sent (optional)
 //   env.sayUrl(text) -> Promise<string|null>   the address of a sound of these words in the clips' voice, made by the server (optional)
+//   env.video(sources, poster)   Kim's film in a clip, not yet fetched; nothing when the phone can show none (optional)
 //   env.audio(src) / env.frame(fn) -> stop()   a sound not yet fetched, and fn on every animation frame: a clip (optional)
 // An area with sessions (Purpose) is drawn screen by screen by the session player; the others by the step screen.
 import { el, fill, firstTag, holds } from './dom.mjs';
@@ -204,6 +205,7 @@ export function createPage(env) {
       gentle: (key2, text) => { openGently(id, key2, text); }, supportHref: supportHref(id),
       ...(env.speak ? { speak: (words, done) => env.speak(words, done), hush: () => { if (env.hush) env.hush(); } } : {}),
       ...(env.audio && env.frame ? { audio: (src) => env.audio(src), frame: (fn) => env.frame(fn) } : {}),
+      ...(env.video ? { video: (sources, poster) => env.video(sources, poster) } : {}),
       // their own sentence as sound, from the server: asked only for a signed-in person, when the server has a voice
       ...(env.sayUrl ? { say: spoken, sayOn: () => voice,
         sayReady: () => { if (voice && !warmed && env.sayReady) { warmed = true; env.sayReady(); } } } : {}),

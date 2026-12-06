@@ -307,6 +307,12 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-clip-words{margin:0;min-height:5.2em;font:700 24px/1.3 var(--app-display);letter-spacing:-.015em;color:var(--app-c-now,var(--app-lilac));overflow-wrap:break-word}
 .jr-clip-words .jr-said{color:#fff}
 .jr-clip-words .jr-mark{border-radius:4px}
+.jr-clip-head{display:flex;align-items:center;gap:16px}
+.jr-clip-head>*{min-width:0}
+.jr-clip-head>:not(.jr-clip-face){flex:1}
+.jr-clip-face{flex:none;width:132px;height:132px;border-radius:50%;overflow:hidden;border:4px solid var(--app-lilac);background:var(--app-slate)}
+.jr-clip-face img,.jr-clip-face video{display:block;width:100%;height:100%;object-fit:cover}
+.jr-clip-who{margin:-6px 0 0;font-size:13.5px;font-weight:700;color:var(--app-c-soft,#fff)}
 .jr-clip-bar{display:flex;align-items:center;gap:14px}
 .jr-clip-play{min-width:132px;min-height:52px;padding:10px 22px;border:0;border-radius:999px;background:#fff;color:var(--app-ink);font:800 17px/1.2 var(--app-text);cursor:pointer}
 .jr-clip-length{font-size:14.5px;font-weight:700;color:var(--app-c-soft,#fff)}

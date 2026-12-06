@@ -598,5 +598,13 @@
     "reason": "The independent review of 6 December 2026 found that the useful things come last and nobody is asked why they came; a second opinion (Codex) asked for plain words here, not her seven voices, because Stretches asks before those are named. The owner said to go ahead on 6 December 2026. The answer is kept on the phone only and closes nothing.",
     "date": "2026-12-06",
     "agreedBy": "owner (2026-12-06); not yet seen by the author"
+  },
+  {
+    "id": "clip.kim",
+    "was": "The opening clip of a session was a voice only (a stand-in British voice), with the session’s drawing above the words.",
+    "now": "The opening clip is Kim, the AI coach already built for calls: her face in a circle beside the session’s drawing and her voice saying the same lines, word for word. Under her face: “Kim is an AI.” Her lines under “Read it instead” are still headed “Eluvo guide”.",
+    "reason": "The owner asked on 6 December 2026 for the reel format, with Kim as the speaker, using the face and voice already built on the owner’s computer. The clips are recorded there once; nothing is sent to an outside service. “Kim is an AI.” is the opening of her agreed line on Ask for support.",
+    "date": "2026-12-06",
+    "agreedBy": "owner (2026-12-06); not yet seen by the author"
   }
 ]

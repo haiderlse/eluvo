@@ -395,8 +395,8 @@ function serveThumb(req, res, pathname) {
 }
 
 // ---------- the site's own files ----------
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ico": "image/x-icon", ".wasm": "application/wasm", ".onnx": "application/octet-stream", ".mjs": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json; charset=utf-8", ".mp3": "audio/mpeg" };
-const IN_PARTS = new Set([".mp3"]);   // sound: a phone may ask for part of the file (an iPhone always does)
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ico": "image/x-icon", ".wasm": "application/wasm", ".onnx": "application/octet-stream", ".mjs": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json; charset=utf-8", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".webm": "video/webm" };
+const IN_PARTS = new Set([".mp3", ".mp4", ".webm"]);   // sound and film: a phone may ask for part of the file (an iPhone always does)
 // The part of a file a Range header asks for: { start, end }, "none" when it is past the end, or null for the whole
 // file (no header, more than one part, or anything not understood).
 function partOf(range, size) {
