@@ -14,6 +14,7 @@ import { lc } from '../text.mjs';
 import { inThreeMonths, daysOn } from '../dates.mjs';
 import { VOICES, VOICE_ORDER, voiceName } from './voices.mjs';
 import { topValues } from './values.mjs';
+import { PICS } from './pictures.mjs';
 
 // Each area's pictures of three months on, and the goal each one becomes.
 export const GOAL_AREAS = Object.freeze({
@@ -117,7 +118,7 @@ const steps = [
     why: 'Trying to change everything at once rarely works. One or two areas gives your goals focus.',
     screens: [{ activity: 'few' }],
     blocks: [
-      { kind: 'chips', key: 'areas', options: Object.keys(GOAL_AREAS), max: 2, other: false },
+      { kind: 'chips', key: 'areas', options: Object.keys(GOAL_AREAS), icons: PICS.goalAreas, max: 2, other: false },
       { kind: 'info', when: (a) => list(a.areas).includes('Study and training'), text: 'If you choose a course, you can start it and still look for casual work on the side.' },
     ],
     complete: (a) => areasOf(a).length > 0 },
@@ -129,7 +130,7 @@ const steps = [
     blocks: (a) => [
       ...(areasOf(a).length > 1 ? [{ kind: 'choice', key: key('area'), options: areasOf(a) }] : []),
       { kind: 'label', id: 'area', text: areaOfGoal(a) || '' },
-      { kind: 'chips', key: key('pic'), options: pictures(areaOfGoal(a)).map((x) => x[0]), single: true },
+      { kind: 'chips', key: key('pic'), options: pictures(areaOfGoal(a)).map((x) => x[0]), icons: PICS.goalPictures, single: true },
     ],
     after: (a, k) => (k === key('area')(a) ? areaChanged(a) : {}),
     complete: (a) => Boolean(get(a, 'pic')) },

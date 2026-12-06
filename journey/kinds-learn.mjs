@@ -4,6 +4,7 @@
 //   hooks.every(fn, ms) -> stop()    a clock, for the tests; the page's own otherwise
 import { el, fill } from './dom.mjs';
 import { button } from './kinds-base.mjs';
+import { icon } from './icons.mjs';
 
 const clock = (hooks) => (hooks && typeof hooks.every === 'function' ? hooks.every : (fn, ms) => { const id = setInterval(fn, ms); return () => clearInterval(id); });
 
@@ -12,7 +13,7 @@ function cards(doc, first) {
   const node = el(doc, 'div', { class: 'jr-stack jr-cards' });
   function draw(block) {
     fill(doc, node, block.heading ? el(doc, 'p', { class: 'jr-q', text: block.heading }) : null,
-      (block.items || []).map((item) => el(doc, 'div', { class: 'jr-learn' }, item.title ? el(doc, 'b', { text: item.title }) : null, item.text ? el(doc, 'span', { text: item.text }) : null,
+      (block.items || []).map((item) => el(doc, 'div', { class: 'jr-learn' }, item.icon ? icon(doc, item.icon) : null, item.title ? el(doc, 'b', { text: item.title }) : null, item.text ? el(doc, 'span', { text: item.text }) : null,
         (item.more || []).map(([lead, text]) => el(doc, 'p', { class: 'jr-small' }, el(doc, 'b', { text: lead + ': ' }), text)))));
   }
   let shown = JSON.stringify(first);

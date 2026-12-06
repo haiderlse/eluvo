@@ -4,6 +4,7 @@
 // which screen each block is on and which activity draws it. They change nothing she wrote.
 import { lc, listJoin } from '../text.mjs';
 import { VOICES, VOICE_ORDER, voiceName } from './voices.mjs';
+import { PICS } from './pictures.mjs';
 
 const REASONS = ['My own money, paying my own way', 'Helping my family', 'Saving for something, like a car or moving out', 'Proving to myself I can do it', 'Being around people, somewhere to be each day', 'Learning skills for my future', 'Doing something useful', 'Routine and structure', 'Getting out of a rut'];
 const SO_THAT = { 'My own money, paying my own way': 'I can pay my own way', 'Helping my family': 'I can help my family', 'Saving for something, like a car or moving out': 'I can save for something that matters to me', 'Proving to myself I can do it': 'I can prove to myself I can do it', 'Being around people, somewhere to be each day': 'I’m around people every day', 'Learning skills for my future': 'I learn skills for my future', 'Doing something useful': 'I’m doing something useful', 'Routine and structure': 'I have routine and structure in my week', 'Getting out of a rut': 'I can get out of a rut' };
@@ -66,16 +67,16 @@ const steps = [
     why: 'Work that fits what energises you is easier to keep going with. If something drains you every time, it’s worth knowing before you apply.',
     screens: [{ activity: 'few', done: (a) => (a.energy || []).length > 0 }, { activity: 'few' }],
     blocks: [
-      { kind: 'chips', key: 'energy', options: ENERGY, max: 3, notSure: true },
+      { kind: 'chips', key: 'energy', options: ENERGY, icons: PICS.energy, max: 3, notSure: true },
       { kind: 'label', screen: 1, text: 'Anything that drains you every time? (optional)' },
-      { kind: 'chips', key: 'drains', screen: 1, options: ENERGY, max: 3, other: false },
+      { kind: 'chips', key: 'drains', screen: 1, options: ENERGY, icons: PICS.energy, max: 3, other: false },
     ],
     complete: (a) => (a.energy || []).length > 0 },
   { id: 'pp.help', title: 'Who you’d like to help', time: 'about 2 minutes',
     say: ['Most work helps someone. If you could make things a bit better for someone, who would it be? Up to three.'],
     why: 'Knowing who narrows down the kind of work that would feel worth doing.',
     screens: [{ activity: 'few' }],
-    blocks: [{ kind: 'chips', key: 'help', options: HELP, max: 3, notSure: true }],
+    blocks: [{ kind: 'chips', key: 'help', options: HELP, icons: PICS.help, max: 3, notSure: true }],
     complete: (a) => (a.help || []).length > 0 },
   { id: 'pp.comefor', title: 'What people come to you for', time: 'about 2 minutes',
     say: ['What do friends or family come to you for? Up to three.'],

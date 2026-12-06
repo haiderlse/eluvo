@@ -5,7 +5,7 @@
 import { drawOffer } from '../offer.mjs';
 import { el, fill } from '../dom.mjs';
 import { NOT_SURE, OTHER_HINT } from '../text.mjs';
-import { asList, atLimit, button, toggled } from '../kinds-base.mjs';
+import { asList, atLimit, button, chipButton, hasIcons, toggled } from '../kinds-base.mjs';
 
 let made = 0;
 const newId = (path) => 'jr-' + path.filter((p) => typeof p === 'string').join('-').replace(/[^a-zA-Z0-9-]/g, '') + '-' + (made += 1);
@@ -46,7 +46,7 @@ export function pick(doc, o, actions) {
 // Several of a list, as chips: up to max, with "I’m not sure" (notSure) and a box for their own (other).
 export function ticks(doc, o, actions) {
   let block = { value: o.value, max: o.max, single: o.single }, options = o.options;
-  const group = el(doc, 'div', { class: 'jr-chips', attrs: { role: 'group', 'aria-label': o.label || 'Choose' } });
+  const group = el(doc, 'div', { class: hasIcons(o.icons) ? 'jr-chips jr-tiles' : 'jr-chips', attrs: { role: 'group', 'aria-label': o.label || 'Choose' } });
   const hint = el(doc, 'p', { class: 'jr-hint', attrs: { role: 'status' } });
   const tap = (name) => {
     const value = toggled(block, name);
@@ -54,7 +54,7 @@ export function ticks(doc, o, actions) {
     if (value !== undefined) actions.put(o.path, value);
   };
   const made = new Map();
-  const chip = (name) => { if (!made.has(name)) made.set(name, button(doc, name === NOT_SURE ? 'jr-chip jr-quiet' : 'jr-chip', name, () => tap(name))); return made.get(name); };
+  const chip = (name) => { if (!made.has(name)) made.set(name, chipButton(doc, o.icons, name, () => tap(name))); return made.get(name); };
   let listed = null;
   const sync = () => {
     const on = asList(block.value);

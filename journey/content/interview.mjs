@@ -11,6 +11,7 @@ import { answersOf } from '../engine.mjs';
 import { lc, NOT_SURE, AI_FAILED } from '../text.mjs';
 import { metVoice } from './stretches.mjs';
 import { topValues } from './values.mjs';
+import { PICS } from './pictures.mjs';
 
 export const QBANK = Object.freeze({
   open: ['Tell me about yourself', 'Why do you want this job?', 'What are your strengths?', 'What skills would you bring?', 'Why should we hire you?'],
@@ -155,7 +156,7 @@ const steps = [
   { id: 'iv.types', title: 'Types of interview', time: 'about 3 minutes',
     say: ['Interviews come in a few different shapes. Knowing what to expect takes some of the nerves away.'],
     screens: [{ activity: 'few' }],
-    blocks: [{ kind: 'cards', items: TYPES.map(([title, text, tip]) => ({ title, text, more: [['One tip', tip]] })) }],
+    blocks: [{ kind: 'cards', items: TYPES.map(([title, text, tip]) => ({ title, text, icon: PICS.interviewTypes[title], more: [['One tip', tip]] })) }],
     complete: () => true },
   { id: 'iv.asking', title: 'What they’re really asking', time: 'about 2 minutes',
     say: ['Here’s a secret. Almost every interview question is trying to find out one of three things.'],

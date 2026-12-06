@@ -13,6 +13,7 @@
 import { at } from '../engine.mjs';
 import { safeName } from '../records.mjs';
 import { listJoin } from '../text.mjs';
+import { PICS } from './pictures.mjs';
 
 export const C_DESC = { Calm: 'Staying steady when things get busy', Curiosity: 'Wanting to learn and asking questions', Clarity: 'Seeing what matters and thinking clearly', Compassion: 'Caring about how others feel', Confidence: 'Trusting yourself to handle things', Courage: 'Doing things even when they feel scary', Creativity: 'Finding new ways to do things', Connectedness: 'Getting on with people and being part of a team' };
 const EXP = { 'Paid work, any kind': ['Served customers', 'Handled cash', 'Stocked shelves', 'Opened or closed up', 'Trained new staff', 'Dealt with complaints'], 'School or study': ['Group projects', 'Presentations', 'Met deadlines', 'Practical subjects', 'Helped classmates'], 'Sport or teams': ['Trained regularly', 'Captained', 'Coached younger players', 'Played under pressure'], 'Volunteering': ['Events', 'Fundraising', 'Helping at a club or charity', 'Community clean-ups'], 'Caring for family': ['Looked after siblings', 'Helped an older or unwell relative', 'Cooked for the household', 'Managed appointments'], 'Around the home': ['Cooking', 'Budgeting', 'Fixing things', 'Organising'], 'Hobbies and creative': ['Music', 'Art', 'Making videos', 'Building things', 'Writing'], 'Community, culture or faith': ['Helped run events', 'Translated for family', 'Mentored younger people'] };
@@ -81,7 +82,7 @@ const steps = [
     // the parts of life first, then a screen for each part picked (a part's screen is its place in her list)
     screens: [{ activity: 'few', say: [0], done: (a) => areasOf(a).length > 0 }, ...PARTS.map(() => ({ activity: 'few' }))],
     blocks: (a) => [
-      { kind: 'chips', key: 'areas', options: PARTS, other: false, most: 8 },
+      { kind: 'chips', key: 'areas', options: PARTS, icons: PICS.parts, other: false, most: 8 },
       ...areasOf(a).map((x) => ({ kind: 'chips', key: 'exp', at: x, heading: x, screen: partScreen(x), options: EXP[x] })),
       ...(areasOf(a).includes('Caring for family') ? [{ kind: 'info', screen: partScreen('Caring for family'), text: 'Caring for family can be a lot to carry, and it builds real skills. If you’re a young carer, support exists for you too. Ask for support is always at the top.' }] : []),
     ],
@@ -107,7 +108,7 @@ const steps = [
   { id: 'st.tickets', title: 'Tickets and licences', time: 'about 1 minute',
     say: ['Do you have any of these? They’re often asked for in entry-level jobs.'],
     screens: [{ activity: 'few' }],
-    blocks: [{ kind: 'chips', key: 'tickets', options: TICKETS }],
+    blocks: [{ kind: 'chips', key: 'tickets', options: TICKETS, icons: PICS.tickets }],
     complete: (a) => list(a.tickets).length > 0 },
   { id: 'st.moments', title: 'Six quick moments', time: 'about 3 minutes',
     say: ['Now the being part. In Eluvo, your strengths are the 8 C’s. Six quick moments will show which ones you lean on. Pick what you’d usually do.'],

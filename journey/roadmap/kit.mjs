@@ -5,6 +5,7 @@ import { answersOf } from '../engine.mjs';
 import { NOT_SURE } from '../text.mjs';
 import { WORK_TYPES, TRAVEL } from '../content/roadmap.mjs';
 import { INDUSTRIES } from '../content/roadmap-data.mjs';
+import { PICS } from '../content/pictures.mjs';
 import { topValues } from '../content/values.mjs';
 import { guide, pick, ticks } from './parts.mjs';
 
@@ -15,7 +16,7 @@ const card = (doc, ...kids) => el(doc, 'div', { class: 'jr-card' }, kids);
 const line = (doc, lead) => { const words = el(doc, 'span'); return { node: el(doc, 'p', { class: 'jr-fit' }, el(doc, 'b', { text: lead }), words), set(text) { if (words.textContent !== text) words.textContent = text; } }; };
 
 function drawAim(doc, first, actions) {
-  const industries = ticks(doc, { label: 'Industry', path: ['industries'], options: Object.keys(INDUSTRIES), value: first.answers.industries, max: 2, notSure: true, other: true }, actions);
+  const industries = ticks(doc, { label: 'Industry', path: ['industries'], options: Object.keys(INDUSTRIES), icons: PICS.industries, value: first.answers.industries, max: 2, notSure: true, other: true }, actions);
   const unsure = el(doc, 'p', { class: 'jr-note', text: NOT_SURE_NOTE });
   const roles = ticks(doc, { label: 'Which roles interest you? Up to three. One is fine.', path: ['roles'], options: roleChoices(first.answers), value: first.answers.roles, max: 3, other: true }, actions);
   const why = line(doc, 'Your why: '), values = line(doc, 'Your values: '), strengths = line(doc, 'Your strengths: ');
