@@ -4,6 +4,7 @@
 // The cards are kept by label, so moving them keeps the same nodes, and focus is put back on the card that moved.
 import { el, fill } from '../dom.mjs';
 import { blockSyncer } from '../screens/sync.mjs';
+import { icon } from '../icons.mjs';
 
 const pickOf = (view) => view.blocks.find((b) => b.kind === 'chips' && b.single) || null;
 
@@ -20,7 +21,8 @@ export function drawPodium(doc, first, io) {
   const card = (label) => {
     if (!cards.has(label)) {
       cards.set(label, el(doc, 'button', { class: 'jr-podium-card', attrs: { type: 'button', 'aria-pressed': 'false' }, on: { click: () => tap(label) } },
-        el(doc, 'span', { class: 'jr-podium-text', text: label })));
+        // her choice's icon, when the block has one for it (journey/content/pictures.mjs), beside her words
+        el(doc, 'span', { class: 'jr-podium-line' }, block && block.icons && Object.hasOwn(block.icons, label) ? icon(doc, block.icons[label]) : null, el(doc, 'span', { class: 'jr-podium-text', text: label }))));
     }
     return cards.get(label);
   };

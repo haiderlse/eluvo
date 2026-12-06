@@ -80,6 +80,13 @@ test('few: the drains screen asks her question and answers drains only', () => {
   assert.deepEqual(d.calls, [['drains', ['Organising, planning, sorting things out']]]);
 });
 
+test('podium: each of her reasons keeps its icon on its card; a reason of their own has none', () => {
+  const j = onward(answer(atReasons(), 'reasons', ['My own money, paying my own way', 'Helping my family', 'To buy a guitar']));
+  const cards = byClass(draw(view(j)).node, 'jr-podium-card');
+  assert.deepEqual(cards.map((c) => byClass(c, 'jr-icon').length), [1, 1, 0]);
+  assert.deepEqual(cards.map(text), ['My own money, paying my own way', 'Helping my family', 'To buy a guitar'], 'her words are all that is read');
+});
+
 test('podium: the picked reason goes first with Matters most; another tap swaps; the cards are the same nodes', () => {
   let j = onward(answer(atReasons(), 'reasons', ['My own money, paying my own way', 'Helping my family']));
   const d = draw(view(j));
