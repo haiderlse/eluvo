@@ -72,7 +72,9 @@ export const answersOf = (ctx, id) => (ctx && has(ctx.areas, id) && ctx.areas[id
 // The blocks a step shows for these answers, with key and at worked out.
 function shownBlocks(step, answers, ctx) {
   return (called(step.blocks, answers, ctx) || [])
-    .filter((b) => b && (b.kind !== 'ai' || ctx.guide) && (!b.when || b.when(answers, ctx)))
+    // her ✦ buttons need the server's guide; a way to a call with Kim needs Kim (ctx.kim: 'ready', or 'signin' when signing in comes first)
+    .filter((b) => b && (b.kind !== 'ai' || ctx.guide) && (b.kind !== 'kim' || ctx.kim === 'ready' || ctx.kim === 'signin') && (!b.when || b.when(answers, ctx)))
+    .map((b) => (b.kind === 'kim' ? { ...b, state: ctx.kim } : b))
     .map((b) => (typeof b.key === 'function' || typeof b.at === 'function' ? { ...b, key: called(b.key, answers, ctx), at: called(b.at, answers, ctx) } : b))
     .map((b) => (b.kind === 'ai' && typeof b.data === 'function' ? { ...b, data: b.data(answers, ctx) } : b));
 }

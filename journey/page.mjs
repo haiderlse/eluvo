@@ -18,6 +18,7 @@
 // An area with sessions (Purpose) is drawn screen by screen by the session player; the others by the step screen.
 import { el, fill, firstTag, holds } from './dom.mjs';
 import { areaOf, viewStep, tooYoung, contextOf, statusOf, screenAt } from './engine.mjs';
+import { drawKimMoment, momentFor } from './screens/kim.mjs';
 import { AREAS, DEFS, allLit } from './areas.mjs';
 import { createStore } from './store.mjs';
 import { parseRoute, formatRoute, settle } from './route.mjs';
@@ -37,7 +38,7 @@ import { createSync } from './sync.mjs';
 import { AGES } from './engine.mjs';
 import { momentsOf, proofOf } from './proof.mjs';
 
-const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate' };
+const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate', kim: 'Kim' };
 
 export function createPage(env) {
   const { doc, main } = env;
@@ -54,7 +55,7 @@ export function createPage(env) {
   let warmed = false;    // the server's voice has been asked to get ready, once in this visit
   let voice = false;     // the server has a voice for this person: the Goals clip says their own sentence (the server plan, part 4)
   let guide = false;     // the server's guide can answer this person: her ✦ buttons are shown (the server plan, part 3)
-  const ctx = () => ({ ...contextOf(store.get(), env.now()), guide });
+  const ctx = () => ({ ...contextOf(store.get(), env.now()), guide, kim });
   // Their own words as sound, from the server: asked only for a signed-in person when the server has a voice, and once
   // for the same words in a visit (a sound that did not come may be asked for again).
   const sounds = new Map();
@@ -359,7 +360,15 @@ export function createPage(env) {
     if (route.name === 'step') { env.setTitle(DEFS[route.area].title); showStep(route); return; }
     if (route.name === 'sheet') { env.setTitle(DEFS[route.area].title); showSheet(route); return; }
     env.setTitle(route.name === 'done' ? DEFS[route.area].title : TITLES[route.name]);
-    if (route.name === 'done') showDone(route);
+    if (route.name === 'kim') {
+      // only while Kim can take a call: otherwise the step itself (its link is not shown then either)
+      if (kim !== 'ready' || typeof env.callKim !== 'function') { env.replace('#/' + route.area); draw(); return; }
+      frame('kim', route.area, drawKimMoment(doc, { area: route.area }, {
+        call: (share) => env.callKim(momentFor(route.area, areaOf(store.get(), route.area).answers, share)),
+        back: () => go({ name: 'step', area: route.area, step: null }),
+      }));
+    }
+    else if (route.name === 'done') showDone(route);
     else if (route.name === 'support') {
       frame('support', route.area, drawSupport(doc, { area: route.area, kim: { state: kim }, young: tooYoung(journey), gentle: Boolean(gentle) }), false);
       if (gentle) offered.add(gentle);   // counted as shown only now that it is
@@ -382,6 +391,7 @@ export function createPage(env) {
   env.fetchJson('/api/health')
     .then((health) => (health && health.accounts ? env.fetchJson('/api/me').then((me) => [health, me]) : [health, null]))
     .then(([health, me]) => {
+      const kimWas = kim;
       kim = kimState(health, Boolean(me));
       accountsOn = Boolean(health && health.accounts);
       startSync(me);
@@ -392,7 +402,7 @@ export function createPage(env) {
       const was = guide, spoke = voice;
       guide = Boolean(health && health.guide === true && me && me.user);
       voice = Boolean(health && health.say === true && me && me.user);
-      if (shown && (shown.key === 'support' || (shown.key === 'welcome' && tooYoung(store.get())) || guide !== was || voice !== spoke)) render();
+      if (shown && (shown.key === 'support' || kim !== kimWas || (shown.key === 'welcome' && tooYoung(store.get())) || guide !== was || voice !== spoke)) render();
     })
     .catch(() => {});
 

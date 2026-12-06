@@ -276,6 +276,10 @@ async function fontsAndOffline() {
   const outside = new Set();
   p.page.on('request', (r) => { const u = new URL(r.url()); if (u.origin !== SITE.origin) outside.add(u.host); });
   for (const where of ['./', 'coaches.html', 'more.html', 'about.html', 'quest.html']) { await p.page.goto(at(where)); await p.wait(600); }
+  // The host's own report-only policy (see phone()) makes the browser send its reports to the host's collector. That is
+  // the host's doing, not the page's, and happens only on a load that carried that policy: noted, not failed.
+  const HOST_REPORTS = 'csp-reporting.cloudflare.com';
+  if (hostReports && outside.delete(HOST_REPORTS)) process.stdout.write('note the browser sent the host’s policy reports to ' + HOST_REPORTS + '\n');
   report('no page asks another site for anything', !outside.size, [...outside].join(', '));
   await p.page.goto(at('./'));
   // a worker that never answers is a failure, not a run that hangs

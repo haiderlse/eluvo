@@ -597,7 +597,7 @@ if (LIVE) {
     cleanState,
     cleanHistory,
     transcribe,
-    createBrain: ({ persona, mode, user } = {}) => (user ? accounts.brainForUser(user, { persona, mode }) : createBrain(env, { persona, mode })),
+    createBrain: ({ persona, mode, user, moment = '' } = {}) => (user ? accounts.brainForUser(user, { persona, mode, moment }) : createBrain(env, { persona, mode, profile: moment })),
     ...(accounts ? accounts.liveDeps : {}), // with accounts on, a call is for a signed-in person, and it is saved as it happens
     avatar,
     emoMap: EMO_MAP,

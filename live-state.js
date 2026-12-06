@@ -680,7 +680,26 @@
     };
   }
 
-  var api = { createCallState: createCallState, MAX_TEXT: MAX_TEXT, MAX_TYPED: MAX_TYPED, typedLeft: typedLeft, guideFor: guideFor, expectOf: expectOf };
+  // "Talk it through live": a call started from a step of the journey (journey/screens/kim.mjs leaves the moment in
+  // this tab's session storage; the server checks it again, server/live/moment.mjs). null when there is none.
+  var MOMENT_KEY = 'eluvo-kim-moment';
+  var MOMENT_OF = {
+    'pp.sentence': { mode: 'free', title: 'Your purpose in a sentence', back: 'index.html#/pp', backLabel: 'Back to your sentence' },
+    'sx.reply': { mode: 'quest', title: 'Your kind reply', back: 'index.html#/sx', backLabel: 'Back to your reply' }
+  };
+  function momentFrom(raw) {
+    var got, m, send;
+    if (typeof raw !== 'string' || !raw || raw.length > 4000) return null;
+    try { got = JSON.parse(raw); } catch (e) { return null; }
+    if (!got || typeof got !== 'object' || Array.isArray(got) || typeof got.id !== 'string' || !Object.prototype.hasOwnProperty.call(MOMENT_OF, got.id)) return null;
+    if (got.answers !== undefined && (!got.answers || typeof got.answers !== 'object' || Array.isArray(got.answers))) return null;
+    m = MOMENT_OF[got.id];
+    send = { id: got.id };
+    if (got.answers) send.answers = got.answers;
+    return { id: got.id, mode: m.mode, note: 'You came from “' + m.title + '”. Kim knows that’s what you’re working on.', back: m.back, backLabel: m.backLabel, send: send };
+  }
+
+  var api = { createCallState: createCallState, MAX_TEXT: MAX_TEXT, MAX_TYPED: MAX_TYPED, typedLeft: typedLeft, guideFor: guideFor, expectOf: expectOf, momentFrom: momentFrom, MOMENT_KEY: MOMENT_KEY };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') root.LiveHelpers = Object.assign(root.LiveHelpers || {}, api);
 })(typeof window !== 'undefined' ? window : globalThis);

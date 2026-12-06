@@ -159,6 +159,8 @@ const steps = [
     screens: [{ activity: 'build' }],
     blocks: [
       { kind: 'text', key: 'reply', label: 'Your kind reply', multi: true, gentle: true },
+      // the approved practice scene ("Try this with Kim"): shown only when Kim can take a call
+      { kind: 'kim', to: 'sx', label: 'Try this with Kim' },
       { kind: 'info', lead: 'The C to build: ', text: (a) => V(a).c + '. Each time you lead with it, it grows on your map.' },
     ],
     complete: (a) => said(a.reply) },

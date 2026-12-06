@@ -572,3 +572,8 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-c-dash{fill:none;stroke:var(--app-ink);stroke-width:2.25;stroke-dasharray:2 6}
 .jr-c-shade{fill:rgba(22,19,58,.14)}
 .jr-c-f-mist{fill:var(--app-tint)}.jr-c-f-blue{fill:var(--app-plum)}.jr-c-f-mark{fill:var(--app-gold)}.jr-c-f-paper{fill:#fff}.jr-c-f-ink{fill:var(--app-ink)}.jr-c-f-body{fill:var(--app-lilac)}
+
+/* "Talk it through live": the screen between a step and a call with Kim (journey/screens/kim.mjs). */
+.jr-kim{display:grid;gap:14px}
+.jr-kim .jr-switch label{font:600 16px/1.35 var(--app-text)}
+.jr-kim-link{display:inline-flex;align-items:center}

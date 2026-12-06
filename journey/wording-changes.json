@@ -582,5 +582,13 @@
     "reason": "The owner’s decision, 4 December 2026: one age rule for the whole site, the account system’s (17 and under may sign up when a parent or guardian gives their name and agrees). Before this the map turned them away even after a guardian had agreed.",
     "date": "2026-12-04",
     "agreedBy": "owner (2026-12-04); the author has not seen it yet"
+  },
+  {
+    "id": "kim.moments",
+    "was": "No step offered a call with Kim. Her trial has “Try this with Kim” at the kind reply.",
+    "now": "While Kim can take a call, two steps have a link. Purpose, “Your purpose in a sentence”: “Talk it through with Kim”. Stretches, “Your kind reply”: “Try this with Kim”. Each opens a screen before the call. For Purpose: the heading “Talk it through with Kim”; her line that Kim is an AI; “Kim will know you are working on your purpose sentence.”; a box, unticked, “Also tell Kim what I’ve picked so far: my reasons, what gives me energy and who I’d like to help.”; “Nothing from the call is saved to your map. You write your sentence yourself afterwards.”; the buttons “Call Kim” and “Not now”. For Stretches: the heading “Try this with Kim”; her line that Kim is an AI; “Kim will take you through a short story where a voice speaks up and you practise answering it.”; a box, unticked, “Also tell Kim which voice is my loudest and the reply I’ve written.”; “Nothing from the call is saved to your map.”; the same buttons. On the call page: “You came from “Your purpose in a sentence”. Kim knows that’s what you’re working on.” with the link “Back to your sentence” (for Stretches: “Your kind reply”, “Back to your reply”). When signing in comes first the link reads “Sign in to talk to Kim”.",
+    "reason": "The sessions design, section 6: “Talk it through live” at two moments, handing off one way. Kim is told the step and its question, and their answers only if they agree. The owner agreed the wireframes on 6 December 2026.",
+    "date": "2026-12-06",
+    "agreedBy": "owner (2026-12-06); the author has not seen it yet"
   }
 ]

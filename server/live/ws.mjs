@@ -1,6 +1,7 @@
 // The live-call WebSocket at /api/live. One live session per server process.
 // Never logs or stores audio, frames, transcripts or reply text.
 import { randomUUID } from 'node:crypto';
+import { momentLine } from './moment.mjs';
 import { WebSocketServer } from 'ws';
 import { createLiveSession } from './session.mjs';
 import { stats } from './stats.mjs';
@@ -90,6 +91,7 @@ function b64(value, { required }) {
 //   canTalk?(user) -> null | { code, message }   asked in start: a refusal ends the call, and closes and releases the
 //     video session that was made for it; asked again at a mode switch, where a refusal also ends the call;
 //   createBrain({ persona, mode, user })   also gets the person;
+//   createBrain({ …, moment })   the MOMENT: line, when the call was started from a step of the journey (live/moment.mjs);
 //   record?({ user, mode, persona }) -> { observe(msg), mergeStop?(), merge?(), typed?(), expect?(), cancelMerge?(), end(reason) }   made in
 //     start after the brain: it sees every message the session sends, after the page has been sent it, is told when the page stops the guide for a
 //     merge (mergeStop), when an accepted turn replaces the one before it (merge) or was typed or tapped (typed), and when a turn is refused before it
@@ -202,7 +204,8 @@ export function attachLive(server, deps) {
       if (!socketsOf.has(user.id)) socketsOf.set(user.id, new Set());
       socketsOf.get(user.id).add(entry);
     }
-    const brainFor = (who, want) => deps.createBrain(user ? { persona: who, mode: want, user } : { persona: who, mode: want });
+    let moment = ''; // the MOMENT: line of a call started from a step of the journey (live/moment.mjs); never logged
+    const brainFor = (who, want) => deps.createBrain({ persona: who, mode: want, ...(user ? { user } : {}), ...(moment ? { moment } : {}) });
     // Saving never delays or breaks the call. Whatever the recorder is told waits in a line and is handed over after
     // the messages of this moment have gone to the page, in the order it happened; an error there is only logged.
     const jobs = [];
@@ -280,6 +283,8 @@ export function attachLive(server, deps) {
       const want = msg.mode === undefined ? 'quest' : msg.mode;
       const who = msg.avatar === undefined ? DEFAULT_PERSONA : msg.avatar;
       if (!isMode(want) || !isPersona(who)) throw bad('mode or avatar');
+      let told;
+      try { told = momentLine(msg.moment); } catch { throw bad('moment'); }
       // the persona must be the face the video session was made with (the proxy checked that one against the service)
       const made = deps.avatarOf?.(msg.avatarSessionId);
       if (made !== undefined && made !== who) throw bad('avatar');
@@ -303,6 +308,7 @@ export function attachLive(server, deps) {
         return;
       }
       sessionId = msg.avatarSessionId;
+      moment = told;
       let brain;
       try {
         brain = brainFor(who, want);

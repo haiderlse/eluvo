@@ -93,6 +93,8 @@ const page = createPage({
   scrollTop: () => { if (mainEl.scrollTo) mainEl.scrollTo({ top: 0, behavior: 'instant' }); else mainEl.scrollTop = 0; win.scrollTo(0, 0); },
   copy: (text) => win.navigator.clipboard.writeText(text),
   print: () => win.print(),
+  // to the call page, leaving it the moment for this tab only (live-state.js momentFrom reads it once)
+  callKim: (moment) => { try { win.sessionStorage.setItem('eluvo-kim-moment', JSON.stringify(moment)); } catch (e) { /* the call still opens, as an ordinary one */ } win.location.href = 'quest.html'; },
   saveFile,
   speak: synth ? speak : undefined,
   hush: synth ? hush : undefined,

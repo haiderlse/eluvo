@@ -3,7 +3,7 @@
 // runs both on the same inputs. Nothing here logs anything.
 import { EMOS } from '../live/reply.mjs';
 
-const VOICES = Object.freeze(['Over-thinker', 'Overwhelmed', 'Pleaser', 'Doubter', 'Comparer', 'Snooze Button']);
+const VOICES = Object.freeze(['Over-thinker', 'Overwhelmed', 'Pleaser', 'Doubter', 'Comparer', 'Snooze Button', 'Alarm Bell']);
 const SKILLS = Object.freeze(['Calm', 'Curiosity', 'Clarity', 'Compassion', 'Confidence', 'Courage', 'Creativity', 'Connectedness']);
 const BLANK_QUEST = Object.freeze({ step: 0, setting: null, voice: null, fits: null, reply: null, skill: null, action: null, prediction: null, sealed: false, support: false, emo: 'neutral' });
 const BLANK_FREE = Object.freeze({ emo: 'neutral', support: false });

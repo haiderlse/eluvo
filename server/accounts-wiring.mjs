@@ -135,7 +135,8 @@ export function wireAccounts({ env, ownerEmail: OWNER_EMAIL, dataDir: DATA_DIR, 
   const mayTalk = (user) => canTalk(user, store, env, WHO);
   // A brain for one person: their backend, and their sign-up basics as a PROFILE: line before every message.
   // The line is read when the brain is made (the start of a call, a mode switch). Never logged.
-  const brainForUser = (user, { persona, mode }) => createBrain(brainEnvFor(user), { persona, mode, profile: profileLine(store.getFields(user.id)) });
+  // what comes before each message Kim is sent: the person's PROFILE: line, then the MOMENT: line of a call started from a step
+  const brainForUser = (user, { persona, mode, moment = '' }) => createBrain(brainEnvFor(user), { persona, mode, profile: [profileLine(store.getFields(user.id)), moment].filter(Boolean).join('\n') });
   // Told when a saved session starts and ends: the summary worker (profile/worker.mjs) turns each ended session into
   // profile values, one at a time. Whose model writes a summary follows the same rule as their replies: the owner's
   // subscription for the owner only, the API key for everyone else, and with no key their summaries wait.

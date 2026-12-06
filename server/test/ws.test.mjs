@@ -1477,3 +1477,39 @@ test('a word the detector never heard is counted as unheard, with its numbers an
   const s = await (await fetch(server.http + '/api/live/stats')).json();
   assert.deepEqual(s.noReply, { unheard: 1 });
 });
+
+// ---------- "Talk it through live": a call started from a step of the journey ----------
+test('a start with a moment makes the brain with its MOMENT line, keeps it through a mode switch, and never logs it', async () => {
+  const made = [];
+  const stack = await inProcess({ createBrain: (opts) => { made.push(opts); return standInBrain(); } });
+  const c = connect(stack.ws);
+  await c.opened;
+  c.send({ type: 'auth', code: 'x' });
+  await c.next(ofType('ready'));
+  c.send({ type: 'start', avatarSessionId: 'v1', mode: 'free', moment: { id: 'pp.sentence', answers: { reasons: ['To earn my own money'] } } });
+  greet(c);
+  await c.next(isListening);
+  assert.equal(made.length, 1);
+  assert.ok(made[0].moment.startsWith('MOMENT: They came from the Purpose step') && made[0].moment.endsWith('their reasons: To earn my own money'));
+  c.drain();
+  c.send({ type: 'mode', value: 'quest', state: {}, history: [] });
+  await c.next((m) => m.type === 'mode' && m.ok === true);
+  assert.equal(made[1].moment, made[0].moment);
+  assert.ok(!stack.lines.join('\n').includes('earn my own money') && !stack.lines.join('\n').includes('MOMENT'));
+});
+
+test('a start with a moment that is not one of the two is a bad request, and no brain is made; with none, the brain is made as before', async () => {
+  const made = [];
+  const stack = await inProcess({ createBrain: (opts) => { made.push(opts); return standInBrain(); } });
+  const c = connect(stack.ws);
+  await c.opened;
+  c.send({ type: 'auth', code: 'x' });
+  await c.next(ofType('ready'));
+  c.send({ type: 'start', avatarSessionId: 'v1', moment: { id: 'iv.room' } });
+  assert.equal((await c.next(ofType('error'))).code, 'bad_request');
+  assert.equal(made.length, 0);
+  c.send({ type: 'start', avatarSessionId: 'v1' });
+  greet(c);
+  await c.next(isListening);
+  assert.deepEqual(made, [{ persona: 'kim', mode: 'quest' }]);
+});

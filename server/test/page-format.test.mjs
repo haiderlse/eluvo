@@ -210,18 +210,22 @@ const INAUDIBLE_LINE = 'In the conversation so far, (inaudible) means their word
 //    "long"), so the page can listen for a one-word answer differently from a long one. Nothing else in the rules moved.
 //    Changed again on purpose the same day: the state line gained the "end" key (true on her goodbye), so the page
 //    does not ask "are you still there?" after it. Again nothing else in the rules moved.
+//    Changed on purpose on 2026-12-06 (the owner's yes to "Kim at the two live moments"): both pins of both files.
+//    C-Quest names seven voices (the Alarm Bell joins the six, as the journey has had it), and both sets gain one line,
+//    after the (inaudible) line, on the MOMENT: line the server puts before a message when the call was started from a
+//    step of the journey (server/live/moment.mjs). It sits outside HOW YOU TALK, so the word cap there does not move.
 const frame = (r) => {
   const l = r.split('\n'), a = l.indexOf('HOW YOU TALK'), b = l.findIndex((x) => x.startsWith('Sometimes a camera picture comes with their message.'));
   assert.ok(a > 0 && b > a + 1);
   return l.filter((x, i) => !(i > a && i < b) && !x.startsWith('This is a free chat, not the C-Quest story.')).join('\n');
 };
 const FRAME_SHA = {
-  'kim-quest': '1b4081173ab5432e92050c75765f3e2fabd0ed1bf096397086378a4713564af6',
-  'kim-free': '4c81d2e47d8a979fba969deda7cf806633196f456a7eeed8315e8b6e26599230',
+  'kim-quest': '7d02405a5b1cf84713b576e580671cc9c9173076c6384b3e57788ec7df77394b',
+  'kim-free': 'c97d794e066c17ee4abe09da3d6d2d4c32ed366bda3f46af12c2d249de7d0b10',
 };
 const RULES_SHA = {   // the whole files
-  'kim-quest': 'b3cf14b1c23e9ba254acf7b22daf4741d0f0d9e0428c88dd883e881f6b623ace',
-  'kim-free': 'ed6fc3f5833ba9a7d4ada781452d71aaa3471b5d56ce8612eff904ce75e08815',
+  'kim-quest': '1c8f652f6723a8a8737602af7f21b2bf23db512e414a55cf0897972328438a2f',
+  'kim-free': '220c6edd96a832b27375741d4208e618fa71e38d8902afb364bc065503f08baf',
 };
 
 test('outside the speaking-style lines, every rules file is byte for byte what it was before the Task 4.1 rewrite', () => {

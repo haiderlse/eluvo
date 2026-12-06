@@ -32,6 +32,10 @@
     var r = document.querySelector('input[name="callMode"]:checked');
     return r && r.value === 'free' ? 'free' : 'quest';
   }
+  // A call started from a step of the journey ("Talk it through live"): read once, so a later visit to this page is an
+  // ordinary one. Its kind of call is picked, and the way back to the step is shown.
+  var moment = null;
+  try { moment = H.momentFrom ? H.momentFrom(sessionStorage.getItem(H.MOMENT_KEY)) : null; sessionStorage.removeItem(H.MOMENT_KEY); } catch (e) {}
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   // In the call: a switch to the other mode and a mode tag. They are made here, with the Clear free chat buttons.
   var modeBtn = el('button', 'sbtn', 'Free chat');
@@ -101,6 +105,13 @@
   Array.prototype.forEach.call(document.querySelectorAll('input[name="callMode"]'), function (r) {
     r.addEventListener('change', function () { if (!call) { Q.setMode(pickedMode()); drawClear(); } });   // the transcript and the story follow the choice
   });
+  if (moment) {
+    var momentRadio = document.querySelector('input[name="callMode"][value="' + moment.mode + '"]');
+    if (momentRadio) { momentRadio.checked = true; Q.setMode(moment.mode); drawClear(); }
+    var momentNote = $('momentNote'), momentBack = $('momentBack');
+    if (momentNote) { momentNote.textContent = moment.note; momentNote.hidden = false; }
+    if (momentBack) { momentBack.textContent = moment.backLabel; momentBack.href = moment.back; momentBack.hidden = false; }
+  }
 
   function drawChips(c, list) {   // the reply buttons: live-state.js decides which, and when
     var focused = chipsEl.contains(document.activeElement);   // removing a focused button would drop keyboard focus
@@ -197,6 +208,7 @@
       c.abort = function () { fail('ended'); };
       c.onReady = function () {
         var start = { type: 'start', avatarSessionId: sess.session_id, mode: c.mode };
+        if (moment && c.mode === moment.mode) start.moment = moment.send;
         if (c.guide.id) start.avatar = c.guide.id;
         send(c, start);
         M.grabFrame(selfView).then(function (frame) {

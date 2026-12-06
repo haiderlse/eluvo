@@ -95,4 +95,12 @@ function copy(doc, first, onAnswer, hooks) {
   return { node, update() {} };
 }
 
-export const MORE = { picks, select, suggest, scale, link, copy };
+// A way to a call with Kim from this step ("Talk it through live"): to the screen that says what she will be told
+// (journey/screens/kim.mjs), or to sign-in when that comes first, as Ask for support words it.
+function kim(doc, first) {
+  const a = first.state === 'ready' ? el(doc, 'a', { class: 'jr-link jr-kim-link', attrs: { href: '#/kim/' + first.to }, text: first.label })
+    : first.state === 'signin' ? el(doc, 'a', { class: 'jr-link jr-kim-link', attrs: { href: 'account/index.html' }, text: 'Sign in to talk to Kim' }) : null;
+  return { node: el(doc, 'div', { class: 'jr-row' }, a), update() {} };
+}
+
+export const MORE = { picks, select, suggest, scale, link, copy, kim };

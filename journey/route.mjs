@@ -13,6 +13,7 @@ import { allLit } from './areas.mjs';
 
 const HOME = Object.freeze({ name: 'home' });
 const AREA = /^[a-z]{2}$/;
+const KIM = Object.freeze(['pp', 'sx']);   // the areas with a step a call with Kim can be started from (journey/screens/kim.mjs)
 const STEP = /^[1-9][0-9]{0,3}$/;
 const SCREEN = /^[1-9][0-9]?$/;
 const TAB = /^[a-z]{3,8}$/;
@@ -26,6 +27,7 @@ export function parseRoute(hash) {
     return AREA.test(first) && STEP.test(second) && SCREEN.test(third) ? { name: 'step', area: first, step: Number(second) - 1, screen: Number(third) - 1 } : { ...HOME };
   }
   if (first === 'certificate') return second === undefined ? { name: 'certificate' } : { ...HOME };
+  if (first === 'kim') return parts.length === 2 && KIM.includes(second) ? { name: 'kim', area: second } : { ...HOME };
   if (first === 'support') return second === undefined || AREA.test(second) ? { name: 'support', area: second ?? null } : { ...HOME };
   if (!AREA.test(first)) return { ...HOME };
   if (second === undefined) return { name: 'step', area: first, step: null, screen: null };
@@ -36,6 +38,7 @@ export function parseRoute(hash) {
 
 export function formatRoute(route) {
   if (route.name === 'support') return route.area ? '#/support/' + route.area : '#/support';
+  if (route.name === 'kim') return '#/kim/' + route.area;
   if (route.name === 'certificate') return '#/certificate';
   if (route.name === 'sheet') return '#/' + route.area + '/' + route.tab;
   if (route.name === 'done') return '#/' + route.area + '/done';
@@ -66,6 +69,7 @@ export function settle(route, journey, defs, now = 0) {
   const built = (id) => typeof id === 'string' && Object.hasOwn(defs, id);
   if (route.name === 'support') return { name: 'support', area: built(route.area) ? route.area : null };
   if (!ready(journey)) return { name: 'welcome' };
+  if (route.name === 'kim') return KIM.includes(route.area) && built(route.area) ? { name: 'kim', area: route.area } : { ...HOME };
   if (route.name === 'certificate') return allLit(journey) ? { name: 'certificate' } : { ...HOME };
   if ((route.name !== 'step' && route.name !== 'done' && route.name !== 'sheet') || !built(route.area)) return { ...HOME };
   const def = defs[route.area], area = areaOf(journey, route.area);

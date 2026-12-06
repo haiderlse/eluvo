@@ -114,6 +114,8 @@ const steps = [
         data: (a) => ({ reasons: a.reasons, mostImportant: a.top, energy: a.energy, help: a.help, peopleComeFor: a.comefor }),
         fill: (text) => [['custom', text], ['useCustom', true]] },
       { kind: 'link', key: 'useCustom', value: false, label: 'Use the sentence I built', when: (a) => Boolean(custom(a)) },
+      // "Talk it through live" (the sessions design, section 6): shown only when Kim can take a call
+      { kind: 'kim', to: 'pp', label: 'Talk it through with Kim' },
       { kind: 'label', screen: 1, text: 'Read it back. Is it yours? Does it give you energy? Would it help you choose between two jobs?' },
       { kind: 'choice', key: 'tests', screen: 1, options: ['Yes', 'Mostly', 'No, let me change it'] },
     ],

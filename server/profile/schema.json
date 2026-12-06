@@ -393,6 +393,7 @@
         "Doubter",
         "Comparer",
         "Snooze Button",
+        "Alarm Bell",
         "Something else"
       ],
       "record": "parts"
@@ -1036,6 +1037,7 @@
             "Doubter",
             "Comparer",
             "Snooze Button",
+            "Alarm Bell",
             "Something else"
           ]
         },
