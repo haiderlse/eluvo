@@ -316,6 +316,8 @@ async function sessions() {
   const look = async (name) => { if (await wide()) tooWide += name + ' '; };
   report('a clip fetches no sound until Play is tapped', (await stage.count()) === 1 && (await fetched()) === 0);
   await page.locator('.jr-clip-play').click(); await p.wait(2600);
+  // Kim's film takes a moment longer to start than a sound did, most of all through the tunnel
+  for (let n = 0; n < 12 && (await page.locator('.jr-clip-words .jr-said').count()) <= 2; n += 1) await p.wait(500);
   report('Play plays the clip and its words light up', (await stage.getAttribute('data-state')) === 'playing' && (await fetched()) === 1 && (await page.locator('.jr-clip-words .jr-said').count()) > 2,
     (await stage.getAttribute('data-state')) + ', ' + (await page.locator('.jr-clip-words .jr-said').count()) + ' words');
   await page.locator('.jr-clip-play').click(); await p.wait(200);
