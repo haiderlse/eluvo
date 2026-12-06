@@ -10,6 +10,7 @@ import { goalList } from '../content/goals.mjs';
 import { metVoice } from '../content/stretches.mjs';
 import { field, pick, ticks } from './parts.mjs';
 import { addTab } from './hub.mjs';
+import { character } from '../activities/characters.mjs';
 
 const card = (doc, ...kids) => el(doc, 'div', { class: 'jr-card' }, kids);
 // Their goals outside "Getting work": each gets a milestone for the month.
@@ -28,7 +29,8 @@ function drawMonth(doc, first, actions) {
   let goalBoxes = [], goalsFor = null;
   const voiceQ = el(doc, 'p', { class: 'jr-q' }), reply = el(doc, 'p', { class: 'jr-small' });
   const voiceWhen = ticks(doc, { label: 'When it shows up', quiet: true, path: [...base, 'voiceWhen'], options: VOICE_WHEN, value: plan.voiceWhen }, actions);
-  const voiceCard = card(doc, voiceQ, voiceWhen.node, reply);
+  const voicePic = el(doc, 'div', { class: 'jr-voice jr-voice-small', attrs: { 'aria-hidden': 'true' } });
+  const voiceCard = card(doc, voicePic, voiceQ, voiceWhen.node, reply);
   const helper = field(doc, { label: 'Is there someone who could help this month, like checking your resume or practising an interview? (optional)', path: [...base, 'helper'], value: plan.helper }, actions);
   const freq = pick(doc, { label: 'How often would you like to check in?', path: [...base, 'freq'], options: FREQ, value: plan.freq }, actions);
 
@@ -55,6 +57,7 @@ function drawMonth(doc, first, actions) {
     goals(view.ctx);
     const voice = metVoice(answersOf(view.ctx, 'sx'));
     voiceCard.hidden = !voice;
+    if (voice && voicePic.who !== voice.key) { voicePic.who = voice.key; fill(doc, voicePic, character(doc, voice.key)); }
     if (voice) { voiceQ.textContent = 'When is your ' + voice.called + ' most likely to show up this month?'; reply.textContent = 'Your reply: “' + voice.reply + '”'; }
     voiceWhen.set(plan.voiceWhen);
     helper.set(plan.helper);

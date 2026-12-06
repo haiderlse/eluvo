@@ -4,9 +4,11 @@
 //   { art: 'cards' }                               Values: a hand of cards (the opening clip)
 //   { art: 'plane', at }                           Interview Ready: how far the answer has flown, 0 to 4
 //   { art: 'ladder', rungs }                       Confidence Builder: a rung for each of theirs
+//   { art: 'voice', who, beside }                  Stretches: the character of a voice (its key); beside: 'ld' puts the Leader next to it
 // A drawing is decoration (aria-hidden): whatever it shows is also said on the screen itself.
 //   drawArt(doc, look) -> { node, update(look) }, or null for no drawing.
 import { el, fill, svg } from '../dom.mjs';
+import { character } from './characters.mjs';
 
 function compass(doc) {
   const ticks = Array.from({ length: 8 }, (_, i) => svg(doc, 'line', { x1: 60, y1: 8, x2: 60, y2: i % 2 ? 14 : 18, transform: 'rotate(' + i * 45 + ' 60 60)' }));
@@ -55,7 +57,22 @@ function cards(doc) {
   return { node, update() {} };
 }
 
-const ART = { compass, runway, cards, plane, ladder };
+// Stretches: the character of their voice, and the Leader beside it where the screen is about who leads.
+function voice(doc) {
+  const node = el(doc, 'div', { class: 'jr-art jr-voice', attrs: { 'aria-hidden': 'true' } });
+  let drawn = null;
+  function update(look) {
+    const who = typeof look.who === 'string' ? look.who : '', beside = typeof look.beside === 'string' ? look.beside : '';
+    if (who + '/' + beside === drawn) return;
+    drawn = who + '/' + beside;
+    node.setAttribute('data-who', who);
+    const first = character(doc, who);
+    fill(doc, node, first, first && beside ? character(doc, beside) : null);
+  }
+  return { node, update };
+}
+
+const ART = { compass, runway, cards, plane, ladder, voice };
 
 // Interview Ready: the answer as a flight. Why takes off, What cruises, Where comes in, the closing line lands (her
 // "Land the plane", trial line 1309). `at` is how far it has come, 0 to 4; journey.css places the plane for each.

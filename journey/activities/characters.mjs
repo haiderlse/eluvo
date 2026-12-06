@@ -1,0 +1,128 @@
+// The characters: a drawing for each of her seven voices and for the Leader (the sessions design, section 13), made
+// for Eluvo in its own colours. Each is a list of plain shapes; their looks are in journey.css (.jr-c-…).
+// A character is decoration: the voice's name and its line are always on the screen in her words.
+import { svg } from '../dom.mjs';
+
+const frozen = (o) => { if (o && typeof o === 'object') { Object.values(o).forEach(frozen); Object.freeze(o); } return o; };
+
+// by the voice's key (journey/content/voices.mjs); ld is the Leader
+export const CHARACTERS = frozen({
+  ot: [
+    ["circle", {"class": "jr-c-f-mist", "cx": "80", "cy": "80", "r": "74"}],
+    ["ellipse", {"class": "jr-c-shade", "cx": "80", "cy": "146", "rx": "42", "ry": "5"}],
+    ["path", {"class": "jr-c-blue", "d": "M58 38c-4-12 12-20 22-12s2 20-8 16-4-18 8-18 18 14 6 22"}],
+    ["circle", {"class": "jr-c-f-blue", "cx": "90", "cy": "48", "r": "3"}],
+    ["circle", {"class": "jr-c-f-blue", "cx": "86", "cy": "56", "r": "2"}],
+    ["path", {"class": "jr-c-s", "d": "M70 132v12M90 132v12"}],
+    ["path", {"class": "jr-c-b jr-c-f-body", "d": "M58 132V84a22 22 0 0 1 44 0v48z"}],
+    ["circle", {"class": "jr-c-b jr-c-f-paper", "cx": "72", "cy": "84", "r": "6"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "70.5", "cy": "81.5", "r": "2.6"}],
+    ["circle", {"class": "jr-c-b jr-c-f-paper", "cx": "88", "cy": "84", "r": "6"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "86.5", "cy": "81.5", "r": "2.6"}],
+    ["path", {"class": "jr-c-thin", "d": "M77 100h7"}],
+    ["path", {"class": "jr-c-s", "d": "M102 116q18-2 6-18"}],
+    ["circle", {"class": "jr-c-b jr-c-f-body", "cx": "106", "cy": "98", "r": "4.5"}],
+    ["path", {"class": "jr-c-s", "d": "M58 110q-10 8 2 14"}],
+  ],
+  ov: [
+    ["circle", {"class": "jr-c-f-mist", "cx": "80", "cy": "80", "r": "74"}],
+    ["ellipse", {"class": "jr-c-shade", "cx": "80", "cy": "146", "rx": "42", "ry": "5"}],
+    ["rect", {"class": "jr-c-b jr-c-f-mark", "x": "62", "y": "14", "width": "38", "height": "14", "rx": "4", "transform": "rotate(-9 81 21)"}],
+    ["rect", {"class": "jr-c-b jr-c-f-paper", "x": "48", "y": "30", "width": "56", "height": "15", "rx": "4", "transform": "rotate(6 76 37)"}],
+    ["rect", {"class": "jr-c-b jr-c-f-blue", "x": "52", "y": "47", "width": "60", "height": "15", "rx": "4", "transform": "rotate(-4 82 54)"}],
+    ["rect", {"class": "jr-c-b jr-c-f-paper", "x": "44", "y": "64", "width": "72", "height": "15", "rx": "4"}],
+    ["path", {"class": "jr-c-s", "d": "M60 112q-14-8-10-32M100 112q14-8 10-32"}],
+    ["path", {"class": "jr-c-s", "d": "M70 134l-5 10M90 134l5 10"}],
+    ["path", {"class": "jr-c-b jr-c-f-body", "d": "M60 134V110a20 20 0 0 1 40 0v24z"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "72", "cy": "110", "r": "3"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "88", "cy": "110", "r": "3"}],
+    ["path", {"class": "jr-c-thin", "d": "M66 104l8-4M94 104l-8-4M73 122q3.5-4 7 0t7 0"}],
+    ["path", {"class": "jr-c-b jr-c-f-blue", "d": "M120 96q6 9 0 12-6-3 0-12z"}],
+  ],
+  pl: [
+    ["circle", {"class": "jr-c-f-mist", "cx": "80", "cy": "80", "r": "74"}],
+    ["ellipse", {"class": "jr-c-shade", "cx": "80", "cy": "146", "rx": "42", "ry": "5"}],
+    ["path", {"class": "jr-c-b jr-c-f-blue", "d": "M80 54c-24-15-22-36-9-36 5 0 9 4 9 9 0-5 4-9 9-9 13 0 15 21-9 36z"}],
+    ["path", {"class": "jr-c-s", "d": "M56 104q-14-12-2-40M104 104q14-12 2-40"}],
+    ["path", {"class": "jr-c-s", "d": "M70 134v10M90 134v10"}],
+    ["path", {"class": "jr-c-b jr-c-f-body", "d": "M54 134V94a26 26 0 0 1 52 0v40z"}],
+    ["circle", {"class": "jr-c-f-mark", "cx": "64", "cy": "102", "r": "5"}],
+    ["circle", {"class": "jr-c-f-mark", "cx": "96", "cy": "102", "r": "5"}],
+    ["path", {"class": "jr-c-thin", "d": "M66 92q4-6 8 0M86 92q4-6 8 0"}],
+    ["path", {"class": "jr-c-b jr-c-f-paper", "d": "M70 102q10 12 20 0z"}],
+  ],
+  db: [
+    ["circle", {"class": "jr-c-f-mist", "cx": "80", "cy": "80", "r": "74"}],
+    ["ellipse", {"class": "jr-c-shade", "cx": "80", "cy": "146", "rx": "42", "ry": "5"}],
+    ["path", {"class": "jr-c-blue", "d": "M114 44a10 10 0 1 1 15 9c-4 2-5 5-5 9"}],
+    ["circle", {"class": "jr-c-f-blue", "cx": "124", "cy": "72", "r": "3"}],
+    ["path", {"class": "jr-c-s", "d": "M102 134v10"}],
+    ["path", {"class": "jr-c-b jr-c-f-body", "d": "M70 134V98a21 21 0 0 1 42 0v36z"}],
+    ["circle", {"class": "jr-c-b jr-c-f-paper", "cx": "94", "cy": "98", "r": "6"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "91.5", "cy": "98", "r": "2.6"}],
+    ["circle", {"class": "jr-c-b jr-c-f-paper", "cx": "106", "cy": "98", "r": "6"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "103.5", "cy": "98", "r": "2.6"}],
+    ["path", {"class": "jr-c-thin", "d": "M89 87l7-3M111 87l-7-3M97 114h7"}],
+    ["path", {"class": "jr-c-b jr-c-f-paper", "d": "M24 144V40a6 6 0 0 1 6-6h50a6 6 0 0 1 6 6v104z"}],
+    ["path", {"class": "jr-c-thin", "d": "M36 60h38M36 76h24"}],
+    ["ellipse", {"class": "jr-c-b jr-c-f-body", "cx": "86", "cy": "110", "rx": "7", "ry": "5"}],
+  ],
+  cp: [
+    ["circle", {"class": "jr-c-f-mist", "cx": "80", "cy": "80", "r": "74"}],
+    ["ellipse", {"class": "jr-c-shade", "cx": "80", "cy": "146", "rx": "42", "ry": "5"}],
+    ["path", {"class": "jr-c-b jr-c-f-paper", "d": "M84 144V82h52v62z"}],
+    ["path", {"class": "jr-c-b jr-c-f-paper", "d": "M24 144v-26h60v26z"}],
+    ["path", {"class": "jr-c-b jr-c-f-blue", "d": "M100 82V64a10 10 0 0 1 20 0v18z"}],
+    ["path", {"class": "jr-c-thin", "d": "M104 40l6 8 6-8M110 32v6M96 50l-6-3M124 50l6-3"}],
+    ["path", {"class": "jr-c-b jr-c-f-body", "d": "M36 118V96a16 16 0 0 1 32 0v22z"}],
+    ["circle", {"class": "jr-c-b jr-c-f-paper", "cx": "48", "cy": "96", "r": "6"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "50", "cy": "93.5", "r": "2.6"}],
+    ["circle", {"class": "jr-c-b jr-c-f-paper", "cx": "60", "cy": "96", "r": "6"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "62", "cy": "93.5", "r": "2.6"}],
+    ["path", {"class": "jr-c-thin", "d": "M49 110q5-4 10 0"}],
+    ["path", {"class": "jr-c-dash", "d": "M72 86l14-14"}],
+  ],
+  sn: [
+    ["circle", {"class": "jr-c-f-mist", "cx": "80", "cy": "80", "r": "74"}],
+    ["ellipse", {"class": "jr-c-shade", "cx": "80", "cy": "146", "rx": "42", "ry": "5"}],
+    ["path", {"class": "jr-c-blue", "d": "M98 40h14l-14 16h14M120 18h10l-10 12h10"}],
+    ["rect", {"class": "jr-c-b jr-c-f-paper", "x": "18", "y": "124", "width": "124", "height": "18", "rx": "9"}],
+    ["path", {"class": "jr-c-b jr-c-f-blue", "d": "M30 124a50 32 0 0 1 100 0z"}],
+    ["path", {"class": "jr-c-b jr-c-f-mark", "d": "M68 96q26-22 54 6l2 10q-30-12-58-4z"}],
+    ["circle", {"class": "jr-c-b jr-c-f-body", "cx": "58", "cy": "86", "r": "17"}],
+    ["path", {"class": "jr-c-thin", "d": "M48 86q4 4 8 0M60 86q4 4 8 0M55 94q3 2 6 0"}],
+  ],
+  ab: [
+    ["circle", {"class": "jr-c-f-mist", "cx": "80", "cy": "80", "r": "74"}],
+    ["ellipse", {"class": "jr-c-shade", "cx": "80", "cy": "146", "rx": "42", "ry": "5"}],
+    ["path", {"class": "jr-c-blue", "d": "M24 66q-9-16 0-32M136 66q9-16 0-32M37 62q-5-10 0-20M123 62q5-10 0-20"}],
+    ["circle", {"class": "jr-c-b jr-c-f-blue", "cx": "80", "cy": "138", "r": "7"}],
+    ["path", {"class": "jr-c-s", "d": "M48 106q-18-6-14-28M112 106q18-6 14-28"}],
+    ["path", {"class": "jr-c-b jr-c-f-body", "d": "M48 120V86a32 32 0 0 1 64 0v34l10 12H38z"}],
+    ["circle", {"class": "jr-c-b jr-c-f-blue", "cx": "80", "cy": "50", "r": "5"}],
+    ["circle", {"class": "jr-c-b jr-c-f-paper", "cx": "68", "cy": "90", "r": "8"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "68", "cy": "90", "r": "3"}],
+    ["circle", {"class": "jr-c-b jr-c-f-paper", "cx": "92", "cy": "90", "r": "8"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "92", "cy": "90", "r": "3"}],
+    ["ellipse", {"class": "jr-c-f-ink", "cx": "80", "cy": "110", "rx": "5", "ry": "6"}],
+  ],
+  ld: [
+    ["circle", {"class": "jr-c-f-mist", "cx": "80", "cy": "80", "r": "74"}],
+    ["ellipse", {"class": "jr-c-shade", "cx": "80", "cy": "146", "rx": "42", "ry": "5"}],
+    ["path", {"class": "jr-c-s", "d": "M118 142V30"}],
+    ["path", {"class": "jr-c-b jr-c-f-blue", "d": "M118 32h28l-8 10 8 10h-28z"}],
+    ["path", {"class": "jr-c-s", "d": "M70 136v8M90 136v8"}],
+    ["path", {"class": "jr-c-s", "d": "M104 108q12-2 14-12"}],
+    ["path", {"class": "jr-c-s", "d": "M56 104q-13 7-2 18"}],
+    ["path", {"class": "jr-c-b jr-c-f-mark", "d": "M56 136V78a24 24 0 0 1 48 0v58z"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "72", "cy": "80", "r": "3.2"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "88", "cy": "80", "r": "3.2"}],
+    ["path", {"class": "jr-c-thin", "d": "M70 92q10 9 20 0"}],
+  ],
+});
+
+// null when there is no such character
+export function character(doc, who) {
+  if (typeof who !== 'string' || !Object.hasOwn(CHARACTERS, who)) return null;
+  return svg(doc, 'svg', { class: 'jr-char', viewBox: '0 0 160 160', 'aria-hidden': 'true', focusable: 'false' }, CHARACTERS[who].map(([tag, attrs]) => svg(doc, tag, attrs)));
+}

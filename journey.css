@@ -557,3 +557,18 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-opt.jr-opt-pic{display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:12px;align-items:start}
 .jr-opt-pic>.jr-icon{grid-row:1/span 2;width:28px;height:28px;margin-top:2px;color:var(--app-plum)}
 .jr-opt-pic>span,.jr-opt-pic>small{grid-column:2}
+
+/* The characters of the seven voices and the Leader (journey/activities/characters.mjs). */
+.jr-voice{display:flex;justify-content:center;gap:4px}
+.jr-char{width:150px;height:150px;flex:none}
+.jr-voice .jr-char+.jr-char{width:120px;height:120px;align-self:flex-end}
+.jr-voice-small{justify-content:flex-start}
+.jr-voice-small .jr-char{width:88px;height:88px}
+.jr-c-b,.jr-c-s,.jr-c-thin,.jr-c-blue,.jr-c-dash{stroke-linecap:round;stroke-linejoin:round}
+.jr-c-b{stroke:var(--app-ink);stroke-width:3}
+.jr-c-s{fill:none;stroke:var(--app-ink);stroke-width:3}
+.jr-c-thin{fill:none;stroke:var(--app-ink);stroke-width:2.25}
+.jr-c-blue{fill:none;stroke:var(--app-plum);stroke-width:3}
+.jr-c-dash{fill:none;stroke:var(--app-ink);stroke-width:2.25;stroke-dasharray:2 6}
+.jr-c-shade{fill:rgba(22,19,58,.14)}
+.jr-c-f-mist{fill:var(--app-tint)}.jr-c-f-blue{fill:var(--app-plum)}.jr-c-f-mark{fill:var(--app-gold)}.jr-c-f-paper{fill:#fff}.jr-c-f-ink{fill:var(--app-ink)}.jr-c-f-body{fill:var(--app-lilac)}

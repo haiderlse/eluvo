@@ -24,6 +24,8 @@ const V = (a) => (voiceOf(a) ? VOICES.V[voiceOf(a)] : NONE);
 const said = (v) => typeof v === 'string' && v.trim() !== '';
 const agreed = (a) => a.consent === YES;
 const met = (a) => agreed(a) && !a.skipped && Boolean(voiceOf(a));
+// the scenes ask who leads: their voice's character with the Leader beside it
+const withLeader = (a) => (voiceOf(a) ? { art: 'voice', who: voiceOf(a), beside: 'ld' } : null);
 const named = (a) => (said(a.vname) ? a.vname.trim() : V(a).n);
 const keyOfName = (name) => VOICE_ORDER.find((k) => voiceName(k) === name);
 const thoughts = (i) => [...Object.keys(M[i].a), 'leader', 'none'];
@@ -125,7 +127,7 @@ const steps = [
   { id: 'sx.voice', title: 'Your loudest voice', time: 'about 3 minutes',
     say: (a) => { const tied = loudest(a); return tied.length === 0 ? ['Your Leader answered a lot. Lovely. Which voice still feels most familiar?'] : tied.length > 1 ? ['Two voices came out equally loud: ' + listJoin(tied.map(voiceName)) + '. Which feels more like you?'] : ['Your loudest voice is the ' + V(a).n + '.']; },
     enter: (a) => ({ voice: settled(a) }),
-    screens: [{ activity: 'reveal' }],
+    screens: [{ activity: 'reveal', look: (a) => (voiceOf(a) ? { art: 'voice', who: voiceOf(a) } : null) }],
     blocks: voiceBlocks,
     after: (a, key) => (key === 'voicePick' && choices(a).includes(keyOfName(a.voicePick)) ? { voice: keyOfName(a.voicePick) } : {}),
     complete: (a) => Boolean(voiceOf(a)) && voiceOf(a) === settled(a) },
@@ -163,7 +165,7 @@ const steps = [
   { id: 'sx.scenes', title: 'See it at work', time: 'about 4 minutes',
     say: ['Two quick scenes. Who leads: your voice, or your Leader?'],
     // a scene to a screen
-    screens: [{ activity: 'one', say: [0], done: (a) => sceneDone(a, 0) }, { activity: 'one' }],
+    screens: [{ activity: 'one', say: [0], done: (a) => sceneDone(a, 0), look: withLeader }, { activity: 'one', look: withLeader }],
     blocks: sceneBlocks,
     complete: (a) => M.filter((m) => m.a[voiceOf(a)]).slice(0, 2).every((_, i) => a['scene' + i] === 'voice' || a['scene' + i] === 'leader') },
   { id: 'sx.loud', title: 'How loud is it now?', time: 'about 1 minute',
@@ -188,7 +190,7 @@ const behindYes = (step) => ({
 });
 
 // The voice they met, for the Roadmap: its name, what they call it, and their reply. null when none was met.
-export const metVoice = (a) => (met(a) ? { name: V(a).n, called: named(a), reply: a.reply || '' } : null);
+export const metVoice = (a) => (met(a) ? { key: voiceOf(a), name: V(a).n, called: named(a), reply: a.reply || '' } : null);
 
 const title = (a) => V(a).n + (said(a.vname) ? ' (“' + a.vname.trim() + '”)' : '');
 
