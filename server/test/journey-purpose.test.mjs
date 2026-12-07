@@ -168,7 +168,8 @@ test('the map has the trial’s eight areas in order, and all eight are built', 
   ]);
   assert.equal(AREAS[0].blurb, 'Why you want to work right now');
   assert.equal(AREAS[7].blurb, 'Grow your confidence one rung at a time');
-  assert.deepEqual(Object.keys(DEFS), AREAS.filter((a) => a.built).map((a) => a.id), 'an area is built exactly when it has a definition');
+  // and, since 7 December 2026, "How you tend to be" (tr): it has a definition and an address, and is not one of her eight
+  assert.deepEqual(Object.keys(DEFS), [...AREAS.filter((a) => a.built).map((a) => a.id), 'tr'], 'an area is built exactly when it has a definition');
   // Changed on purpose 2026-11-25 (plan 3): the Roadmap is built; Interview Ready and Confidence Builder are not yet.
   // Changed on purpose 2026-12-03 (plan 8): Interview Ready and Confidence Builder are built.
   assert.deepEqual(AREAS.filter((a) => a.group === 'r').map((a) => [a.id, a.built]), [['rm', true], ['iv', true], ['cf', true]]);

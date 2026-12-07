@@ -630,5 +630,21 @@
     "reason": "Found in review on 6 December 2026: someone could finish Interview Ready without ever being shown her lessons on the types of interview, what they are really asking, why this job, the stories and tricky questions. The shorter way now ends by itself (three days after “today or tomorrow”, eight after “in the next week”, or the day after the interview they named), and what it left out is offered.",
     "date": "2026-12-06",
     "agreedBy": "owner (2026-12-06); not yet seen by the author"
+  },
+  {
+    "id": "me.traits",
+    "was": "Nothing in the program asked how a person tends to be.",
+    "now": "A new session, “How you tend to be”, about 4 minutes, opened from the profile: twenty statements, one a screen (for example “I like order.”, “I keep in the background.”), each answered “Not like me”, “A little like me”, “Somewhat like me”, “Mostly like me” or “A lot like me”. Then “What I found”: five traits as bars (“Energised by people”, “Warm and cooperative”, “Organised and steady”, “Calm under pressure”, “Curious about new things”), each with a name for where the person sits, a line on what it means and a line on what it is good for; then “Does this sound like you?” with “Yes”, “Mostly”, “Not really”. Every statement, name and line is in journey/content/traits.mjs.",
+    "reason": "The owner asked on 7 December 2026 for a “Know myself” segment with questions about personality and what each is good for. The statements are the 20-statement short form of the International Personality Item Pool’s five-factor markers (public domain), reworded plainly; the four-letter types were not used. No result is a bad one: each end of each trait names a strength, and “Not really” is believed. It is a guide for thinking, not a measured test. Which strengths go with which trait is a coaching judgement and is hers to correct.",
+    "date": "2026-12-07",
+    "agreedBy": "owner (2026-12-07); not yet seen by the author"
+  },
+  {
+    "id": "me.profile",
+    "was": "What a person had worked out about themselves was shown area by area: there was no one page of it.",
+    "now": "A new page, the profile, opened by “My profile” on the map: “Know myself”; the heading “Sam, so far” (their name); “2 of 5 parts of your profile are filled in. Do them in any order.”; five parts, “My why”, “My values”, “How I tend to be”, “My strengths”, “My loudest voice”, each showing what they said once its area is finished (“My reply: …” for the voice) with “Change”, or “About 12 minutes” and “Start” (or “Carry on”) until then; “You said the result didn’t sound like you. You can do the statements again.” with “Do them again”; and “Back to my map”.",
+    "reason": "The owner asked on 7 December 2026 for one profile that is built as the person goes and holds their purpose and everything else. It is made only from their own answers on the phone; nothing is sent anywhere.",
+    "date": "2026-12-07",
+    "agreedBy": "owner (2026-12-07); not yet seen by the author"
   }
 ]

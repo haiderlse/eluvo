@@ -200,6 +200,8 @@ export function drawMap(doc, journey, opts = {}) {
       el(doc, 'p', { class: 'jr-lede', text: 'Each area lights up when you finish it. Changing an answer later is growth, not lost progress.' })),
     el(doc, 'div', { class: 'jr-sync' }, syncNote(doc, opts.sync)),
     interview(doc, journey, opts),   // an interview that is coming is the first thing on the map
+    // "Know myself": what they have worked out about themselves, on one page (journey/screens/profile.mjs)
+    el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/me' } }, 'My profile')),
     el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go), moments(doc, journey)),
     week || checkin(doc, journey, opts),   // one reminder at a time: the Roadmap's week takes the place of the goals check-in
     certificate(doc, journey),

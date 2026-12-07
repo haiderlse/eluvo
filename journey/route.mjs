@@ -28,6 +28,7 @@ export function parseRoute(hash) {
   }
   if (first === 'certificate') return second === undefined ? { name: 'certificate' } : { ...HOME };
   if (first === 'today') return second === undefined ? { name: 'today' } : { ...HOME };
+  if (first === 'me') return second === undefined ? { name: 'me' } : { ...HOME };   // the profile, "Know myself"
   if (first === 'kim') return parts.length === 2 && KIM.includes(second) ? { name: 'kim', area: second } : { ...HOME };
   if (first === 'support') return second === undefined || AREA.test(second) ? { name: 'support', area: second ?? null } : { ...HOME };
   if (!AREA.test(first)) return { ...HOME };
@@ -42,6 +43,7 @@ export function formatRoute(route) {
   if (route.name === 'kim') return '#/kim/' + route.area;
   if (route.name === 'certificate') return '#/certificate';
   if (route.name === 'today') return '#/today';
+  if (route.name === 'me') return '#/me';
   if (route.name === 'sheet') return '#/' + route.area + '/' + route.tab;
   if (route.name === 'done') return '#/' + route.area + '/done';
   if (route.name === 'step') {
@@ -74,6 +76,7 @@ export function settle(route, journey, defs, now = 0) {
   if (route.name === 'kim') return KIM.includes(route.area) && built(route.area) ? { name: 'kim', area: route.area } : { ...HOME };
   if (route.name === 'certificate') return allLit(journey) ? { name: 'certificate' } : { ...HOME };
   if (route.name === 'today') return { name: 'today' };
+  if (route.name === 'me') return { name: 'me' };
   if ((route.name !== 'step' && route.name !== 'done' && route.name !== 'sheet') || !built(route.area)) return { ...HOME };
   const def = defs[route.area], area = areaOf(journey, route.area);
   if (def.sheet) {

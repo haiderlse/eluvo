@@ -9,6 +9,7 @@ import { goals } from './content/goals.mjs';
 import { strengths } from './content/strengths.mjs';
 import { stretches } from './content/stretches.mjs';
 import { roadmap } from './content/roadmap.mjs';
+import { traits } from './content/traits.mjs';
 
 export const AREAS = Object.freeze([
   { id: 'pp', name: 'Purpose', group: 'f', blurb: 'Why you want to work right now', built: true },
@@ -24,4 +25,6 @@ export const AREAS = Object.freeze([
 export const FOUNDATIONS = AREAS.filter((a) => a.group === 'f').map((a) => a.id);
 // All five foundations are finished (a Stretches answered "Not now" counts, as it does on her map).
 export const allLit = (journey) => FOUNDATIONS.every((id) => statusOf(journey, id) === 'done');
-export const DEFS = Object.freeze({ pp: purpose, vl: values, gl: goals, st: strengths, sx: stretches, rm: roadmap, iv: interview, cf: confidence });
+// tr, "How you tend to be" (7 December 2026), is not one of her eight areas and is not on her map: it has an address,
+// and is opened from the profile.
+export const DEFS = Object.freeze({ pp: purpose, vl: values, gl: goals, st: strengths, sx: stretches, rm: roadmap, iv: interview, cf: confidence, tr: traits });

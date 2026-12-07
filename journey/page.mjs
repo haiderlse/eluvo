@@ -17,6 +17,7 @@
 //   env.video(sources, poster)   Kim's film in a clip, not yet fetched; nothing when the phone can show none (optional)
 //   env.audio(src) / env.frame(fn) -> stop()   a sound not yet fetched, and fn on every animation frame: a clip (optional)
 // An area with sessions (Purpose) is drawn screen by screen by the session player; the others by the step screen.
+import { drawProfile } from './screens/profile.mjs';
 import { addInterview } from './interview-card.mjs';
 import { el, fill, firstTag, holds } from './dom.mjs';
 import { areaOf, viewStep, tooYoung, contextOf, statusOf, screenAt } from './engine.mjs';
@@ -42,7 +43,7 @@ import { createSync } from './sync.mjs';
 import { AGES } from './engine.mjs';
 import { momentsOf, proofOf } from './proof.mjs';
 
-const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate', kim: 'Kim', today: 'Today' };
+const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certificate: 'Certificate', kim: 'Kim', today: 'Today', me: 'My profile' };
 
 export function createPage(env) {
   const { doc, main } = env;
@@ -389,7 +390,8 @@ export function createPage(env) {
         // straight into what it points to (Later there returns to the map); the map for "everything" and for something practical
         choose: (t) => { moving(() => { store.dispatch({ type: 'today', ...t }); if (t.job) addInterview((action) => store.dispatch(action), () => store.get(), t.job, env.now()); }); go(t.need && t.hard !== 'practical' ? recommend(store.get()).href : '#/'); },
       }));
-    } else if (route.name === 'certificate') frame('certificate', null, drawCertificate(doc, journey, { print: () => { if (env.print) env.print(); } }));
+    } else if (route.name === 'me') frame('me', null, drawProfile(doc, journey));
+    else if (route.name === 'certificate') frame('certificate', null, drawCertificate(doc, journey, { print: () => { if (env.print) env.print(); } }));
     else frame('home', null, drawMap(doc, journey, mapOpts()));
   }
 
