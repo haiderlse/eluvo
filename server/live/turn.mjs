@@ -60,26 +60,46 @@ function publicIpv4(text) {
   return home ? null : m[0];
 }
 const PLACES = ['https://1.1.1.1/cdn-cgi/trace', 'https://1.0.0.1/cdn-cgi/trace'];
-// An address once known is kept until a new one is learnt: when asking again fails (it did, on the live site, within
-// hours), the call is set up with the one it knew, and the next call asks again.
-export function createPublicAddress({ fetch = globalThis.fetch, keepMs = 10 * 60 * 1000, timeoutMs = 5000, now = Date.now, log = console.error } = {}) {
-  let kept = { at: -Infinity, ip: null };
+// The asking is kept off a call's own path (found on the live site: from this computer a first request sometimes
+// hangs for seconds, and a call set up without the address did not connect). An address once known is given at once
+// and kept until a new one is learnt; when it is old, or there is none, it is asked for again behind the call, and
+// watch() keeps asking: soon again after a failure, every ten minutes after a success.
+//   publicAddress() -> the address, at once when one is known; the first time, it waits for the asking
+//   publicAddress.refreshing: the asking under way, or null · publicAddress.watch(): keep it fresh from now on
+export function createPublicAddress({ fetch = globalThis.fetch, keepMs = 10 * 60 * 1000, retryMs = 20 * 1000, timeoutMs = 5000, now = Date.now, log = console.error } = {}) {
+  let kept = { at: -Infinity, ip: null }, timer = null, watching = false;
   async function ask(url) {
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), timeoutMs);
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), timeoutMs);
     try {
       const res = await fetch(url, { signal: stop.signal });
       const line = res.ok ? (await res.text()).split('\n').find((l) => l.startsWith('ip=')) : null;
       return publicIpv4(line ? line.slice(3) : '');
-    } catch { return null; } finally { clearTimeout(timer); }
+    } catch { return null; } finally { clearTimeout(t); }
   }
-  return async function publicAddress() {
-    if (kept.ip && now() - kept.at < keepMs) return kept.ip;
-    let ip = null;
-    for (const url of PLACES) { ip = await ask(url); if (ip) break; }
-    if (ip) kept = { at: now(), ip };
-    else log('[live] this computer’s public address could not be found just now; ' + (kept.ip ? 'the one last known is used' : 'a call through the relay may not connect'));
-    return ip || kept.ip;
-  };
+  function refresh() {
+    if (publicAddress.refreshing) return publicAddress.refreshing;
+    publicAddress.refreshing = (async () => {
+      let ip = null;
+      for (const url of PLACES) { ip = await ask(url); if (ip) break; }
+      if (ip && !kept.ip) log('[live] this computer’s public address is known: calls through the relay can connect');   // said once, never the address
+      if (ip) kept = { at: now(), ip };
+      else log('[live] this computer’s public address could not be found just now; ' + (kept.ip ? 'the one last known is used' : 'a call through the relay may not connect'));
+      publicAddress.refreshing = null;
+      if (watching) { clearTimeout(timer); timer = setTimeout(refresh, ip ? keepMs : retryMs); if (timer.unref) timer.unref(); }
+      return ip;
+    })();
+    return publicAddress.refreshing;
+  }
+  async function publicAddress() {
+    const fresh = kept.ip && now() - kept.at < keepMs;
+    if (fresh) return kept.ip;
+    if (kept.ip) { refresh(); return kept.ip; }   // old: given at once, and asked for again behind the call
+    await refresh();
+    return kept.ip;
+  }
+  publicAddress.refreshing = null;
+  publicAddress.watch = () => { watching = true; refresh(); return publicAddress; };
+  return publicAddress;
 }
 // Her answer with that address added to each part of it. The answer is given back as it was when there is no address,
 // or it is not an answer this knows how to read.
