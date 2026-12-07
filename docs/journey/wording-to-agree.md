@@ -1,6 +1,6 @@
 # Wording for her to agree
 
-Every line of Eluvo that is not in her trial word for word, or that changed from it: 70 in all, from
+Every line of Eluvo that is not in her trial word for word, or that changed from it: 82 in all, from
 `journey/wording-changes.json`. Each one shows what it was (nothing when the line is new), what it is now, and why.
 Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run it again when the record changes.
 
@@ -56,6 +56,74 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Now:** “Call Kids Helpline 1800 55 1800”
 - **Why:** A tap-to-call link under her sentence, which already gives the number.
 - **Agreed so far:** owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page), 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### welcome.guardian
+
+- **Was:** “Anyone who says they are 17 or under sees “Not yet, but soon”: “Eluvo is built for people aged 18 to 25. We’d love to see you when you turn 18. Until then, a careers adviser at school or Kids Helpline (1800 55 1800) can help.””
+- **Now:** “The same while there are no accounts. Once accounts are on, someone 17 or under who is not signed in sees “You’ll need a parent or guardian”: “Eluvo is built for people aged 18 to 25. If you’re 17 or under, you can use it when a parent or guardian agrees. Ask them to be with you while you make an account.” with a button “Make an account”, then “A careers adviser at school or Kids Helpline (1800 55 1800) can help too.”, the Kids Helpline button and “I chose the wrong age”. Someone 17 or under who is signed in to an account a parent or guardian agreed to goes straight to their map, like anyone else.”
+- **Why:** The owner’s decision, 4 December 2026: one age rule for the whole site, the account system’s (17 and under may sign up when a parent or guardian gives their name and agrees). Before this the map turned them away even after a guardian had agreed.
+- **Agreed so far:** owner (2026-12-04); the author has not seen it yet, 2026-12-04
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## The front door
+
+### today.door
+
+- **Was:** “After the welcome everyone went straight into Purpose, and the map’s next step was always the first foundation not finished, then the Roadmap. Nobody was asked why they came.”
+- **Now:** “After the welcome, one screen: the heading “What would help most today?”; “Pick one. It only changes what your map suggests first, and you can change it any time.”; the choices “I have an interview coming up”, “I need a resume”, “I want help finding and applying for jobs”, “I’m stuck getting started”, “I don’t know what I want yet”; and the link “Show me everything instead”. For “I’m stuck getting started”: the heading “What makes it hard to get started?”; “There are no wrong answers. Pick the one that fits best.”; the choices “I’m not sure where to start”, “I can’t see what I have to offer”, “I’m worried I’ll get knocked back”, “It all feels like too much”, “Calls and interviews make me nervous”, “Something practical is in the way”; and “Back”. For “Something practical is in the way”: the heading “What’s in the way?”; “Pick any that are true. You don’t have to explain.”; the choices “The days or hours I can work”, “Getting there”, “Money to get started”, “ID, documents or a phone”, “Looking after someone”, “My health or energy”; the button “See my map”. On the map, under the next step: “This is a suggestion. You can start anywhere.” and the link “Change what I need today”; and, for someone who named practical things, “You said something practical is in the way: … That’s real. A person who can help is one tap away, under Ask for support.””
+- **Why:** The independent review of 6 December 2026 found that the useful things come last and nobody is asked why they came; a second opinion (Codex) asked for plain words here, not her seven voices, because Stretches asks before those are named. The owner said to go ahead on 6 December 2026. The answer is kept on the phone only and closes nothing.
+- **Agreed so far:** owner (2026-12-06); not yet seen by the author, 2026-12-06
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### today.when
+
+- **Was:** ““I have an interview coming up” opened all of Interview Ready, about 45 minutes, starting with the types of interview. Her second line on “Tell me about yourself” began “You’ve already worked out your why, your strengths and your goals, so we’ll use all three.” for everyone.”
+- **Now:** “After “I have an interview coming up”, one more screen: the heading “When is your interview?”; “So we do the right things first.”; the choices “Today or tomorrow”, “In the next week”, “Later than that”, “I don’t have a date yet”; and “Back”. Today or tomorrow: “Interviews”, “Tell me about yourself”, “Your questions for them”, then the practice room. In the next week: also “Why this job?”, “Two shapes: SER and STAR” and “Ready to practise”. Otherwise every step, as before. A shortened session says its own length (“About 10 minutes”, “About 3 minutes”). “You’ve already worked out your why, your strengths and your goals, so we’ll use all three.” is said only to someone who has finished all three; for others her line begins at “Three points, about one minute…”.”
+- **Why:** The owner’s go-ahead of 6 December 2026, after the wireframes: someone whose interview is tomorrow should not start with the types of interview. Her steps are unchanged; fewer are shown first. Interview Ready is lit as before, after one full practice. Her line about the three foundations is untrue for someone sent here first.
+- **Agreed so far:** owner (2026-12-06); not yet seen by the author, 2026-12-06
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### today.job
+
+- **Was:** “Her countdown for an interview could be opened only from a job already on the board and moved to “Interview”. Nothing on the map showed an interview that was coming, or asked afterwards how it went.”
+- **Now:** “After “When is your interview?” (unless they have no date), a screen: the heading “Tell me a bit about it”; “Skip anything you don’t know yet. It goes on your jobs board, with a checklist for the day.”; the boxes “The job”, “Who it’s with”, “The day”, “The time”, “Where, or the link”; the button “Next”, and “Skip this” and “Back”. A named job goes on their board at her “Interview” stage. On the map, first, for a job at that stage: “Interview in 2 days” (or “Interview tomorrow”, “Interview today”, or “Your interview” when no day was given), the job and its date, and the button “Open my checklist”, which opens her countdown. From the day after: “How did it go?”, “Your interview for … Two quick questions while it’s fresh.” and “Tell me how it went”, which opens her countdown at “4. After the interview”. The card goes once that is saved.”
+- **Why:** The owner’s go-ahead of 6 December 2026, after the wireframes. The countdown and its questions are hers, unchanged; the card is only a way to them. It is on the map only: no message or reminder is sent.
+- **Agreed so far:** owner (2026-12-06); not yet seen by the author, 2026-12-06
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### today.later
+
+- **Was:** “The shorter way through Interview Ready had no end: the steps it left out stayed out, and nothing said they were there.”
+- **Now:** “On the opening screen of the shorter way, the link “Do all of Interview Ready”. When Interview Ready is finished with steps left out, its finished screen lists them under the heading “Lessons you left for later”, each by her own title and opening that step.”
+- **Why:** Found in review on 6 December 2026: someone could finish Interview Ready without ever being shown her lessons on the types of interview, what they are really asking, why this job, the stories and tricky questions. The shorter way now ends by itself (three days after “today or tomorrow”, eight after “in the next week”, or the day after the interview they named), and what it left out is offered.
+- **Agreed so far:** owner (2026-12-06); not yet seen by the author, 2026-12-06
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### today.check
+
+- **Was:** “The front door chose what the map offered first, but never said back what looked to be in the way, and nobody was asked whether it fitted. “What makes it hard to get started?” had no choice for someone who cannot see what they have to offer. The providers page promised a two-minute check that names it and asks whether it fits.”
+- **Now:** “A new choice under “What makes it hard to get started?”: “I can’t see what I have to offer” (the map then offers Strengths and skills first). On the map, above the next step, for someone who said something is in the way, a card: “What looks to be in the way”; the name, one of “Not knowing what you want yet”, “Not knowing where to start”, “Not seeing what you have to offer”, “Bracing for another no”, “Too much at once”, “Nerves on calls and interviews”, “Life outside taking the room”; a line under it (none for life outside, where the practical line already says it): “Most people your age are here. The first job is a direction, not applications.” / “Nobody teaches the how-to of getting a job. Not knowing it is normal, and it can be learnt one piece at a time.” / “Plenty of people have strengths they can’t see, because nobody has helped them count them.” / “Expecting a no is your mind trying to protect you. It keeps you safe, and it can keep you stuck.” / “When it’s all too much, the answer isn’t more. It’s one thing, small enough for this week.” / “Nerves mean it matters to you. Confidence grows with practice, one small step at a time.”; then “Does that fit?”, the button “That’s me” and the link “Not quite”, which goes back to “What would help most today?”. After “That’s me”, under the next step: “You named what’s in the way: …”. Someone who came for an interview, a resume or help applying is not given a name: that is a task, not something in the way.”
+- **Why:** The owner asked on 7 December 2026 for the two-minute check the providers page describes. It is built into the front door rather than beside it, so nobody answers twice. The seven names match the providers page, so a cohort view can count them; “Does that fit?” is the “Said that’s it” the page shows. Which front-door answer gives which name is ours, and “Does that fit?” is there to catch a wrong one.
+- **Agreed so far:** owner (2026-12-07); not yet seen by the author, 2026-12-07
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -124,6 +192,30 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Now:** “For a signed-in person, a line on the map under its heading: “Saved to your account.”, “Saving to your account…”, “Not sent to your account yet. It will go when you’re back online.”, “You’re signed out. Your answers are on this phone only.” or “Purpose couldn’t be saved to your account. It is still on this phone.” When this device and their account each have a different copy of an area, a card: “Purpose is different on another device.” “Nothing has been changed. Which one do you want to keep? The other one is replaced.” “On this device: In progress, step 2 of 6, 3 answers” “In your account: Finished, saved 3 December 2026”, with “Keep this device’s” and “Keep my account’s”. When the phone holds answers that another account saved: “This phone has answers that were saved to another account.” “They are not yours to take, and nothing of them is sent to your account. They are still in the account they belong to. To use your own map here, clear them from this phone.”, with one button, “Clear them from this phone”. Signed out, nothing is said.”
 - **Why:** The server plan, part 1: a signed-in person’s journey is saved to their account and follows them between devices; where two devices disagree nothing is overwritten and the person picks. Seen only once accounts are turned on.
 - **Agreed so far:** owner (said yes to the server plan, 2026-12-03); the author has not seen it yet, 2026-12-03
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## My profile
+
+### me.traits
+
+- **Was:** “Nothing in the program asked how a person tends to be.”
+- **Now:** “A new session, “How you tend to be”, about 4 minutes, opened from the profile: twenty statements, one a screen (for example “I like order.”, “I keep in the background.”), each answered “Not like me”, “A little like me”, “Somewhat like me”, “Mostly like me” or “A lot like me”. Then “What I found”: five traits as bars (“Energised by people”, “Warm and cooperative”, “Organised and steady”, “Calm under pressure”, “Curious about new things”), each with a name for where the person sits, a line on what it means and a line on what it is good for; then “Does this sound like you?” with “Yes”, “Mostly”, “Not really”. Every statement, name and line is in journey/content/traits.mjs.”
+- **Why:** The owner asked on 7 December 2026 for a “Know myself” segment with questions about personality and what each is good for. The statements are the 20-statement short form of the International Personality Item Pool’s five-factor markers (public domain), reworded plainly; the four-letter types were not used. No result is a bad one: each end of each trait names a strength, and “Not really” is believed. It is a guide for thinking, not a measured test. Which strengths go with which trait is a coaching judgement and is hers to correct.
+- **Agreed so far:** owner (2026-12-07); not yet seen by the author, 2026-12-07
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+### me.profile
+
+- **Was:** “What a person had worked out about themselves was shown area by area: there was no one page of it.”
+- **Now:** “A new page, the profile, opened by “My profile” on the map: “Know myself”; the heading “Sam, so far” (their name); “2 of 5 parts of your profile are filled in. Do them in any order.”; five parts, “My why”, “My values”, “How I tend to be”, “My strengths”, “My loudest voice”, each showing what they said once its area is finished (“My reply: …” for the voice) with “Change”, or “About 12 minutes” and “Start” (or “Carry on”) until then; “You said the result didn’t sound like you. You can do the statements again.” with “Do them again”; and “Back to my map”.”
+- **Why:** The owner asked on 7 December 2026 for one profile that is built as the person goes and holds their purpose and everything else. It is made only from their own answers on the phone; nothing is sent anywhere.
+- **Agreed so far:** owner (2026-12-07); not yet seen by the author, 2026-12-07
 
 - [ ] Agree
 - [ ] Change it to: ____________________
@@ -760,6 +852,58 @@ Please tick one answer for each. Written by `node tools/wording-sheet.mjs`; run 
 - **Now:** “Foundations certificate / (name) / has lit up all five foundations of their Eluvo map: / (the five area names) / (the date the last was finished) / Kept on this phone. Eluvo has not checked it. / Print or save / Back to my map; and on the map: Certificate / Your foundations are lit up. / See your certificate”
 - **Why:** New. Her document names a Foundations certificate and her trial has none. It shows none of the person's answers, because it is made to be shown to an employer. The "not checked" line stays until the server records the certificate (a later plan).
 - **Agreed so far:** owner (design approved 2026-11-25); the author agreed 2026-11-28 (her sign-off page), 2026-11-25
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## Calls with Kim
+
+### kim.moments
+
+- **Was:** “No step offered a call with Kim. Her trial has “Try this with Kim” at the kind reply.”
+- **Now:** “While Kim can take a call, two steps have a link. Purpose, “Your purpose in a sentence”: “Talk it through with Kim”. Stretches, “Your kind reply”: “Try this with Kim”. Each opens a screen before the call. For Purpose: the heading “Talk it through with Kim”; the line that Kim is an AI, as it is on Ask for support; “Kim will know you are working on your purpose sentence.”; a box, unticked, “Also tell Kim what I’ve picked so far: my reasons, what gives me energy and who I’d like to help.”; “Nothing from the call is saved to your map. You write your sentence yourself afterwards.”; the buttons “Call Kim” and “Not now”. For Stretches: the heading “Try this with Kim”; the line that Kim is an AI, as it is on Ask for support; “Kim will take you through a short story where a voice speaks up and you practise answering it.”; a box, unticked, “Also tell Kim which voice is my loudest and the reply I’ve written.”; “Nothing from the call is saved to your map.”; the same buttons. On the call page: “You came from “Your purpose in a sentence”. Kim knows that’s what you’re working on.” with the link “Back to your sentence” (for Stretches: “Your kind reply”, “Back to your reply”). When signing in comes first the link reads “Sign in to talk to Kim”.”
+- **Why:** The sessions design, section 6: “Talk it through live” at two moments, handing off one way. Kim is told the step and its question, and their answers only if they agree. The owner agreed the wireframes on 6 December 2026.
+- **Agreed so far:** agreed on the seventh sign-off page (2026-12-06), the answer pasted in by the owner; owner (2026-12-06), 2026-12-06
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## The opening clips
+
+### clip.kim
+
+- **Was:** “The opening clip of a session was a voice only (a stand-in British voice), with the session’s drawing above the words.”
+- **Now:** “The opening clip is Kim, the AI coach already built for calls: her face in a circle beside the session’s drawing and her voice saying the same lines, word for word. Under her face: “Kim is an AI.” Her lines under “Read it instead” are still headed “Eluvo guide”.”
+- **Why:** The owner asked on 6 December 2026 for the reel format, with Kim as the speaker, using the face and voice already built on the owner’s computer. The clips are recorded there once; nothing is sent to an outside service. “Kim is an AI.” is the opening of her agreed line on Ask for support.
+- **Agreed so far:** owner (2026-12-06); not yet seen by the author, 2026-12-06
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## The AI professional
+
+### ai.offer
+
+- **Was:** “On her page a ✦ button writes straight over what the person typed: “Improve my summary”, “Polish my About section”, “Polish my letter” and “Draft it for me” replace the box’s words with the AI’s; “Turn it into STAR” adds a story already filled in.”
+- **Now:** “The same eight ✦ buttons with her labels, “Thinking…” while it works, and her line when it cannot help. What comes back is shown under the button as a draft with two buttons, “Use this draft” and “Keep mine”: the box changes only on “Use this draft”. “Turn it into STAR” shows on a STAR story once a question is chosen and one of their SER examples is its start. After picking one of the two suggested purpose sentences, a link “Use the sentence I built” goes back to their own. “Tailor my application” shows once the job ad is pasted, and its result is kept with the job with a “Copy” button. In the practice room, “Get feedback” asks the AI once an answer is typed, and her self-check appears instead if the AI cannot help.”
+- **Why:** The server plan, part 3 (agreed by the owner): a draft is offered, never written over what they typed. Seen only by a signed-in person who agreed to AI replies, once the server has an AI that may answer them.
+- **Agreed so far:** owner (said yes to the server plan, 2026-12-03); the author has not seen it yet, 2026-12-04
+
+- [ ] Agree
+- [ ] Change it to: ____________________
+- [ ] Take it out
+
+## More
+
+### more.clear.account
+
+- **Was:** “On the More page, clearing this phone always says: “This removes every answer saved on this phone. It cannot be undone.” and then “Cleared. Your map starts fresh.””
+- **Now:** “The same for anyone not signed in. On a phone whose answers are also saved to an account: “This removes every answer from this phone. Your account keeps its copy: sign in and your map is back.” and then “Cleared from this phone. Your account still has your answers.””
+- **Why:** With saving to an account, clearing the phone removes the phone’s copy only (the owner’s decision, 4 December 2026), so “It cannot be undone” would not be true there. Seen only once accounts are turned on.
+- **Agreed so far:** owner (2026-12-04); the author has not seen it yet, 2026-12-04
 
 - [ ] Agree
 - [ ] Change it to: ____________________

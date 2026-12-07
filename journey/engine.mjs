@@ -17,7 +17,7 @@
 // each ({ activity, say, done, nextLabel }), and a block marked `screen: n` is on screen n (0 when unmarked). `next` and
 // `back` move by screen only when the action says `screens: true`; without it they move a step at a time, as the step
 // screen (which shows every screen of a step at once) needs.
-import { cleanToday, todayAllowed } from './today-data.mjs';
+import { cleanToday, todayAllowed, FITS, barrierOfToday } from './today-data.mjs';
 import { MOST, at, has, isPlace, safeName, withEntry, withPlace } from './records.mjs';
 import { sheetReduce } from './sheet.mjs';
 
@@ -262,6 +262,11 @@ export function reduce(journey, action, defs, now) {
     const kept = cleanToday(action);
     // `at`, when they said when their interview is: the short way through Interview Ready does not last for ever
     return kept.need ? { ...rest, today: { need: kept.need, hard: kept.hard, practical: [...kept.practical], ...(kept.when ? { when: kept.when, at: now } : {}) } } : (today === undefined ? journey : rest);
+  }
+  // "Does that fit?" (the two-minute check): kept beside what they need today, only when that names something in the way
+  if (action.type === 'fit') {
+    if (!FITS.includes(action.fit) || !barrierOfToday(cleanToday(journey.today))) return journey;
+    return { ...journey, today: { ...journey.today, fit: action.fit } };
   }
   const def = typeof action.area === 'string' && Object.hasOwn(defs, action.area) ? defs[action.area] : null;
   if (!def) return journey;

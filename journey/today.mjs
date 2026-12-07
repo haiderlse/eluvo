@@ -2,17 +2,19 @@
 // map always had. Nothing here closes an area: it is a suggestion, and every area can be opened from the map.
 import { areaOf, statusOf } from './engine.mjs';
 import { AREAS } from './areas.mjs';
-import { NEEDS, HARD, PRACTICAL, WHEN, cleanToday } from './today-data.mjs';
+import { NEEDS, HARD, PRACTICAL, WHEN, BARRIERS, cleanToday, barrierOfToday } from './today-data.mjs';
 import { lc, listJoin } from './text.mjs';
 
-export { NEEDS, HARD, PRACTICAL, WHEN };
+export { NEEDS, HARD, PRACTICAL, WHEN, BARRIERS };
 export const todayOf = (journey) => cleanToday(journey && journey.today);
+// What looks to be in the way, from what they said at the front door (the two-minute check), or null.
+export const barrierOf = (journey) => barrierOfToday(todayOf(journey));
 
 const byId = (id) => AREAS.find((a) => a.id === id);
 // title: what the map's card calls it, when that is not the area's own name (their resume, inside the Roadmap)
 const offer = (id, href, title) => ({ area: byId(id), href: href || '#/' + id, ...(title ? { title } : {}) });
 const open = (journey, id) => statusOf(journey, id) !== 'done';
-const HARD_TO = { start: 'pp', rejection: 'cf', much: 'gl', nervous: 'cf', practical: 'gl' };
+const HARD_TO = { start: 'pp', offer: 'st', rejection: 'cf', much: 'gl', nervous: 'cf', practical: 'gl' };
 const INTERVIEW_GOALS = ['I’ve had some interviews', 'I’ve practised interviews'];
 const NERVOUS_TIMES = ['Interviews', 'Phone calls'];
 

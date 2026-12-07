@@ -8,9 +8,10 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const changes = JSON.parse(fs.readFileSync(path.join(root, 'journey', 'wording-changes.json'), 'utf8'));
 const PLACES = [
-  ['welcome', 'The welcome'], ['map', 'The map'], ['pp', 'Purpose'], ['vl', 'Values'], ['gl', 'Goals'],
+  ['welcome', 'The welcome'], ['today', 'The front door'], ['map', 'The map'], ['me', 'My profile'], ['pp', 'Purpose'], ['vl', 'Values'], ['gl', 'Goals'],
   ['st', 'Strengths and skills'], ['sx', 'Stretches'], ['rm', 'Roadmap'], ['iv', 'Interview Ready'], ['cf', 'Confidence Builder'], ['done', 'The end of an area'],
-  ['certificate', 'The certificate'], ['trial', 'Across the app'],
+  ['certificate', 'The certificate'], ['kim', 'Calls with Kim'], ['clip', 'The opening clips'], ['ai', 'The AI professional'], ['more', 'More'],
+  ['trial', 'Across the app'],
 ];
 const placeOf = (id) => id.split('.')[0];
 const known = new Set(PLACES.map(([key]) => key));

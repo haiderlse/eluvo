@@ -31,6 +31,7 @@
 .jr-later{display:grid;gap:8px}
 .jr-later-list{margin:0;padding:0;list-style:none;display:grid;gap:8px}
 .jr-interview{border-color:var(--app-ink)}
+.jr-named{border-color:var(--app-gold)}
 .jr-field>span{font-weight:700;font-size:15.5px;overflow-wrap:anywhere}
 .jr-field label{font-weight:700;font-size:15.5px;overflow-wrap:anywhere}
 .jr-input{width:100%;min-height:48px;padding:10px 12px;border:2px solid var(--app-line);border-radius:12px;background:#fff;color:var(--app-ink);font:400 17px/1.4 var(--app-text)}

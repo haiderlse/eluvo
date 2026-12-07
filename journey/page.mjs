@@ -331,7 +331,9 @@ export function createPage(env) {
 
   const mapOpts = () => ({ saving: store.saving(), go, now: env.now(), sync: syncView(),
     later: () => store.dispatch({ type: 'answer', area: 'gl', key: 'checkinAt', value: daysOn(env.now(), 7) }),
-    seen: () => moving(() => store.dispatch({ type: 'answer', area: 'gl', key: 'checkinAt', value: null })) });
+    seen: () => moving(() => store.dispatch({ type: 'answer', area: 'gl', key: 'checkinAt', value: null })),
+    // "Does that fit?": "Not quite" goes on to the front door, so the map is not drawn again first
+    fit: (answer) => (answer === 'no' ? moving(() => store.dispatch({ type: 'fit', fit: answer })) : store.dispatch({ type: 'fit', fit: answer })) });
 
   function render() {
     if (busy) return;

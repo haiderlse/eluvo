@@ -30,7 +30,7 @@ test('what they need today is kept only when it is one of the choices', () => {
   assert.deepEqual(todayOf(today(j, { need: null })), { need: null, hard: null, practical: [] }, 'it can be taken away');
   assert.deepEqual(todayOf({ ...sam(), today: { need: '<b>', hard: 7, practical: 'x' } }), { need: null, hard: null, practical: [] }, 'a saved value is never trusted');
   assert.deepEqual([NEEDS.map((n) => n[0]), HARD.map((h) => h[0]), PRACTICAL.map((p) => p[0])],
-    [['interview', 'resume', 'apply', 'stuck', 'direction'], ['start', 'rejection', 'much', 'nervous', 'practical'], ['hours', 'travel', 'money', 'papers', 'caring', 'health']]);
+    [['interview', 'resume', 'apply', 'stuck', 'direction'], ['start', 'offer', 'rejection', 'much', 'nervous', 'practical'], ['hours', 'travel', 'money', 'papers', 'caring', 'health']]);
 });
 
 test('with nothing chosen the map suggests what it always did', () => {
@@ -47,6 +47,7 @@ test('the first step follows what they need today', () => {
   assert.equal(first({ need: 'direction' }), '#/pp');
   assert.equal(first({ need: 'stuck' }), '#/pp', 'not yet said what makes it hard: nothing is kept, so the usual order');
   assert.equal(first({ need: 'stuck', hard: 'start' }), '#/pp');
+  assert.equal(first({ need: 'stuck', hard: 'offer' }), '#/st', 'cannot see what they offer: Strengths and skills');
   assert.equal(first({ need: 'stuck', hard: 'rejection' }), '#/cf');
   assert.equal(first({ need: 'stuck', hard: 'much' }), '#/gl');
   assert.equal(first({ need: 'stuck', hard: 'nervous' }), '#/cf');

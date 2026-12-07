@@ -7,7 +7,8 @@ import { planOf, weekCounts } from '../content/roadmap.mjs';
 import { momentsOf } from '../proof.mjs';
 import { AREAS, DEFS, FOUNDATIONS, allLit } from '../areas.mjs';
 import { cardOf } from '../session.mjs';
-import { recommend, practicalLine } from '../today.mjs';
+import { recommend, practicalLine, todayOf, barrierOf } from '../today.mjs';
+import { lc } from '../text.mjs';
 import { interviewCard } from '../interview-card.mjs';
 
 export const UNSAVED = 'Your answers can’t be saved on this phone right now.';
@@ -97,10 +98,28 @@ function interview(doc, journey, opts) {
 // Under the next step: it is a suggestion, the way to change what they need today, and what they said is in the way.
 function suggestion(doc, journey) {
   const said = practicalLine(journey);
+  const t = todayOf(journey), b = barrierOf(journey);
   return el(doc, 'div', { class: 'jr-stack' },
     said ? el(doc, 'p', { class: 'jr-fit', text: said }) : null,
+    b && t.fit === 'yes' ? el(doc, 'p', { class: 'jr-small', text: 'You named what’s in the way: ' + lc(b.mine) + '.' }) : null,
     el(doc, 'p', { class: 'jr-small', text: 'This is a suggestion. You can start anywhere.' }),
     el(doc, 'a', { class: 'jr-link', attrs: { href: '#/today' } }, 'Change what I need today'));
+}
+
+// The two-minute check: what they said at the front door, named, and whether it fits. Shown until they answer;
+// "Not quite" takes them back to the front door to say it another way. opts.fit('yes' | 'no').
+function named(doc, journey, opts) {
+  const b = barrierOf(journey);
+  if (!b || todayOf(journey).fit) return null;
+  const fit = (answer) => { if (opts.fit) opts.fit(answer); };
+  return el(doc, 'div', { class: 'jr-card jr-named' },
+    el(doc, 'p', { class: 'jr-eyebrow', text: 'What looks to be in the way' }),
+    el(doc, 'h2', { class: 'app-h2', text: b.mine }),
+    b.line ? el(doc, 'p', { class: 'jr-small', text: b.line }) : null,
+    el(doc, 'p', { class: 'jr-q', text: 'Does that fit?' }),
+    el(doc, 'div', { class: 'jr-row' },
+      el(doc, 'button', { class: 'app-btn app-btn-gold', attrs: { type: 'button' }, on: { click: () => fit('yes') } }, 'That’s me'),
+      el(doc, 'a', { class: 'jr-link', attrs: { href: '#/today' }, on: { click: () => fit('no') } }, 'Not quite')));
 }
 
 // The goals check-in they asked for: shown from the day it falls due. A time that is not a number (they chose to come
@@ -187,6 +206,7 @@ export function syncNote(doc, sync) {
 
 // opts.saving: false when the browser is not keeping the answers. opts.go(address): a tap on the picture.
 // opts.now: the time, for the goals check-in. opts.later(): put the check-in off. opts.seen(): they went to look.
+// opts.fit(answer): their answer to "Does that fit?" ('yes' or 'no').
 export function drawMap(doc, journey, opts = {}) {
   const done = FOUNDATIONS.filter((id) => statusOf(journey, id) === 'done').length;
   const week = thisWeek(doc, journey, opts);
@@ -205,6 +225,7 @@ export function drawMap(doc, journey, opts = {}) {
     el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go), moments(doc, journey)),
     week || checkin(doc, journey, opts),   // one reminder at a time: the Roadmap's week takes the place of the goals check-in
     certificate(doc, journey),
+    named(doc, journey, opts),   // the two-minute check: what looks to be in the way, and whether it fits
     nextStep(doc, journey),
     suggestion(doc, journey),
     el(doc, 'ul', { class: 'jr-keep' }, AREAS.map((a) => row(doc, journey, a))));
