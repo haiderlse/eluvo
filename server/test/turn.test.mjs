@@ -90,3 +90,24 @@ test('her answer carries the address only when there is a relay and the address 
   assert.equal(await answer(make(async () => { throw new Error('x'); })), sdp);
   assert.equal(await answer(make(undefined)), sdp);
 });
+
+// Found on the live site the same afternoon: the address is asked for again every ten minutes, and when that one
+// asking failed the call was set up without it and did not connect. An address once known is kept until a new one is
+// learnt, and a second place is asked when the first does not answer.
+test('an address once known is not lost when asking again fails, and a second place is asked', async () => {
+  let t = 0, mode = 'ok';
+  const asked = [];
+  const fetch = async (url) => { asked.push(url); if (mode === 'down' || (mode === 'first-down' && url.includes('1.1.1.1'))) throw new Error('down'); return { ok: true, text: async () => 'ip=203.0.113.7\n' }; };
+  const mine = createPublicAddress({ fetch, now: () => t, log: () => {} });
+  assert.equal(await mine(), '203.0.113.7');
+  t += 11 * 60 * 1000; mode = 'down';
+  assert.equal(await mine(), '203.0.113.7', 'the one it knew');
+  assert.deepEqual(asked.slice(1), ['https://1.1.1.1/cdn-cgi/trace', 'https://1.0.0.1/cdn-cgi/trace'], 'both places were asked');
+  t += 60 * 1000;
+  const before = asked.length;
+  assert.equal(await mine(), '203.0.113.7');
+  assert.ok(asked.length > before, 'and it is asked for again on the next call, not ten minutes later');
+  mode = 'first-down';
+  const fresh = createPublicAddress({ fetch, now: () => t, log: () => {} });
+  assert.equal(await fresh(), '203.0.113.7', 'the second place answers when the first does not');
+});

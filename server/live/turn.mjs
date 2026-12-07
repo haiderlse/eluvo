@@ -59,22 +59,26 @@ function publicIpv4(text) {
   const home = a === 10 || a === 127 || a === 0 || a >= 224 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
   return home ? null : m[0];
 }
-export function createPublicAddress({ fetch = globalThis.fetch, keepMs = 10 * 60 * 1000, timeoutMs = 4000, now = Date.now, log = console.error } = {}) {
+const PLACES = ['https://1.1.1.1/cdn-cgi/trace', 'https://1.0.0.1/cdn-cgi/trace'];
+// An address once known is kept until a new one is learnt: when asking again fails (it did, on the live site, within
+// hours), the call is set up with the one it knew, and the next call asks again.
+export function createPublicAddress({ fetch = globalThis.fetch, keepMs = 10 * 60 * 1000, timeoutMs = 5000, now = Date.now, log = console.error } = {}) {
   let kept = { at: -Infinity, ip: null };
-  return async function publicAddress() {
-    if (kept.ip && now() - kept.at < keepMs) return kept.ip;
+  async function ask(url) {
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), timeoutMs);
     try {
-      const res = await fetch('https://1.1.1.1/cdn-cgi/trace', { signal: stop.signal });
+      const res = await fetch(url, { signal: stop.signal });
       const line = res.ok ? (await res.text()).split('\n').find((l) => l.startsWith('ip=')) : null;
-      const ip = publicIpv4(line ? line.slice(3) : '');
-      if (!ip) log('[live] this computer’s public address could not be found; a call through the relay may not connect');
-      kept = { at: now(), ip };
-      return ip;
-    } catch {
-      log('[live] this computer’s public address could not be asked for; a call through the relay may not connect');
-      return null;
-    } finally { clearTimeout(timer); }
+      return publicIpv4(line ? line.slice(3) : '');
+    } catch { return null; } finally { clearTimeout(timer); }
+  }
+  return async function publicAddress() {
+    if (kept.ip && now() - kept.at < keepMs) return kept.ip;
+    let ip = null;
+    for (const url of PLACES) { ip = await ask(url); if (ip) break; }
+    if (ip) kept = { at: now(), ip };
+    else log('[live] this computer’s public address could not be found just now; ' + (kept.ip ? 'the one last known is used' : 'a call through the relay may not connect'));
+    return ip || kept.ip;
   };
 }
 // Her answer with that address added to each part of it. The answer is given back as it was when there is no address,

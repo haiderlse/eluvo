@@ -378,7 +378,10 @@ const hearingWatch = LIVE && hasStt && STT_PROVIDER === "openai" && LOCAL_WHISPE
   ? createHearingWatch({ check: () => checkHearing({ baseUrl: OA_BASE, model: OA_STT_MODEL, key: OA_KEY }), busy: () => liveClients() > 0 })
   : null;
 const TURN = LIVE ? createTurn({ keyId: env.TURN_KEY_ID, token: env.TURN_KEY_API_TOKEN, ttl: Math.ceil((numEnv("LIVE_MAX_CALL_MS") ?? 30 * 60 * 1000) / 1000) + 300 }) : null;   // a video relay, when a key is set
-const proxy = LIVE ? createProxy({ avatar, iceServersEnv: env.AVATAR_ICE_SERVERS, relay: TURN, publicAddress: TURN ? createPublicAddress() : undefined, HttpError, requireAccess, limit, readJson }) : null;
+// asked for once as the server starts, so the first call does not wait for it
+const PUBLIC_ADDRESS = TURN ? createPublicAddress() : undefined;
+if (PUBLIC_ADDRESS) PUBLIC_ADDRESS().catch(() => {});
+const proxy = LIVE ? createProxy({ avatar, iceServersEnv: env.AVATAR_ICE_SERVERS, relay: TURN, publicAddress: PUBLIC_ADDRESS, HttpError, requireAccess, limit, readJson }) : null;
 const EMO_MAP = parseEmoMap(env.AVATAR_EMO_MAP);
 // The avatar service's own list (live/avatars.json): each guide's portrait and default speed.
 const AVATARS_FILE = readAvatarsFile(path.join(siteRoot, "live", "avatars.json"));
