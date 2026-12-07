@@ -15,7 +15,7 @@ import { isLocalRequest, clientKey, hostIsLocal, createCodeGate } from "./live/a
 import { createBrain, isPersona, PERSONAS } from "./live/brain.mjs";
 import { createAvatar, parseEmoMap, parseSpeedMap, scaleSpeedMap, readAvatarsFile } from "./live/avatar.mjs";
 import { createProxy } from "./live/proxy.mjs";
-import { createTurn } from "./live/turn.mjs";
+import { createTurn, createPublicAddress } from "./live/turn.mjs";
 import { checkHearing, createHearingWatch } from "./live/hearing.mjs";
 import { makeThumbs } from "./live/portraits.mjs";
 import { stats } from "./live/stats.mjs";
@@ -378,7 +378,7 @@ const hearingWatch = LIVE && hasStt && STT_PROVIDER === "openai" && LOCAL_WHISPE
   ? createHearingWatch({ check: () => checkHearing({ baseUrl: OA_BASE, model: OA_STT_MODEL, key: OA_KEY }), busy: () => liveClients() > 0 })
   : null;
 const TURN = LIVE ? createTurn({ keyId: env.TURN_KEY_ID, token: env.TURN_KEY_API_TOKEN, ttl: Math.ceil((numEnv("LIVE_MAX_CALL_MS") ?? 30 * 60 * 1000) / 1000) + 300 }) : null;   // a video relay, when a key is set
-const proxy = LIVE ? createProxy({ avatar, iceServersEnv: env.AVATAR_ICE_SERVERS, relay: TURN, HttpError, requireAccess, limit, readJson }) : null;
+const proxy = LIVE ? createProxy({ avatar, iceServersEnv: env.AVATAR_ICE_SERVERS, relay: TURN, publicAddress: TURN ? createPublicAddress() : undefined, HttpError, requireAccess, limit, readJson }) : null;
 const EMO_MAP = parseEmoMap(env.AVATAR_EMO_MAP);
 // The avatar service's own list (live/avatars.json): each guide's portrait and default speed.
 const AVATARS_FILE = readAvatarsFile(path.join(siteRoot, "live", "avatars.json"));

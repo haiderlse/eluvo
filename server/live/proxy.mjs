@@ -1,6 +1,7 @@
 // The browser reaches the avatar service only through these handlers, so its token stays on the server.
 // Only video sessions this process created can be offered to or claimed by a socket. Each remembers its avatar, so the
 // socket that claims it can be held to the same persona.
+import { withPublicCandidate } from './turn.mjs';
 import { AvatarError } from './avatar.mjs';
 import { isPersona } from './brain.mjs';
 
@@ -13,7 +14,7 @@ const AUTH_MESSAGE = "Kim's video service refused the server's key.";
 const AUTH_LOG = '[live] the avatar service rejected AVATAR_API_TOKEN. If the containers were started by an earlier --live run, restart them or set AVATAR_API_TOKEN in server/.env.';
 
 // defaultAvatar: the persona of a session asked for with no avatar, when the service does not say which it used.
-export function createProxy({ avatar, iceServersEnv, relay, HttpError, requireAccess, limit, readJson, sessionTtlMs = SESSION_TTL_MS, log = console.error, defaultAvatar = 'kim' }) {
+export function createProxy({ avatar, iceServersEnv, relay, publicAddress, HttpError, requireAccess, limit, readJson, sessionTtlMs = SESSION_TTL_MS, log = console.error, defaultAvatar = 'kim' }) {
   const sessions = new Map(); // id -> { claimed, timer, avatar }
   let health = { at: 0, value: false };
   let listing = { at: 0, value: null };
@@ -121,7 +122,11 @@ export function createProxy({ avatar, iceServersEnv, relay, HttpError, requireAc
     if (body.type !== 'offer' || typeof body.sdp !== 'string' || !body.sdp) throw new HttpError(400, 'bad_request', 'The offer needs a type and an sdp.');
     let answer;
     try { answer = await avatar.offer(id, body.sdp); } catch (err) { failure(err); }
-    return { type: answer.type, sdp: answer.sdp };
+    // through a relay she is heard only from an address the browser has been told of: this computer's, as the world
+    // sees it, is added to her answer (server/live/turn.mjs)
+    let mine = null;
+    if (publicAddress) { try { mine = await publicAddress(); } catch { mine = null; } }
+    return { type: answer.type, sdp: mine ? withPublicCandidate(answer.sdp, mine) : answer.sdp };
   }
 
   async function healthy() {

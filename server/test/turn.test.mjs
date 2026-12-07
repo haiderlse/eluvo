@@ -47,3 +47,46 @@ test('a new video session carries the relay’s addresses when there are any, an
   assert.deepEqual((await rig(async () => { throw new Error('x'); }).route({ method: 'POST', headers: {} }, '/avatar/sessions')).ice_servers, ['stun:own:3478']);
   assert.deepEqual((await rig(undefined).route({ method: 'POST', headers: {} }, '/avatar/sessions')).ice_servers, ['stun:own:3478']);
 });
+
+// Measured on 7 December 2026: the relay alone did not connect a call. The relay passes on only what comes from an
+// address the browser has been told of, and Kim's answer names this computer's addresses at home, not the one the
+// world sees. With that address added to her answer, a browser allowed nothing but the relay connected and showed her.
+import { createPublicAddress, withPublicCandidate } from '../live/turn.mjs';
+
+test('this computer’s address as the world sees it: asked of Cloudflare, kept a while, never a private one', async () => {
+  let asked = 0;
+  const trace = (ip) => async (url) => { asked += 1; assert.equal(url, 'https://1.1.1.1/cdn-cgi/trace'); return { ok: true, text: async () => 'fl=1\nip=' + ip + '\nts=1\n' }; };
+  const mine = createPublicAddress({ fetch: trace('203.0.113.7'), log: () => {} });
+  assert.equal(await mine(), '203.0.113.7');
+  assert.equal(await mine(), '203.0.113.7');
+  assert.equal(asked, 1, 'asked once, then remembered');
+  for (const bad of ['192.168.1.4', '10.0.0.2', '172.20.1.1', '127.0.0.1', '100.88.1.1', '2001:db8::1', 'nonsense', '999.1.1.1']) assert.equal(await createPublicAddress({ fetch: trace(bad), log: () => {} })(), null, bad);
+  assert.equal(await createPublicAddress({ fetch: async () => { throw new Error('down'); }, log: () => {} })(), null);
+});
+
+test('the address is added to every part of her answer, and an answer is never spoiled', () => {
+  const sdp = ['v=0', 'o=- 1 1 IN IP4 0.0.0.0', 'm=audio 9 UDP/TLS/RTP/SAVPF 111', 'a=candidate:1 1 udp 2130706431 192.168.1.4 40000 typ host', 'm=video 9 UDP/TLS/RTP/SAVPF 96', 'a=candidate:1 1 udp 2130706431 192.168.1.4 40001 typ host', ''].join('\r\n');
+  const out = withPublicCandidate(sdp, '203.0.113.7');
+  const added = out.split('\r\n').filter((l) => l.includes('203.0.113.7'));
+  assert.equal(added.length, 2);
+  assert.match(added[0], /^a=candidate:\d+ 1 udp \d+ 203\.0\.113\.7 \d{4,5} typ srflx raddr 0\.0\.0\.0 rport 0$/);
+  assert.ok(!/ 9 typ/.test(added[0]), 'not the port a browser throws away');
+  assert.ok(out.endsWith('\r\n'));
+  assert.equal(out.split('\r\n').filter((l) => l.startsWith('m=')).length, 2);
+  assert.equal(withPublicCandidate(sdp, null), sdp);
+  assert.equal(withPublicCandidate(sdp, '203.0.113.7\r\na=evil'), sdp, 'only an address is ever written in');
+  assert.equal(withPublicCandidate('nonsense', '203.0.113.7'), 'nonsense');
+});
+
+test('her answer carries the address only when there is a relay and the address is known', async () => {
+  const sdp = 'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=candidate:1 1 udp 1 192.168.1.4 40001 typ host\r\n';
+  const make = (publicAddress) => {
+    const avatar = { async createSession() { return { session_id: 's1', ice_servers: [] }; }, async close() {}, async offer() { return { type: 'answer', sdp }; } };
+    return createProxy({ avatar, publicAddress, HttpError, requireAccess: () => {}, limit: () => {}, readJson: async () => ({ type: 'offer', sdp: 'x' }), log: () => {} });
+  };
+  const answer = async (p) => { await p.route({ method: 'POST', headers: {} }, '/avatar/sessions'); return (await p.route({ method: 'POST', headers: {} }, '/avatar/sessions/s1/offer')).sdp; };
+  assert.ok((await answer(make(async () => '203.0.113.7'))).includes('203.0.113.7'));
+  assert.equal(await answer(make(async () => null)), sdp);
+  assert.equal(await answer(make(async () => { throw new Error('x'); })), sdp);
+  assert.equal(await answer(make(undefined)), sdp);
+});

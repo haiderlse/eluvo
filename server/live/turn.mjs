@@ -44,3 +44,45 @@ export function createTurn({ keyId, token, fetch = globalThis.fetch, ttl = 2100,
     } finally { clearTimeout(timer); }
   };
 }
+
+// ---------- this computer's address, as the world sees it ----------
+// The relay passes on only what comes from an address the browser has been told of. Kim's answer names this computer's
+// addresses at home (and its IPv6), never the one its router shows the world, so through the relay nothing of hers
+// arrived (measured 7 December 2026). The address is asked of Cloudflare over IPv4, kept ten minutes, and written into
+// her answer as one more place she may be heard from. Only the address matters to the relay, not the port.
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+function publicIpv4(text) {
+  const m = IPV4.exec(String(text || '').trim());
+  if (!m) return null;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  if (m.slice(1).some((n) => Number(n) > 255)) return null;
+  const home = a === 10 || a === 127 || a === 0 || a >= 224 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+  return home ? null : m[0];
+}
+export function createPublicAddress({ fetch = globalThis.fetch, keepMs = 10 * 60 * 1000, timeoutMs = 4000, now = Date.now, log = console.error } = {}) {
+  let kept = { at: -Infinity, ip: null };
+  return async function publicAddress() {
+    if (kept.ip && now() - kept.at < keepMs) return kept.ip;
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), timeoutMs);
+    try {
+      const res = await fetch('https://1.1.1.1/cdn-cgi/trace', { signal: stop.signal });
+      const line = res.ok ? (await res.text()).split('\n').find((l) => l.startsWith('ip=')) : null;
+      const ip = publicIpv4(line ? line.slice(3) : '');
+      if (!ip) log('[live] this computer’s public address could not be found; a call through the relay may not connect');
+      kept = { at: now(), ip };
+      return ip;
+    } catch {
+      log('[live] this computer’s public address could not be asked for; a call through the relay may not connect');
+      return null;
+    } finally { clearTimeout(timer); }
+  };
+}
+// Her answer with that address added to each part of it. The answer is given back as it was when there is no address,
+// or it is not an answer this knows how to read.
+export function withPublicCandidate(sdp, ip) {
+  if (typeof sdp !== 'string' || !publicIpv4(ip) || !/(^|\n)m=/.test(sdp)) return sdp;
+  const nl = sdp.includes('\r\n') ? '\r\n' : '\n';
+  const parts = sdp.split(nl + 'm=');
+  const line = 'a=candidate:9999 1 udp 1677729535 ' + ip + ' 50000 typ srflx raddr 0.0.0.0 rport 0';
+  return parts.map((part, n) => (n === 0 ? part : (part.endsWith(nl) ? part.slice(0, -nl.length) : part) + nl + line)).join(nl + 'm=') + nl;
+}
