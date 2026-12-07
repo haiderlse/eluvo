@@ -340,6 +340,12 @@ The largest difference was 2.4e-5 over eight speech clips, and the model's answe
 
 - **The avatar's HTTP API is on loopback only** (`AVATAR_HOST=127.0.0.1`). Only the Node server on this computer
   calls it. WebRTC media is unaffected (aiortc opens its own UDP sockets on every interface).
+- **A video relay (7 December 2026).** A caller whose network cannot reach this computer directly never connected: the
+  page said "Connecting to Kim" and went back to the start. With `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` in `server/.env`
+  (a TURN key from the Cloudflare dashboard, Realtime > TURN Server), `server/live/turn.mjs` asks Cloudflare for an hour's
+  relay addresses for each new video session and the browser is given those in place of any other list. Only the browser
+  needs them: the avatar reaches the relay's public address by itself. With no key, or no answer from Cloudflare, a call
+  is set up as before, and a video that never connects now ends with words for it (`COPY.unreachable`).
 - **`AVATAR_ICE_SERVERS` is a comma-separated list of URLs**, and the service hands it to the browser as plain strings
   (`ice_servers: ["stun:host:3478"]`). It has no field for TURN credentials. The page turns the strings into
   `RTCIceServer` objects (`normalizeIceServers` in `live-media.js`), reading credentials written as

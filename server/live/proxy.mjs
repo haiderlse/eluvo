@@ -13,7 +13,7 @@ const AUTH_MESSAGE = "Kim's video service refused the server's key.";
 const AUTH_LOG = '[live] the avatar service rejected AVATAR_API_TOKEN. If the containers were started by an earlier --live run, restart them or set AVATAR_API_TOKEN in server/.env.';
 
 // defaultAvatar: the persona of a session asked for with no avatar, when the service does not say which it used.
-export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, limit, readJson, sessionTtlMs = SESSION_TTL_MS, log = console.error, defaultAvatar = 'kim' }) {
+export function createProxy({ avatar, iceServersEnv, relay, HttpError, requireAccess, limit, readJson, sessionTtlMs = SESSION_TTL_MS, log = console.error, defaultAvatar = 'kim' }) {
   const sessions = new Map(); // id -> { claimed, timer, avatar }
   let health = { at: 0, value: false };
   let listing = { at: 0, value: null };
@@ -108,7 +108,10 @@ export function createProxy({ avatar, iceServersEnv, HttpError, requireAccess, l
       try { made = await avatar.createSession(want); } catch (err) { failure(err, { creating: true }); }
       if (typeof made.session_id !== 'string' || !made.session_id) throw new HttpError(502, 'bad_response', 'The video service sent an unreadable response.');
       remember(made.session_id, want ?? (typeof made.avatar === 'string' && AVATAR_ID.test(made.avatar) ? made.avatar : defaultAvatar));
-      return { session_id: made.session_id, ice_servers: iceServers(made.ice_servers) };
+      // a relay's addresses for this call, when there is a relay and it answers (server/live/turn.mjs)
+      let relayed = null;
+      if (relay) { try { relayed = await relay(); } catch { relayed = null; } }
+      return { session_id: made.session_id, ice_servers: Array.isArray(relayed) && relayed.length ? relayed : iceServers(made.ice_servers) };
     }
     const raw = /^\/avatar\/sessions\/([^/]+)\/offer$/.exec(pathname)?.[1];
     if (!raw) throw new HttpError(404, 'not_found');

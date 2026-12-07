@@ -15,6 +15,7 @@ import { isLocalRequest, clientKey, hostIsLocal, createCodeGate } from "./live/a
 import { createBrain, isPersona, PERSONAS } from "./live/brain.mjs";
 import { createAvatar, parseEmoMap, parseSpeedMap, scaleSpeedMap, readAvatarsFile } from "./live/avatar.mjs";
 import { createProxy } from "./live/proxy.mjs";
+import { createTurn } from "./live/turn.mjs";
 import { checkHearing, createHearingWatch } from "./live/hearing.mjs";
 import { makeThumbs } from "./live/portraits.mjs";
 import { stats } from "./live/stats.mjs";
@@ -376,7 +377,8 @@ let liveClients = () => 0;
 const hearingWatch = LIVE && hasStt && STT_PROVIDER === "openai" && LOCAL_WHISPER
   ? createHearingWatch({ check: () => checkHearing({ baseUrl: OA_BASE, model: OA_STT_MODEL, key: OA_KEY }), busy: () => liveClients() > 0 })
   : null;
-const proxy = LIVE ? createProxy({ avatar, iceServersEnv: env.AVATAR_ICE_SERVERS, HttpError, requireAccess, limit, readJson }) : null;
+const TURN = LIVE ? createTurn({ keyId: env.TURN_KEY_ID, token: env.TURN_KEY_API_TOKEN }) : null;   // a video relay, when a key is set
+const proxy = LIVE ? createProxy({ avatar, iceServersEnv: env.AVATAR_ICE_SERVERS, relay: TURN, HttpError, requireAccess, limit, readJson }) : null;
 const EMO_MAP = parseEmoMap(env.AVATAR_EMO_MAP);
 // The avatar service's own list (live/avatars.json): each guide's portrait and default speed.
 const AVATARS_FILE = readAvatarsFile(path.join(siteRoot, "live", "avatars.json"));
@@ -633,6 +635,7 @@ export const started = new Promise((resolve) => {
     console.log(`  Kim's ears   (${STT_PROVIDER || "none"}):${" ".repeat(Math.max(1, 16 - (STT_PROVIDER || "none").length))}${hasStt ? "ready" : "off: set ELEVENLABS_API_KEY or OPENAI_API_KEY"}`);
     console.log(`  Access code: ${ACCESS_CODE ? "on" : "off"}   Allowed sites: ${ORIGINS.join(", ")}   Reachable from: ${HOST === "127.0.0.1" || HOST === "localhost" ? "this computer only" : "any computer that can reach this one"}`);
     console.log(`  Kim's face   (Live):           ${LIVE ? `on (liveBrain: ${LIVE_BRAIN})` : LIVE_REFUSED ? "off: needs an access code" : "off"}`);
+    if (LIVE) console.log(`  Video relay  (Cloudflare TURN): ${TURN ? "on" : "off: callers on other networks may not connect. Set TURN_KEY_ID and TURN_KEY_API_TOKEN"}`);
     const ownerLine = accounts ? accounts.ownerAccountLine() : "";
     if (ownerLine) console.log(ownerLine);
     if (accounts?.pdfSandbox && !accounts.pdfSandbox.prlimit) console.log("  Uploaded PDFs: prlimit was not found, so the PDF reader runs without a memory and CPU limit (its time limit still holds).");

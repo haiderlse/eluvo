@@ -77,7 +77,8 @@
     clearBtns.forEach(function (b) { if (b.hidden) disarm(b); });
   }
 
-  function note(t) { var n = $('liveNote'); n.textContent = t || ''; n.hidden = !t; }
+  // what a call has to say once it is over: brought into view, so it is never missed above or below the screen
+  function note(t) { var n = $('liveNote'); n.textContent = t || ''; n.hidden = !t; if (t && n.scrollIntoView) { try { n.scrollIntoView({ block: 'center' }); } catch (e) {} } }
   function label(t) { if (btnTxt) btnTxt.textContent = t; }   // the Call button: Call Kim, Starting…, or Try the call again
   function send(c, msg) { if (!c.ended && c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)); }
   function check(c) { if (c.ended) throw ENDED; }
@@ -194,7 +195,15 @@
       if (e.track.kind === 'video') { video.srcObject = remote; video.play().catch(function () {}); }
       else { audio.srcObject = remote; audio.play().catch(function () {}); }
     };
-    pc.onconnectionstatechange = function () { if (pc.connectionState === 'failed') end(c, c.st.COPY.problem); };
+    // A video that never connects (the caller's network cannot reach Kim, and there is no relay) ends the call with
+    // words for that, where a video that drops part way says it had a problem. It is not waited for for ever.
+    var up = false;
+    function lost() { end(c, up ? c.st.COPY.problem : c.st.COPY.unreachable); }
+    c.videoWait = setTimeout(function () { if (!up && !c.ended) lost(); }, VIDEO_WAIT_MS);
+    pc.onconnectionstatechange = function () {
+      if (pc.connectionState === 'connected') { up = true; clearTimeout(c.videoWait); }
+      else if (pc.connectionState === 'failed') lost();
+    };
     return pc.createOffer().then(function (o) { check(c); return pc.setLocalDescription(o); }).then(function () { return gathered(pc); })
       .then(function () { check(c); return postJson('/avatar/sessions/' + encodeURIComponent(sess.session_id) + '/offer', { type: 'offer', sdp: pc.localDescription.sdp }); })
       .then(function (ans) { check(c); return pc.setRemoteDescription({ type: ans.type || 'answer', sdp: ans.sdp }); });
@@ -241,6 +250,7 @@
   // The last spoken turn's audio, kept in memory only (never stored) while a sentence that goes on from it can still
   // join it: until his reply to it starts (live-state.js canMerge), the call ends, or HOLD_MS pass.
   var HOLD_MS = 30000;
+  var VIDEO_WAIT_MS = 25000;   // how long Kim's video may take to connect before the call says it could not
   function forget(c) { if (c.held) { clearTimeout(c.held.timer); c.held = null; } }
   function hold(c, samples) {
     forget(c);
@@ -360,6 +370,7 @@
     if (c.abort) c.abort();
     if (c.ws) { c.ws.onopen = c.ws.onmessage = c.ws.onerror = c.ws.onclose = null; try { c.ws.close(1000); } catch (e) {} }
     if (c.dc) c.dc.onmessage = null;
+    clearTimeout(c.videoWait);
     if (c.pc) { c.pc.ontrack = c.pc.onconnectionstatechange = null; try { c.pc.close(); } catch (e) {} }
     if (c.vad) M.destroyVad(c.vad);
     if (c.stream) c.stream.getTracks().forEach(function (t) { t.stop(); });   // the camera light goes off

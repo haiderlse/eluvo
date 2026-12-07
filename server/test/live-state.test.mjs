@@ -1705,6 +1705,8 @@ test('the call copy uses the guide\'s name', () => {
   const r = modeRig({ name: 'Kim' });
   assert.equal(r.st.COPY.busy, 'Kim is with someone right now. Try again in a few minutes.');
   assert.equal(r.st.COPY.problem, "Kim's live video had a problem.");
+  // 7 December 2026: a video that never connected says so, and what to try, where before the page went back with nothing said
+  assert.equal(r.st.COPY.unreachable, "Kim's video could not connect on this network. Try switching between Wi-Fi and mobile data, then call again.");
   assert.equal(modeRig().st.COPY.busy, 'Kim is with someone right now. Try again in a few minutes.');
 });
 

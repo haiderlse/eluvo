@@ -12,6 +12,7 @@
     return {
       busy: name + ' is with someone right now. Try again in a few minutes.',
       problem: name + "'s live video had a problem.",
+      unreachable: name + "'s video could not connect on this network. Try switching between Wi-Fi and mobile data, then call again.",
       rate: name + ' needs a short break. Try again in a little while.',
       badAudio: 'I could not hear that clearly. Say it again?',
       tooLong: 'That was a long one. Try a shorter piece.',
