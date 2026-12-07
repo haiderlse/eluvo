@@ -22,7 +22,10 @@ function withJob(job, now = NOW) {
 const BARISTA = { title: ' Barista ', employer: 'Bean Street Cafe', day: dayKey(NOW + 2 * DAY), time: '10:00 am', place: '12 Bean St' };
 
 test('a job needs a name; its row is at her Interview stage with the day, the time and the place kept for her countdown', () => {
-  assert.equal(jobRow({ title: '  ', employer: 'x' }, NOW, 0), null);
+  assert.equal(jobRow({ title: '  ', employer: ' ', time: '' }, NOW, 0), null, 'nothing at all: no row');
+  // found on the live site, 7 December 2026: an employer and a time without the job's name were thrown away
+  const partial = jobRow({ title: '  ', employer: 'Bean Street Cafe', time: '10:00 am' }, NOW, 0);
+  assert.deepEqual([partial.title, partial.employer, partial.status, partial.iv], ['Interview', 'Bean Street Cafe', 'Interview', { date: '10:00 am' }]);
   assert.equal(jobRow(null, NOW, 0), null);
   const row = jobRow(BARISTA, NOW, 0);
   assert.deepEqual([row.title, row.employer, row.status, row.dates, row.iv], ['Barista', 'Bean Street Cafe', 'Interview', { Saved: '2026-12-08', Interview: '2026-12-08' }, { date: '10 December 2026, 10:00 am', place: '12 Bean St', on: '2026-12-10' }]);
@@ -75,6 +78,11 @@ test('the door asks about the job after when it is; it can be skipped, and is no
   title.value = 'Barista'; employer.value = 'Bean Street Cafe'; day.value = '2026-12-10'; time.value = '10:00 am'; place.value = '12 Bean St';
   a.tap('Next');
   assert.deepEqual(a.chose, [{ need: 'interview', when: 'week', job: { title: 'Barista', employer: 'Bean Street Cafe', day: '2026-12-10', time: '10:00 am', place: '12 Bean St' } }]);
+  const p = draw();
+  p.tap('I have an interview coming up'); p.tap('Today or tomorrow');
+  byTag(p.stage(), 'input')[1].value = 'Bean Street Cafe';
+  p.tap('Next');
+  assert.deepEqual(p.chose, [{ need: 'interview', when: 'soon', job: { title: '', employer: 'Bean Street Cafe', day: '', time: '', place: '' } }], 'what they know is kept, without the job’s name');
   const b = draw();
   b.tap('I have an interview coming up'); b.tap('Today or tomorrow'); b.tap('Skip this');
   assert.deepEqual(b.chose, [{ need: 'interview', when: 'soon' }]);

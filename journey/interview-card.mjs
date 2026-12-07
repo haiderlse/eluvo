@@ -12,14 +12,16 @@ const dayOf = (key) => { const [y, m, d] = key.split('-').map(Number); return ne
 const daysTo = (day, now) => Math.round((dayOf(day) - dayOf(dayKey(now))) / 86400000);
 const heading = (job) => job.title + (job.employer ? ' at ' + job.employer : '');
 
-// A job as they typed it at the door: { title, employer, day, time, place }. No name, no row.
+// A job as they typed it at the door: { title, employer, day, time, place }. Nothing typed, no row.
 export function jobRow(job, now, count) {
   const j = job && typeof job === 'object' ? job : {};
-  const title = said(j.title, 200);
+  const day = isDay(j.day) ? j.day : '', time = said(j.time, 60), place = said(j.place, 200), employer = said(j.employer, 200);
+  // what they know is kept even without the job's name (found on the live site, 7 December 2026): it is then called
+  // "Interview", which they can change on their board
+  const title = said(j.title, 200) || (employer || day || time || place ? 'Interview' : '');
   if (!title) return null;
-  const day = isDay(j.day) ? j.day : '', time = said(j.time, 60), place = said(j.place, 200);
   const date = [day ? longDay(day) : '', time].filter(Boolean).join(', ');
-  const base = newJob(title, said(j.employer, 200), '', now, count);
+  const base = newJob(title, employer, '', now, count);
   return { ...base, status: 'Interview', dates: { ...base.dates, Interview: dayKey(now) },
     iv: { ...(date ? { date } : {}), ...(place ? { place } : {}), ...(day ? { on: day } : {}) } };
 }

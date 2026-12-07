@@ -56,7 +56,7 @@ export function drawToday(doc, journey, actions) {
       el(doc, 'h2', { class: 'jr-title', attrs: { tabindex: -1 }, text: 'Tell me a bit about it' }),
       el(doc, 'p', { class: 'jr-lede', text: 'Skip anything you don’t know yet. It goes on your jobs board, with a checklist for the day.' }),
       Object.values(boxes).map((b) => b.node),
-      el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: () => { const job = typed(); actions.choose({ need: 'interview', when: asked, ...(job.title ? { job } : {}) }); } } }, 'Next')),
+      el(doc, 'div', { class: 'jr-row' }, el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: () => { const job = typed(); actions.choose({ need: 'interview', when: asked, ...(Object.values(job).some(Boolean) ? { job } : {}) }); } } }, 'Next')),
       quiet(doc, 'Skip this', () => actions.choose({ need: 'interview', when: asked })),
       quiet(doc, 'Back', () => show(3))),
   ];

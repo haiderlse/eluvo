@@ -9,7 +9,8 @@ export { NEEDS, HARD, PRACTICAL, WHEN };
 export const todayOf = (journey) => cleanToday(journey && journey.today);
 
 const byId = (id) => AREAS.find((a) => a.id === id);
-const offer = (id, href) => ({ area: byId(id), href: href || '#/' + id });
+// title: what the map's card calls it, when that is not the area's own name (their resume, inside the Roadmap)
+const offer = (id, href, title) => ({ area: byId(id), href: href || '#/' + id, ...(title ? { title } : {}) });
 const open = (journey, id) => statusOf(journey, id) !== 'done';
 const HARD_TO = { start: 'pp', rejection: 'cf', much: 'gl', nervous: 'cf', practical: 'gl' };
 const INTERVIEW_GOALS = ['I’ve had some interviews', 'I’ve practised interviews'];
@@ -20,7 +21,9 @@ function fromToday(journey) {
   const t = todayOf(journey);
   const fresh = statusOf(journey, 'rm') === 'none';
   if (t.need === 'interview') return open(journey, 'iv') ? offer('iv') : null;
-  if (t.need === 'resume') return fresh ? offer('rm', '#/rm/resume') : null;
+  // their resume: until it is ready (opening it once does not finish it: found on the live site, 7 December 2026)
+  const resume = areaOf(journey, 'rm').answers.resume;
+  if (t.need === 'resume') return resume && resume.ready ? null : offer('rm', '#/rm/resume', 'Your resume');
   if (t.need === 'apply') return fresh ? offer('rm') : null;
   if (t.need === 'direction') return open(journey, 'pp') ? offer('pp') : null;
   if (t.need === 'stuck') return open(journey, HARD_TO[t.hard]) ? offer(HARD_TO[t.hard]) : null;

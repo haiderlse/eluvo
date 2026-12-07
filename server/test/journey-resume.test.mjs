@@ -236,6 +236,13 @@ test('education near the top is a labelled checkbox, and the preview follows it'
   assert.deepEqual(byClass(s.node, 'jr-rs-head').map((h) => h.textContent).slice(0, 3), ['PROFESSIONAL SUMMARY', 'EDUCATION', 'CORE SKILLS']);
 });
 
+// Found on the live site, 7 December 2026: someone who had told Eluvo nothing was told most of their resume was written.
+test('“Most of your resume is already written” is said only when something is; otherwise the rest of her line', () => {
+  const fresh = screen({}, { name: 'Sam', now: 5, created: 0, guide: false, areas: {} });
+  assert.ok(!/Most of your resume/.test(fresh.text()));
+  assert.match(fresh.text(), /Check every line is true and sounds like you\. I never add experience you don’t have\./);
+});
+
 test('Download as Word saves the file under their name and marks the resume ready; when it cannot be saved it says so and does not', async () => {
   const s = screen({ ...AIM, resume: { name: 'Sam Lee' } });
   assert.match(s.text(), /Most of your resume is already written from what you’ve told me\. Check every line is true and sounds like you\. I never add experience you don’t have\./);

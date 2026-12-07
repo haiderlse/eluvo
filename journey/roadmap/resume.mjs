@@ -27,6 +27,9 @@ function bulletsOf(doc, i, row, examples, actions) {
   return { node: el(doc, 'div', { class: 'jr-stack' }, boxes.map((b) => b.node), offer), set(next) { now = next; boxes.forEach((b, j) => b.set(next.bullets[j])); } };
 }
 
+// Have they told Eluvo anything a resume is written from: their strengths, their values, or a line of the resume itself.
+const told = (view) => ['st', 'vl'].some((id) => Object.keys(answersOf(view.ctx, id)).length > 0) || Object.keys((view.answers && view.answers.resume) || {}).some((k) => k !== 'ready');
+
 function drawResume(doc, first, outer) {
   let view = first, R = resumeOf(first.answers, first.ctx);
   // A row list or a bullet they have not touched is not saved yet: save the draft's first, then change it.
@@ -75,7 +78,9 @@ function drawResume(doc, first, outer) {
     refMode.set(R.refMode);
     refList.hidden = R.refMode !== 'list';
     improve.set(view);
-    const line = R.ready ? READY : NOT_YET;
+    // "Most of your resume is already written" only when something is: for someone who has told Eluvo nothing yet,
+    // the rest of her line (found on the live site, 7 December 2026)
+    const line = R.ready ? READY : told(view) ? NOT_YET : NOT_YET.slice(NOT_YET.indexOf('Check every line'));
     if (says.textContent !== line) says.textContent = line;
     show();
   }

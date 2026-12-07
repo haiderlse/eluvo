@@ -57,7 +57,13 @@ test('the first step follows what they need today', () => {
 test('once the suggested area is finished, or the Roadmap has been opened, the usual order takes over', () => {
   assert.equal(to(done(today(sam(), { need: 'interview' }), 'iv')), '#/pp');
   assert.equal(to(done(today(sam(), { need: 'stuck', hard: 'nervous' }), 'cf')), '#/pp');
-  assert.equal(to(begun(today(sam(), { need: 'resume' }), 'rm')), '#/pp');
+  // found on the live site, 7 December 2026: opening the resume once made the map forget it. It is offered until it is ready
+  assert.equal(to(begun(today(sam(), { need: 'resume' }), 'rm')), '#/rm/resume');
+  const ready = begun(today(sam(), { need: 'resume' }), 'rm');
+  assert.equal(to({ ...ready, areas: { ...ready.areas, rm: { ...ready.areas.rm, answers: { resume: { ready: true } } } } }), '#/pp');
+  assert.equal(to(begun(today(sam(), { need: 'apply' }), 'rm')), '#/pp', 'the Roadmap itself is offered until it is opened');
+  const card = byClass(drawMap(fakeDocument(), begun(today(sam(), { need: 'resume' }), 'rm'), {}), 'jr-card').find((c) => byTag(c, 'a').some((a) => a.getAttribute('href') === '#/rm/resume'));
+  assert.deepEqual([byTag(card, 'h2').map(text), byTag(card, 'a').map(text)], [['Your resume'], ['Carry on']]);
   assert.equal(to(begun(today(sam(), { need: 'interview' }), 'iv')), '#/iv', 'begun, not finished: still theirs to carry on');
 });
 

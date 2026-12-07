@@ -72,14 +72,14 @@ function sessionCard(doc, area, card) {
 
 function nextStep(doc, journey) {
   // what they said would help today, then what their answers point to, then the usual order (journey/today.mjs)
-  const { area, href } = recommend(journey);
+  const { area, href, title } = recommend(journey);
   const card = area.built && href === '#/' + area.id ? cardOf(DEFS[area.id], areaOf(journey, area.id), contextOf(journey, 0)) : null;
   if (card) return sessionCard(doc, area, card);
   const begun = area.built && statusOf(journey, area.id) === 'partial';
   return el(doc, 'div', { class: 'jr-card' },
     el(doc, 'p', { class: 'jr-eyebrow', text: 'Next step' }),
-    el(doc, 'h2', { class: 'app-h2', text: area.name }),
-    el(doc, 'p', { class: 'jr-small', text: area.blurb }),
+    el(doc, 'h2', { class: 'app-h2', text: title || area.name }),
+    title ? null : el(doc, 'p', { class: 'jr-small', text: area.blurb }),
     el(doc, 'div', { class: 'jr-row' }, area.built
       ? el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href } }, begun ? 'Carry on' : 'Start')
       : el(doc, 'span', { class: 'jr-tag', text: TAGS.soon })));
