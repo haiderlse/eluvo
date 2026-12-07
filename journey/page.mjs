@@ -389,8 +389,10 @@ export function createPage(env) {
       }, { guardianWay: accountsOn && !account }));
     } else if (route.name === 'today') {
       frame('today', null, drawToday(doc, journey, {
-        // straight into what it points to (Later there returns to the map); the map for "everything" and for something practical
-        choose: (t) => { moving(() => { store.dispatch({ type: 'today', ...t }); if (t.job) addInterview((action) => store.dispatch(action), () => store.get(), t.job, env.now()); }); go(t.need && t.hard !== 'practical' ? recommend(store.get()).href : '#/'); },
+        // straight into what it points to (Later there returns to the map); the map for "everything", and for anyone stuck,
+        // so they see what they said named, and are asked "Does that fit?", first (the two-minute check). "I don't know
+        // what I want yet" is named too, but it is their own words: Purpose opens, and the map asks when they come back.
+        choose: (t) => { moving(() => { store.dispatch({ type: 'today', ...t }); if (t.job) addInterview((action) => store.dispatch(action), () => store.get(), t.job, env.now()); }); go(t.need && t.need !== 'stuck' ? recommend(store.get()).href : '#/'); },
       }));
     } else if (route.name === 'me') frame('me', null, drawProfile(doc, journey));
     else if (route.name === 'certificate') frame('certificate', null, drawCertificate(doc, journey, { print: () => { if (env.print) env.print(); } }));

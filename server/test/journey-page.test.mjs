@@ -995,3 +995,46 @@ test('Kim becoming ready does not send the front door back to its first question
   assert.equal(stage(), before);
   assert.equal(byTag(stage(), 'h2')[0].textContent, 'What makes it hard to get started?');
 });
+
+// The two-minute check (2026-12-07): someone stuck goes from the front door to the map, where what they said is named
+// above the next step and they are asked "Does that fit?"; "That's me" keeps it, "Not quite" goes back to the door.
+// Found in the browser: going straight into the area meant the name was only seen after they had started it.
+test('stuck: the front door goes to the map, named, and asks whether it fits; the answer is kept on the phone', () => {
+  const storage = memory(), env = page({ storage });
+  byTag(env.main, 'input')[0].value = 'Sam';
+  fire(byClass(env.main, 'jr-chip').find((b) => b.textContent === '18 to 25'), 'click');
+  fire(button(env.main, 'Let’s start'), 'click');
+  fire(button(env.main, 'I’m stuck getting started'), 'click');
+  fire(button(env.main, 'I’m worried I’ll get knocked back'), 'click');
+  assert.equal(env.hash, '#/', 'the map, not straight into Confidence Builder');
+  const card = byClass(env.main, 'jr-named')[0];
+  assert.deepEqual(byTag(card, 'h2').map((n) => n.textContent), ['Bracing for another no']);
+  assert.equal(byClass(env.main, 'jr-next-k')[0].textContent, 'Confidence Builder', 'the next step is right under it');
+  fire(button(card, 'That’s me'), 'click');
+  assert.equal(byClass(env.main, 'jr-named').length, 0, 'answered: not asked again');
+  assert.ok(byClass(env.main, 'jr-small').some((n) => n.textContent === 'You named what’s in the way: bracing for another no.'));
+  assert.equal(JSON.parse(storage.getItem(KEY)).today.fit, 'yes');
+  // "Not quite": back to the front door, and the answer is kept as not fitting
+  const again = page({ storage: memory() });
+  byTag(again.main, 'input')[0].value = 'Sam';
+  fire(byClass(again.main, 'jr-chip').find((b) => b.textContent === '18 to 25'), 'click');
+  fire(button(again.main, 'Let’s start'), 'click');
+  fire(button(again.main, 'I’m stuck getting started'), 'click');
+  fire(button(again.main, 'It all feels like too much'), 'click');
+  const notQuite = link(byClass(again.main, 'jr-named')[0], 'Not quite');
+  fire(notQuite, 'click');
+  again.go(notQuite.getAttribute('href'));
+  assert.equal(h1(again), 'What would help most today?');
+});
+
+test('a task at the front door still goes straight in: an interview, a resume, applying, or not knowing what they want', () => {
+  const into = (label) => {
+    const env = page();
+    begin(env);
+    env.go('#/today');
+    fire(button(env.main, label), 'click');
+    return env.hash;
+  };
+  assert.equal(into('I need a resume'), '#/rm/resume');
+  assert.ok(into('I don’t know what I want yet').startsWith('#/pp'));
+});
