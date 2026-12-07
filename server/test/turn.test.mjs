@@ -16,12 +16,12 @@ test('no key, no relay', () => {
   assert.equal(createTurn({ keyId: 'k', token: '', fetch: answering(201, GOOD) }), null);
 });
 
-test('it asks Cloudflare for an hour’s addresses and hands on only what a browser can use', async () => {
+test('it asks Cloudflare for addresses that last one call and a little more, and hands on only what a browser can use', async () => {
   const calls = [];
   const turn = createTurn({ keyId: 'key1', token: 'secret', fetch: answering(201, GOOD, calls) });
   assert.deepEqual(await turn(), [{ urls: ['stun:stun.cloudflare.com:3478'] }, { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: 'u1', credential: 'p1' }], 'port 53 is left out: browsers refuse it');
   assert.equal(calls[0].url, 'https://rtc.live.cloudflare.com/v1/turn/keys/key1/credentials/generate-ice-servers');
-  assert.deepEqual([calls[0].init.method, calls[0].init.headers.authorization, JSON.parse(calls[0].init.body)], ['POST', 'Bearer secret', { ttl: 3600 }]);
+  assert.deepEqual([calls[0].init.method, calls[0].init.headers.authorization, JSON.parse(calls[0].init.body)], ['POST', 'Bearer secret', { ttl: 2100 }]);
 });
 
 test('a refusal, a broken answer or no answer gives nothing, and one line for the owner that holds no secret', async () => {

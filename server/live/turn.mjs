@@ -1,4 +1,6 @@
-// A video relay for Kim's calls: short-lived TURN addresses from Cloudflare, one set for each call.
+// A video relay for Kim's calls: short-lived TURN addresses from Cloudflare, one set for each call. A set is made only
+// for someone let in (the access code or their sign-in), within the limit on calls, and after the video service has made
+// their session (it makes one at a time): server/live/proxy.mjs.
 // Kim's face and voice go by WebRTC straight from this computer. A caller whose network cannot reach it directly
 // (most phones on mobile data, many home routers) never connected, and was sent back to the start. With a relay the
 // browser reaches Cloudflare, and Cloudflare reaches this computer; the video stays encrypted end to end.
@@ -24,8 +26,10 @@ function usable(body) {
   return out.some((e) => e.username) ? out : null;
 }
 
+// ttl: how long the addresses work, in seconds: a call's longest length and a little more (a call ends after 30 minutes),
+// so a set that is handed out and not used is soon worth nothing.
 // -> async () => the addresses for one call, or null (no answer in time, a refusal, an answer that cannot be used).
-export function createTurn({ keyId, token, fetch = globalThis.fetch, ttl = 3600, timeoutMs = 4000, log = console.error }) {
+export function createTurn({ keyId, token, fetch = globalThis.fetch, ttl = 2100, timeoutMs = 4000, log = console.error }) {
   if (!keyId || !token) return null;
   return async function relay() {
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), timeoutMs);
