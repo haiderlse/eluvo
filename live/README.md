@@ -346,7 +346,12 @@ The largest difference was 2.4e-5 over eight speech clips, and the model's answe
   that last one call and five minutes more, for each new video session and the browser is given those in place of any other list. The relay passes on only what comes from an
   address the browser was told of, and the avatar's answer names this computer's home addresses, so the server also adds
   this computer's public IPv4 address (asked of `1.1.1.1/cdn-cgi/trace`, kept ten minutes) to the answer as one more
-  candidate. Measured: without it a relay-only browser failed at once; with it, it connected and showed her at 1280x720. With no key, or no answer from Cloudflare, a call
+  candidate. Measured: without it a relay-only browser failed at once; with it, it connected and showed her at 1280x720.
+  **What this shows a caller:** this computer's public IPv4 address, in the answer their browser receives. The website
+  itself hides that address behind Cloudflare; a call does not (the answer already named this computer's IPv6
+  addresses, and a direct call shows the address anyway). It is given only to someone let in by the access code or
+  their sign-in, for a session the server made. Before Kim is opened to everyone, hide it: have the avatar use the
+  relay too (it needs a patch to take a relay's name and password) and leave its own addresses out of the answer. With no key, or no answer from Cloudflare, a call
   is set up as before, and a video that never connects now ends with words for it (`COPY.unreachable`).
 - **`AVATAR_ICE_SERVERS` is a comma-separated list of URLs**, and the service hands it to the browser as plain strings
   (`ice_servers: ["stun:host:3478"]`). It has no field for TURN credentials. The page turns the strings into
