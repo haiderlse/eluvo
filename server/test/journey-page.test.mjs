@@ -46,7 +46,9 @@ function begin(env, name = 'Sam') {
   byTag(env.main, 'input')[0].value = name;
   fire(byClass(env.main, 'jr-chip').find((b) => b.textContent === '18 to 25'), 'click');
   fire(button(env.main, 'Let’s start'), 'click');
-  // then the front door (journey-today.test.mjs): this answer opens Purpose, as the welcome itself used to
+  // Kiran's Career Compass comes next now (journey-compass-screen.test.mjs); the front door is still on the map, and
+  // this answer there opens Purpose, as the welcome itself used to
+  env.go('#/today');
   fire(button(env.main, 'I don’t know what I want yet'), 'click');
 }
 // Sam's way through the Purpose session (plan 4), screen by screen: what to tap or type on each, then the main button.
@@ -988,6 +990,7 @@ test('Kim becoming ready does not send the front door back to its first question
   byTag(env.main, 'input')[0].value = 'Sam';
   fire(byClass(env.main, 'jr-chip').find((b) => b.textContent === '18 to 25'), 'click');
   fire(button(env.main, 'Let’s start'), 'click');
+  env.go('#/today');
   fire(button(env.main, 'I’m stuck getting started'), 'click');
   const stage = () => byClass(env.main, 'jr-stack').find((s) => !s.hidden);
   const before = stage();
@@ -1004,6 +1007,7 @@ test('stuck: the front door goes to the map, named, and asks whether it fits; th
   byTag(env.main, 'input')[0].value = 'Sam';
   fire(byClass(env.main, 'jr-chip').find((b) => b.textContent === '18 to 25'), 'click');
   fire(button(env.main, 'Let’s start'), 'click');
+  env.go('#/today');
   fire(button(env.main, 'I’m stuck getting started'), 'click');
   fire(button(env.main, 'I’m worried I’ll get knocked back'), 'click');
   assert.equal(env.hash, '#/', 'the map, not straight into Confidence Builder');
@@ -1019,6 +1023,7 @@ test('stuck: the front door goes to the map, named, and asks whether it fits; th
   byTag(again.main, 'input')[0].value = 'Sam';
   fire(byClass(again.main, 'jr-chip').find((b) => b.textContent === '18 to 25'), 'click');
   fire(button(again.main, 'Let’s start'), 'click');
+  again.go('#/today');
   fire(button(again.main, 'I’m stuck getting started'), 'click');
   fire(button(again.main, 'It all feels like too much'), 'click');
   const notQuite = link(byClass(again.main, 'jr-named')[0], 'Not quite');
@@ -1037,4 +1042,16 @@ test('a task at the front door still goes straight in: an interview, a resume, a
   };
   assert.equal(into('I need a resume'), '#/rm/resume');
   assert.ok(into('I don’t know what I want yet').startsWith('#/pp'));
+});
+
+// Kiran's welcome and Career Compass in place of the front door (the owner's decision of 13 December 2026), played as
+// a session; finishing it goes to the map, where the front door is still "Change what I need today".
+test('a name and an age open her Career Compass, a session like the rest', () => {
+  const env = page();
+  byTag(env.main, 'input')[0].value = 'Sam';
+  fire(byClass(env.main, 'jr-chip').find((b) => b.textContent === '18 to 25'), 'click');
+  fire(button(env.main, 'Let’s start'), 'click');
+  assert.ok(env.hash.startsWith('#/cc'), env.hash);
+  assert.equal(h1(env), 'Curiosity first');
+  assert.ok(byClass(env.main, 'jr-opt').some((b) => b.textContent.includes('I want to get a job ASAP')));
 });

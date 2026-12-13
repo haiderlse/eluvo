@@ -5,6 +5,7 @@
 import { el, fill } from './dom.mjs';
 import { NOT_SURE } from './text.mjs';
 import { asList, atLimit, button, fieldId, send, toggled } from './kinds-base.mjs';
+import { compassChart } from './compass-chart.mjs';
 
 function picks(doc, first, onAnswer) {
   let block = first;
@@ -103,4 +104,12 @@ function kim(doc, first) {
   return { node: el(doc, 'div', { class: 'jr-row' }, a), update() {} };
 }
 
-export const MORE = { picks, select, suggest, scale, link, copy, kim };
+// Her Career Compass as a picture (journey/compass-chart.mjs), with her line under it: { scores, caption }.
+function wheel(doc, first) {
+  let shown = JSON.stringify(first.scores);
+  const holder = el(doc, 'div', null, compassChart(doc, first.scores));
+  const node = el(doc, 'div', { class: 'jr-card jr-stack' }, holder, first.caption ? el(doc, 'p', { class: 'jr-small jr-center', text: first.caption }) : null);
+  return { node, update(next) { const now = JSON.stringify(next.scores); if (now !== shown) { shown = now; fill(doc, holder, compassChart(doc, next.scores)); } } };
+}
+
+export const MORE = { picks, select, suggest, scale, link, copy, kim, wheel };

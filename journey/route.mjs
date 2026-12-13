@@ -6,6 +6,7 @@
 //   #/pp/done     the area's finished screen
 //   #/support     Ask for support (#/support/pp: opened from that area)
 //   #/certificate the Foundations certificate, once all five foundations are done
+//   #/cc          her welcome and Career Compass, a session (after the name and age; again from the map)
 //   #/rm/tracker  a screen of the Roadmap, which is one page and not a run of steps (#/rm: its home; #/rm/kit: the kit, where they left it)
 // parseRoute never trusts the address, and settle() turns any route into one this person may see.
 import { areaOf, furthest, ready, contextOf, screensOf, screenAt } from './engine.mjs';

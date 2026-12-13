@@ -654,5 +654,53 @@
     "reason": "The owner asked on 7 December 2026 for the two-minute check the providers page describes. It is built into the front door rather than beside it, so nobody answers twice. The seven names match the providers page, so a cohort view can count them; “Does that fit?” is the “Said that’s it” the page shows. Which front-door answer gives which name is ours, and “Does that fit?” is there to catch a wrong one.",
     "date": "2026-12-07",
     "agreedBy": "owner (2026-12-07); not yet seen by the author"
+  },
+  {
+    "id": "compass.door",
+    "was": "After the name and age: \"What would help most today?\" (our front door)",
+    "now": "Her welcome and Career Compass (Curiosity first, the six ratings, her compass, her invitation); the front door stays on the map as \"Change what I need today\"",
+    "reason": "The owner chose her Career Compass as the way in.",
+    "date": "2026-12-13",
+    "agreedBy": "owner (13 December 2026: her Career Compass in place of the front door, played as a session); waits for the author"
+  },
+  {
+    "id": "compass.session",
+    "was": "Her welcome is its own screens in her trial",
+    "now": "Played in the session player: her where and situation as cards to pick, each area on the dial, her chart as one picture, her idea as a pick and a note; her invitation's Yes or Not right now, then Finish",
+    "reason": "The owner asked for the compass to be designed like the rest of the app.",
+    "date": "2026-12-13",
+    "agreedBy": "owner (13 December 2026: her Career Compass in place of the front door, played as a session); waits for the author"
+  },
+  {
+    "id": "compass.leave",
+    "was": "",
+    "now": "A picture of where you stand in six areas, and one thing to focus on next",
+    "reason": "The session card on the map says what they leave with, as every session's does.",
+    "date": "2026-12-13",
+    "agreedBy": "owner (13 December 2026: her Career Compass in place of the front door, played as a session); waits for the author"
+  },
+  {
+    "id": "compass.ends",
+    "was": "1 = far from it / 10 = fully there",
+    "now": "Far from it / Fully there (under the 1 and the 10 of the dial)",
+    "reason": "The dial shows its ends under the numbers.",
+    "date": "2026-12-13",
+    "agreedBy": "owner (13 December 2026: her Career Compass in place of the front door, played as a session); waits for the author"
+  },
+  {
+    "id": "compass.map",
+    "was": "Redo the welcome and compass",
+    "now": "Your Career Compass: Rate the same six areas we’ll work on together on your map, from 1 to 10. No right or wrong scores, and it takes about two minutes. [Start the compass]; once done, [My Career Compass]",
+    "reason": "For someone who came in before the compass was the way in; her intro lines, shortened.",
+    "date": "2026-12-13",
+    "agreedBy": "owner (13 December 2026: her Career Compass in place of the front door, played as a session); waits for the author"
+  },
+  {
+    "id": "compass.done",
+    "was": "No stress at all. I’ll be right here when you’re ready. Your compass is saved.",
+    "now": "Your compass is saved. (for Not right now) No stress at all. I’ll be right here when you’re ready. (for yes) Small steps, at your pace. You can redo the compass any time to see how far you’ve come.",
+    "reason": "The session's finished screen, from her lines.",
+    "date": "2026-12-13",
+    "agreedBy": "owner (13 December 2026: her Career Compass in place of the front door, played as a session); waits for the author"
   }
 ]

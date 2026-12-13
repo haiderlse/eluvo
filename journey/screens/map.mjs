@@ -10,6 +10,7 @@ import { cardOf } from '../session.mjs';
 import { recommend, practicalLine, todayOf, barrierOf } from '../today.mjs';
 import { lc } from '../text.mjs';
 import { interviewCard } from '../interview-card.mjs';
+import { scoreFor, band, hasScores, ID as COMPASS_ID } from '../compass.mjs';
 
 export const UNSAVED = 'Your answers can’t be saved on this phone right now.';
 const TAGS = { none: 'Not started', partial: 'In progress', done: 'Done', soon: 'Coming next' };
@@ -23,6 +24,14 @@ const stateOf = (journey, area) => (area.built ? statusOf(journey, area.id) : 's
 const hrefOf = (journey, area) => '#/' + area.id + (statusOf(journey, area.id) === 'done' && !DEFS[area.id].sheet ? '/done' : '');
 const mapName = (area) => area.name.replace(' and skills', '').replace(' Builder', '');
 
+// her compass score beside an area on the picture (the list below says it in words)
+function badge(doc, journey, id, x, y) {
+  const c = scoreFor(journey, id);
+  if (!c) return null;
+  const cls = 'jr-ccb jr-band-' + band(c.v).key;
+  return svg(doc, 'g', { class: cls }, svg(doc, 'circle', { cx: x + 20, cy: y - 19, r: 10 }), svg(doc, 'text', { x: x + 20, y: y - 15, 'text-anchor': 'middle' }, String(c.v)));
+}
+
 function picture(doc, journey, go) {
   const label = 'Your Eluvo map. Areas light up as you finish them. ' + AREAS.map((a) => a.name + ': ' + SAID[stateOf(journey, a)] + '.').join(' ');
   const text = (x, y, cls, words) => svg(doc, 'text', { x, y, 'text-anchor': 'middle', class: cls }, words);
@@ -32,7 +41,8 @@ function picture(doc, journey, go) {
       state === 'done' ? svg(doc, 'circle', { cx: x, cy: y, r: 31, class: 'jr-glow' }) : null,
       svg(doc, 'circle', { cx: x, cy: y, r: 24, class: 'jr-spot' + (state === 'none' ? '' : ' jr-spot-' + state) }),
       text(x, y + 4, SHORT[a.id].length > 7 ? 'jr-spotname jr-spotname-long' : 'jr-spotname', SHORT[a.id]),
-      text(x, y + 40, 'jr-mapname', mapName(a)));
+      text(x, y + 40, 'jr-mapname', mapName(a)),
+      badge(doc, journey, a.id, x, y));
     if (a.built && go) g.addEventListener('click', () => go(hrefOf(journey, a)));
     return g;
   });
@@ -48,12 +58,20 @@ function picture(doc, journey, go) {
     spots);
 }
 
+// her words under an area in the list: its compass score and band
+function scoreTag(doc, journey, id) {
+  const c = scoreFor(journey, id);
+  if (!c) return null;
+  const b = band(c.v);
+  return el(doc, 'span', { class: 'jr-cctag jr-band-' + b.key, text: 'Compass ' + c.area + ': ' + c.v + '/10 • ' + b.label });
+}
+
 function row(doc, journey, area) {
   const state = stateOf(journey, area);
   const summary = area.built ? DEFS[area.id].summary(areaOf(journey, area.id).answers, state === 'done') : '';
   const kids = [
     el(doc, 'span', { class: 'jr-dot' + (state === 'partial' || state === 'done' ? ' jr-dot-' + state : ''), attrs: { 'aria-hidden': 'true' } }, state === 'done' ? '✓' : ''),
-    el(doc, 'span', { class: 'jr-keeptext' }, el(doc, 'b', { text: area.name }), el(doc, 'span', { class: 'jr-sum', text: summary || area.blurb })),
+    el(doc, 'span', { class: 'jr-keeptext' }, el(doc, 'b', { text: area.name }), el(doc, 'span', { class: 'jr-sum', text: summary || area.blurb }), scoreTag(doc, journey, area.id)),
     el(doc, 'span', { class: 'jr-tag' + (state === 'done' ? ' jr-tag-done' : ''), text: TAGS[state] }),
   ];
   return el(doc, 'li', null, area.built
@@ -152,6 +170,16 @@ function thisWeek(doc, journey, opts) {
       el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/rm/checkin' } }, 'Check in')));
 }
 
+// Her Career Compass: to start, for someone who came in before it was the way in; to see again once it is done.
+function compassCard(doc, journey) {
+  if (statusOf(journey, COMPASS_ID) === 'done') return el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/' + COMPASS_ID + '/done' } }, 'My Career Compass'));
+  return el(doc, 'div', { class: 'jr-card' },
+    el(doc, 'p', { class: 'jr-eyebrow', text: 'Your Career Compass' }),
+    el(doc, 'p', { class: 'jr-small', text: 'Rate the same six areas we’ll work on together on your map, from 1 to 10. No right or wrong scores, and it takes about two minutes.' }),
+    el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-gold', attrs: { href: '#/' + COMPASS_ID } }, statusOf(journey, COMPASS_ID) === 'partial' ? 'Carry on' : 'Start the compass')));
+}
+const compassLine = (doc, journey) => (hasScores(journey) ? el(doc, 'p', { class: 'jr-small jr-center', text: 'Numbers on the map are your Career Compass scores. Lower means more to work on there.' }) : null);
+
 // As under her picture: how many C and V moments are on the map so far.
 function moments(doc, journey) {
   const n = momentsOf(journey).length;
@@ -222,7 +250,8 @@ export function drawMap(doc, journey, opts = {}) {
     interview(doc, journey, opts),   // an interview that is coming is the first thing on the map
     // "Know myself": what they have worked out about themselves, on one page (journey/screens/profile.mjs)
     el(doc, 'div', { class: 'jr-row' }, el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/me' } }, 'My profile')),
-    el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go), moments(doc, journey)),
+    el(doc, 'div', { class: 'jr-card jr-mapcard' }, picture(doc, journey, opts.go), compassLine(doc, journey), moments(doc, journey)),
+    compassCard(doc, journey),
     week || checkin(doc, journey, opts),   // one reminder at a time: the Roadmap's week takes the place of the goals check-in
     certificate(doc, journey),
     named(doc, journey, opts),   // the two-minute check: what looks to be in the way, and whether it fits

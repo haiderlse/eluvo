@@ -28,6 +28,7 @@ import { parseRoute, formatRoute, settle } from './route.mjs';
 import { viewScreen } from './session.mjs';
 import { drawWelcome } from './screens/welcome.mjs';
 import { drawToday } from './screens/today.mjs';
+import { compassNote } from './screens/compass.mjs';
 import { recommend } from './today.mjs';
 import { drawStep } from './screens/step.mjs';
 import { drawSession } from './screens/session.mjs';
@@ -213,7 +214,8 @@ export function createPage(env) {
         sayReady: () => { if (voice && !warmed && env.sayReady) { warmed = true; env.sayReady(); } } } : {}),
     });
     const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });
-    frame(key, id, [warn, session.node], false);
+    // at the opening of an area not begun: what her compass said about it
+    frame(key, id, [warn, looking ? compassNote(doc, store.get(), id) : null, session.node], false);
     shown.session = session;
     session.focus();
   }
@@ -221,6 +223,7 @@ export function createPage(env) {
   function showStep(route) {
     const def = DEFS[route.area];
     if (Array.isArray(def.sessions) && def.sessions.length) { showScreen(route); return; }
+    const fresh = !areaOf(store.get(), route.area).started;
     store.dispatch({ type: 'start', area: route.area });
     store.dispatch({ type: 'goto', area: route.area, step: route.step });
     const view = viewStep(def, areaOf(store.get(), route.area), ctx());
@@ -229,7 +232,7 @@ export function createPage(env) {
     const step = drawStep(doc, view, stepActions(route.area), { stuck: soundsStuck, support: () => go(supportHref(route.area)), copy: copied, now: env.now, ask,
       heavy: soundsHeavy, gentle: (key, text) => { openGently(route.area, key, text); } });
     const warn = store.saving() ? null : el(doc, 'p', { class: 'jr-warn', attrs: { role: 'status' }, text: UNSAVED });
-    frame(key, route.area, [warn, step.node]);
+    frame(key, route.area, [warn, fresh ? compassNote(doc, store.get(), route.area) : null, step.node]);
     shown.step = step;
     step.focus();
   }
@@ -383,8 +386,9 @@ export function createPage(env) {
     }
     else if (route.name === 'welcome') {
       frame('welcome', null, drawWelcome(doc, journey, {
-            // then one question, what would help most today (the owner's go-ahead, 6 December 2026): its answer opens the area it points to
-        start: (name, age) => { moving(() => store.dispatch({ type: 'profile', name, age, guardian: agreed && age === AGES[0] })); go({ name: 'today' }); },
+        // then Kiran's welcome and Career Compass, in place of the front door (the owner's decision, 13 December 2026);
+        // the front door stays on the map as "Change what I need today"
+        start: (name, age) => { moving(() => store.dispatch({ type: 'profile', name, age, guardian: agreed && age === AGES[0] })); go('#/cc'); },
         wrongAge: () => store.dispatch({ type: 'profile', name: journey.profile.name, age: '' }),
       }, { guardianWay: accountsOn && !account }));
     } else if (route.name === 'today') {

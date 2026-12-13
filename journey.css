@@ -593,3 +593,23 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-kim{display:grid;gap:14px}
 .jr-kim .jr-switch label{font:600 16px/1.35 var(--app-text)}
 .jr-kim-link{display:inline-flex;align-items:center}
+
+/* Kiran's Career Compass (journey/content/compass.mjs, a session): her six colours fill the chart's wedges
+   (journey/compass-chart.mjs); text is never set on them. Her three bands, with her text colours, on the map. */
+.jr-center{text-align:center}
+.jr-cc-c-0{--cc:var(--app-cc0)}.jr-cc-c-1{--cc:var(--app-cc1)}.jr-cc-c-2{--cc:var(--app-cc2)}.jr-cc-c-3{--cc:var(--app-cc3)}.jr-cc-c-4{--cc:var(--app-cc4)}.jr-cc-c-5{--cc:var(--app-cc5)}
+.jr-cc-chart{display:block;width:100%;height:auto}
+.jr-cc-ring{fill:none;stroke:var(--app-line)}
+.jr-cc-wedge{fill:var(--cc);fill-opacity:.9;stroke:#fff;stroke-width:2;transform-box:view-box;transform-origin:200px 185px}
+.jr-cc-label{font:12px var(--app-text)}
+.jr-cc-name{fill:var(--app-ink);font-weight:600}
+.jr-cc-v{fill:var(--app-slate)}
+@media (prefers-reduced-motion:no-preference){.jr-cc-wedge{animation:jr-cc-grow .7s cubic-bezier(.2,.8,.2,1) both}}
+.jr-cc-w-1{animation-delay:60ms}.jr-cc-w-2{animation-delay:120ms}.jr-cc-w-3{animation-delay:180ms}.jr-cc-w-4{animation-delay:240ms}.jr-cc-w-5{animation-delay:300ms}
+@keyframes jr-cc-grow{from{transform:scale(.15)}to{transform:scale(1)}}
+.jr-cc-note{margin-bottom:4px}
+.jr-cctag{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;font-size:13.5px;font-weight:600}
+.jr-band-low{--bb:var(--app-band-low-bg);--bf:var(--app-band-low)}.jr-band-mid{--bb:var(--app-band-mid-bg);--bf:var(--app-band-mid)}.jr-band-high{--bb:var(--app-band-high-bg);--bf:var(--app-band-high)}
+.jr-cctag{background:var(--bb);color:var(--bf)}
+.jr-ccb circle{fill:var(--bb);stroke:var(--bf);stroke-width:1.2}
+.jr-ccb text{fill:var(--bf);font:700 10px var(--app-text)}

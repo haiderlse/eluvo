@@ -5,6 +5,9 @@
 :root{
   --app-plum:#3B2E6B; --app-ink:#1F1A3A; --app-gold:#F4B205; --app-amber:#8A6100; --app-cream:#FBF9F5; --app-slate:#5A5670;
   --app-line:#E7E3DA; --app-tint:#ECE9F5; --app-lilac:#B9AEE6; --app-fern:#2F7D5B; --app-red:#C0392B;
+  /* Kiran's Career Compass: her six area colours, and her three bands (text colour on its own background) */
+  --app-cc0:#E9A23B; --app-cc1:#4FA97F; --app-cc2:#E2685F; --app-cc3:#4F8FD9; --app-cc4:#D76FA6; --app-cc5:#8A6FD6;
+  --app-band-low:#8A2A1C; --app-band-low-bg:#FBE3DF; --app-band-mid:#7A5400; --app-band-mid-bg:#FFF1CF; --app-band-high:#1F6B3A; --app-band-high-bg:#DDF1E4;
   --app-display:"Outfit","Segoe UI",Helvetica,Arial,sans-serif; --app-text:"Figtree","Segoe UI",Helvetica,Arial,sans-serif;
   --app-w:430px; --app-bar:56px; --app-tabs:60px;
   --app-st:env(safe-area-inset-top,0px); --app-sb:env(safe-area-inset-bottom,0px);

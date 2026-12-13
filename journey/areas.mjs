@@ -10,6 +10,7 @@ import { strengths } from './content/strengths.mjs';
 import { stretches } from './content/stretches.mjs';
 import { roadmap } from './content/roadmap.mjs';
 import { traits } from './content/traits.mjs';
+import { compass } from './content/compass.mjs';
 
 export const AREAS = Object.freeze([
   { id: 'pp', name: 'Purpose', group: 'f', blurb: 'Why you want to work right now', built: true },
@@ -27,4 +28,4 @@ export const FOUNDATIONS = AREAS.filter((a) => a.group === 'f').map((a) => a.id)
 export const allLit = (journey) => FOUNDATIONS.every((id) => statusOf(journey, id) === 'done');
 // tr, "How you tend to be" (7 December 2026), is not one of her eight areas and is not on her map: it has an address,
 // and is opened from the profile.
-export const DEFS = Object.freeze({ pp: purpose, vl: values, gl: goals, st: strengths, sx: stretches, rm: roadmap, iv: interview, cf: confidence, tr: traits });
+export const DEFS = Object.freeze({ pp: purpose, vl: values, gl: goals, st: strengths, sx: stretches, rm: roadmap, iv: interview, cf: confidence, tr: traits, cc: compass });
