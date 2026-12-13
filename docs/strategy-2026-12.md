@@ -184,6 +184,30 @@ Questions for Kiran:
 - Which disability services would refer, and what would they need to see?
 - Is it agreed that an institution sees only those who joined through it and agreed?
 
+## 8. Decision (13 December 2026): first, an app that actually helps
+
+The owner decided that who pays, funders or universities, is decided later. Now the work is an app that actually helps. The section 7 questions about universities and licences wait until then.
+
+- **Providers see nothing inside Eluvo.** They will see the difference in the young person: a job, more confidence, what the young person tells them. Any numbers for funders later come from Eluvo itself: anonymous totals, and young people choosing to say they got a job.
+- **What we build first:**
+  - For Kiran's young people, including those on support because of disability: plain wording, screen readers, no time pressure, their information kept private and treated as sensitive.
+  - The job path: a resume for a saved job, and "Did you hear back?".
+  - A test with her young people, to learn what helps.
+- **How we know it helps:**
+  - They name what is in the way, and it fits.
+  - They take a step they wouldn't have taken (apply, practise, a resume).
+  - They come back on their own.
+  - Some get a job, and tell us.
+- **Milestones now:**
+  - M1 Agreed.
+  - M2 Validated: a pilot with Kiran's young people.
+  - M3 Version 1.0.
+  - M4 Proven to help: a larger group, with the measures met.
+  - M5 Who pays: funders, universities or both, chosen with the evidence; hosting moved.
+  - M6 Opened up.
+
+The deck (new slide "Now: an app that actually helps", and new milestones) and the to-do list were updated to match.
+
 ## Sources
 
 - ABS Labour Force, October 2026, via the DEWR data dashboard: https://www.dewr.gov.au/newsroom/data-dashboard
