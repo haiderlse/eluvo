@@ -238,6 +238,19 @@ Checked on 13 December 2026 against her live trial (version 1796893591-526c). El
 - **Still open for the owner and Kiran:** in Purpose, "How does it feel?" (her latest) or "What spoke up" (ours, from her older copy).
 - Her new wording is hers, so it can be taken as written. Anything we change in it goes through `journey/wording-changes.json` as before.
 
+## The outside review of 7 December 2026
+
+The owner asked for an independent, user-first review of the whole app. It is kept as written in [job-application-handoff.md](job-application-handoff.md) and is an input, not a decision.
+
+- **Done:** the three faults it found on the live site were fixed the same morning (commit 3dc5520):
+  - the map stopped offering "Your resume" before it was ready;
+  - interview details given without a job title were dropped;
+  - a fresh profile was told "Most of your resume is already written".
+- **Already in this document:** a job added from a link or pasted ad and matched against the person's experience, a LinkedIn PDF brought in, several resume layouts with one kept for each job, Kim practice started from a saved job, and alerts for similar jobs. These are stages 5 and 6, and decisions 3 and 6 below.
+- **Where it differs from later decisions:**
+  - It proposes a welcome of concrete choices, close to our old front door. The owner has since chosen Kiran's Career Compass instead (13 December 2026).
+  - Its order of build (fix continuity, connect the journeys, then the tailored application) is not the order below. Its acceptance checks are still worth using when stages 5 and 6 are built.
+
 ## To pin down
 
 | # | Question | Who decides |
