@@ -206,7 +206,7 @@ test('a typed skill of 200 characters with markup in it is shown as text in ever
   assert.deepEqual(see(j).blocks.map((b) => b.at), [long]);
   const doc = fakeDocument();
   const step = drawStep(doc, see(j), { answer() {}, next() {}, back() {}, leave() {} });
-  assert.equal(all(step.node, (e) => e.tagName === 'img').length, 0, 'no element was made from their words');
+  assert.equal(all(step.node, (e) => e.tagName === 'img' && e.getAttribute('src') !== 'journey/img/guide-face.webp').length, 0, 'no element was made from their words');
   assert.equal(all(step.node, (e) => e.className === 'jr-heading')[0].textContent, long);
   j = fromConfidence(j, { [long]: 'On my own' }, { ser: [[long, 'Once.', 'It worked.']] });
   assert.equal(sa(j).done, true);
@@ -214,7 +214,7 @@ test('a typed skill of 200 characters with markup in it is shown as text in ever
   assert.deepEqual(sa(j).answers.en, { [long]: 'Gives me energy' });
   const last = drawStep(fakeDocument(), viewStep(strengths, { ...sa(j), step: 9 }, contextOf(j, 5)), { answer() {}, next() {}, back() {}, leave() {} });
   assert.equal(byTag(last.node, 'option')[1].textContent, long);
-  assert.equal(all(last.node, (e) => e.tagName === 'img').length, 0);
+  assert.equal(all(last.node, (e) => e.tagName === 'img' && e.getAttribute('src') !== 'journey/img/guide-face.webp').length, 0);
   assert.ok(strengths.keep(sa(j).answers).some((k) => k.text.startsWith(long + '. Once.')));
 });
 

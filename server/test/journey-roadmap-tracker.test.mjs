@@ -188,7 +188,7 @@ test('at 100 jobs a new one is refused and the page says how to make room; Remov
 test('a job title of 200 characters with markup in it is text everywhere', () => {
   const long = ('<img src=x onerror=alert(1)>' + 'w'.repeat(300)).slice(0, 200);
   const s = screen('tracker', { tracker: [{ id: 'a', title: long, employer: '<b>x</b>', status: 'Applied', dates: { Applied: '2026-11-10' } }] }, NEW);
-  assert.equal(all(s.panel(), (e) => e.tagName === 'img').length, 0);
+  assert.equal(all(s.panel(), (e) => e.tagName === 'img' && e.getAttribute('src') !== 'journey/img/guide-face.webp').length, 0);
   assert.equal(byTag(byClass(s.panel(), 'jr-rm-job')[0], 'b')[0].textContent, long);
   assert.equal(byTag(card(s, long), 'b')[0].textContent, long);
   assert.ok(s.text().includes('role at <b>x</b> on 10 November 2026'));

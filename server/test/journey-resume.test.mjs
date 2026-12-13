@@ -270,7 +270,7 @@ test('Copy as text copies her plain-text form, and Mark as ready marks it and sa
 test('a name of 200 characters with markup in it is text in the box and in the preview', () => {
   const long = ('<img src=x onerror=alert(1)>' + 'w'.repeat(300)).slice(0, 200);
   const s = screen({ ...AIM, resume: { name: long } });
-  assert.equal(all(s.node, (e) => e.tagName === 'img').length, 0);
+  assert.equal(all(s.node, (e) => e.tagName === 'img' && e.getAttribute('src') !== 'journey/img/guide-face.webp').length, 0);
   assert.equal(byClass(s.node, 'jr-rs-name')[0].textContent, long.toUpperCase());
 });
 

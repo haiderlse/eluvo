@@ -68,7 +68,8 @@ textarea.jr-input{resize:vertical}
 .jr-progress::-moz-progress-bar{background:var(--app-gold)}
 .jr-guide{display:grid;grid-template-columns:40px 1fr;gap:10px;align-items:start}
 .jr-avatar{width:40px;height:40px;border-radius:50%;background:var(--app-tint);overflow:hidden}
-.jr-guide-art{display:block;width:100%;height:100%}
+.jr-avatar img{display:block;width:100%;height:100%;object-fit:cover}
+.jr-guide-full{display:flex;justify-content:center}.jr-guide-full img{display:block;width:auto;height:180px}
 .jr-bubbles{display:grid;gap:8px;min-width:0}
 .jr-bubble{margin:0;padding:12px 14px;border-radius:4px 16px 16px 16px;background:#fff;border:1px solid var(--app-line);font-size:17px;overflow-wrap:anywhere}
 .jr-body{display:grid;gap:12px}
@@ -589,7 +590,6 @@ a.jr-keeprow:hover{border-color:var(--app-plum)}
 .jr-c-dash{fill:none;stroke:var(--app-ink);stroke-width:2.25;stroke-dasharray:2 6}
 .jr-c-shade{fill:rgba(22,19,58,.14)}
 .jr-c-f-mist{fill:var(--app-tint)}.jr-c-f-blue{fill:var(--app-plum)}.jr-c-f-mark{fill:var(--app-gold)}.jr-c-f-paper{fill:#fff}.jr-c-f-ink{fill:var(--app-ink)}.jr-c-f-body{fill:var(--app-lilac)}
-.jr-c-f-roo{fill:var(--app-roo)}.jr-c-f-roolight{fill:var(--app-roo-light)}.jr-c-f-rooear{fill:var(--app-roo-ear)}
 
 /* "Talk it through live": the screen between a step and a call with Kim (journey/screens/kim.mjs). */
 .jr-kim{display:grid;gap:14px}

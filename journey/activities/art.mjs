@@ -9,6 +9,7 @@
 //   drawArt(doc, look) -> { node, update(look) }, or null for no drawing.
 import { el, fill, svg } from '../dom.mjs';
 import { character } from './characters.mjs';
+import { guideFull } from '../guide.mjs';
 
 function compass(doc) {
   const ticks = Array.from({ length: 8 }, (_, i) => svg(doc, 'line', { x1: 60, y1: 8, x2: 60, y2: i % 2 ? 14 : 18, transform: 'rotate(' + i * 45 + ' 60 60)' }));
@@ -72,7 +73,10 @@ function voice(doc) {
   return { node, update };
 }
 
-const ART = { compass, runway, cards, plane, ladder, voice };
+// Eluvo's guide, the owner's kangaroo, whole
+const guide = (doc) => ({ node: guideFull(doc), update() {} });
+
+const ART = { compass, runway, cards, plane, ladder, voice, guide };
 
 // Interview Ready: the answer as a flight. Why takes off, What cruises, Where comes in, the closing line lands (her
 // "Land the plane", trial line 1309). `at` is how far it has come, 0 to 4; journey.css places the plane for each.

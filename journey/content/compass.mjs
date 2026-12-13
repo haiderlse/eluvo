@@ -6,7 +6,7 @@
 import { WHERE, SITUATIONS, COMPASS, INVITE, ID, known, scoresOf, allRated, reading, strongest, weakest, average, tipFor } from '../compass.mjs';
 
 const FULL = COMPASS.map((c) => c.full);
-const GUIDE = { art: 'voice', who: 'roo' };   // Eluvo's guide, the kangaroo, as her spark greets them in her trial
+const GUIDE = { art: 'guide' };   // Eluvo's guide, the kangaroo, as her spark greets them in her trial
 const rated = (a) => allRated(scoresOf(a));
 const focusOf = (a) => { const i = FULL.indexOf(a.focus); return i >= 0 ? i : weakest(scoresOf(a)); };
 const lowest = (a) => COMPASS[weakest(scoresOf(a))];

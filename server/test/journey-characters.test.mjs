@@ -15,8 +15,8 @@ const read = (p) => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf
 const stepOf = (id) => stretches.steps.find((s) => s.id === id);
 const lookOf = (id, n, a) => { const l = stepOf(id).screens[n].look; return typeof l === 'function' ? l(a, { name: 'Sam', now: 0, areas: {} }) : l || null; };
 
-test('there is a character for each of the seven voices, for the Leader, and for the guide (a kangaroo), drawn from plain shapes', () => {
-  assert.deepEqual(Object.keys(CHARACTERS).sort(), [...VOICE_ORDER, 'ld', 'roo'].sort());
+test('there is a character for each of the seven voices, and for the Leader, drawn from plain shapes', () => {
+  assert.deepEqual(Object.keys(CHARACTERS).sort(), [...VOICE_ORDER, 'ld'].sort());
   const css = read('journey.css');
   for (const [who, nodes] of Object.entries(CHARACTERS)) {
     assert.ok(nodes.length >= 6, who);
