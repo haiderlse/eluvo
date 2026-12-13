@@ -136,7 +136,53 @@ The owner's idea: Eluvo is for young people on government support who need a job
 - Ask the department or a provider whether Eluvo activities can count towards obligations.
 - Hold 3 conversations with Transition to Work providers: is Eluvo help or a threat?
 
-**Open question for the owner:** is Eluvo the young person's tool (private, chosen by them, never seen by the system) or the system's tool (counts for obligations, providers see progress)? It cannot fully be both.
+**Open question for the owner:** is Eluvo the young person's tool (private, chosen by them, never seen by the system) or the system's tool (counts for obligations, providers see progress)? It cannot fully be both. *Kiran answered this on 13 December: see section 7.*
+
+## 7. Kiran's view (13 December 2026)
+
+What she said:
+
+> The kids I work with do have government support due to disability but we will be working with normal youth too who don't have that support. Initially we will target them through referrals etc. once we have enough sign ups we engage with unis for licenced work.
+>
+> In the initial version the providers don't get to see anything. So we will see it as private. Unless we sell the rights to unis or providers in which case they can.
+
+What it settles:
+
+- **Who it serves.** Both groups:
+  - Young people on government support because of disability. These are her current clients.
+  - Young people without support.
+  
+  Not only young people on payments.
+- **How they find it.** Referrals first, through her network and the services around her clients.
+- **Privacy in the first version.** It's the young person's tool. Providers see nothing.
+- **Later money.** Licences to universities, and to providers, once there are enough sign-ups. Rights to see data come only with a licence.
+
+What it raises (Claude's notes, for discussion):
+
+1. **A second business model.** Funders paying to keep it free and universities paying a licence can live together, but they point at different young people. Funders care about those out of work. Universities care about their own students and graduate employment, which they are measured on. Decide which comes first, or the product splits in two.
+2. **Changing privacy later is the biggest risk to trust.** A rule that keeps both promises:
+   - An institution sees only the young people who joined through it and agreed when they joined.
+   - It never sees anyone who joined privately.
+   - It never sees anything from before they agreed.
+   - It sees counts and progress, never their writing.
+   
+   Write this into the privacy notice now, so the licence later does not break a promise.
+3. **Disability needs to be designed for, not added later.** That means:
+   - Accessibility beyond what is built today (plain or Easy Read wording, screen readers, more time).
+   - Disability treated as sensitive health information under the Privacy Act.
+   - Links to disability employment services as both referrers and places to hand on to.
+   
+   Her clients are the pilot group, so this is M2 work.
+4. **Referrers will want to know it helped.** If providers see nothing, give referrers something that does not break privacy. For example, an anonymous count of how many people they referred started and finished, which the young person can choose to share.
+5. **"Enough sign-ups" needs a number.** Universities will ask for evidence, such as active users, completion and jobs. Set the target for the switch from referrals to licences (an M5 or M6 gate).
+6. **The market changes.** If universities are a buyer, the TAM should add university students, and the figures in section 4 should be redone for both groups.
+
+Questions for Kiran:
+
+- What do universities buy? Access for their students, a version under their name, an outcomes view, or all three?
+- What number of sign-ups means "enough"?
+- Which disability services would refer, and what would they need to see?
+- Is it agreed that an institution sees only those who joined through it and agreed?
 
 ## Sources
 
