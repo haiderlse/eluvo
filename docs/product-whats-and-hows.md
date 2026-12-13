@@ -257,10 +257,10 @@ The owner asked for an independent, user-first review of the whole app. It is ke
 |---|---|---|
 | 1 | Install: a web app that can be put on the home screen now, or the app stores now? | Owner |
 | 2 | The order inside the app: the job first, or knowing yourself first (Kiran's "awareness first")? | Owner and Kiran |
-| 3 | Where real job listings come from (a ready-made SEEK search, a listings feed, or both), and how alerts reach people | Owner |
-| 4 | Where the facts about job types come from (for example the government's career and job outlook information), and how job types are matched to a person | Owner, then Claude |
+| 3 | Where real job listings come from (a ready-made SEEK search, a listings feed, or both), and how alerts reach people | **Decided (owner, 13 December 2026):** a ready-made SEEK search, opened on SEEK. No feed yet, so no alerts inside Eluvo yet. |
+| 4 | Where the facts about job types come from (for example the government's career and job outlook information), and how job types are matched to a person | **Decided (owner, 13 December 2026):** government data (Jobs and Skills Australia, Your Career). Matching starts from Kiran's "Finding your direction". |
 | 5 | Which practical barriers Eluvo helps with itself and which it hands on | Owner and Kiran |
-| 6 | Which resume layouts, and how a resume is tailored to a job | Owner and Kiran |
+| 6 | Which resume layouts, and how a resume is tailored to a job | **Decided (owner, 13 December 2026):** three layouts (experience first, skills first, projects first), one copy kept for each job; each line of the ad shown with their own evidence, and every claim confirmed by them. Kiran to see it. |
 | 7 | What "through their career" covers, and for how long Eluvo stays with someone | Owner and Kiran |
 | 8 | Kim for everyone: when, and at what cost per young person | Owner |
 | 9 | The plain and Easy Read wording for disability: who writes it and who approves it | Kiran |
@@ -278,5 +278,7 @@ The owner asked for an independent, user-first review of the whole app. It is ke
 8. **Then the pilot** with Kiran's young people, against "How we know it helps".
 
 Each step starts with a design the owner approves (wireframes or a clickable prototype) before it is built.
+
+**The owner's go-ahead of 13 December 2026:** build what is left. Kiran's welcome and Career Compass are built straight from her trial, which stands as the approved design.
 
 Related: `docs/strategy-2026-12.md` (who it is for, the market, the decisions of December 2026) and `docs/eluvo-what-this-app-is.md`.
