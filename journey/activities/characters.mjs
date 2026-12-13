@@ -119,10 +119,35 @@ export const CHARACTERS = frozen({
     ["circle", {"class": "jr-c-f-ink", "cx": "88", "cy": "80", "r": "3.2"}],
     ["path", {"class": "jr-c-thin", "d": "M70 92q10 9 20 0"}],
   ],
+  // Eluvo's guide, a kangaroo (the owner's ask of 13 December 2026), drawn as the voices are
+  roo: [
+    ["circle", {"class": "jr-c-f-mist", "cx": "80", "cy": "80", "r": "74"}],
+    ["ellipse", {"class": "jr-c-shade", "cx": "80", "cy": "146", "rx": "50", "ry": "5"}],
+    ["path", {"class": "jr-c-b jr-c-f-roo", "d": "M98 126c18 4 34 2 46-8-2 12-20 22-48 20z"}],
+    ["path", {"class": "jr-c-b jr-c-f-roo", "d": "M50 146c0-5 6-8 16-8h14v8z"}],
+    ["path", {"class": "jr-c-b jr-c-f-roo", "d": "M80 146v-8h14c10 0 16 3 16 8z"}],
+    ["path", {"class": "jr-c-b jr-c-f-roo", "d": "M60 140c-8-26-4-52 20-56 24 4 28 30 20 56z"}],
+    ["path", {"class": "jr-c-f-roolight", "d": "M68 136c-4-16 0-32 12-34 12 2 16 18 12 34z"}],
+    ["path", {"class": "jr-c-thin", "d": "M68 120q12 9 24 0"}],
+    ["path", {"class": "jr-c-s", "d": "M64 102q-8 8 2 15"}],
+    ["path", {"class": "jr-c-s", "d": "M96 102q8 8-2 15"}],
+    ["path", {"class": "jr-c-b jr-c-f-roo", "d": "M66 46C58 28 59 13 65 8c7 6 10 22 8 38z"}],
+    ["path", {"class": "jr-c-f-rooear", "d": "M66.5 40c-4-11-4-21-1-25 3.5 4 5 13 4.5 25z"}],
+    ["path", {"class": "jr-c-b jr-c-f-roo", "d": "M94 46c8-18 7-33 1-38-7 6-10 22-8 38z"}],
+    ["path", {"class": "jr-c-f-rooear", "d": "M93.5 40c4-11 4-21 1-25-3.5 4-5 13-4.5 25z"}],
+    ["path", {"class": "jr-c-b jr-c-f-roo", "d": "M80 38c14 0 21 9 21 20 0 7-3 11-5 15-2 9-8 15-16 15s-14-6-16-15c-2-4-5-8-5-15 0-11 7-20 21-20z"}],
+    ["ellipse", {"class": "jr-c-f-roolight", "cx": "80", "cy": "77", "rx": "10", "ry": "9"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "71", "cy": "58", "r": "3.2"}],
+    ["circle", {"class": "jr-c-f-ink", "cx": "89", "cy": "58", "r": "3.2"}],
+    ["circle", {"class": "jr-c-f-paper", "cx": "72.1", "cy": "56.9", "r": "1"}],
+    ["circle", {"class": "jr-c-f-paper", "cx": "90.1", "cy": "56.9", "r": "1"}],
+    ["path", {"class": "jr-c-f-ink", "d": "M76 71.5q4-3 8 0-1 3.4-4 4.6-3-1.2-4-4.6z"}],
+    ["path", {"class": "jr-c-thin", "d": "M80 76.5v2.5M75 81.5q5 4 10 0"}],
+  ],
 });
 
-// null when there is no such character
-export function character(doc, who) {
+// null when there is no such character. viewBox: a part of the drawing (the guide's circle shows the kangaroo's head).
+export function character(doc, who, viewBox = '0 0 160 160', cls = 'jr-char') {
   if (typeof who !== 'string' || !Object.hasOwn(CHARACTERS, who)) return null;
-  return svg(doc, 'svg', { class: 'jr-char', viewBox: '0 0 160 160', 'aria-hidden': 'true', focusable: 'false' }, CHARACTERS[who].map(([tag, attrs]) => svg(doc, tag, attrs)));
+  return svg(doc, 'svg', { class: cls, viewBox, 'aria-hidden': 'true', focusable: 'false' }, CHARACTERS[who].map(([tag, attrs]) => svg(doc, tag, attrs)));
 }

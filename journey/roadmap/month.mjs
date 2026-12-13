@@ -11,6 +11,7 @@ import { metVoice } from '../content/stretches.mjs';
 import { field, pick, ticks } from './parts.mjs';
 import { addTab } from './hub.mjs';
 import { character } from '../activities/characters.mjs';
+import { guideAvatar } from '../guide.mjs';
 
 const card = (doc, ...kids) => el(doc, 'div', { class: 'jr-card' }, kids);
 // Their goals outside "Getting work": each gets a milestone for the month.
@@ -66,7 +67,7 @@ function drawMonth(doc, first, actions) {
   update(first);
   const save = el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: () => { actions.put([...base, 'set'], true); actions.say('Plan saved for ' + name + '.'); actions.go('tracker'); } } }, 'Save my plan');
   return { node: el(doc, 'div', { class: 'jr-stack' },
-    el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'), el(doc, 'div', { class: 'jr-bubbles' }, says)),
+    el(doc, 'div', { class: 'jr-guide' }, guideAvatar(doc), el(doc, 'div', { class: 'jr-bubbles' }, says)),
     time.node, numbers, goalsCard, voiceCard, helper.node, freq.node, el(doc, 'div', { class: 'jr-row' }, save)), update, stale: (next) => monthKey(next.now) !== key };
 }
 

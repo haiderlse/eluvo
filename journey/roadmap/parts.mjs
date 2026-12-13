@@ -6,6 +6,7 @@ import { drawOffer } from '../offer.mjs';
 import { el, fill } from '../dom.mjs';
 import { NOT_SURE, OTHER_HINT } from '../text.mjs';
 import { asList, atLimit, button, chipButton, hasIcons, toggled } from '../kinds-base.mjs';
+import { guideAvatar } from '../guide.mjs';
 
 let made = 0;
 const newId = (path) => 'jr-' + path.filter((p) => typeof p === 'string').join('-').replace(/[^a-zA-Z0-9-]/g, '') + '-' + (made += 1);
@@ -82,7 +83,7 @@ export function copyBox(doc, text, label, actions) {
 }
 
 // Her guide's line, as on a step.
-export const guide = (doc, line) => el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'),
+export const guide = (doc, line) => el(doc, 'div', { class: 'jr-guide' }, guideAvatar(doc),
   el(doc, 'div', { class: 'jr-bubbles' }, el(doc, 'p', { class: 'jr-bubble', text: line })));
 
 // A labelled checkbox.

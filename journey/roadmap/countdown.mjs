@@ -17,6 +17,7 @@ import { field, pick, ticks } from './parts.mjs';
 import { pages } from './pages.mjs';
 import { keyOf } from './job.mjs';
 import { addTab } from './hub.mjs';
+import { guideAvatar } from '../guide.mjs';
 
 const arr = (v) => (Array.isArray(v) ? v : []);
 const said = (v) => typeof v === 'string' && v.trim() !== '';
@@ -110,7 +111,7 @@ function drawCount(doc, first, actions) {
   ], { start: memo.countAt && memo.countFor === id ? memo.countAt : after(ivOf(first), first.now) ? 3 : 0, now: actions.now, onShow: (n) => { memo.countAt = n; memo.countFor = id; },
     end: el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: save } }, 'Save and update my tracker') });
   const node = stack(doc,
-    el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'), el(doc, 'div', { class: 'jr-bubbles' }, el(doc, 'p', { class: 'jr-bubble', text: 'You’ve got an interview! That’s a big step, and it means your application worked. Let’s get ready, one stage at a time.' }))),
+    el(doc, 'div', { class: 'jr-guide' }, guideAvatar(doc), el(doc, 'div', { class: 'jr-bubbles' }, el(doc, 'p', { class: 'jr-bubble', text: 'You’ve got an interview! That’s a big step, and it means your application worked. Let’s get ready, one stage at a time.' }))),
     pager.node,
     el(doc, 'div', { class: 'jr-row' }, first.built.iv ? el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: '#/iv' } }, 'Practise for this one') : null, button(doc, 'jr-link', 'Open my jobs', () => actions.go('tracker'))));
   return { node, update(next) { view = next; if (indexOf(next) !== i) return; sync(); }, heading: (v) => (indexOf(v) === i ? headingOf(jobOf(v)) : null),

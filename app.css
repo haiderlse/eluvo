@@ -7,6 +7,8 @@
   --app-line:#E7E3DA; --app-tint:#ECE9F5; --app-lilac:#B9AEE6; --app-fern:#2F7D5B; --app-red:#C0392B;
   /* Kiran's Career Compass: her six area colours, and her three bands (text colour on its own background) */
   --app-cc0:#E9A23B; --app-cc1:#4FA97F; --app-cc2:#E2685F; --app-cc3:#4F8FD9; --app-cc4:#D76FA6; --app-cc5:#8A6FD6;
+  /* Eluvo's guide, a kangaroo (journey/guide.mjs) */
+  --app-roo:#B9733A; --app-roo-light:#F0CFA4; --app-roo-ear:#E9A48C;
   --app-band-low:#8A2A1C; --app-band-low-bg:#FBE3DF; --app-band-mid:#7A5400; --app-band-mid-bg:#FFF1CF; --app-band-high:#1F6B3A; --app-band-high-bg:#DDF1E4;
   --app-display:"Outfit","Segoe UI",Helvetica,Arial,sans-serif; --app-text:"Figtree","Segoe UI",Helvetica,Arial,sans-serif;
   --app-w:430px; --app-bar:56px; --app-tabs:60px;

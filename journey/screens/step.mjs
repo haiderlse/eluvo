@@ -7,6 +7,7 @@
 // A block is known by its id, or by its kind, key and at (journey/screens/sync.mjs keeps them in line with the view).
 import { el, fill } from '../dom.mjs';
 import { blockSyncer, ignoreFirstMoment, SETTLE_MS } from './sync.mjs';
+import { guideAvatar } from '../guide.mjs';
 
 export function drawStep(doc, first, actions, hooks = {}) {
   const now = hooks.now || Date.now;
@@ -63,7 +64,7 @@ export function drawStep(doc, first, actions, hooks = {}) {
   blocks(true);
   const node = el(doc, 'div', { class: 'jr-step' },
     el(doc, 'div', { class: 'jr-head' }, el(doc, 'div', { class: 'jr-headrow' }, eyebrow, time), bar, title),
-    el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'), bubbles),
+    el(doc, 'div', { class: 'jr-guide' }, guideAvatar(doc), bubbles),
     whySlot,
     body,
     el(doc, 'div', { class: 'jr-foot' }, back,

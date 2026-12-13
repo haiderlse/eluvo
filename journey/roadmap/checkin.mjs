@@ -12,6 +12,7 @@ import { topValues } from '../content/values.mjs';
 import { pick, ticks } from './parts.mjs';
 import { pages } from './pages.mjs';
 import { addTab } from './hub.mjs';
+import { guideAvatar } from '../guide.mjs';
 
 const small = (doc, text) => el(doc, 'p', { class: 'jr-small', text });
 // A face for each of her three answers: the mouth is all that changes. Its colours are in journey.css.
@@ -71,7 +72,7 @@ function drawCheckin(doc, first, actions) {
       el(doc, 'div', { class: 'jr-field' }, el(doc, 'label', { attrs: { for: 'jr-checkinnote' }, text: 'What happened? (optional)' }), note)) },
   ], { now: actions.now, end: el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: save } }, 'Save check-in') });
   return { node: el(doc, 'div', { class: 'jr-stack' },
-    el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'), el(doc, 'div', { class: 'jr-bubbles' }, says)), pager.node),
+    el(doc, 'div', { class: 'jr-guide' }, guideAvatar(doc), el(doc, 'div', { class: 'jr-bubbles' }, says)), pager.node),
   update(next) { view = next; redraw(); } };
 }
 

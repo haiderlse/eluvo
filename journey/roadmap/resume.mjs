@@ -11,6 +11,7 @@ import { field, pick, ticks, toggle, rowsPart, guidePart } from './parts.mjs';
 import { pages } from './pages.mjs';
 import { drawPaper } from './paper.mjs';
 import { addSection } from './kit.mjs';
+import { guideAvatar } from '../guide.mjs';
 
 const READY = 'Your resume is ready. Update it any time you get a new shift, course or skill.';
 const NOT_YET = 'Most of your resume is already written from what you’ve told me. Check every line is true and sounds like you. I never add experience you don’t have.';
@@ -101,7 +102,7 @@ function drawResume(doc, first, outer) {
     act('app-btn app-btn-line', 'Mark as ready', () => { ready(); actions.say('Marked as ready.'); })),
   small(doc, 'A4, one column, no tables: easy for online application systems to read.'));
   const desk = el(doc, 'div', { class: 'jr-rm-paper' }, preview.node);
-  const guide = el(doc, 'div', { class: 'jr-guide' }, el(doc, 'div', { class: 'jr-avatar', attrs: { 'aria-hidden': 'true' } }, 'E'), el(doc, 'div', { class: 'jr-bubbles' }, says));
+  const guide = el(doc, 'div', { class: 'jr-guide' }, guideAvatar(doc), el(doc, 'div', { class: 'jr-bubbles' }, says));
   // the page as far as the section on screen, that section marked; on the last screen, the whole page
   function show() {
     const at = pager ? pager.at() : 0;

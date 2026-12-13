@@ -6,6 +6,7 @@
 import { WHERE, SITUATIONS, COMPASS, INVITE, ID, known, scoresOf, allRated, reading, strongest, weakest, average, tipFor } from '../compass.mjs';
 
 const FULL = COMPASS.map((c) => c.full);
+const GUIDE = { art: 'voice', who: 'roo' };   // Eluvo's guide, the kangaroo, as her spark greets them in her trial
 const rated = (a) => allRated(scoresOf(a));
 const focusOf = (a) => { const i = FULL.indexOf(a.focus); return i >= 0 ? i : weakest(scoresOf(a)); };
 const lowest = (a) => COMPASS[weakest(scoresOf(a))];
@@ -13,7 +14,7 @@ const lowest = (a) => COMPASS[weakest(scoresOf(a))];
 const steps = [
   { id: 'cc.where', title: 'Curiosity first', time: 'about 1 minute',
     say: (a, ctx) => ['Hey ' + ctx.name + '. Before anything else, I’m curious about you.', 'Where are you at right now?', 'And what’s your situation at the moment? (optional)', 'Anything else you’d like me to know? (optional)'],
-    screens: [{ activity: 'one', say: [0, 1], done: (a) => known(WHERE, a.where) }, { activity: 'one', say: [2] }, { activity: 'one', say: [3] }],
+    screens: [{ activity: 'one', say: [0, 1], done: (a) => known(WHERE, a.where), look: GUIDE }, { activity: 'one', say: [2] }, { activity: 'one', say: [3] }],
     blocks: [
       { kind: 'choice', key: 'where', screen: 0, options: WHERE.map((w) => w[0]) },
       { kind: 'info', screen: 0, live: true, when: (a) => known(WHERE, a.where), text: (a) => WHERE.find((w) => w[0] === a.where)[1] },
@@ -57,7 +58,7 @@ const steps = [
   { id: 'cc.invite', title: 'An invitation', time: 'about 1 minute',
     say: (a, ctx) => ['So here’s my question, ' + ctx.name + '.', 'Would you be up for a self-exploration journey with me? We’ll figure out what matters to you, what you’re good at and what holds you back, then find a direction for your career that actually fits.',
       rated(a) ? 'Your compass says ' + lowest(a).full + ' (' + lowest(a).sub.toLowerCase() + ') is your biggest opportunity. It’s on your map, and we’ll give it extra attention.' : 'Small steps, at your pace.', 'You can stop any time.'],
-    screens: [{ activity: 'one', say: [0, 1, 2, 3], done: (a) => a.journey === INVITE[0] || a.journey === INVITE[2] }],
+    screens: [{ activity: 'one', say: [0, 1, 2, 3], look: GUIDE, done: (a) => a.journey === INVITE[0] || a.journey === INVITE[2] }],
     blocks: [
       { kind: 'choice', key: 'journey', options: INVITE },
       { kind: 'cards', when: (a) => a.journey === INVITE[1], heading: 'What the journey looks like', items: [
