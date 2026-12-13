@@ -40,7 +40,9 @@ Each stage below lists what, how, built and still to build. The stages to pin do
   - Age rules, including a parent or guardian's agreement for 17 and under.
   - Accounts and sync across phones.
   - Crisis lines.
-- **Still to build:** Eluvo is a web app opened from a link. It cannot be installed from an app store yet.
+- **Still to build:**
+  - Eluvo is a web app opened from a link. It cannot be installed from an app store yet.
+  - Kiran's welcome, with her Career Compass in place of our front door. This is the owner's decision of 13 December 2026; see "Kiran's latest trial" below.
 
 ### 2. Get to know themselves
 
@@ -175,6 +177,67 @@ Each stage below lists what, how, built and still to build. The stages to pin do
 - They come back on their own.
 - Some get a job, and tell us. Later, a job that is checked and lasts counts most.
 
+## Kiran's latest trial: what is built and what is not
+
+Checked on 13 December 2026 against her live trial (version 1796893591-526c). Eluvo was built from an older copy (version 1794966428-ef0b). Everything in that older copy is built. Most of the gaps are what she has added since.
+
+### Hers, and built in Eluvo
+
+| Area | Her questions | In Eluvo |
+|---|---|---|
+| Getting started | Name, age group, under-18s turned away | Yes |
+| Purpose | Do you know your why, reasons and the one that matters most, energy and drains, who you'd help, what people come to you for, "what I'm noticing", the sentence, try it in real life | Yes, nine steps (one changed, see below) |
+| Values | Do you know them, proud, bugged and must-have moments, all values in groups, shortlist, compare two at a time, top three, make them yours, review | Yes, as in her older copy |
+| Goals | Areas, picture it, the goal, in your hands, why it matters, which voice, if-then plan, first step, how sure, another goal | Yes |
+| Strengths and skills | What you've done, skills, how confident, energy, tickets, six moments, your C's, what others see, examples of your skills (SER) | Yes, her ten original steps |
+| Stretches | Permission to start, seven-moment quiz, loudest voice, a name, when it shows up, its job, its fear, your kind reply, scenes, how loud now | Yes |
+| Interview Ready | Types of interview, what they're really asking, tell me about yourself, why this job, SER and STAR, tricky questions, your questions, practice room, countdown for a booked interview | Yes |
+| Confidence Builder | Nine steps, ladder, proof file, encouragement, monthly check | Yes |
+| Roadmap | What you're aiming for, resume, LinkedIn, cover-letter starter, month plan, tracker (fit check, tailoring, follow-up, "not this time"), check-in, monthly review | Yes |
+| Ask for support | Helplines, asking a person to follow up | Yes |
+
+### Hers, and not in Eluvo
+
+- **The welcome.**
+  - "Curiosity first": "Where are you at right now?" (five answers, each with a reply), your situation, and anything else.
+  - **Career Compass:** the six areas rated from 1 to 10, a chart, a reading of the scores, one tip per area and "the one thing I want to focus on next". The scores then show on the map and at the start of each area.
+  - An invitation to the journey: "Yes, let's go", "Tell me more first" or "Not right now".
+- **Eluvo as a character.** A spark that grows brighter with each finished foundation, with five faces. Its story in six parts, one per foundation and the last when a job is accepted. Its coaching voice for the AI guide.
+- **Purpose.**
+  - Her latest copy ends with "How does it feel?" (Feels like me, Close, A bit big, Not sure yet). Ours has "What spoke up" at that point, which her older copy had and she has since replaced.
+  - Two optional questions: what you plan your week around, and which job you'd try for a day.
+- **Values** (her "draft 11").
+  - "A time you felt most like you", in place of "felt proud".
+  - "People you look up to", and "Looking back one day" (what you'd regret).
+  - A values statement, with what it means for work and a question to ask at an interview.
+  - A deeper review: would someone see it in your week, where it comes from, when a voice may have picked it, and values you're growing toward.
+- **Strengths and skills.**
+  - A longer skills list: seven more groups, over 90 skills, with suggestions based on what you've done.
+  - "More words for your strengths", grouped under the eight C's.
+  - The eight employability skills, each rated Needs support, Able or Skilled.
+  - **"What helps you do your best work"**: place, people or tasks, team or alone, structure, onsite, pace, hours, learning, supervisor, travel and comfort. The answers become "work needs" lines in the young person's own words.
+- **Stretches.** "The real you, and your masks" (optional).
+- **Choosing a direction** (for "I'm not sure" in the Roadmap). Holland's six interest types; 30 interest themes, each with jobs and the places you'd do them; a fit check against your work needs; mixing two themes; a dream job with three paths (go for it, be close to it, make it yours); ten ways to try a job out, and a look back after trying; "Your match". We have only a one-line note there.
+- **Roadmap.** A plan for a video introduction (ten panels), and adding a work-needs line to the resume.
+- **Starting work**, a ninth area that opens when a job is accepted. Before day one; the first month (day-one goals, a two-minute end-of-day note, four weekly plans); checklists for learning tasks; check-ins on a schedule; when it's hard (voices at work, problems and help, thinking of leaving); a six-month review and what to grow into.
+- **Profiles.** A one-page profile (eight sections), and a work profile for employers (seven sections) that warns when a line uses a health or "can't" word. The young person chooses who sees each.
+- **Trial tools.** A feedback box after each area, trial mode, and example answers for Sam.
+
+### In Eluvo, not in hers
+
+"How you tend to be" (twenty statements on traits, from the profile), the session player and its short videos, the today screen, Kim's two-minute check of what's in the way, and the live site with accounts and calls.
+
+### What this means
+
+- Four of her additions fill gaps named above:
+  - **Choosing a direction** is stage 4.
+  - **Starting work** is stage 8.
+  - **"What helps you do your best work"** is central for young people with disability.
+  - **The work profile** is the piece for providers and employers. It has to keep the promise that providers see nothing inside Eluvo: it leaves only when the young person sends it.
+- **Decided (owner, 13 December 2026):** her Career Compass replaces our front door as the way in. Still open: whether Kim's two-minute check stays as one step inside it.
+- **Still open for the owner and Kiran:** in Purpose, "How does it feel?" (her latest) or "What spoke up" (ours, from her older copy).
+- Her new wording is hers, so it can be taken as written. Anything we change in it goes through `journey/wording-changes.json` as before.
+
 ## To pin down
 
 | # | Question | Who decides |
@@ -193,12 +256,13 @@ Each stage below lists what, how, built and still to build. The stages to pin do
 ## Proposed order of build
 
 1. **Make what exists work for Kiran's young people.** Plain wording, screen readers, no time pressure. (Decision 9.)
-2. **Choose the right type of job** (stage 4). This is the biggest gap between knowing yourself and applying. (Decision 4.)
-3. **Find jobs and apply** (stage 6), with a resume tailored to a saved job (stage 5). (Decisions 3 and 6.)
-4. **"Did you hear back?" and Kim knowing the job** (stage 7).
-5. **Practical barriers** (stage 3). (Decision 5.)
-6. **Through their career** (stage 8). (Decision 7.)
-7. **Then the pilot** with Kiran's young people, against "How we know it helps".
+2. **Kiran's welcome and Career Compass** as the way in, in place of our front door (the owner's decision of 13 December 2026).
+3. **Choose the right type of job** (stage 4), starting from her "Finding your direction". This is the biggest gap between knowing yourself and applying. (Decision 4.)
+4. **Find jobs and apply** (stage 6), with a resume tailored to a saved job (stage 5). (Decisions 3 and 6.)
+5. **"Did you hear back?" and Kim knowing the job** (stage 7).
+6. **Practical barriers** (stage 3). (Decision 5.)
+7. **Through their career** (stage 8), starting from her "Starting work". (Decision 7.)
+8. **Then the pilot** with Kiran's young people, against "How we know it helps".
 
 Each step starts with a design the owner approves (wireframes or a clickable prototype) before it is built.
 
