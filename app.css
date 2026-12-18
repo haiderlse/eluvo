@@ -96,10 +96,11 @@ body.app[data-look="c"]{
   --app-display:"Bricolage Grotesque","Segoe UI",Helvetica,Arial,sans-serif; --app-text:"Bricolage Grotesque","Segoe UI",Helvetica,Arial,sans-serif;
 }
 body.app[data-look="c"] .app-top{background:#fff;color:var(--app-ink);border-bottom:1px solid var(--app-line)}
-body.app[data-look="c"] .app-logo{color:var(--app-plum);letter-spacing:-.03em}
+/* The logo keeps the logo files' plum and ink under Look C (the owner, 18 December 2026: "Yes, plum"). */
+body.app[data-look="c"] .app-logo{color:#1F1A3A;letter-spacing:-.03em}
 body.app[data-look="c"] .app-logo rect:nth-of-type(1){fill:var(--app-gold)}
-body.app[data-look="c"] .app-logo rect:nth-of-type(2){fill:var(--app-plum)}
-body.app[data-look="c"] .app-logo rect:nth-of-type(3){fill:var(--app-ink)}
+body.app[data-look="c"] .app-logo rect:nth-of-type(2){fill:#3B2E6B}
+body.app[data-look="c"] .app-logo rect:nth-of-type(3){fill:#1F1A3A}
 body.app[data-look="c"] .app-title,body.app[data-look="c"] .app-act{color:var(--app-ink)}
 body.app[data-look="c"] .app-top :focus-visible{outline-color:var(--app-plum)}
 body.app[data-look="c"] .app-tab[aria-current]::before,body.app[data-look="c"][data-page="home"] .app-tab[data-tab="home"]::before{background:var(--app-plum)}

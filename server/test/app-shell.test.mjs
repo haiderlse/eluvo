@@ -667,3 +667,21 @@ test('the map page allows only this site’s own scripts, styles, fonts and requ
   assert.deepEqual(policy['media-src'], ["'self'", 'blob:']);
   assert.ok(!/unsafe-inline|unsafe-eval/.test(meta[1]), 'nothing inline, nothing evaluated');
 });
+
+// The owner, 18 December 2026 ("Yes, plum"): under Look C the logo in the top bar keeps the logo files' plum and ink,
+// not Look C's blue; the gold bar stays as Look C has it. The rest of Look C's colours are unchanged.
+test('Look C draws the top bar’s logo in the logo files’ plum and ink', () => {
+  const css = read('app.css');
+  const rule = (sel) => {
+    const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\{([^}]*)\\}').exec(css);
+    assert.ok(m, 'app.css has ' + sel);
+    return m[1];
+  };
+  const files = read('logo/eluvo-logo.svg');
+  assert.ok(files.includes('fill="#3B2E6B"') && files.includes('fill="#1F1A3A"'), 'the logo files are plum and ink');
+  assert.match(rule('body.app[data-look="c"] .app-logo'), /color:#1F1A3A/);
+  assert.match(rule('body.app[data-look="c"] .app-logo rect:nth-of-type(1)'), /fill:var\(--app-gold\)/);
+  assert.match(rule('body.app[data-look="c"] .app-logo rect:nth-of-type(2)'), /fill:#3B2E6B/);
+  assert.match(rule('body.app[data-look="c"] .app-logo rect:nth-of-type(3)'), /fill:#1F1A3A/);
+  assert.equal(lookC()['--app-plum'], '#2B3BFF', 'the rest of Look C keeps its blue');
+});
