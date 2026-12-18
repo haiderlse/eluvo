@@ -85,7 +85,8 @@ map. The call itself is handled as the notice says for any call with Kim.
 
 Your account, and the map saved to it, are kept on Eluvo's computer, which is in Pakistan. The site
 reaches you through Cloudflare (United States, with data centres in many countries). If you use the AI help, what that
-task needs is handled by Anthropic in the United States.
+task needs is handled by Anthropic in the United States. The details given in the coach waitlist or pilot form are
+posted to Discord in the United States, as the first draft says.
 
 ---
 

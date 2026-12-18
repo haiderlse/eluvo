@@ -20,6 +20,7 @@ import { checkHearing, createHearingWatch } from "./live/hearing.mjs";
 import { makeThumbs } from "./live/portraits.mjs";
 import { stats } from "./live/stats.mjs";
 import { normalizeEmail } from "./auth/password.mjs";
+import { originOk } from "./auth/http.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.resolve(here, "..");
@@ -125,7 +126,7 @@ async function readJson(req, limit = 200_000) {
 
 // ---------- limits: per visitor and for the whole day ----------
 const WINDOW_MS = 5 * 60 * 1000;
-const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20 }; // with accounts on, the account routes add their own kinds (accounts-wiring.mjs)
+const PER_WINDOW = { chat: 40, tts: 40, stt: 25, unlock: 10, live: 20, signup: 5 }; // with accounts on, the account routes add their own kinds (accounts-wiring.mjs)
 const hits = new Map();
 let day = "";
 let dayCount = 0;
@@ -223,6 +224,16 @@ function chatFor(req) {
 function guideFor(req) {
   const user = accounts?.userOf(req);
   return Boolean(user) && accounts.mayTalk(user) === null;
+}
+// Sign-ups are opened when the first one arrives, so a server that never gets one never loads node:sqlite.
+let signupStore = null;
+async function signups() {
+  if (!signupStore) {
+    const { createSignups } = await import("./signups.mjs");
+    const token = env.DISCORD_BOT_TOKEN || "", channelId = env.DISCORD_SIGNUPS_CHANNEL_ID || "";
+    signupStore = createSignups({ dataDir: DATA_DIR, discord: token && channelId ? { token, channelId } : null });
+  }
+  return signupStore;
 }
 // "o***@example.com": enough to recognise in the start-up line, without printing the address.
 const maskEmail = (email) => email.replace(/^(.)[^@]*/, "$1***");
@@ -554,6 +565,21 @@ const server = http.createServer(async (req, res) => {
     // The account routes (sign-up, sign-in, /api/me, the legal texts, profiles, stories, files, the owner's page) answer for themselves.
     if (accounts && (await accounts.route(req, res, pathname, searchParams))) return;
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" });
+    // The coach waitlist and the pilot request (signups.mjs): open to anyone, from this site's own pages only. The
+    // trap field is one people never see; a sign-up that fills it is thanked and not kept.
+    if (pathname === "/api/signup") {
+      if (!originOk(req, ORIGINS)) throw new HttpError(403, "bad_origin", "That request did not come from this site.");
+      limit(req, "signup");
+      const body = await readJson(req, 4000);
+      if (body && typeof body === "object" && body.website) return send(res, 201, { ok: true });
+      try {
+        await (await signups()).add(body);
+      } catch (err) {
+        if (typeof err?.code === "string" && err.code.startsWith("bad_")) throw new HttpError(400, err.code, err.message);
+        throw err;
+      }
+      return send(res, 201, { ok: true });
+    }
     if (pathname === "/api/unlock") {
       const body = await readJson(req, 2000);
       const result = checkCode(req, body.code);

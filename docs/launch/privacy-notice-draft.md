@@ -32,6 +32,10 @@ you save goes to your phone's downloads. Eluvo never keeps calls, camera picture
   countries). Cloudflare carries every page between that computer and your phone. Like any such service, it records
   the address of each device that visits, for security. On some visits your browser also sends Cloudflare a technical
   report: which of the site's files a page used, or that a page failed to load. See Cloudflare's Privacy Policy.
+- *If you join the coach waitlist or ask for a pilot* (these forms go in only when the forms are shown): your name,
+  email and what you told us in the form are kept on Eluvo's computer. A notice with the same details is posted to a
+  private channel on Discord (Discord Inc., in the United States), so that the people who run Eluvo see it and can
+  reply. We use them only to reply to you about the waitlist or the pilot, and we delete them when you ask.
 - When you book a session with Kim Ali, the booking page is run by Cal.com (Cal.com, Inc., in the United States).
   What you enter there goes to Cal.com and to Kim Ali under Cal.com's terms.
 - *If you were given an access code to call Kim:* Kim in a call is a computer program. She is not Kim Ali, the coach
@@ -41,7 +45,8 @@ you save goes to your phone's downloads. Eluvo never keeps calls, camera picture
   or the words of a call. Anthropic handles what it receives under its own privacy policy.
 
 **Overseas.** Eluvo's computer is in Pakistan, so the site and its pages are handled there. Because of the services
-above, information about your visit can also be handled in the United States. In a call, what you say and show is
+above, information about your visit can also be handled in the United States, and the details you give in the coach
+waitlist or pilot form are posted to Discord in the United States. In a call, what you say and show is
 handled on Eluvo's computer in Pakistan and by Anthropic in the United States.
 
 **Seeing, changing or clearing what you told us.** Your map's answers are on your phone, so you can see, change or clear
@@ -126,8 +131,12 @@ suggests a careers adviser at school and Kids Helpline (1800 55 1800).
 - **The accounts' notice (`server/profile/privacy-v2.txt`)** is shown only when accounts are switched on. It is headed
   "Draft. Needs legal review before any pilot." and still says "C-Quest privacy notice", an older name. Update it before
   accounts go public. Its terms (`terms-v2.txt`) need the same review.
-- **The coach and provider forms** collect names and emails once they are connected. Add them here, with where the
-  details go, when you choose where they send.
+- **The coach and pilot forms (connected 18 December 2026, still hidden):** each sign-up is kept on Eluvo's computer
+  (`signups.sqlite` in the server's data folder, readable only by the account that runs the server) and a notice with
+  the same details is posted to the #eluvo-signups channel by the Clarus bot (`server/signups.mjs`). Before the forms
+  are shown: make that channel private to the people who run Eluvo (the notice says "private"), and ask the adviser
+  whether Discord's terms and APP 8 need more than the sentence in "Overseas". The forms ask only for a name, an email
+  and the form's own choices; nothing from the map is sent.
 
 **Sources:**
 - [Cloudflare: privacy policy](https://www.cloudflare.com/privacypolicy/)

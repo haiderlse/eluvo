@@ -113,6 +113,7 @@
   .sent{background:var(--fern-tint);color:#1E5A40;border-radius:10px;padding:12px 14px;font-size:14.5px;font-weight:600}
   footer{padding:28px 0;font-size:13.5px;color:var(--slate)} footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center} footer .sp{flex:1}
   [hidden]{display:none!important}
+  .trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
   @media all{   /* was max-width:980px: the app column is always narrow */
     .hero .wrap,.cta .wrap{grid-template-columns:1fr} .g3,.g4{grid-template-columns:1fr 1fr} .stats{grid-template-columns:1fr 1fr} .stat:nth-child(2){border-right:0} .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
     .hdr nav{display:none} .hdr .wrap>.btn{margin-left:auto}
@@ -250,12 +251,13 @@
     <p class="lede">We reply with a short call to work out whether a pilot makes sense for you.</p>
     <ul><li>No cost to participants.</li><li>Nothing to set up: it runs in the browser, and installs as an app if you want. No IT project.</li><li>Pilot terms agreed with you before anyone is invited.</li></ul>
   </div>
-  <form id="pform">
+  <form id="pform" data-kind="pilot">
     <div class="row"><label>Your name<input type="text" name="name" autocomplete="name" required></label><label>Organisation<input type="text" name="org" autocomplete="organization" required></label></div>
     <label>Work email<input type="email" name="email" autocomplete="email" required></label>
     <label>Who would use it<select name="type"><option>Employment services participants</option><option>University or TAFE students</option><option>School leavers</option><option>Something else</option></select></label>
     <button class="btn btn-gold" type="submit">Request a pilot</button>
-    <div class="sent" id="sent" hidden>Thanks. This form is not connected in the mockup, so nothing was sent.</div>
+    <label class="trap" aria-hidden="true">Leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+    <div class="sent" id="sent" role="status" hidden></div>
   </form>
 </div></section>
 
@@ -270,8 +272,6 @@
 </nav>
 <!-- /shell:tabs -->
 
-<script>
-document.getElementById('pform').addEventListener('submit',function(e){e.preventDefault();document.getElementById('sent').hidden=false});
-</script>
+<script src="signup.js"></script>
 </body>
 </html>
