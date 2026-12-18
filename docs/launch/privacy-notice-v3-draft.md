@@ -4,8 +4,9 @@
 `privacy-notice-draft.md` (the notice for the site as it is today); it does not replace it. Each section below goes
 into the notice only when its switch is turned on, and not before.
 
-**Still needed from the owner, as for the first draft:** who runs Eluvo (and an ABN if there is one), a contact email,
-and the country the computer is in. They appear below in [square brackets].
+**The owner's answers, 18 December 2026, as in the first draft:** Eluvo is run jointly by Ali Haider and Kiran, the
+computer is in Pakistan for now, the contact email is privacy@eluvo.au (not set up yet), and there is no ABN. See the
+first draft's notes for what to change if the computer moves to Australia.
 
 ---
 
@@ -35,7 +36,7 @@ only. When you next sign in, your account's copy comes back. To remove them for 
 you delete your account, your map is deleted from Eluvo's computer with it, at once. Copies on your own phones stay
 until you clear them there.
 
-**Who can see it.** [The person who runs Eluvo] can see what is saved to accounts in order to run the service and to
+**Who can see it.** Ali Haider and Kiran, who run Eluvo, can see what is saved to accounts in order to run the service and to
 answer a request from you. Each look at a person's information is recorded. It is not sold or shared, and it is not
 used for advertising.
 
@@ -82,7 +83,7 @@ map. The call itself is handled as the notice says for any call with Kim.
 
 ### Overseas (replaces the paragraph in the first draft once any of the above is on)
 
-Your account, and the map saved to it, are kept on Eluvo's computer in [the country the computer is in]. The site
+Your account, and the map saved to it, are kept on Eluvo's computer, which is in Pakistan. The site
 reaches you through Cloudflare (United States, with data centres in many countries). If you use the AI help, what that
 task needs is handled by Anthropic in the United States.
 
@@ -107,7 +108,8 @@ task needs is handled by Anthropic in the United States.
    the Privacy Act, and whether the consent asked at sign-up and before Stretches is enough for holding it.
 3. **Who can see it.** The account system gives the owner's account a page that can read people's records, and logs
    each look. The words above say so plainly. If more than one person will have that access, the notice must name the
-   roles.
+   roles. Filled in on 18 December 2026 as "Ali Haider and Kiran, who run Eluvo". Today only the owner's account has
+   the page that reads people's records: if Kiran will not have it, name only Ali Haider.
 4. **Under 18.** Decided by the owner on 4 December 2026: one rule for the whole site, the account system's. Someone
    17 or under may use Eluvo when a parent or guardian gives their name and agrees at sign-up; without that they are
    not let in. The notice's "18 to 25" must change to say so, and the adviser should read the parent and guardian
