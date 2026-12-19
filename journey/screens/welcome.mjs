@@ -29,6 +29,7 @@ function notYet(doc, actions) {
 }
 
 //   opts.guardianWay: there are accounts and they are signed out, so 17 and under is shown the way in
+//   opts.kimCalls: false while calls with Kim are paused (KIM_CALLS in tools/build-site.mjs): no "Talk to Kim"
 export function drawWelcome(doc, journey, actions, opts = {}) {
   if (tooYoung(journey)) return opts.guardianWay ? withGuardian(doc, actions) : notYet(doc, actions);
   let age = '';
@@ -58,6 +59,6 @@ export function drawWelcome(doc, journey, actions, opts = {}) {
       problem,
       el(doc, 'div', { class: 'jr-row' },
         el(doc, 'button', { class: 'app-btn app-btn-plum', attrs: { type: 'button' }, on: { click: start } }, 'Let’s start'),
-        el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: 'quest.html' } }, 'Talk to Kim'))),
+        opts.kimCalls === false ? null : el(doc, 'a', { class: 'app-btn app-btn-line', attrs: { href: 'quest.html' } }, 'Talk to Kim'))),
     el(doc, 'p', { class: 'jr-small', text: 'Your answers stay on this phone until you sign in.' }));
 }

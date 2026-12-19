@@ -6,7 +6,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var HOME = '/quest.html';
+  // After signing in: the call page, or the map while calls with Kim are paused (<html data-kim-calls="off", written by
+  // tools/build-site.mjs from KIM_CALLS).
+  var PAUSED = typeof document !== 'undefined' && document.documentElement && document.documentElement.getAttribute('data-kim-calls') === 'off';
+  var HOME = PAUSED ? '/index.html' : '/quest.html';
   var MIN_PASSWORD = 10;
   var MAX_PASSWORD = 200;
   var MAX_GUARDIAN_NAME = 60;

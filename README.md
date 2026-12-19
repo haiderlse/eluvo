@@ -2,7 +2,9 @@
 
 Grow forward.
 
-Eluvo is an app for your working life: "Elevating lives". You call Kim, an AI professional, on a video call (speak or type), or talk to a human professional. Every page is a phone-width app screen, and the site installs as an app that opens on Kim's screen. Live at https://eluvo.theclarus.org/.
+Eluvo is an app for your working life: "Elevating lives". You work through your map, or talk to a human professional. Every page is a phone-width app screen, and the site installs as an app that opens on the map. Live at https://eluvo.theclarus.org/.
+
+**Calls with Kim, the AI professional, are paused for now** (the owner, December 2026). The site shows no way to call her, and `quest.html` says the calls are paused, with a way back. The call's code, the server's `/api/live` and her avatar are all still here: see [Pausing and bringing back calls with Kim](#pausing-and-bringing-back-calls-with-kim).
 
 Kim is an AI modelled on Kim's coaching approach. She is not Kim herself, and the pages say so.
 
@@ -29,7 +31,7 @@ Only this computer can reach a site started this way.
 
 ## Calling Kim (Live)
 
-Kim only talks on a video call: a photoreal, hands-free call where you speak or type, she answers in a moving face, and she can see you through your camera. There is no text-only chat. When video cannot run (Live is off, the avatar is still starting, or the camera and microphone were refused) the call page says what is wrong and how to fix it, with a way to try again.
+Paused for now: see the next section to switch the calls back on. Kim only talks on a video call: a photoreal, hands-free call where you speak or type, she answers in a moving face, and she can see you through your camera. There is no text-only chat. When video cannot run (Live is off, the avatar is still starting, or the camera and microphone were refused) the call page says what is wrong and how to fix it, with a way to try again.
 
 The call runs on your own computer's graphics card. It needs an NVIDIA graphics card with about 6 GB of free video memory, Docker with the NVIDIA runtime, about 35 GB of disk space, and Chrome. After the one-time setup, start it with:
 
@@ -38,6 +40,17 @@ node tools/start.mjs --live
 ```
 
 The setup, settings, privacy rules, how to show it to someone else, and what has been tested are in `server/README.md` (parts of it still describe the earlier site, with its typed chat and cartoon stage).
+
+## Pausing and bringing back calls with Kim
+
+One switch: `KIM_CALLS` at the top of `tools/build-site.mjs` (now `false`). Set it, then run `node tools/build-site.mjs`. While it is `false` the build:
+
+- writes `quest.html` as a short "Calls with Kim are paused for now" page with links to the map and to a person, loading none of the Live scripts (so nothing opens `/api/live`);
+- writes `hidden` on everything marked `data-kim-call`: the Kim tab (in `tools/shell.html`) and the "Talk to Kim" links on the map's no-script page, People, Providers and About;
+- puts `data-kim-calls="off"` on every page's `<html>`, which the map reads (no "Talk to Kim" on the welcome, no Kim card on Ask for support, no "Talk it through with Kim" on a step) and the sign-in pages read (afterwards they go to the map, not the call page);
+- leaves the "Call Kim" shortcut out of `manifest.webmanifest`.
+
+Set it back to `true` and rebuild, and all of it returns as it was. Mark any new link to the call with `data-kim-call`.
 
 ## The app
 
@@ -48,7 +61,7 @@ The setup, settings, privacy rules, how to show it to someone else, and what has
 ## What is in here
 
 - `index.html` – the app's home: what Eluvo is, how to install it (an Install button, Add to Home Screen steps for iPhone, store badges marked "Coming soon"), and its sections.
-- `quest.html` – "Call an AI professional": the call with Kim. Generated from `artifact/c-quest.html` by `node tools/build-site.mjs`.
+- `quest.html` – "Call an AI professional": the call with Kim, generated from `artifact/c-quest.html` by `node tools/build-site.mjs`. While calls are paused (`KIM_CALLS`), a note that says so instead.
 - `artifact/c-quest.html` – the one source file for the call page and for Kim's rules (`server/rules*.txt`).
 - `more.html`, `offline.html` – the More tab (install, privacy notice, help lines, links), and the page shown with no connection.
 - `server/` – the server that holds the API keys (Anthropic, ElevenLabs, optionally OpenAI Whisper). See `server/README.md`.

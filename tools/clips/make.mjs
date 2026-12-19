@@ -21,6 +21,7 @@ import { strengths } from '../../journey/content/strengths.mjs';
 import { stretches } from '../../journey/content/stretches.mjs';
 import { interview } from '../../journey/content/interview.mjs';
 import { confidence } from '../../journey/content/confidence.mjs';
+import { compass } from '../../journey/content/compass.mjs';
 import { CLIPS } from '../../journey/clips/data.mjs';
 
 const [, , what, workArg, ...only] = process.argv;
@@ -45,6 +46,7 @@ const ALL = {
   ir: [stepOf(interview, 'iv.room').say[0]],
   cf: stepOf(confidence, 'cf.start').say.slice(0, 2),
   cp: [stepOf(confidence, 'cf.proof').say[0]],
+  cc: stepOf(compass, 'cc.intro').say,   // said by the kangaroo guide (roo_clip.py), not Kim
 };
 const unknown = only.filter((id) => !Object.hasOwn(ALL, id));
 if (unknown.length) throw new Error('no such clip: ' + unknown.join(', '));
@@ -55,6 +57,8 @@ const OWN = { gl: [{ ends: 'connect you to your why', gap: 3.2 }, { ends: 'study
 // then: her words that lead into theirs in the pause: shown on screen, not said.
 const BETWEEN_SENTENCES = 0.45, BETWEEN_LINES = 0.8;
 const FACE = 'crop=720:720:300:0,scale=360:360';   // Kim's face in the avatar's 1280 by 720 picture
+// Who a filmed clip shows: Kim (kim.py, the avatar's whole picture) or the kangaroo guide (roo_clip.py, its face already)
+const SPEAKERS = { kim: { face: FACE, poster: 'kim.jpg' }, roo: { face: 'scale=360:360', poster: 'roo.jpg', who: 'roo' } };
 
 function beatsOf(id) {
   return LINES[id].flatMap((line, n) => {
@@ -88,16 +92,17 @@ if (what === 'beats') {
     const from = t.film ? ['-ss', String(t.cut), '-t', String(t.seconds)] : [];   // a recording of Kim starts when she is asked, a little before her first word
     const voice = [...from, '-i', path.join(work, 'voice-' + id + '.wav')];
     ff(...voice, '-ac', '1', '-ar', '24000', '-b:a', '48k', '-map_metadata', '-1', path.join(out, id + '.mp3'));
+    const who = SPEAKERS[t.speaker || 'kim'];
     if (t.film) {
       // her face: the middle of the avatar's picture, small enough for a phone's data; two kinds, for every browser
-      const film = [...from, '-i', path.join(work, 'film-' + id + '.avi'), ...voice, '-vf', FACE, '-r', '25', '-ac', '1', '-map_metadata', '-1'];
+      const film = [...from, '-i', path.join(work, 'film-' + id + '.avi'), ...voice, '-vf', who.face, '-r', '25', '-ac', '1', '-map_metadata', '-1'];
       ff(...film, '-c:v', 'libx264', '-profile:v', 'main', '-pix_fmt', 'yuv420p', '-crf', '27', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', path.join(out, id + '.mp4'));
       ff(...film, '-c:v', 'libvpx-vp9', '-crf', '38', '-b:v', '0', '-c:a', 'libopus', '-b:a', '48k', path.join(out, id + '.webm'));
-      if (!fs.existsSync(path.join(out, 'kim.jpg'))) ff('-ss', String(t.cut), '-i', path.join(work, 'film-' + id + '.avi'), '-frames:v', '1', '-vf', FACE, '-q:v', '5', path.join(out, 'kim.jpg'));
+      if (!fs.existsSync(path.join(out, who.poster))) ff('-ss', String(t.cut), '-i', path.join(work, 'film-' + id + '.avi'), '-frames:v', '1', '-vf', who.face, '-q:v', '5', path.join(out, who.poster));
     }
-    clips[id] = { src: 'journey/clips/' + id + '.mp3', ...(t.film ? { video: { mp4: 'journey/clips/' + id + '.mp4', webm: 'journey/clips/' + id + '.webm' }, poster: 'journey/clips/kim.jpg' } : {}), seconds: t.seconds, parts: t.parts.map((p, n) => ({ line: p.line, text: p.text, times: p.times, ...(p.own ? { own: true } : {}), ...(beats[n].then ? { then: beats[n].then } : {}) })) };
+    clips[id] = { src: 'journey/clips/' + id + '.mp3', ...(t.film ? { video: { mp4: 'journey/clips/' + id + '.mp4', webm: 'journey/clips/' + id + '.webm' }, poster: 'journey/clips/' + who.poster, ...(who.who ? { who: who.who } : {}) } : {}), seconds: t.seconds, parts: t.parts.map((p, n) => ({ line: p.line, text: p.text, times: p.times, ...(p.own ? { own: true } : {}), ...(beats[n].then ? { then: beats[n].then } : {}) })) };
   }
-  const body = Object.entries(clips).map(([id, c]) => '  ' + id + ': { src: ' + JSON.stringify(c.src) + (c.video ? ', video: ' + JSON.stringify(c.video) + ', poster: ' + JSON.stringify(c.poster) : '') + ', seconds: ' + c.seconds + ', parts: [\n'
+  const body = Object.entries(clips).map(([id, c]) => '  ' + id + ': { src: ' + JSON.stringify(c.src) + (c.video ? ', video: ' + JSON.stringify(c.video) + ', poster: ' + JSON.stringify(c.poster) + (c.who ? ', who: ' + JSON.stringify(c.who) : '') : '') + ', seconds: ' + c.seconds + ', parts: [\n'
     + c.parts.map((p) => '    ' + JSON.stringify(p) + ',').join('\n') + '\n  ] },').join('\n');
   fs.writeFileSync(path.join(out, 'data.mjs'), '// The opening clips: where each sound file is and when each word in it is said (journey/clip.mjs).\n'
     + '// Written by tools/clips/make.mjs from her lines: do not change by hand. Record again when a line it says changes.\n'

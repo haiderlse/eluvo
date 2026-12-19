@@ -9,11 +9,13 @@ import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { KIM_CALLS, CALL_HTML } from './helpers/kim-calls.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 // 2026-11-25: the map became the home page (index.html); what Home held is about.html under More; person.html is new.
-const PAGES = { 'index.html': 'home', 'quest.html': 'ai', 'coaches.html': 'pros', 'providers.html': 'more', 'more.html': 'more', 'offline.html': '', 'about.html': 'more', 'person.html': 'pros' };
+// While calls with Kim are paused (KIM_CALLS), quest.html is the paused note, under no tab.
+const PAGES = { 'index.html': 'home', 'quest.html': KIM_CALLS ? 'ai' : '', 'coaches.html': 'pros', 'providers.html': 'more', 'more.html': 'more', 'offline.html': '', 'about.html': 'more', 'person.html': 'pros' };
 
 // ---------- the pages ----------
 test('every page is in the shell: app.css, the top bar and app.js first in the body, the manifest, and a body that says which tab it is', () => {
@@ -38,8 +40,11 @@ const SNIPPET = read('tools/shell.html');
 const part = (h, name) => new RegExp(`<!-- shell:${name} -->[\\s\\S]*?<!-- /shell:${name} -->`).exec(h)?.[0];
 
 test('every page carries the identical top bar and tab bar, written by tools/build-site.mjs from tools/shell.html', () => {
-  const top = part(SNIPPET, 'top'), tabs = part(SNIPPET, 'tabs');
-  assert.ok(top && tabs, 'the snippet has both parts');
+  const top = part(SNIPPET, 'top'), snippetTabs = part(SNIPPET, 'tabs');
+  assert.ok(top && snippetTabs, 'the snippet has both parts');
+  // while calls with Kim are paused the build writes hidden on the Kim tab (data-kim-call), and on nothing else
+  const tabs = KIM_CALLS ? snippetTabs : snippetTabs.replace(' data-kim-call>', ' data-kim-call hidden>');
+  assert.equal(snippetTabs.split(' data-kim-call').length, 2, 'only the Kim tab follows the switch');
   for (const f of Object.keys(PAGES)) {
     const h = read(f);
     assert.equal(part(h, 'top'), top, f + ': the top bar');
@@ -59,8 +64,11 @@ test('the tab bar is four real links, the map first, with inline icons; the top 
   const top = part(SNIPPET, 'top'), tabs = part(SNIPPET, 'tabs');
   assert.match(top, /<a class="app-skip" href="#main">Skip to content<\/a>\s*<header class="app-top"><a class="app-logo" href="index\.html" aria-label="Eluvo home"><svg [^>]*aria-hidden="true"[\s\S]*<\/svg><span>eluvo<\/span><\/a><p class="app-title"><\/p><\/header>/);
   assert.match(tabs, /<nav class="app-tabs" aria-label="Sections">/);
-  const links = [...tabs.matchAll(/<a class="app-tab" href="([a-z]+\.html)" data-tab="([a-z]+)"><svg [^>]*aria-hidden="true" focusable="false">[\s\S]*?<\/svg><span>([^<]+)<\/span><\/a>/g)].map((m) => m.slice(1));
-  assert.deepEqual(links, [['index.html', 'home', 'Map'], ['quest.html', 'ai', 'Kim'], ['coaches.html', 'pros', 'People'], ['more.html', 'more', 'More']]);
+  const links = [...tabs.matchAll(/<a class="app-tab" href="([a-z]+\.html)" data-tab="([a-z]+)"( data-kim-call)?><svg [^>]*aria-hidden="true" focusable="false">[\s\S]*?<\/svg><span>([^<]+)<\/span><\/a>/g)].map((m) => m.slice(1));
+  // the Kim tab is the one marked data-kim-call: the build hides it while calls with Kim are paused (KIM_CALLS)
+  assert.deepEqual(links, [['index.html', 'home', undefined, 'Map'], ['quest.html', 'ai', ' data-kim-call', 'Kim'], ['coaches.html', 'pros', undefined, 'People'], ['more.html', 'more', undefined, 'More']]);
+  // with one tab hidden the rest share the bar: the columns are as many as the tabs shown, not a fixed four
+  assert.match(read('app.css'), /\.app-tabs\{[^}]*grid-auto-flow:column;grid-auto-columns:minmax\(0,1fr\)/);
   assert.ok(!/<script|aria-current/.test(top + tabs), 'no script, and no page is marked in the shared snippet');
   // with no JavaScript the page's own tab still looks current: the styles read the body's data-page
   const css = read('app.css');
@@ -630,8 +638,8 @@ test('a static copy of the site has no server: the committed config.js says null
 // to someone choosing whom to call at night. The other lines already say when they answer or whom they are for. (The
 // support screen's list is her wording: it waits for her, docs/launch/2026-11-27-launch-readiness.md.)
 test('the help lines on More and the call page say whom each is for or when it answers', () => {
-  for (const f of ['more.html', 'quest.html']) {
-    const text = read(f).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  for (const [f, h] of [['more.html', read('more.html')], ['quest.html (the call page, as built with calls on)', CALL_HTML]]) {
+    const text = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     assert.match(text, /Lifeline · any time 13 11 14/, f);
     assert.match(text, /Kids Helpline · ages 5 to 25 1800 55 1800/, f);
     assert.match(text, /headspace · ages 12 to 25, 3pm to 10pm 1800 650 890/, f);
@@ -666,4 +674,22 @@ test('the map page allows only this site’s own scripts, styles, fonts and requ
   // sound: the clips (this site's files) and a sentence the server has just spoken, held by the page (the server plan, part 4)
   assert.deepEqual(policy['media-src'], ["'self'", 'blob:']);
   assert.ok(!/unsafe-inline|unsafe-eval/.test(meta[1]), 'nothing inline, nothing evaluated');
+});
+
+// The owner, 18 December 2026 ("Yes, plum"): under Look C the logo in the top bar keeps the logo files' plum and ink,
+// not Look C's blue; the gold bar stays as Look C has it. The rest of Look C's colours are unchanged.
+test('Look C draws the top bar’s logo in the logo files’ plum and ink', () => {
+  const css = read('app.css');
+  const rule = (sel) => {
+    const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\{([^}]*)\\}').exec(css);
+    assert.ok(m, 'app.css has ' + sel);
+    return m[1];
+  };
+  const files = read('logo/eluvo-logo.svg');
+  assert.ok(files.includes('fill="#3B2E6B"') && files.includes('fill="#1F1A3A"'), 'the logo files are plum and ink');
+  assert.match(rule('body.app[data-look="c"] .app-logo'), /color:#1F1A3A/);
+  assert.match(rule('body.app[data-look="c"] .app-logo rect:nth-of-type(1)'), /fill:var\(--app-gold\)/);
+  assert.match(rule('body.app[data-look="c"] .app-logo rect:nth-of-type(2)'), /fill:#3B2E6B/);
+  assert.match(rule('body.app[data-look="c"] .app-logo rect:nth-of-type(3)'), /fill:#1F1A3A/);
+  assert.equal(lookC()['--app-plum'], '#2B3BFF', 'the rest of Look C keeps its blue');
 });

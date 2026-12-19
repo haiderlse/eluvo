@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-kim-calls="off">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -101,6 +101,7 @@
   .sent{background:var(--fern-tint);color:#1E5A40;border-radius:10px;padding:12px 14px;font-size:14.5px;font-weight:600}
   footer{padding:28px 0;font-size:13.5px;color:var(--slate)} footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center} footer .sp{flex:1}
   [hidden]{display:none!important}
+  .trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
   @media all{   /* was max-width:980px: the app column is always narrow */
     .hero .wrap,.cta .wrap{grid-template-columns:1fr} .g3,.g4{grid-template-columns:1fr 1fr} .stats{grid-template-columns:1fr 1fr} .stat:nth-child(2){border-right:0} .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
     .hdr nav{display:none} .hdr .wrap>.btn{margin-left:auto}
@@ -161,7 +162,7 @@
     <p>Kim spent 16 years in HR and recruitment, including Country Head of HR at Abudawood and career coach at Telstra, before coaching full time. She now works with young job seekers every day and has sat on the hiring side of the table, so she knows what employers reject and why.</p>
     <p class="pcreds">Advanced Practitioner of Coaching (ICI) · Certified Career Coach (IAP) · MBA · 16 years in HR and recruitment</p>
     <a class="btn btn-gold" href="https://cal.com/coach-kim/let-s-talk">Book a free 30-min call with the real Kim</a>
-    <p class="pnote">Rather start now? <a href="quest.html">Call Kim’s AI</a>. It is an AI modelled on Kim’s coaching approach, not Kim herself.</p>
+    <p class="pnote" data-kim-call hidden>Rather start now? <a href="quest.html">Call Kim’s AI</a>. It is an AI modelled on Kim’s coaching approach, not Kim herself.</p>
   </article>
   <p class="psoon"><span class="tag">Coming soon</span> More verified professionals.</p>
 </div></section>
@@ -171,7 +172,7 @@
     <p class="eyebrow">For coaches</p>
     <h2 class="h1" style="margin-top:10px">Coach 500 people <em>without working more hours.</em></h2>
     <p class="lede">Train an AI coach on your method in about an hour. It does the daily practice in your voice. You do the sessions that need you.</p>
-    <div class="acts"><a class="btn btn-gold" href="#join" hidden>Join the coach waitlist</a><a class="btn btn-ghost" href="quest.html">Try Coach Kim's AI</a></div>
+    <div class="acts"><a class="btn btn-gold" href="#join" hidden>Join the coach waitlist</a><a class="btn btn-ghost" href="quest.html" data-kim-call hidden>Try Coach Kim's AI</a></div>
   </div>
   <div class="fix">
     <div class="lbl"><span>Teaching your AI</span><span class="num">Sample reply 4 of 10</span></div>
@@ -232,12 +233,13 @@
     <p class="lede">Tell us what you coach. We will be in touch when setup opens.</p>
     <ul><li>About an hour to train your AI coach.</li><li>You approve it before anyone talks to it.</li><li>Pause or leave whenever you like.</li></ul>
   </div>
-  <form id="cform">
+  <form id="cform" data-kind="coach">
     <div class="row"><label>Your name<input type="text" name="name" autocomplete="name" required></label><label>Email<input type="email" name="email" autocomplete="email" required></label></div>
     <label>What you coach<select name="area"><option>Careers and job search</option><option>Interviews</option><option>Confidence</option><option>Study and exams</option><option>Leadership</option><option>Something else</option></select></label>
     <label>Website or LinkedIn (optional)<input type="url" name="link" placeholder="https://"></label>
     <button class="btn btn-gold" type="submit">Join the coach waitlist</button>
-    <div class="sent" id="sent" hidden>Thanks. This form is not connected in the mockup, so nothing was sent.</div>
+    <label class="trap" aria-hidden="true">Leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+    <div class="sent" id="sent" role="status" hidden></div>
   </form>
 </div></section>
 
@@ -246,14 +248,12 @@
 <!-- shell:tabs -->
 <nav class="app-tabs" aria-label="Sections">
 <a class="app-tab" href="index.html" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 11.2 12 4l8 7.2"/><path d="M6.2 9.8V19a1 1 0 0 0 1 1h9.6a1 1 0 0 0 1-1V9.8"/><path d="M10 20v-5h4v5"/></svg><span>Map</span></a>
-<a class="app-tab" href="quest.html" data-tab="ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3z"/><path d="m16.5 10.5 4-2.5v8l-4-2.5"/></svg><span>Kim</span></a>
+<a class="app-tab" href="quest.html" data-tab="ai" data-kim-call hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3z"/><path d="m16.5 10.5 4-2.5v8l-4-2.5"/></svg><span>Kim</span></a>
 <a class="app-tab" href="coaches.html" data-tab="pros"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.4-3.3 2.8-5.2 6-5.2s5.6 1.9 6 5.2"/><circle cx="17" cy="9.5" r="2.5"/><path d="M17.2 14.3c2.2.2 3.6 1.7 3.9 4.2"/></svg><span>People</span></a>
 <a class="app-tab" href="more.html" data-tab="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></a>
 </nav>
 <!-- /shell:tabs -->
 
-<script>
-document.getElementById('cform').addEventListener('submit',function(e){e.preventDefault();document.getElementById('sent').hidden=false});
-</script>
+<script src="signup.js"></script>
 </body>
 </html>

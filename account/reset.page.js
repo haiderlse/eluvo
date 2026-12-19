@@ -25,7 +25,7 @@
     problem('');
     $('go').disabled = true;
     Account.api('/api/auth/reset', { body: { token: token, password: password } }).then(function (r) {
-      if (r.ok) { token = ''; location.replace('/quest.html'); return; }
+      if (r.ok) { token = ''; location.replace(Account.nextUrl('')); return; }   // the call page, or the map while calls with Kim are paused
       $('go').disabled = false;
       var b = r.body || {};
       if (b.error === 'bad_token') { token = ''; over(b.message || 'That reset link is not valid any more. Ask for a new one.'); return; }

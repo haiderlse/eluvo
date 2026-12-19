@@ -227,10 +227,10 @@ test('Next, Back, ×, Read this to me and the page’s own hush all stop a clip 
 const FACE = { ...CLIP, video: { mp4: 'journey/clips/zz.mp4', webm: 'journey/clips/zz.webm' }, poster: 'journey/clips/kim.jpg' };
 // A film as the page hands one over: an element for the circle, whose clock and counts are read through `f`.
 function wired(f) { Object.defineProperty(f.node, 'currentTime', { get: () => f.currentTime, set: (v) => { f.currentTime = v; } }); return f.node; }
-function drawFace({ canVideo = true } = {}) {
+function drawFace({ canVideo = true, clip = FACE } = {}) {
   const doc = fakeDocument(), audio = fakeAudio(), frames = [], asked = [];
   let video = null;
-  const hooks = { clips: { zz: FACE }, hush() {}, audio: (src) => { audio.src = src; return audio; },
+  const hooks = { clips: { zz: clip }, hush() {}, audio: (src) => { audio.src = src; return audio; },
     frame: (fn) => { frames.push(fn); return () => { frames.splice(frames.indexOf(fn), 1); }; },
     ...(canVideo ? { video: (sources) => { asked.push(sources); const f = fakeAudio(); video = f; f.node = doc.createElement('video'); return f.node && Object.assign(f.node, { play: () => f.play(), pause: () => f.pause(), addEventListener: (t, fn) => f.addEventListener(t, fn) }) && wired(f); } } : {}) };
   const act = ACTIVITIES.watch.draw(doc, made('To help'), { answer() {}, leave() {}, hooks, now: () => 99999 });
@@ -245,6 +245,17 @@ test('a clip with Kim’s face: her picture waits in a circle, said to be an AI,
   assert.deepEqual(byTag(face, 'img').map((i) => [i.getAttribute('src'), i.getAttribute('alt')]), [['journey/clips/kim.jpg', 'Kim']]);
   assert.deepEqual(byClass(d.node, 'jr-clip-who').map(text), ['Kim is an AI.']);
   assert.deepEqual([d.asked.length, d.audio.src], [0, null]);
+});
+
+// The kangaroo guide (the owner's kangaroo, 13 December 2026) talks in a circle the same way; it is not Kim, so it is not
+// named as her, and the line under Kim's face is hers alone.
+test('a clip with the kangaroo’s face: its picture in the circle, not named as Kim', () => {
+  const d = drawFace({ clip: { ...FACE, poster: 'journey/clips/roo.jpg', who: 'roo' } });
+  const face = byClass(d.node, 'jr-clip-face')[0];
+  assert.deepEqual(byTag(face, 'img').map((i) => [i.getAttribute('src'), i.getAttribute('alt')]), [['journey/clips/roo.jpg', 'Eluvo’s guide, a kangaroo']]);
+  assert.deepEqual(byClass(d.node, 'jr-clip-who').map(text), []);
+  fire(d.play(), 'click');
+  assert.deepEqual(d.asked, [FACE.video], 'its film plays as hers does');
 });
 
 test('Play plays her film, not the sound alone, and the words follow the film', () => {

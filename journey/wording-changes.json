@@ -702,5 +702,13 @@
     "reason": "The session's finished screen, from her lines.",
     "date": "2026-12-13",
     "agreedBy": "owner (13 December 2026: her Career Compass in place of the front door, played as a session); waits for the author"
+  },
+  {
+    "id": "guide.roo-alt",
+    "was": "Kim",
+    "now": "Eluvo’s guide, a kangaroo",
+    "reason": "What a screen reader says for the kangaroo's talking face in the clip circle; the kangaroo is not Kim, so it is not labelled as her and has no \"Kim is an AI.\" line.",
+    "date": "2026-12-18",
+    "agreedBy": "owner (18 December 2026: \"Release the kangaroo\", keeping this wording)"
   }
 ]

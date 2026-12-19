@@ -24,7 +24,7 @@ const steps = [
     complete: (a) => known(WHERE, a.where) },
   { id: 'cc.intro', title: 'Your Career Compass', time: 'about 1 minute',
     say: ['Next, let’s get a quick picture of where you’re at. You’ll rate the same six areas we’ll work on together on your map, from 1 to 10.', 'No right or wrong scores, and it takes about two minutes. It works whether you’re working, studying, looking or not sure yet.'],
-    screens: [{ activity: 'watch', nextLabel: 'Start the compass' }],
+    screens: [{ activity: 'watch', nextLabel: 'Start the compass', clip: 'cc' }],   // the kangaroo says it (tools/clips/roo_clip.py)
     blocks: [{ kind: 'details', summary: 'Why the Career Compass is powerful',
       text: 'Unlike career quizzes that focus on job titles or personality types, the Career Compass looks at the foundations behind every decision you make about your future. They’re the same six areas on your Eluvo map, and each one builds on the next: '
         + COMPASS.map((c) => c.full + ' (' + c.sub.toLowerCase() + ') ' + c.desc).join(' ') + ' The goal isn’t a perfect score. It’s knowing yourself a bit better. When you know where you are today, it’s much easier to decide what to do next.' }],

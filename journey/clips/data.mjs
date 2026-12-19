@@ -82,4 +82,10 @@ export const CLIPS = frozen({
     {"line":0,"text":"Let’s collect proof that you can do hard things.","times":[[3.31,3.62],[3.62,4.04],[4.04,4.35],[4.35,4.61],[4.61,4.82],[4.82,5.03],[5.03,5.19],[5.19,5.45],[5.45,5.87]]},
     {"line":0,"text":"Proof beats a pep talk.","times":[[6.43,6.8],[6.8,7.17],[7.17,7.29],[7.29,7.54],[7.54,7.91]]},
   ] },
+  cc: { src: "journey/clips/cc.mp3", video: {"mp4":"journey/clips/cc.mp4","webm":"journey/clips/cc.webm"}, poster: "journey/clips/roo.jpg", who: "roo", seconds: 16.58, parts: [
+    {"line":0,"text":"Next, let’s get a quick picture of where you’re at.","times":[[0.44,0.79],[0.84,1.12],[1.12,1.28],[1.28,1.34],[1.34,1.62],[1.62,2.02],[2.02,2.14],[2.14,2.32],[2.32,2.54],[2.54,2.94]]},
+    {"line":0,"text":"You’ll rate the same six areas we’ll work on together on your map, from 1 to 10.","times":[[3.44,3.59],[3.59,3.8],[3.8,3.93],[3.93,4.28],[4.28,4.59],[4.59,5.05],[5.05,5.19],[5.19,5.4],[5.4,5.59],[5.59,5.95],[5.95,6.06],[6.06,6.24],[6.24,6.79],[6.89,7.06],[7.06,7.29],[7.29,7.41],[7.41,7.86]]},
+    {"line":1,"text":"No right or wrong scores, and it takes about two minutes.","times":[[8.75,8.95],[8.95,9.32],[9.32,9.47],[9.47,9.76],[9.76,10.37],[10.45,10.56],[10.56,10.65],[10.65,10.91],[10.91,11.21],[11.21,11.42],[11.42,12.02]]},
+    {"line":1,"text":"It works whether you’re working, studying, looking or not sure yet.","times":[[12.48,12.6],[12.6,12.89],[12.89,13.13],[13.13,13.33],[13.33,13.93],[14.03,14.55],[14.6,15],[15,15.13],[15.13,15.37],[15.37,15.63],[15.63,16.08]]},
+  ] },
 });

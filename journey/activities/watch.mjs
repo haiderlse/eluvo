@@ -22,18 +22,21 @@ const CLOSES = /^[”’.,;:!?)]/, OPENS = /[“‘(]$/;
 const QUIET = 'journey/clips/quiet.mp3';   // a moment of silence (see voiceEl)
 // Under her face: the first words of her agreed line on Ask for support (journey/screens/support.mjs, KIM_IS).
 export const KIM_AI = 'Kim is an AI.';
+const ROO_ALT = 'Eluvo’s guide, a kangaroo';
 export const NO_SOUND = 'The sound couldn’t be played. Here are the words.';
 
 function drawStage(doc, view, captions, clip, io, onFail) {
   // A clip recorded from Kim's avatar (it names her picture) shows her in a circle beside the session's drawing: her
   // still picture until Play, then her film (io.hooks.video), whose own clock the words follow as they follow a sound's.
-  const pic = clip.poster ? el(doc, 'img', { attrs: { src: clip.poster, alt: 'Kim' } }) : null;
+  // A clip of the kangaroo guide (clip.who 'roo', tools/clips/roo_clip.py) is shown the same way, but it is not Kim.
+  const roo = clip.who === 'roo';
+  const pic = clip.poster ? el(doc, 'img', { attrs: { src: clip.poster, alt: roo ? ROO_ALT : 'Kim' } }) : null;
   const faceBox = pic ? el(doc, 'div', { class: 'jr-clip-face' }, pic) : null;
   const art = drawArt(doc, view.look && view.look.art ? view.look : ART_OF[view.clip] || null);
   const words = el(doc, 'p', { class: 'jr-clip-words', attrs: { 'aria-hidden': 'true' } });
   const play = el(doc, 'button', { class: 'jr-clip-play', attrs: { type: 'button' }, on: { click: toggle } }, 'Play');
   const node = el(doc, 'section', { class: 'jr-clip', attrs: { 'data-clip': view.clip, 'data-beat': '0', 'aria-label': 'The guide’s words, as sound' } },
-    faceBox ? [el(doc, 'div', { class: 'jr-clip-head' }, faceBox, art ? art.node : null), el(doc, 'p', { class: 'jr-clip-who', text: KIM_AI })] : art ? art.node : null, words,
+    faceBox ? [el(doc, 'div', { class: 'jr-clip-head' }, faceBox, art ? art.node : null), roo ? null : el(doc, 'p', { class: 'jr-clip-who', text: KIM_AI })] : art ? art.node : null, words,
     el(doc, 'div', { class: 'jr-clip-bar' }, play, el(doc, 'span', { class: 'jr-clip-length', text: Math.round(captions.seconds) + ' seconds' })));
   let caps = captions, audio = null, stop = null, state = 'idle', beat = -1, spans = [];
   // Their own words, said in the pause kept for them (the server plan, part 4). Nothing of theirs is sent until they

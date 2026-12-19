@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { loadSchema, fieldOf } from '../profile/schema.mjs';
 import { fakeDocument, toHtml } from './helpers/fake-dom.mjs';
+import { KIM_CALLS, CALL_HTML } from './helpers/kim-calls.mjs';
 
 const Account = createRequire(import.meta.url)('../../account/account.js');
 const read = (f) => fs.readFileSync(f, 'utf8');
@@ -22,7 +23,8 @@ const EXPECTED_PAGES = ['admin.html', 'index.html', 'legal.html', 'profile.html'
 
 test('every account page is in the app shell: the identical top bar and tab bar from tools/shell.html, with the site\'s addresses one folder up', () => {
   const snippet = read('tools/shell.html');
-  const top = up(part(snippet, 'top')), tabs = up(part(snippet, 'tabs'));
+  // while calls with Kim are paused (KIM_CALLS) the build writes hidden on the Kim tab
+  const top = up(part(snippet, 'top')), tabs = up(part(snippet, 'tabs')).replace(' data-kim-call>', KIM_CALLS ? ' data-kim-call>' : ' data-kim-call hidden>');
   assert.ok(top.includes('href="../index.html"') && top.includes('href="#main"') && tabs.includes('href="../quest.html"') && tabs.includes('href="../more.html"'));
   const build = read('tools/build-site.mjs');
   for (const f of PAGES) {
@@ -198,14 +200,15 @@ test('Your profile is linked from the More tab (only where the server has accoun
   const more = read('more.html');
   assert.match(more, /<li id="profileRow" hidden><a class="app-row" id="profileLink" href="account\/profile\.html">/);
   assert.match(more, /h\.accounts!==true\)return;[\s\S]*getElementById\('profileRow'\)\.hidden=false/);
-  for (const f of ['artifact/c-quest.html', 'quest.html']) assert.match(read(f), /EluvoApp\.action\('Your profile',/, f);
+  // (quest.html: the call page as built with calls with Kim on, whichever way KIM_CALLS in tools/build-site.mjs is)
+  for (const [f, h] of [['artifact/c-quest.html', read('artifact/c-quest.html')], ['quest.html', CALL_HTML]]) assert.match(h, /EluvoApp\.action\('Your profile',/, f);
 });
 
 test('sign-up offers the CV upload as an optional step once the account is made', () => {
   const html = read('account/signup.html'), js = read('account/signup.page.js');
   assert.match(html, /<section class="stack" id="step2" aria-labelledby="step2H" hidden>/);
   assert.match(html, /Add your CV <span class="opt">\(optional\)<\/span>/);
-  assert.match(html, /<a class="[^"]*" id="step2Go" href="\.\.\/quest\.html">Skip for now<\/a>/);
+  assert.match(html, /<a class="[^"]*" id="step2Go" href="\.\.\/index\.html">Skip for now<\/a>/, 'with no script, to the map (the script sends them on to where they were going)');
   assert.match(js, /stepTwo\(r\.body && r\.body\.user\);/);
   assert.match(js, /AccountUpload\.box\(document, Account, \{ kind: 'cv'/);
   assert.match(js, /\$\('step2Go'\)\.href = next;/, 'the way on keeps where the person was going');

@@ -8,10 +8,14 @@ import { startServer, api, signUp } from './helpers/spawn-server.mjs';
 import { loadSchema, fieldOf } from '../profile/schema.mjs';
 import { legalText } from '../profile/legal.mjs';
 import { fakeDocument, toHtml } from './helpers/fake-dom.mjs';
+import { CALL_HTML } from './helpers/kim-calls.mjs';
 
 const Account = createRequire(import.meta.url)('../../account/account.js');
 // A page, with the script that is its own (account/<name>.page.js) after it: the page's words and its code are checked together.
+// quest.html is the call page as the build writes it with calls with Kim on (KIM_CALLS in tools/build-site.mjs): while
+// they are paused the file itself is a short note, and the call page's own behaviour is still what is checked here.
 const read = (file) => {
+  if (file === 'quest.html') return CALL_HTML;
   const text = fs.readFileSync(file, 'utf8');
   const own = file.replace(/\.html$/, '.page.js');
   return /^account\/[a-z]+\.html$/.test(file) && fs.existsSync(own) ? `${text}\n${fs.readFileSync(own, 'utf8')}` : text;
@@ -183,7 +187,7 @@ test('the sign-up page has a label for every input and a legend for every group'
   assert.match(built, /<input type="email" id="f-email"[^>]*autocomplete="email"/);
   assert.match(page, /<div[^>]*id="errors"[^>]*aria-live="(polite|assertive)"/);
   assert.match(page, /<script src="account\.js"><\/script>/);
-  assert.match(page, /<html lang="en">/);
+  assert.match(page, /<html lang="en"( data-kim-calls="off")?>/);
   assert.ok(!/—/.test(page + built), 'no em dashes in what people read');
 });
 

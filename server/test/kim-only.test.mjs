@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { CALL_HTML } from './helpers/kim-calls.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -55,7 +56,7 @@ test('Kim is the only avatar and the only persona, and no page offers a choice o
 });
 
 test('wherever a page names Kim as the AI, it says she is an AI and not Kim herself', () => {
-  assert.match(read('quest.html'), /Kim is an AI professional, modelled on Kim’s coaching approach\. She is not Kim herself, and not a person\./);
+  assert.match(CALL_HTML, /Kim is an AI professional, modelled on Kim’s coaching approach\. She is not Kim herself, and not a person\./);
   // 2026-11-25: the tile that says this moved with the old Home page to about.html; the map page says it where it names Kim
   assert.match(read('about.html'), /Kim is an AI modelled on Kim’s coaching approach, and is not Kim herself\./);
   assert.match(read('index.html'), /Kim is an AI modelled on Kim’s coaching approach, and is not Kim herself\./);
