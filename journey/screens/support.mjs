@@ -25,6 +25,7 @@ const HEAVY_WORD = new RegExp('(?<![\\p{L}\\p{N}])(' + HEAVY.map((w) => w.replac
 export const soundsHeavy = (text) => typeof text === 'string' && HEAVY_WORD.test(text);
 
 function kim(doc, state) {
+  if (state === 'paused') return null;   // calls with Kim are paused (KIM_CALLS in tools/build-site.mjs): no card at all
   // The call page does not yet open in Free chat or know where the person came from (plan 6): the link promises neither.
   const action = state === 'ready' ? el(doc, 'a', { class: 'app-btn app-btn-plum', attrs: { href: 'quest.html' } }, 'Call Kim')
     : state === 'signin' ? el(doc, 'a', { class: 'app-btn app-btn-plum', attrs: { href: 'account/index.html' } }, 'Sign in to talk to Kim')
@@ -35,7 +36,7 @@ function kim(doc, state) {
     el(doc, 'div', { class: 'jr-row' }, action));
 }
 
-// opts.area: the area they came from (or null). opts.kim.state: 'ready' | 'signin' | 'off'.
+// opts.area: the area they came from (or null). opts.kim.state: 'ready' | 'signin' | 'off' | 'paused'.
 // opts.young: they said 17 and under. Eluvo is not for them yet, so they get the helplines and no call or booking.
 // opts.gentle: the sheet opened by itself, from something typed in Stretches: GENTLE_LINE comes first.
 export function drawSupport(doc, opts) {

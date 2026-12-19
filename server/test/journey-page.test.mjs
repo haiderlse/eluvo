@@ -10,6 +10,7 @@ import { startServer } from './helpers/spawn-server.mjs';
 import { createPage } from '../../journey/page.mjs';
 import { wireClear } from '../../journey/clear.mjs';
 import { KEY } from '../../journey/store.mjs';
+import { KIM_CALLS } from './helpers/kim-calls.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -323,14 +324,14 @@ test('with scripts off the map page still says what Eluvo is, gives the helpline
 });
 
 test('the tab bar is Map, Kim, People, More, in that order', () => {
-  const tabs = [...read('tools/shell.html').matchAll(/<a class="app-tab" href="([a-z]+\.html)" data-tab="([a-z]+)">[\s\S]*?<span>([^<]+)<\/span><\/a>/g)].map((m) => m.slice(1));
+  const tabs = [...read('tools/shell.html').matchAll(/<a class="app-tab" href="([a-z]+\.html)" data-tab="([a-z]+)"(?: data-kim-call)?>[\s\S]*?<span>([^<]+)<\/span><\/a>/g)].map((m) => m.slice(1));
   assert.deepEqual(tabs, [['index.html', 'home', 'Map'], ['quest.html', 'ai', 'Kim'], ['coaches.html', 'pros', 'People'], ['more.html', 'more', 'More']]);
 });
 
-test('the installed app opens on the map, with shortcuts to the map and to Kim', () => {
+test('the installed app opens on the map, with shortcuts to the map and to Kim (none to Kim while her calls are paused)', () => {
   const m = JSON.parse(read('manifest.webmanifest'));
   assert.equal(m.start_url, 'index.html');
-  assert.deepEqual(m.shortcuts.map((s) => s.url), ['index.html', 'quest.html', 'coaches.html']);
+  assert.deepEqual(m.shortcuts.map((s) => s.url), KIM_CALLS ? ['index.html', 'quest.html', 'coaches.html'] : ['index.html', 'coaches.html']);
 });
 
 test('what Home used to hold is on its own page under More, and More links to it and can clear this phone', () => {

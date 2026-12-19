@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Eluvo",
   "short_name": "Eluvo",
-  "description": "Elevating lives. Call an AI professional about your working life, or talk to a person.",
+  "description": "Elevating lives. Map your working life, or talk to a person.",
   "lang": "en-AU",
   "start_url": "index.html",
   "scope": "./",
@@ -18,7 +18,6 @@
   ],
   "shortcuts": [
     { "name": "My map", "short_name": "Map", "url": "index.html" },
-    { "name": "Call an AI professional", "short_name": "Call Kim", "url": "quest.html" },
     { "name": "Talk to a professional", "short_name": "Professionals", "url": "coaches.html" }
   ]
 }

@@ -49,7 +49,10 @@ const TITLES = { welcome: 'Welcome', home: 'My map', support: 'Support', certifi
 export function createPage(env) {
   const { doc, main } = env;
   const store = createStore({ storage: env.storage, defs: DEFS, now: env.now });
-  let kim = 'off';
+  // env.kimCalls false: calls with Kim are paused (KIM_CALLS in tools/build-site.mjs). She is 'paused' then, whatever the
+  // server says: no step, sheet or screen offers a call.
+  const kimCalls = env.kimCalls !== false;
+  let kim = kimCalls ? 'off' : 'paused';
   let busy = false;      // a change is being made or drawn: the store's own notice must not draw again
   let visited = false;   // has a screen been drawn yet in this visit
   let shown = null;      // { key, step? }: what is on screen, so the same step is updated and not redrawn
@@ -390,7 +393,7 @@ export function createPage(env) {
         // the front door stays on the map as "Change what I need today"
         start: (name, age) => { moving(() => store.dispatch({ type: 'profile', name, age, guardian: agreed && age === AGES[0] })); go('#/cc'); },
         wrongAge: () => store.dispatch({ type: 'profile', name: journey.profile.name, age: '' }),
-      }, { guardianWay: accountsOn && !account }));
+      }, { guardianWay: accountsOn && !account, kimCalls }));
     } else if (route.name === 'today') {
       frame('today', null, drawToday(doc, journey, {
         // straight into what it points to (Later there returns to the map); the map for "everything", and for anyone stuck,
@@ -412,7 +415,7 @@ export function createPage(env) {
     .then((health) => (health && health.accounts ? env.fetchJson('/api/me').then((me) => [health, me]) : [health, null]))
     .then(([health, me]) => {
       const kimWas = kim;
-      kim = kimState(health, Boolean(me));
+      kim = kimCalls ? kimState(health, Boolean(me)) : 'paused';
       accountsOn = Boolean(health && health.accounts);
       startSync(me);
       // An agreement saved on this phone stands only while the account it came from is signed in. Once the server has

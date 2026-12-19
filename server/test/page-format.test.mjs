@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { CALL_HTML } from './helpers/kim-calls.mjs';
 
 const html = fs.readFileSync('artifact/c-quest.html', 'utf8');
 const m = html.match(/function shown\(t\)\{[^\n]*\}/);
@@ -20,7 +21,7 @@ test('rules.txt asks for EMO first and emo in STATE', () => {
 });
 
 test('the website page loads the Live scripts after config.js and the shell; the source page names none of them', () => {
-  const quest = fs.readFileSync('quest.html', 'utf8');
+  const quest = CALL_HTML;   // the call page as built with calls with Kim on (tools/build-site.mjs)
   // live-turn.js first: live-media.js uses it (the end-of-turn check) when a call starts
   assert.match(quest, /<script src="live-turn\.js\?v=[0-9a-f]{8}" defer><\/script>\s*<script src="live-media\.js\?v=[0-9a-f]{8}" defer><\/script>\s*<script src="live-state\.js\?v=[0-9a-f]{8}" defer><\/script>\s*<script src="live\.js\?v=[0-9a-f]{8}" defer><\/script>/);
   // the version is a hash of the file, so a browser never runs a cached old copy beside a new server
@@ -168,7 +169,7 @@ test('the live stage has a place for reply buttons above the caption, and stays 
   assert.ok(chips, 'reply buttons container');
   assert.ok(stage.indexOf('id="liveChips"') < stage.indexOf('id="liveSub"'));   // above the subtitle
   assert.match(html, /openers:function\(\)\{/);   // the page hands its opening chips to the live call
-  const quest = fs.readFileSync('quest.html', 'utf8');
+  const quest = CALL_HTML;   // the call page as built with calls with Kim on (tools/build-site.mjs)
   assert.ok(quest.includes(stage), 'quest.html is stale: rebuild');
 });
 
@@ -185,7 +186,7 @@ test('the live stage has Say that again, Slower and Pause beside Mute and End, a
     ['liveEnd', false, 'End'],
   ]);
   assert.match(stage, /^<section [^>]* hidden>/);
-  const quest = fs.readFileSync('quest.html', 'utf8');
+  const quest = CALL_HTML;   // the call page as built with calls with Kim on (tools/build-site.mjs)
   assert.ok(quest.includes(stage), 'quest.html is stale: rebuild');
 });
 
